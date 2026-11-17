@@ -14,12 +14,7 @@ import { finishedGameRoundFor } from '#server/engine/rules/adapters/archived-eff
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { effectiveCombatEvents, combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 
 // Rules layer (stage 08b task 5): the public combat game's picks and inert God as a
@@ -36,13 +31,13 @@ function publicCombatGame({ picks, opponents = [] }) {
     declare(index, payload) { const id = `puffer-use-${++uses}`; s.request(ids[index], payload, { id, stage: 'pre' }); return id; },
     rankings(order = ids) {
       for (const [index, playerId] of order.entries()) s.record('placement.final', { playerId }, { rank: index + 1 }, { id: `rank-${playerId}` });
-      if (!s.input.current.records.facts.entries.some(row => row.kind === 'eliminationRound' && row.key.playerId === order[1] && row.status === 'accepted'))
+      if (!stored(s.input).facts.entries.some(row => row.kind === 'eliminationRound' && row.key.playerId === order[1] && row.status === 'accepted'))
         s.record('eliminationRound', { playerId: order[1] }, { gameRound: 20 }, { id: `runner-up-${order[1]}` });
     } };
 }
 const record = (g, kind, key, value) => {
   g.s.record(kind, key, value, { id: `puffer-generic-fact-${++operation}` });
-  return g.s.input.current.records.facts.entries.at(-1);
+  return stored(g.s.input).facts.entries.at(-1);
 };
 const death = (g, index = 0, gameRound = 10) =>
   record(g, 'eliminationRound', { playerId: g.ids[index] }, { gameRound });
@@ -68,7 +63,7 @@ test('puffer generic death: noncombat death triggers from next recruit board and
   assert.equal(scored.rank, 3); assert.equal(scored.baseScore, 6);
   assert.equal(result.facts.get('placement.final', { playerId: g.ids[3] }).value, 3);
   assert.equal(result.timeline.eliminationRound(g.ids[3]).value, 10);
-  assert.deepEqual(g.room().current.records.facts.combatEvents, []); assert.deepEqual(g.room(), before);
+  assert.deepEqual(stored(g.room()).facts.combatEvents, []); assert.deepEqual(g.room(), before);
 });
 
 test('puffer generic death: missing death remains unknown rather than no-trigger', () => {
@@ -146,11 +141,11 @@ test('puffer terminal projection: later bird reports are excluded while original
   for (const gameRound of [7, 9]) record(g, 'tribe.count', { playerId: g.ids[2], gameRound, tribes: ['野兽'] },
     { opponentId: g.ids[1], selfCount: 2, opponentCount: 2 });
   death(g, 0, 8); board(g, 9);
-  const before = structuredClone(g.room().current.records.facts.entries), result = evaluate(g);
+  const before = structuredClone(stored(g.room()).facts.entries), result = evaluate(g);
   assert.ok(use);
   assert.equal(result.terminal.value, 8);
   assert.deepEqual(points(result, 'peacock').map(row => row.round), [7, 7]);
-  assert.deepEqual(g.room().current.records.facts.entries, before);
+  assert.deepEqual(stored(g.room()).facts.entries, before);
 });
 
 test('puffer chain: copied survivor explodes on a later boundary; withdrawing the later death reopens the game', () => {
@@ -172,9 +167,9 @@ test('puffer chain: earlier casualty cannot trigger another blast and raw source
   g.declare(3, { mode: 'copy', targetId: g.ids[0] }); g.start();
   const first = death(g, 0, 8); board(g, 9);
   death(g, 3, 12); board(g, 13, [1, 2, 4, 5, 6, 7], [1, 2, 4, 5, 6, 7, 3, 0]);
-  const before = structuredClone(g.room().current.records.facts.entries), result = evaluate(g);
+  const before = structuredClone(stored(g.room()).facts.entries), result = evaluate(g);
   assert.deepEqual(result.blasts.map(row => row.event.gameRound), [8]);
-  assert.equal(result.terminal.value, 8); assert.deepEqual(g.room().current.records.facts.entries, before);
+  assert.equal(result.terminal.value, 8); assert.deepEqual(stored(g.room()).facts.entries, before);
   withdraw(g, first);
   assert.equal(evaluate(g).settlement.state, 'blocked');
   assert.ok(evaluate(g).needs.some(row => row.query.kind === 'eliminationRound' && row.query.key.playerId === g.ids[0]));
@@ -186,7 +181,7 @@ test('puffer facts revision: changing death turn requires the new next board; wi
   assert.ok(evaluate(g).needs.some(row => row.query.kind === 'board.recruitStart' && row.query.key.gameRound === 13));
   const current = board(g, 13); assert.equal(evaluate(g).terminal.value, 12);
   withdraw(g, current); assert.equal(evaluate(g).settlement.state, 'blocked');
-  assert.equal(g.room().current.records.facts.entries.find(row => row.id === old.id).status, 'accepted');
+  assert.equal(stored(g.room()).facts.entries.find(row => row.id === old.id).status, 'accepted');
 });
 
 test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更后者先爆炸，反弹只改变当次新死者', () => {
@@ -209,7 +204,7 @@ test('puffer 用户确认2026-11-06：同回合死亡按下一招募榜名次更
     assert.equal(result.terminal.value, 10);
     assert.deepEqual(points(result, 'skunk').map(row => row.delta), [0.5]);
     const reversed = structuredClone(g.room());
-    reversed.current.records.facts.entries.reverse(); reversed.current.records.decisions.declarationReviews.reverse();
+    stored(reversed).facts.entries.reverse(); stored(reversed).decisions.declarationReviews.reverse();
     const replay = deriveScores(g.rules, reversed);
     assert.deepEqual(replay.placements, result.placements);
     assert.deepEqual(replay.blasts, result.blasts);
@@ -275,13 +270,11 @@ function archiveTriggerRoom(events, { contextRound, picks = { A: 'pufferfish' },
   const playerIds = ['A', 'B1', 'C', 'D', 'E', 'F', 'G', 'H'];
   const scope = { roomId: 'puffer-trigger-archive', roomRound: 2, attemptId: null, gameUuid: 'archive-game' };
   const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
-  const room = { id: scope.roomId, meta: { phase: 'finished', gameNumber: 2 }, players: playerIds.map((id, index) =>
-    ({ id, name: id, number: index + 1 })), current: { number: 2, confirmedAt: '2026-11-15T12:00:00.000Z',
-    rankings: ['C', 'H', 'A', 'B1', 'D', 'E', 'F', 'G'], records: {
-      draft: { ...createDraftRecords(), picks: structuredClone(picks) }, declarations: createDeclarationRecords(), facts: createFactRecords(),
-      decisions: createDecisionRecords(), receipts: createReceiptRecords(),
-      observations: { ...createObservationRecords(), scope } } } };
-  room.current.records.facts.eliminationRounds.H = 20;
+  const room = buildRoom({ id: scope.roomId, phase: 'finished', game: 2,
+    players: playerIds.map((id, index) => ({ id, name: id, number: index + 1 })),
+    live: { number: 2, confirmedAt: '2026-11-15T12:00:00.000Z', rankings: ['C', 'H', 'A', 'B1', 'D', 'E', 'F', 'G'] },
+    draft: { picks: structuredClone(picks) }, observations: { scope } });
+  stored(room).facts.eliminationRounds.H = 20;
   if (copied) {
     const use = submittedUse({ id: 'original-puffer-copy', playerId: 'B1', animalKey: 'parrot', kind: 'copy',
       payload: { targetId: 'A', copiedAnimalKey: 'pufferfish' } });
@@ -333,7 +326,7 @@ test('puffer archive: four finite proof carriers and strict context/marker coord
     { state: { kind: 'unusable' }, authority: 'human' }])
     assert.equal(readArchive(archiveTriggerRoom([archiveDeath({ manual: false, marker })])), 20);
   const human = archiveTriggerRoom([], { contextRound: 2 });
-  human.room.current.records.facts.combatEvents.push(archiveDeath(undefined));
+  stored(human.room).facts.combatEvents.push(archiveDeath(undefined));
   assert.equal(readArchive(human), 20);
   human.room.observationInputs.sourceInputs = [];
   assert.equal(readArchive(human), 8);
@@ -387,8 +380,8 @@ test('puffer archive: unusable trigger throws only when consumed; inactive marke
 test('puffer archive: canonical God window does not revive a trigger before the first effective round', () => {
   for (const gameRound of [8, 10]) {
     const fixture = archiveTriggerRoom([archiveDeath({ manual: true }, { gameRound })], { picks: {} });
-    (fixture.room.roster ??= {}).god = { id: 'J' }; fixture.room.current.god = { boundPlayerId: 'A', effectStartRound: 9 };
-    fixture.room.current.records.draft.godAnimalKey = 'pufferfish';
+    setStored(fixture.room, 'god', { id: 'J' }); setStored(fixture.room, 'binding', { boundPlayerId: 'A', effectStartRound: 9 });
+    stored(fixture.room).draft.godAnimalKey = 'pufferfish';
     assert.equal(readArchive(fixture), gameRound === 8 ? 20 : 10);
   }
 });

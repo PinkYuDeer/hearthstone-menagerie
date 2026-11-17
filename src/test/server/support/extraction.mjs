@@ -1,3 +1,4 @@
+import { stored as storedView } from '#test/server/support/room-builder.mjs';
 /**
  * Evidence-extraction layer without a room engine (stage 08b task 4).
  *
@@ -70,11 +71,11 @@ export function extractionScenario(name = 'deer-playing') {
   const scenario = {
     observationRepository,
     get room() { return room; },
-    privateRoom: () => room,
-    player: index => room.players.find(player => player.seat === index + 1),
+    stored: () => storedView(room),
+    player: index => storedView(room).players.find(player => player.seat === index + 1),
     id: index => scenario.player(index).id,
     admit(snapshot, options = {}) {
-      const at = new Date(Date.parse(room.meta.createdAt) + 3_600_000 + 1000 * ++counter).toISOString();
+      const at = new Date(Date.parse(storedView(room).createdAt) + 3_600_000 + 1000 * ++counter).toISOString();
       const result = admitSnapshot(room, snapshot, { at, id: () => `extraction-${++ids}`, observationRepository, ...options });
       room = result.room;
       return { changed: result.changed };

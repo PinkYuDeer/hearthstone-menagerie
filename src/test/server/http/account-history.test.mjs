@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createAccountHistory } from '#server/http/account-history.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -26,10 +27,10 @@ test('账号历史存储：同id归档upsert，live覆盖归档；每次读入�
   assert.equal(h.db.prepare('SELECT COUNT(*) AS count FROM account_match_history').get().count, 1);
   h.action('rename_room', { title: 'Live room wins' });
   const live = h.accountHistory();
-  assert.equal(live.rooms[h.room.id].meta.title, 'Live room wins');
+  assert.equal(stored(live.rooms[h.room.id]).title, 'Live room wins');
   h.action('dissolve_room');
   assert.deepEqual(h.accountHistory().rooms[h.room.id], updated);
-  assert.equal(live.rooms[h.room.id].meta.title, 'Live room wins');
+  assert.equal(stored(live.rooms[h.room.id]).title, 'Live room wins');
   h.archiveRoom(h.room.id, original);
   assert.deepEqual(h.accountHistory().rooms[h.room.id], original);
 });
@@ -49,8 +50,8 @@ test('账号历史存储：归档沿用调用方事务并可回滚，不改phase
   assert.equal(h.db.isTransaction, false);
   h.archiveRoom(h.room.id, snapshot);
   assert.equal(h.db.isTransaction, false);
-  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(h.room.id).state).meta.phase,
-    snapshot.meta.phase);
+  assert.equal(stored(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(h.room.id).state)).phase,
+    stored(snapshot).phase);
   assert.doesNotThrow(() => h.migrateDiscussionIdentity('HistoryJudge#1001', 'HistoryJudge#1001'));
   assert.equal(h.db.isTransaction, false);
 });

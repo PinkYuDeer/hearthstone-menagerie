@@ -13,6 +13,7 @@ import { opponentFactSnapshot, applyEvidence } from '#test/server/support/oppone
 import { signedFactCatalog, boardUnit, combatBoardCapture, combatBoardSnapshot } from '#test/server/support/combat-board-facts.mjs';
 import { outcome, terminal, capture as placementCapture } from '#test/server/support/ingest-cases/ingest-placement.mjs';
 import { capture as damageCapture } from '#test/server/support/ingest-cases/ingest-damage.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 test('抽取夹具契约：提交的房间上下文与真实命令重新生成的存储房间逐字相同', () => {
   const regenerated = fixtureText(generateExtractionRooms().rooms);
@@ -48,12 +49,12 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     ['final coin cap of the uploading player', coinCapSnapshot],
   ];
   const compare = label => {
-    const engineRoom = room.privateRoom(), extracted = extraction.privateRoom();
+    const engineRoom = room.stored().room, extracted = extraction.stored().room;
     assert.deepEqual(automaticFactPool(extracted), automaticFactPool(engineRoom), `${label}: fact pool`);
     assert.deepEqual(selectedCompanionSnapshot(extracted), selectedCompanionSnapshot(engineRoom), `${label}: companion original`);
     assert.deepEqual(extracted.observationInputs.scope, engineRoom.observationInputs.scope, `${label}: companion scope`);
     assert.deepEqual(currentSourceClock(extracted), currentSourceClock(engineRoom), `${label}: companion clock`);
-    assert.deepEqual(extracted.current.records.observations.watermarks.coinCap, engineRoom.current.records.observations.watermarks.coinCap, `${label}: coin-cap ledger`);
+    assert.deepEqual(stored(extracted).observations.watermarks.coinCap, stored(engineRoom).observations.watermarks.coinCap, `${label}: coin-cap ledger`);
     assert.deepEqual(reports(extracted), reports(engineRoom), `${label}: achievement reports`);
     const engineFacts = createRoomFacts(engineRoom), extractedFacts = createRoomFacts(extracted);
     for (const row of automaticFactPool(engineRoom).facts)
@@ -67,7 +68,7 @@ test('抽取路径契约：同一组上传经真实引擎 reconcile_rules 与经
     compare(label);
     last = [snapshot, options];
   }
-  assert.deepEqual(automaticCoinCapReports(room.privateRoom()).map(row => ({ coinCap: row.coinCap, status: row.status, authority: row.authority })),
+  assert.deepEqual(automaticCoinCapReports(room.stored().room).map(row => ({ coinCap: row.coinCap, status: row.status, authority: row.authority })),
     [{ coinCap: 25, status: 'approved', authority: 'automatic' }], 'the coin-cap upload produced a report on both paths');
   // An exact replay of the last seal changes neither path.
   assert.deepEqual(applyEvidence(extraction, ...last), { changed: false });

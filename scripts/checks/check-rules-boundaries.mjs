@@ -6,6 +6,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkTestRooms } from './check-test-rooms.mjs';
 
 // This is a static boundary guard, not a proof of arbitrary JavaScript purity.
 // It follows lexical aliases, destructuring and borrowed input references in
@@ -515,7 +516,9 @@ export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
     if (!isDeclarationSource(file)) findings.push(...analyzeRulesSource(source, { file }).findings);
     findings.push(...sourcePolicyFindings(source, file, discoveredKeys));
   }
-  return { checkedFiles: files.length, findings, ok: findings.length === 0 };
+  const tests = await checkTestRooms({ root });
+  findings.push(...tests.findings);
+  return { checkedFiles: files.length + tests.checkedFiles, findings, ok: findings.length === 0 };
 }
 
 export async function main(args = process.argv.slice(2)) {

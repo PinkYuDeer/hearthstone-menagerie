@@ -1,3 +1,4 @@
+import { stored as storedView } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -61,7 +62,7 @@ test('active room persistence shares one input-only boundary across import, incr
     assert.deepEqual(Object.keys(saved.current), ['records'], path);
     assert.equal(Object.hasOwn(saved, 'totals'), false, path);
     assert.equal(Object.hasOwn(saved, 'winnerIds'), false, path);
-    assert.deepEqual(saved.current.records, f.engine.storedRoom(input.id).current.records, path);
+    assert.deepEqual(storedView(saved).records, storedView(f.engine.storedRoom(input.id)).records, path);
     return saved;
   };
   inputOnly('initial import');
@@ -73,8 +74,8 @@ test('active room persistence shares one input-only boundary across import, incr
   const views = engine => ({ private: engine.getPrivateRoom(input.id), judge: engine.getRoom(input.id, 'judge'),
     player: engine.getRoom(input.id, 'player-A'), public: engine.getRoom(input.id) });
   const before = views(f.engine), storedBefore = f.row(input.id);
-  assert.equal(before.private.current.rankings[0], 'A');
-  assert.ok(before.private.current.notices.length > 0);
+  assert.equal(storedView(before.private).live.rankings[0], 'A');
+  assert.ok(storedView(before.private).live.notices.length > 0);
   f.store.db.exec(`CREATE TRIGGER reject_projection_only_update BEFORE UPDATE ON rooms
     BEGIN SELECT RAISE(ABORT, 'restoring projections rewrote room inputs'); END`);
   f.close();
@@ -97,40 +98,40 @@ test('finished SQLite restart reconstructs all views from frozen results without
       'owl', 'goshawk', 'spider', 'flamingo', 'monkey', 'elephant', 'turtle'] });
   const judge = engine.createSession({ role: 'judge', name: 'FinishedJudge#1001' });
   const { id } = engine.createRoom(judge.token, { title: 'Frozen stored room', plannedRounds: 1 });
-  const privateRoom = () => engine.getPrivateRoom(id);
+  const view = () => storedView(engine.getPrivateRoom(id));
   const act = (type, fields = {}, actor = judge) => engine.action(id, actor.token,
     { type, revision: engine.roomRevision(id), ...fields });
   const players = Array.from({ length: 8 }, (_, index) => engine.createSession({ role: 'player', name: `FinishedPlayer${index + 1}#1001` }));
   for (const [index, player] of players.entries()) act('join', { seat: index + 1 }, player);
   act('draw'); act('advance'); act('choose_god_role', { animalKey: 'monkey' });
-  act('start_game', { skipPregamePlayerIds: privateRoom().current.preparation.waitingIds });
-  const playerIds = privateRoom().players.map(player => player.id);
+  act('start_game', { skipPregamePlayerIds: view().live.preparation.waitingIds });
+  const playerIds = view().players.map(player => player.id);
   act('bind_god', { gameRound: 8, rankings: playerIds });
   for (const [index, playerId] of playerIds.entries()) act('rank', { rank: index + 1, playerId });
   for (const playerId of playerIds.slice(1)) act('set_elimination_round', { playerId, gameRound: 20 });
   act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 20 },
     operationId: 'finished-store-terminal' });
   act('finish_game');
-  if (privateRoom().meta.phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: privateRoom().current.postgamePreparation.waitingIds });
+  if (view().phase === 'postgame') act('prepare_settlement', { skipPostgamePlayerIds: view().live.postgamePreparation.waitingIds });
   act('adjust', { playerId: playerIds[0], value: 2, note: 'Frozen manual adjustment' });
   act('report_achievement', { playerId: playerIds[0], coinCap: 18 });
-  assert.equal(privateRoom().meta.phase, 'settlement');
-  const expected = privateRoom().current;
+  assert.equal(view().phase, 'settlement');
+  const expected = view().live;
   const f = await sqliteFixture(t, engine);
   await f.transaction(id, () => act('confirm_settlement', { operationId: 'finished-store-confirm' }));
   const views = server => ({ private: server.getPrivateRoom(id), judge: server.getRoom(id, judge.token),
     player: server.getRoom(id, players[0].token), observer: server.getRoom(id) });
   const before = views(engine), storedBefore = f.row(id), stored = JSON.parse(storedBefore);
-  assert.equal(stored.meta.phase, 'finished');
+  assert.equal(storedView(stored).phase, 'finished');
   assert.deepEqual(Object.keys(stored.current), ['records']);
   assert.equal(Object.hasOwn(stored, 'totals'), false);
   assert.equal(Object.hasOwn(stored, 'winnerIds'), false);
-  assert.deepEqual(stored.current.records, before.private.current.records);
-  const archive = JSON.stringify(engine.storedRoom(id).games);
-  assert.equal(JSON.stringify(stored.games), archive);
-  assert.deepEqual(stored.games[0].results, expected.skillResults);
-  assert.deepEqual(stored.games[0].godResult, expected.godResult);
-  assert.deepEqual(stored.games[0].skillTrace, expected.skillTrace);
+  assert.deepEqual(storedView(stored).records, storedView(before.private).records);
+  const archive = JSON.stringify(storedView(engine.storedRoom(id)).games), games = storedView(stored).games;
+  assert.equal(JSON.stringify(games), archive);
+  assert.deepEqual(games[0].results, expected.skillResults);
+  assert.deepEqual(games[0].godResult, expected.godResult);
+  assert.deepEqual(games[0].skillTrace, expected.skillTrace);
   const stats = accountStats(engine, players[0].name);
   assert.equal(stats.summary.rounds, 1);
   assert.equal(stats.summary.totalScore, expected.skillResults.find(row => row.playerId === playerIds[0]).finalScore);
@@ -145,7 +146,7 @@ test('finished SQLite restart reconstructs all views from frozen results without
     assert.deepEqual(views(rebuilt), before);
     assert.equal(derives, 0);
     assert.deepEqual(accountStats(rebuilt, players[0].name), stats);
-    assert.equal(JSON.stringify(rebuilt.storedRoom(id).games), archive);
+    assert.equal(JSON.stringify(storedView(rebuilt.storedRoom(id)).games), archive);
     persistRoomTransition(reopened, id, reopened.state, rebuilt.checkpoint());
     assert.equal(reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state, storedBefore);
   } finally { reopened.db.close(); }
@@ -161,7 +162,7 @@ test('SQLite operation receipts survive a failed save and replay after reopening
   // Make the currently authorized view visibly different from the original response.
   await f.transaction(id, () => f.act(id, 'rename_room', { title: 'Current committed rename' }));
   const before = f.engine.roomState(id), storedBefore = f.row(id);
-  const operations = room => room.current.records.receipts.commandOperations;
+  const operations = room => storedView(room).receipts.commandOperations;
   const [receipt, ...extras] = operations(JSON.parse(storedBefore));
   assert.deepEqual(extras, []);
   assert.deepEqual(receipt, { id: applied.operationId, digest: receipt.digest });
@@ -233,9 +234,9 @@ test('trackSessions persists the renamed player session with its one room and le
   const f = await fixture(t);
   const otherBefore = f.row(f.second.id);
   await f.transaction(f.first.id,
-    () => f.act(f.first.id, 'rename', { playerId: f.engine.storedRoom(f.first.id).players[0].id, name: 'RenamedPlayer#2004' }),
+    () => f.act(f.first.id, 'rename', { playerId: storedView(f.engine.storedRoom(f.first.id)).players[0].id, name: 'RenamedPlayer#2004' }),
     () => {}, { trackSessions: true });
-  assert.equal(JSON.parse(f.row(f.first.id)).players[0].name, 'RenamedPlayer#2004');
+  assert.equal(storedView(JSON.parse(f.row(f.first.id))).players[0].name, 'RenamedPlayer#2004');
   assert.equal(JSON.parse(f.session(f.player.token)).name, 'RenamedPlayer#2004');
   assert.equal(f.row(f.second.id), otherBefore);
   assert.equal(f.engine.findSession(f.player.token).name, 'RenamedPlayer#2004');
@@ -245,7 +246,7 @@ test('trackSessions persists the renamed player session with its one room and le
   f.store.db.exec(`CREATE TRIGGER reject_tracked_session BEFORE UPDATE ON sessions
     BEGIN SELECT RAISE(ABORT, 'tracked session save failed'); END`);
   const rename = () => f.act(f.first.id, 'rename', {
-    playerId: f.engine.storedRoom(f.first.id).players[0].id, name: 'RetriedPlayer#2005',
+    playerId: storedView(f.engine.storedRoom(f.first.id)).players[0].id, name: 'RetriedPlayer#2005',
   });
   await assert.rejects(f.transaction(f.first.id, rename,
     () => assert.fail('Failed room/session commit cannot publish'), { trackSessions: true }),
@@ -256,7 +257,7 @@ test('trackSessions persists the renamed player session with its one room and le
   assert.equal(f.row(f.second.id), otherBefore);
   f.store.db.exec('DROP TRIGGER reject_tracked_session');
   await f.transaction(f.first.id, rename, () => {}, { trackSessions: true });
-  assert.equal(JSON.parse(f.row(f.first.id)).players[0].name, 'RetriedPlayer#2005');
+  assert.equal(storedView(JSON.parse(f.row(f.first.id))).players[0].name, 'RetriedPlayer#2005');
   assert.equal(JSON.parse(f.session(f.player.token)).name, 'RetriedPlayer#2005');
   assert.equal(f.engine.findSession(f.player.token).name, 'RetriedPlayer#2005');
   assert.equal(f.row(f.second.id), otherBefore);
@@ -290,7 +291,7 @@ test('persistExtra shares the room/session SQLite transaction; its failure resto
     assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 1);
   }, { persistExtra: extra(false) });
   assert.equal(result.session.name, 'RenamedJudge#3001');
-  for (const id of [f.first.id, f.second.id]) assert.equal(JSON.parse(f.row(id)).roster.creator.name, 'RenamedJudge#3001');
+  for (const id of [f.first.id, f.second.id]) assert.equal(storedView(JSON.parse(f.row(id))).creator.name, 'RenamedJudge#3001');
   assert.equal(published, 1);
 });
 
@@ -327,7 +328,7 @@ test('overlapping lock sets wait for every predecessor while an independent key 
   secondGate.resolve();
   await Promise.all([second, joined, following]);
   assert.deepEqual(order, ['a-start', 'b-start', 'c', 'a-fail', 'b-end', 'ab', 'a-next']);
-  assert.equal(f.engine.storedRoom(f.first.id).meta.title, 'Joined lock operation');
+  assert.equal(storedView(f.engine.storedRoom(f.first.id)).title, 'Joined lock operation');
   assert.equal(f.mutationQueues.size, 0);
 });
 
@@ -345,12 +346,12 @@ test('the instance NO_MUTATION skips persistence and callbacks, and the function
   const created = await f.transaction(
     () => f.engine.createRoom(f.judge.token, { title: 'Function overload room' }), value => { committed = value.id; });
   assert.equal(committed, created.id);
-  assert.equal(JSON.parse(f.row(created.id)).meta.title, 'Function overload room');
+  assert.equal(storedView(JSON.parse(f.row(created.id))).title, 'Function overload room');
   // Full-state persistence is the existing startup path; it writes public-command-created state only.
   await f.transaction(null, () => f.engine.deleteSession(f.player.token), () => {}, { scope: 'sessions' });
   persistFullState(f.store, f.engine.serialize());
   assert.equal(f.session(f.player.token), undefined);
-  assert.equal(JSON.parse(f.row(created.id)).id, created.id);
+  assert.equal(storedView(JSON.parse(f.row(created.id))).id, created.id);
 });
 
 async function conflictFixture(t) {
@@ -371,10 +372,10 @@ async function conflictFixture(t) {
 test('physical conflict logging follows committed facts, deduplicates unchanged values, and logs recurrence after correction', async t => {
   const f = await conflictFixture(t), logs = [];
   t.mock.method(console, 'error', (...args) => {
-    const stored = JSON.parse(f.row(f.physicalId));
-    const committed = f.engine.storedRoom(f.physicalId);
-    assert.equal(stored.meta.revision, committed.meta.revision, 'log sees the committed revision');
-    assert.deepEqual(stored.current.records.facts, committed.current.records.facts, 'log sees the committed raw facts');
+    const stored = storedView(JSON.parse(f.row(f.physicalId)));
+    const committed = storedView(f.engine.storedRoom(f.physicalId));
+    assert.equal(stored.revision, committed.revision, 'log sees the committed revision');
+    assert.deepEqual(stored.facts, committed.facts, 'log sees the committed raw facts');
     logs.push([args[0], JSON.parse(args[1])]);
   });
   await f.transact('set_elimination_round', { playerId: 'C', gameRound: 20 });
@@ -391,9 +392,9 @@ test('physical conflict logging follows committed facts, deduplicates unchanged 
   await f.transact('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'C' }, value: { gameRound: 20 },
     operationId: 'store-manual-death-same-value' });
   assert.equal(logs.length, 1, 'source identity changes without a new contradiction do not repeat the error');
-  const fact = f.engine.storedRoom(f.physicalId).current.records.facts.entries.find(row => row.kind === 'eliminationRound');
+  const fact = storedView(f.engine.storedRoom(f.physicalId)).facts.entries.find(row => row.kind === 'eliminationRound');
   const revise = gameRound => f.transact('revise_rule_fact', { factId: fact.id,
-    version: f.engine.storedRoom(f.physicalId).current.records.facts.entries.find(row => row.id === fact.id).version,
+    version: storedView(f.engine.storedRoom(f.physicalId)).facts.entries.find(row => row.id === fact.id).version,
     key: fact.key, value: { gameRound }, note: '核对实际淘汰回合', operationId: 'store-death-revision-' + gameRound });
   await revise(12);
   assert.equal(logs.length, 1);
@@ -423,9 +424,9 @@ test('failed room persistence emits no physical conflict error; the successful r
 test('physical conflict error retains the measured companion source alongside manual registration sources', async t => {
   const f = await conflictFixture(t), logs = [];
   t.mock.method(console, 'error', (tag, entry) => logs.push([tag, JSON.parse(entry)]));
-  const current = f.engine.storedRoom(f.physicalId);
+  const current = storedView(f.engine.storedRoom(f.physicalId));
   await f.transaction(f.physicalId, () => f.engine.reconcileRules(f.physicalId, createRuleSnapshot({
-    context: { roomId: current.id, roomRound: current.meta.gameNumber, revision: current.meta.revision,
+    context: { roomId: current.id, roomRound: current.game, revision: current.revision,
       gameUuid: 'physical-conflict-measured-game', players: current.players }, sources: [],
   })));
   await f.transaction(f.physicalId, () => f.engine.applyCompanionAction(f.physicalId,

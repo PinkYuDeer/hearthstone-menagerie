@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -92,7 +93,7 @@ test('weasel 窃取: current persisted use and target withdrawal → deriveScore
   builder.withdraw('steal');
   const corrected = deriveScores(ruleSet, builder.productRoom());
   assert.equal(corrected.effects.length, 0);
-  assert.equal(before.current.records.decisions.declarationReviews[0].status, 'approved');
+  assert.equal(stored(before).decisions.declarationReviews[0].status, 'approved');
 });
 
 // 原公共来源表的三种来源：保留原标题、真实声明与该动物实际积分断言。

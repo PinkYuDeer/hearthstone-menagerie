@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evidenceGame, placementEvidence, recruitmentBoard, combatOpening, combatResult, activityUpgrade, combatProtection } from '#test/server/support/ingest-animal-evidence.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 import { signedFactCatalog, boardUnit, boardBuild } from '#test/server/support/combat-board-facts.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 
@@ -160,7 +161,7 @@ for (const animal of ['wolf', 'spider', 'flamingo']) test(`采集 ${animal}：�
 test('采集 skunk：伴侣名次支持原生小鹿积分，反弹真实反转并取得一半收益', () => {
   const g = evidenceGame('skunk', { companionAnimals: ['deer'] });
   // Choose the real score source in the authored draft pool, not a room patch.
-  const deer = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'deer');
+  const deer = g.ids.findIndex(id => stored(g.raw()).draft.picks[id] === 'deer');
   assert.ok(deer >= 0, 'the real draft contains the deer source');
   g.declare({ targetId: g.ids[deer] }); g.declare({ targetId: g.subject }, deer);
   g.start(); terminalSupport(g);
@@ -201,7 +202,7 @@ test('采集 viper 裁判优先：可信榜单第二名为A，裁判确认第三
   assert.equal(effects.length, 1);
   assert.equal(effects[0].recipient, g.ids[victim]); assert.equal(effects[0].delta, -2);
   assert.equal(effects.some(effect => effect.recipient === observedTarget), false);
-  assert.equal(g.raw().current.records.decisions.declarationReviews.find(row => row.id === use.id).payload.targetId, g.ids[victim]);
+  assert.equal(stored(g.raw()).decisions.declarationReviews.find(row => row.id === use.id).payload.targetId, g.ids[victim]);
   assert.deepEqual(companionFact(g, 'board.recruitStart', { gameRound: 4 }), board);
 });
 

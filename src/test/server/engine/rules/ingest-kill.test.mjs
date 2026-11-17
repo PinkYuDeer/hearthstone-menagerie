@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
-import { roomFacts, privateRoom } from '#test/server/support/opponent-facts.mjs';
+import { roomFacts, storedOf } from '#test/server/support/opponent-facts.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { result, board, capture, apply, fact } from '#test/server/support/ingest-cases/ingest-kill.mjs';
 
@@ -11,11 +11,11 @@ test('R1.5 通用击杀：真实致死战果由下一原子榜确认，不依赖
   const s = setup(); apply(s);
   assert.equal(fact(s).state, 'known');
   assert.equal(fact(s).value.killerId, s.id(3));
-  assert.deepEqual(fact(s).value.alivePlayerIds, s.room.players.slice(1).map(row => row.id).sort());
+  assert.deepEqual(fact(s).value.alivePlayerIds, s.stored().players.slice(1).map(row => row.id).sort());
   assert.equal(roomFacts(s).observe('kill', whole()).items.length, 1);
   assert.equal(roomFacts(s).get('kill.cause', { victimId: s.id(0) }).value.killerId, s.id(3));
   assert.equal(roomFacts(s).get('eliminationRound', { playerId: s.id(0) }).value, 4);
-  assert.equal((privateRoom(s).current.combatEvents ?? []).length, 0);
+  assert.equal((storedOf(s).live.combatEvents ?? []).length, 0);
 });
 
 test('R1.5 击杀时点：缺闭合保持缺证，非致死后死亡、无战斗淘汰和幽灵不造击杀', () => {

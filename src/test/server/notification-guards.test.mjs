@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank, confirmOpenNotices } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Facts guard5/6; README §4 fox recruit/actual pairing and rabbit manual clock.
 // The retired runtime caches (foxWindow/executionStatus records, collaboration
@@ -179,7 +180,7 @@ test('G20/G21 notification HTTP views: private engine segments stay judge-only u
   notifyAndAck(s, q, 1);
   rank(s); confirmOpenNotices(s); s.act('finish_game');
   if (s.room.phase === 'postgame') {
-    const waiting = s.engine.getPrivateRoom(s.room.id).current.postgamePreparation?.waitingIds ?? [];
+    const waiting = stored(s.engine.getPrivateRoom(s.room.id)).live.postgamePreparation?.waitingIds ?? [];
     s.act('prepare_settlement', waiting.length ? { skipPostgamePlayerIds: waiting } : {});
   }
   const revealed = await httpFixture(t, s);

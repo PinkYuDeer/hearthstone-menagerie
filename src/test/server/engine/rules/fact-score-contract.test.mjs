@@ -1,11 +1,8 @@
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, defineFact, at, intersect } from '#server/engine/rules/index.mjs';
@@ -13,19 +10,20 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 
 // Pure adapter boundary: explicit persisted records test the read-only contract.
 // These fixtures do not claim to exercise or certify a public approval workflow.
-const room = () => (observationInputRoom({ id: 'fact-ref-room', meta: { gameNumber: 1 }, players: ['p1', 'p2', 'p3'].map(id => ({ id })),
-  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), eliminationRounds: {} }}, rankings: [],  combatEvents: [], battleReports: [], damageReports: [] } }, { scope: { roomId: 'fact-ref-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
+const playerIds = ['p1', 'p2', 'p3'];
+const room = () => (observationInputRoom(buildRoom({ id: 'fact-ref-room', game: 1, players: playerIds,
+  facts: { eliminationRounds: {} }, live: { rankings: [], combatEvents: [], battleReports: [], damageReports: [] } }), { scope: { roomId: 'fact-ref-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: `request-${id}`, playerId: 'p1', opponentId: 'p2',
     gameRound: 4, authority: 'human', ...claim },
   review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
-const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null });
 const identity = row => JSON.stringify(row.identity);
 // Persisted adapter counterexamples intentionally retain historical omitted fields.
 const historicalDog = () => {
   const value = room();
-  value.current.records.draft.picks = { p1: 'dog', p2: 'cat' };
-  value.current.records.decisions.declarationReviews = [{ id: 'dog-use', status: 'approved',
+  stored(value).draft.picks = { p1: 'dog', p2: 'cat' };
+  stored(value).decisions.declarationReviews = [{ id: 'dog-use', status: 'approved',
     abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'dog' } }];
   return value;
 };
@@ -45,7 +43,7 @@ test('FactRef contract: equal battle values with different provenance → known 
   const listed = facts.list('battle.result', at(4));
   assert.deepEqual(listed.value, listed.items.map(item => item.value));
   assert.deepEqual(listed.refs.map(identity), result.refs.map(identity));
-  value.current.records.facts.battleClaims.reverse();
+  stored(value).facts.battleClaims.reverse();
   const original = sourcesOf(value, 'battle-report')[0].origin.source;
   authorAutomaticField(value, 'battleReports', [...sourceValue(value, { source: original, path: ['payload', 'value'] })].reverse());
   assert.deepEqual(createRoomFacts(value).get('battle.result', { playerId: 'p1' }).refs, result.refs);
@@ -112,7 +110,7 @@ test('FactRef damage boundary: blank approved entries → unresolved with unchan
   assert.equal(Object.hasOwn(result.refs[0].key, 'entry'), false);
   assert.deepEqual(facts.get('damage', result.refs[0].key).value, result.value);
   const originalIdentity = identity(result.refs[0]);
-  value.current.records.facts.damageClaims[0].entries.reverse();
+  stored(value).facts.damageClaims[0].entries.reverse();
   const reordered = createRoomFacts(value).get('damage', { reportId: 'damage', entry: 1 });
   assert.equal(identity(reordered.refs[0]), originalIdentity);
   assert.deepEqual(reordered.refs, result.refs);
@@ -190,7 +188,7 @@ test('survival.killable historical boundary: valid dog alias with omitted subjec
   for (const physicalId of ['physical', undefined]) {
     const value = historicalDog();
     setReportCases(value, 'battleClaims', [report('legacy-block', { claim: { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true, hasIceBlock: true } })]);
-    value.current.records.facts.combatEvents = [{ id: physicalId, killerId: 'p2', victimId: 'p1', gameRound: 4,
+    stored(value).facts.combatEvents = [{ id: physicalId, killerId: 'p2', victimId: 'p1', gameRound: 4,
       lethal: false, killable: true }];
     const before = structuredClone(value), facts = createRoomFacts(value);
     const listed = facts.list('survival.killable', at(4), { playerId: 'p1' });
@@ -206,8 +204,8 @@ test('survival.killable historical boundary: valid dog alias with omitted subjec
 
 test('survival.killable historical boundary: missing or ambiguous owner → unresolved; explicit physical subject survives ability changes', () => {
   const changes = [
-    value => { value.current.records.facts.battleClaims[0].skillRequestId = 'missing'; },
-    value => { value.current.records.decisions.declarationReviews.push({ ...value.current.records.decisions.declarationReviews[0] }); },
+    value => { stored(value).facts.battleClaims[0].skillRequestId = 'missing'; },
+    value => { stored(value).decisions.declarationReviews.push({ ...stored(value).decisions.declarationReviews[0] }); },
   ];
   for (const change of changes) {
     const value = historicalDog();
@@ -216,14 +214,14 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
     assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].reason, 'survival_subject_missing');
   }
   const abilityChanges = [
-    value => { value.current.records.decisions.declarationReviews[0].status = 'pending'; },
-    value => { value.current.records.decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal', reason: 'owner withdrawal' }]; },
-    value => { value.current.records.decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal', at: 'historical' }]; },
-    value => { value.current.records.decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal' }]; },
-    value => { value.current.records.decisions.declarationReviews[0].abilityRef.sourceUseId = 'missing-copy-grant'; },
-    value => { value.current.records.draft.picks.p1 = 'cat'; },
-    value => { value.current.records.decisions.declarationReviews[0].abilityRef.animalKey = 'cat'; },
-    value => { value.players[0].managed = true; },
+    value => { stored(value).decisions.declarationReviews[0].status = 'pending'; },
+    value => { stored(value).decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal', reason: 'owner withdrawal' }]; },
+    value => { stored(value).decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal', at: 'historical' }]; },
+    value => { stored(value).decisions.declarationReviews[0].judgeUpdates = [{ kind: 'withdrawal' }]; },
+    value => { stored(value).decisions.declarationReviews[0].abilityRef.sourceUseId = 'missing-copy-grant'; },
+    value => { stored(value).draft.picks.p1 = 'cat'; },
+    value => { stored(value).decisions.declarationReviews[0].abilityRef.animalKey = 'cat'; },
+    value => { stored(value).players[0].managed = true; },
   ];
   for (const change of abilityChanges) {
     const value = historicalDog();
@@ -236,19 +234,19 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
 test('survival.killable historical boundary: copied or God source withdrawal → physical observation retains its subject', () => {
   for (const god of [false, true]) {
     const value = historicalDog(), parrot = 'parrot';
-    value.current.records.draft.picks.p2 = 'dog';
-    const use = value.current.records.decisions.declarationReviews[0];
+    stored(value).draft.picks.p2 = 'dog';
+    const use = stored(value).decisions.declarationReviews[0];
     use.abilityRef.animalKey = parrot; use.abilityRef.sourceUseId = 'copy-grant';
     if (god) {
-      (value.roster ??= {}).god = { id: 'god-owner' };
-      value.current.records.draft.godAnimalKey = parrot;
-      value.current.god = { boundPlayerId: 'p1', effectStartRound: 1 };
+      setStored(value, 'god', { id: 'god-owner' });
+      stored(value).draft.godAnimalKey = parrot;
+      setStored(value, 'binding', { boundPlayerId: 'p1', effectStartRound: 1 });
       Object.assign(use.abilityRef, { actorType: 'god', ownerId: 'god-owner' });
-    } else value.current.records.draft.picks.p1 = parrot;
+    } else stored(value).draft.picks.p1 = parrot;
     const copy = submittedUse({ ...use.abilityRef, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } });
     delete copy.sourceUseId;
-    value.current.records.declarations.uses.push(copy);
-    value.current.records.decisions.declarationReviews.unshift({ id: copy.id, status: 'approved' });
+    stored(value).declarations.uses.push(copy);
+    stored(value).decisions.declarationReviews.unshift({ id: copy.id, status: 'approved' });
     setReportCases(value, 'battleClaims', [report('legacy', { claim: { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true } })]);
     assert.equal(createRoomFacts(value).list('survival.killable', at(4), { playerId: 'p1' }).items.length, 1);
     copy.withdrawal.active = true;
@@ -262,7 +260,7 @@ test('kill source contract: public pending report → unknown; approval → one 
   const submit = (victim, gameRound) => {
     game.action(game.actors[0], 'record_combat', { skillRequestId: requestId,
       killerId: game.ids[1], victimId: game.ids[victim], gameRound, lethal: true });
-    return game.room().current.records.decisions.reportReviews.combatClaims.at(-1).id;
+    return stored(game.room()).decisions.reportReviews.combatClaims.at(-1).id;
   };
   const first = submit(5, 4), key = { killerId: game.ids[1], victimId: game.ids[5], gameRound: 4 };
   let facts = createRoomFacts(game.room()), pending = facts.list('kill', at(4), key);
@@ -275,12 +273,12 @@ test('kill source contract: public pending report → unknown; approval → one 
   assert.deepEqual(facts.list('kill', at(5), { killerId: game.ids[1] }).items, []);
   game.action(game.judge, 'resolve_combat_report', { reportId: first, approved: true });
   facts = createRoomFacts(game.room());
-  const approved = facts.list('kill', at(4), key), eventId = game.room().current.records.decisions.reportReviews.combatClaims.find(row => row.id === first).eventId;
+  const approved = facts.list('kill', at(4), key), eventId = stored(game.room()).decisions.reportReviews.combatClaims.find(row => row.id === first).eventId;
   assert.equal(approved.state, 'known'); assert.equal(approved.items.length, 1);
   assert.equal(approved.value[0].id, eventId); assert.deepEqual(approved.refs[0].identity, { eventId });
   assert.deepEqual(facts.list('kill', at(4), { id: first }).items, []);
   game.action(game.judge, 'remove_combat', { eventId });
-  assert.equal(game.room().current.records.decisions.reportReviews.combatClaims.find(row => row.id === first).status, 'revoked');
+  assert.equal(stored(game.room()).decisions.reportReviews.combatClaims.find(row => row.id === first).status, 'revoked');
   assert.deepEqual(createRoomFacts(game.room()).list('kill', at(4), key).items, []);
   const rejected = submit(6, 5);
   game.action(game.judge, 'resolve_combat_report', { reportId: rejected, approved: false });
@@ -336,18 +334,18 @@ test('FactRef coverage contract: observed nonempty list → no implicit complete
 });
 
 test('armor.terminal context: champion, runner-up or final timing corrected → old approval is audit-only and a current replacement remains usable', () => {
-  const value = room(); value.current.records.facts.physicalPlacements = ['p1', 'p2', 'p3']; value.current.records.facts.eliminationRounds = { p2: 20 };
+  const value = room(); stored(value).facts.physicalPlacements = ['p1', 'p2', 'p3']; stored(value).facts.eliminationRounds = { p2: 20 };
   const armor = report('armor', { claim: { metric: 'armored_win', armor: 3, gameRound: 20 }, review: { armorContext: JSON.stringify(['p1', 'p2', 20]) } });
   setReportCases(value, 'battleClaims', [armor]);
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
-  for (const change of [input => { input.current.records.facts.physicalPlacements = ['p2', 'p1', 'p3']; },
-    input => { input.current.records.facts.physicalPlacements = ['p1', 'p3', 'p2']; input.current.records.facts.eliminationRounds.p3 = 20; },
-    input => { input.current.records.facts.eliminationRounds.p2 = 21; },
-    input => { delete input.current.records.facts.eliminationRounds.p2; }]) {
+  for (const change of [input => { stored(input).facts.physicalPlacements = ['p2', 'p1', 'p3']; },
+    input => { stored(input).facts.physicalPlacements = ['p1', 'p3', 'p2']; stored(input).facts.eliminationRounds.p3 = 20; },
+    input => { stored(input).facts.eliminationRounds.p2 = 21; },
+    input => { delete stored(input).facts.eliminationRounds.p2; }]) {
     const changed = structuredClone(value); change(changed);
     assert.equal(createRoomFacts(changed).get('armor.terminal', { playerId: 'p1' }).state, 'unknown');
   }
-  value.current.records.facts.eliminationRounds.p2 = 21;
+  stored(value).facts.eliminationRounds.p2 = 21;
   appendReportCase(value, 'battleClaims', { claim: { ...armor.claim, id: 'replacement', armor: 0, gameRound: 21 },
     review: { id: 'replacement', status: 'approved', armorContext: JSON.stringify(['p1', 'p2', 21]) } });
   const before = structuredClone(value), current = createRoomFacts(value).get('armor.terminal', { playerId: 'p1' });
@@ -357,27 +355,27 @@ test('armor.terminal context: champion, runner-up or final timing corrected → 
 });
 
 test('armor.terminal context: unknown final becomes the matching recorded round or old report lacks context → retain the legitimate armor fact', () => {
-  const value = room(); value.current.records.facts.physicalPlacements = ['p1', 'p2', 'p3'];
+  const value = room(); stored(value).facts.physicalPlacements = ['p1', 'p2', 'p3'];
   setReportCases(value, 'battleClaims', [report('armor', { claim: { metric: 'armored_win', armor: 0, gameRound: 20 }, review: { armorContext: JSON.stringify(['p1', 'p2', null]) } })]);
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
-  value.current.records.facts.eliminationRounds.p2 = 20;
+  stored(value).facts.eliminationRounds.p2 = 20;
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
-  value.current.records.facts.eliminationRounds.p2 = 21;
+  stored(value).facts.eliminationRounds.p2 = 21;
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'unknown');
-  delete value.current.records.decisions.reportReviews.battleClaims[0].armorContext;
+  delete stored(value).decisions.reportReviews.battleClaims[0].armorContext;
   assert.equal(createRoomFacts(value).get('armor.terminal', { playerId: 'p1' }).state, 'known');
 });
 
 test('FactRef declaration boundary: restrict reuses frozen snapshot → all query paths enforce dependencies and forbid compatibility', () => {
-  const seen = [], value = room(); value.current.marker = 1;
+  const seen = [], value = room(); stored(value).live.marker = 1;
   const definition = defineFact({ kind: 'test.snapshot', scope: 'game', shape: { marker: 'integer' }, boundary: 'recruit',
     coverage: null, visibility: 'judge', sources: { manual: { formKey: 'snapshot' } }, merge: 'humanOverAuto',
-    keys: () => [{}], read: snapshot => { seen.push(snapshot); return { state: 'known', value: snapshot.current.marker, source: 'human' }; } });
+    keys: () => [{}], read: snapshot => { seen.push(snapshot); return { state: 'known', value: stored(snapshot).live.marker, source: 'human' }; } });
   const facts = createRoomFacts(value, { catalog: [definition] });
   assert.equal(facts.get(definition.kind).value, 1);
-  const restricted = facts.restrict([definition.kind]); value.current.marker = 2;
+  const restricted = facts.restrict([definition.kind]); stored(value).live.marker = 2;
   assert.equal(restricted.get(definition.kind).value, 1);
-  assert.equal(seen[0], seen[1]); assert.equal(Object.isFrozen(seen[1].current), true);
+  assert.equal(seen[0], seen[1]); assert.equal(Object.isFrozen(stored(seen[1]).live), true);
   assert.equal(restricted.list(definition.kind).value[0], 1);
   const empty = intersect(at(1), at(2));
   for (const method of ['get', 'list', 'observe', 'coverage']) {

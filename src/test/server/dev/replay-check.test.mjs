@@ -4,6 +4,7 @@ import { parseReplayArguments, scanPowerGames, summarizeFacts, canonicalSummary,
   from '#scripts/dev/rules/replay-check.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { lobby } from '#test/server/support/room.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 import * as replay from '#scripts/dev/rules/replay-check.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
@@ -70,7 +71,7 @@ test('生产 kill 定义：victimId 坐标的人工事实在回放摘要中保�
   scenario.start();
   scenario.act('record_rule_fact', { kind: 'kill', key: { victimId, gameRound: 1 }, value: { killerId, lethal: true },
     operationId: 'replay-known-kill-0001' });
-  const facts = createRoomFacts(scenario.privateRoom());
+  const facts = createRoomFacts(scenario.stored().room);
   const rows = summarizeFacts(facts, { players: [victimId, killerId], rounds: [1] });
   assert.ok(rows.some(row => row.kind === 'kill' && row.state === 'known'
     && row.value.victimId === victimId && row.value.killerId === killerId));
@@ -110,7 +111,7 @@ test('脚本接线：真实封印经现有接纳和时钟投影后 game.clock �
   scenario.act('advance');
   scenario.act('choose_god_role', { animalKey: 'bear' });
   scenario.start();
-  const room = scenario.privateRoom(), sourceId = 'script-clock-source';
+  const room = scenario.stored().room, sourceId = 'script-clock-source';
   const sourceContext = { gameUuid: 'script-clock-game', gameType: 'friendly', localRole: 'player',
     localPlayerId: 1, perspectiveOwner: 1, intervalId: 'script-clock-interval' };
   const reducer = createSourceReducer({ captureId: sourceId, sourceContext, verify: true });
@@ -118,9 +119,10 @@ test('脚本接线：真实封印经现有接纳和时钟投影后 game.clock �
     observedAt: '2026-11-11T12:00:00.000Z', evidence: { eventId: 'script-clock-start' }, payload: { round: 10 } },
   { seq: 2, kind: 'game_ended', gameRound: 10, phase: 'complete', visibility: 'public',
     observedAt: '2026-11-11T12:00:01.000Z', evidence: { eventId: 'script-clock-end' }, payload: { round: 10 } }]);
-  const players = room.players.map((player, index) => ({ ...player, accountId: `script-account-${index}` }));
-  const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.meta.gameNumber,
-    attemptId: room.current.records.observations.attempt?.id ?? null, gameUuid: sourceContext.gameUuid, revision: room.meta.revision, players,
+  const view = stored(room);
+  const players = view.players.map((player, index) => ({ ...player, accountId: `script-account-${index}` }));
+  const snapshot = createRuleSnapshot({ context: { roomId: view.id, roomRound: view.game,
+    attemptId: view.observations.attempt?.id ?? null, gameUuid: sourceContext.gameUuid, revision: view.revision, players,
     bindings: { [sourceId]: Object.fromEntries(players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'script-account-0', summary: structuredClone(reducer.getSummary()) }] });
   const before = structuredClone(room), projected = replay.projectReplaySnapshot(room, snapshot);

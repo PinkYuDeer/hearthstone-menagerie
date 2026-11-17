@@ -1,6 +1,4 @@
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,8 +10,7 @@ const players = 'ABCDEFGH'.split('');
 const at = '2026-11-14T17:45:00.000Z';
 function fixture() {
   let nextFact = 0, nextOperation = 0;
-  const room = { id: 'fact-command-fixture', meta: { phase: 'playing', gameNumber: 2 },
-    players: players.map(id => ({ id })), games: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  facts: createFactRecords() } } };
+  const room = buildRoom({ id: 'fact-command-fixture', game: 2, players });
   const judge = { isJudge: true, name: 'Fact command judge' };
   const write = (payload, actor = judge) => applyProductionFact(room,
     { operationId: `production-fact-operation-${++nextOperation}`, ...payload }, actor,
@@ -34,7 +31,7 @@ test('production fact record writes the real audit ledger and a fresh shipped re
   assert.equal(row.status, 'accepted'); assert.equal(row.authority, 'human'); assert.equal(row.version, 1);
   assert.deepEqual(row.scope, { roomId: f.room.id, roomRound: 2, attemptId: null, gameUuid: null });
   assert.deepEqual(row.history[0].actor, { role: 'judge', name: f.judge.name });
-  assert.equal(row.createdAt, at); assert.equal(row.history[0].operationId, f.room.current.records.receipts.ruleFactOperations[0].id);
+  assert.equal(row.createdAt, at); assert.equal(row.history[0].operationId, stored(f.room).receipts.ruleFactOperations[0].id);
   assert.equal(before.get('game.terminal', { kind: 'rules' }).state, 'unknown');
   const actual = f.read().get('game.terminal', { kind: 'rules' });
   assert.equal(actual.state, 'known'); assert.equal(actual.value, 12); assert.equal(actual.source, 'human');
@@ -78,7 +75,7 @@ test('operation replay stays idempotent and duplicate coordinates never manufact
 
 test('the real command rejects unauthorized, stale-scope, malformed and derived inputs without writes', () => {
   const f = fixture();
-  delete f.room.current.records.facts.entries;
+  delete stored(f.room).facts.entries;
   const input = { type: 'record_rule_fact', kind: 'game.terminal', key: { kind: 'rules' },
     value: { gameRound: 12 } }, before = structuredClone(f.room);
   assert.throws(() => f.write(input, { isJudge: false, name: 'Player' }), { status: 403 });
@@ -90,9 +87,9 @@ test('the real command rejects unauthorized, stale-scope, malformed and derived 
   for (const kind of ['kill.first', 'kill.cause', 'execution.confirmed', 'custom.fact'])
     assert.throws(() => f.record(kind, {}, {}), { status: 400 });
   assert.deepEqual(f.room, before);
-  f.room.meta.phase = 'finished';
+  setStored(f.room, 'phase', 'finished');
   assert.throws(() => f.write(input), { status: 409 });
-  assert.equal(f.room.current.records?.facts?.entries, undefined);
+  assert.equal(stored(f.room).facts?.entries, undefined);
 });
 
 test('shipped keys, normalization and dependency restrictions are retained rather than replaced', () => {

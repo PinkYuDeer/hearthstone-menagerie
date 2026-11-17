@@ -3,12 +3,8 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -33,13 +29,14 @@ const anchor = (animalKey, input = {}, review = {}, execution = null) => ({ decl
   id: input.id ?? 'use', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: input.playerId ?? 'A',
     ownerId: input.ownerId ?? input.playerId ?? 'A', actorType: input.actorType ?? 'player', animalKey }, ...review },
   execution: execution ? { id: input.id ?? 'use', ...execution } : null });
-const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, ...current } = {}, { formal = {}, meta = {}, ...extra } = {}, repository) => {
-  const value = { id: 'room',  meta: { phase: 'playing', gameNumber: 1, baseScores: [9, 7, 6, 5], ...meta },
-    roster: { god: { id: 'G' } }, players: ['A', 'B', 'C', 'D'].map(id => ({ id })), games: [],
-    current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections, godAnimalKey },
-      declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts: { ...createFactRecords(), ...facts },
-      receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } }, ...current }, ...extra };
-  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: formal.gameUuid ?? null }, automatic, formal }, repository);
+const playerIds = ['A', 'B', 'C', 'D'];
+const room = (submissions = [], { picks = { A: 'mouse' }, abilitySelections = {}, godAnimalKey = null, facts = {}, decisionInputs = {}, automatic = {}, binding, ...live } = {}, { formal = {}, baseScores = [9, 7, 6, 5], ...extra } = {}, repository) => {
+  const value = buildRoom({ id: 'room', phase: 'playing', game: 1, baseScores,
+    god: { id: 'G' }, players: playerIds, games: [],
+    decisions: { ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, rulesVersion: '1013', draft: { picks, abilitySelections, godAnimalKey },
+    declarations: { uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []) }, facts,
+    receipts: { declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) }, binding, live, extra });
+  return observationInputRoom(value, { scope: { roomId: stored(value).id, roomRound: stored(value).game, attemptId: null, gameUuid: formal.gameUuid ?? null }, automatic, formal }, repository);
 };
 const scope = { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null };
 const ledger = registrations => ({ scope, registrations, ownership: { eliminations: {} } });
@@ -97,7 +94,7 @@ test('selection score identity: pending/omitted form stays inactive; small sets 
   const animals = selectionInputDefinitions(), input = room([use('elephant')], { picks: { A: 'elephant' }, abilitySelections: { A: { ...selectedForm('deer'), status: 'pending' } } });
   assert.deepEqual(runtime(input, { ...RULE_SET, animals }).activations, []);
   assert.ok(derive({ ...RULE_SET, animals }, input).links.diagnostics.some(row => row.code === 'invalid_use_identity'));
-  input.current.records.draft.abilitySelections.A.status = 'confirmed';
+  stored(input).draft.abilitySelections.A.status = 'confirmed';
   const missing = derive({ ...RULE_SET, animals: [animals[0]] }, input);
   assert.deepEqual(runtime(input, { ...RULE_SET, animals: [animals[0]] }).activations, []);
   assert.equal(missing.links.links[0].identity, null);
@@ -105,17 +102,17 @@ test('selection score identity: pending/omitted form stays inactive; small sets 
 });
 
 test('architecture §5: explicit roster/base scores → detached immutable production game context without invented defaults', () => {
-  const input = frozen(room([], {}, { meta: { baseScores: [8, 7, 6, 5] } })), before = structuredClone(input), result = derive(RULE_SET, input).game;
+  const input = frozen(room([], {}, { baseScores: [8, 7, 6, 5] })), before = structuredClone(input), result = derive(RULE_SET, input).game;
   assert.deepEqual(result.scope, scope);
   assert.equal(result.matchRound, 1);
-  assert.deepEqual(result.players, input.players);
+  assert.deepEqual(result.players, stored(input).players);
   assert.deepEqual(result.baseScores, [8, 7, 6, 5]);
-  assert.notEqual(result.baseScores, input.meta.baseScores);
+  assert.notEqual(result.baseScores, stored(input).baseScores);
   assert.throws(() => result.baseScores.push(0), TypeError);
   assert.throws(() => { result.players[0].id = 'other'; }, TypeError);
   assert.deepEqual(input, before);
   assert.deepEqual(derive(RULE_SET, input).links, derive(RULE_SET, input).links);
-  const missing = room(); delete missing.meta.baseScores;
+  const missing = setStored(room(), 'baseScores', undefined);
   assert.equal(derive(RULE_SET, missing).game.baseScores, undefined);
   assert.throws(() => deriveScores(RULE_SET, missing), { name: 'TypeError', message: 'Placement score table must contain one finite score per player' });
 });
@@ -127,7 +124,7 @@ test('architecture §5 passive without synthetic S → use and legacy alias stay
   assert.equal(active[0].source.useId, null);
   assert.equal(active[0].source.legacyRequestId, null);
   assert.deepEqual(derive(RULE_SET, input).links.links, []);
-  assert.deepEqual(input.current.records.receipts.declarationReceipts, []);
+  assert.deepEqual(stored(input).receipts.declarationReceipts, []);
 });
 
 test('architecture §5 passiveTrigger metadata, not a hard-coded animal key, controls use-free activation', () => {
@@ -158,7 +155,7 @@ test('facts-contract activation: null FK → native S never joins unrelated nati
   const godGrant = copy('god-grant', 'mouse', { actorType: 'god', ownerId: 'G', playerId: 'A' });
   const godUse = use('parrot', { id: 'god-use', actorType: 'god', ownerId: 'G', playerId: 'A', sourceUseId: 'god-grant', payload: { copiedAnimalKey: 'mouse', targetId: 'B' } });
   const input = room([native, grant, copied, godGrant, godUse], { picks: { A: 'mouse', B: 'parrot' }, godAnimalKey: 'parrot',
-    decisionInputs: { godBinding: { playerId: 'A', gameRound: 8 } }, god: { effectStartRound: 9 } });
+    decisionInputs: { godBinding: { playerId: 'A', gameRound: 8 } }, binding: { effectStartRound: 9 } });
   const active = runtime(input).activations;
   assert.deepEqual(active.map(({ source }) => [source.origin, source.useId, source.grantUseId]), [['native', 'native', null], ['copy', 'copied', 'copy-grant'], ['symbiosis', 'god-use', 'god-grant']]);
   assert.equal(active[2].source.ownerId, 'G');
@@ -198,7 +195,7 @@ test('facts-contract activation: exact FK selects accepted grant independently o
   assert.equal(result[0].use.id, 'copied-use');
   assert.deepEqual(input, before);
   const reordered = observationInputRoom(structuredClone(input), { scope });
-  reordered.current.records.decisions.declarationReviews = [current.review, old.review, copied.review];
+  stored(reordered).decisions.declarationReviews = [current.review, old.review, copied.review];
   assert.deepEqual(runtime(reordered).activations, result);
   assert.deepEqual(derive(RULE_SET, reordered).links.diagnostics, derive(RULE_SET, input).links.diagnostics);
   assert.deepEqual(derive(RULE_SET, reordered).links.links.find(row => row.use.id === 'copied-use').identity, result[0].identity);
@@ -265,9 +262,9 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) test(`fact
   assert.equal(resolveViper(input).state, 'bound');
   assert.equal(derive(RULE_SET, input).observations.registrations.length, 2);
   if (field === 'roomId') input.id = 'stale';
-  else if (field === 'roomRound') input.meta.gameNumber = 2;
+  else if (field === 'roomRound') setStored(input, 'game', 2);
   else {
-    input.current.records.observations.scope = { ...input.current.records.observations.scope, [field]: 'stale' };
+    stored(input).observations.scope = { ...stored(input).observations.scope, [field]: 'stale' };
     input = resolvedObservationRoom(input, repository);
   }
   assert.throws(() => derive(RULE_SET, input), { name: 'TypeError', message: 'Registration inputs are invalid' });
@@ -300,7 +297,7 @@ test('facts-contract F6 viper: authenticated revision proof, not older ledger or
   assert.equal(result.value.gameRound, 11);
   assert.equal(result.value.targetId, 'C');
   assert.ok(result.value.refs.some(ref => ref.identity.recordId === 'revision' && ref.source === 'human'));
-  const review = input.current.records.decisions.declarationReviews[0];
+  const review = stored(input).decisions.declarationReviews[0];
   review.judgeUpdates[0].payload = { ...payload, gameRound: 9 };
   assert.deepEqual(resolveViper(input), result);
   review.viperTargetProof.lastRevision.binding = { ...payload, gameRound: 9 };
@@ -317,7 +314,7 @@ test('viper/stage04: real human target ignores stale suspension caches; explicit
   const input = room([viper], { picks: { A: 'viper' } }), original = resolveViper(input);
   assert.equal(original.value.targetAuthority, 'human');
   assert.equal(original.value.targetId, 'C');
-  const review = input.current.records.decisions.declarationReviews[0];
+  const review = stored(input).decisions.declarationReviews[0];
   review.ingestViperSuspendedHits = [0]; review.executionStatus = 'conflict';
   assert.deepEqual(resolveViper(input), original);
   delete review.ingestViperSuspendedHits; delete review.executionStatus;
@@ -360,10 +357,10 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
     gameClockBinding: { roomRound: 1, gameUuid: 'game' }, gameClockRevision: 1 };
   const base = room([use('viper', { payload: { gameRound: 10, targetRank: 2 } })], { picks: { A: 'viper' } });
   const input = observationInputRoom(base, { scope: sourceScope, formal }, repository);
-  const originals = input.current.records.observations.sources.filter(row => row.kind === 'legacy_unique_formal');
+  const originals = stored(input).observations.sources.filter(row => row.kind === 'legacy_unique_formal');
   const sourceReference = originals.find(row => repository.resolve(row).payload.field === 'gameClock');
   const sourceDocument = repository.resolve(sourceReference);
-  const typed = repository.resolve(input.current.records.observations.sources.find(row => row.kind === 'source_inputs'));
+  const typed = repository.resolve(stored(input).observations.sources.find(row => row.kind === 'source_inputs'));
   assert.equal(resolveViper(input).state, 'notApplicable');
   const recruit = observationInputRoom(base, { scope: sourceScope,
     formal: { ...formal, gameClock: { ...formal.gameClock, phase: 'recruit' } } }, repository);
@@ -387,7 +384,7 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
   { resolve: reference => transaction.resolve(reference) }));
   transaction.commit();
   const selected = structuredClone(base);
-  selected.current.records.observations = { ...createObservationRecords(), scope: structuredClone(sourceScope), sources: [...staleOriginals, compiled] };
+  stored(selected).records.observations = { ...createObservationRecords(), scope: structuredClone(sourceScope), sources: [...staleOriginals, compiled] };
   const previous = resolvedObservationRoom(selected, repository);
   assert.deepEqual(previous.observationInputs.diagnostics, []);
   assert.deepEqual(previous.observationInputs.resolveSourceValue(pointer('gameClockBinding')), staleFormal.gameClockBinding);
@@ -426,9 +423,9 @@ test('architecture §5 public actions: native/copy/God skunk → three independe
   g.start(); g.bind();
   const before = structuredClone(g.room()), active = runtime(g.room()).activations.filter(row => row.instance.animalKey === 'skunk');
   assert.deepEqual(active.map(({ source }) => [source.origin, source.useId, source.grantUseId]), [['native', nativeId, null], ['copy', copiedId, grantId], ['symbiosis', godId, null]]);
-  assert.equal(active[2].source.ownerId, g.room().roster.god.id);
+  assert.equal(active[2].source.ownerId, stored(g.room()).god.id);
   assert.equal(active[2].source.subjectId, g.subject);
-  assert.equal(active[2].instance.instanceId, instanceIdFor('symbiosis', g.room().roster.god.id, 'skunk'));
+  assert.equal(active[2].instance.instanceId, instanceIdFor('symbiosis', stored(g.room()).god.id, 'skunk'));
   assert.deepEqual(derive(RULE_SET, g.room()).links.diagnostics, []);
   assert.deepEqual(g.room(), before);
 });
@@ -450,17 +447,17 @@ test('architecture §5 public actions: God parrot copied mouse retains symbiosis
 
 test('D5 public correction: current human correction updates entry without rewriting God binding snapshot', () => {
   const g = publicCombatGame({ godAnimal: 'panda' }); g.start(); g.combat(1, 6, 6); g.bind();
-  const original = structuredClone(g.room().current.records.decisions.godBinding);
+  const original = structuredClone(stored(g.room()).decisions.godBinding);
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[6], gameRound: 12 });
   const binding = derive(RULE_SET, g.room()).game.binding;
   assert.deepEqual(binding.alivePlayerIds, original.alivePlayerIds);
   assert.equal(binding.alivePlayerIds.includes(g.ids[6]), false);
   assert.equal(binding.confirmedAlivePlayerIds.includes(g.ids[6]), true);
-  assert.deepEqual(g.room().current.records.decisions.godBinding, original);
+  assert.deepEqual(stored(g.room()).decisions.godBinding, original);
 });
 
-const entryRoom = (current = {}) => room([], { godAnimalKey: 'panda',
-  decisionInputs: { godBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ['A', 'B', 'C'] } }, god: { effectStartRound: 9 }, ...current });
+const entryRoom = (options = {}) => room([], { godAnimalKey: 'panda',
+  decisionInputs: { godBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ['A', 'B', 'C'] } }, binding: { effectStartRound: 9 }, ...options });
 const entry = value => derive(RULE_SET, value).game.binding.confirmedAlivePlayerIds;
 const death = (victimId, gameRound, extra = {}) => ({ id: `death:${victimId}:${gameRound}`, killerId: 'A', victimId, gameRound, lethal: true, ...extra });
 const eliminationFact = (playerId, gameRound, extra = {}) => ({ id: `fact:${playerId}`, kind: 'eliminationRound', key: { playerId }, value: { gameRound }, status: 'accepted', scope, version: 1, ...extra });
@@ -469,12 +466,12 @@ test('D5 entry: historical scalar without current ownership cannot manufacture h
   const value = entryRoom({ facts: { eliminationRounds: { B: 6, D: 12 } } });
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
   authorAutomaticField(value, 'ingestSettlementLedger', ledger({}), scope);
-  value.current.records.facts.settlementOwnership = { scope, placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } } };
+  stored(value).facts.settlementOwnership = { scope, placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 6 }, D: { authority: 'human', value: 12 } } };
   assert.deepEqual(entry(value), ['A', 'C', 'D']);
-  value.current.records.facts.settlementOwnership.eliminations.B.value = 7;
-  value.current.records.facts.settlementOwnership.eliminations.D.value = 11;
+  stored(value).facts.settlementOwnership.eliminations.B.value = 7;
+  stored(value).facts.settlementOwnership.eliminations.D.value = 11;
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
-  value.current.records.facts.settlementOwnership.scope = { ...scope, attemptId: 'previous' };
+  stored(value).facts.settlementOwnership.scope = { ...scope, attemptId: 'previous' };
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
 
@@ -482,7 +479,7 @@ test('D4/D5 entry: physical deaths before/at/after binding preserve inclusive bo
   const value = entryRoom();
   setReportCases(value, 'combatEvents', [death('B', 7), death('C', 8), death('D', 9)].map(claim => ({ claim })));
   assert.deepEqual(entry(value), ['A', 'C', 'D']);
-  assert.deepEqual(value.current.records.decisions.godBinding.alivePlayerIds, ['A', 'B', 'C']);
+  assert.deepEqual(stored(value).decisions.godBinding.alivePlayerIds, ['A', 'B', 'C']);
 });
 
 test('D4 entry: earlier death suppresses ghost killer; suspended/pending evidence never rewrites entry', () => {
@@ -498,33 +495,31 @@ test('facts-contract entry: explicit human fact wins over automatic death; confl
   const before = structuredClone(value);
   assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
   assert.deepEqual(value, before);
-  value.current.records.facts.entries.push(eliminationFact('D', 6, { id: 'conflicting-fact' }));
+  stored(value).facts.entries.push(eliminationFact('D', 6, { id: 'conflicting-fact' }));
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
 
 test('facts-contract entry: only current automatic physical facts update entry, not a stale pool', () => {
   const repository = createObservationRepository(), sourceScope = { ...scope, gameUuid: 'physical-game' };
   const authored = entryRoom();
-  authored.current.records.observations = createObservationRecords();
+  stored(authored).records.observations = createObservationRecords();
   let value = observationInputRoom(authored, { scope: sourceScope }, repository);
   const transaction = repository.begin();
   const { patch } = acceptCompanionObservation(value, { type: 'set_elimination_round', playerId: 'D', gameRound: 12 },
     { at, id: () => 'automatic-death-D', observationSources: transaction });
-  value.current.records.observations.scope = patch['current.records.observations.scope'];
-  value.current.records.observations.sources = patch['current.records.observations.sources'];
-  value.current.records.observations.admissions = patch['current.records.observations.admissions'];
-  value.current.records.observations.watermarks = patch['current.records.observations.watermarks'];
+  for (const name of ['scope', 'sources', 'admissions', 'watermarks'])
+    stored(value).observations[name] = patch[`current.records.observations.${name}`];
   transaction.commit();
   value = resolvedObservationRoom(value, repository);
   assert.deepEqual(entry(value), ['A', 'B', 'C', 'D']);
   // The next round selects no prior admission. A stale saved pool is not an
   // alternate input path when its original current-game measurements are gone.
-  value.meta.gameNumber = 2;
-  value.current.factPool = { scope: sourceScope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
+  setStored(value, 'game', 2);
+  stored(value).live.factPool = { scope: sourceScope, facts: [{ kind: 'eliminationRound', key: { playerId: 'D' },
     state: 'known', value: { gameRound: 12 }, source: 'ingest_auto', refs: [] }] };
-  value.current.records.observations.scope = { ...sourceScope, roomRound: 2 };
-  value.current.records.observations.sources = [];
-  value.current.records.observations.admissions = [];
+  stored(value).observations.scope = { ...sourceScope, roomRound: 2 };
+  stored(value).observations.sources = [];
+  stored(value).observations.admissions = [];
   value = resolvedObservationRoom(value, repository);
   assert.deepEqual(entry(value), ['A', 'B', 'C']);
 });
@@ -535,6 +530,6 @@ test('facts-contract entry: puffer projection and blast scalar never become phys
     { playerId: 'B', outcome: { state: 'known', value: 6, source: 'puffer_projection' } }, { playerId: 'D', outcome: { state: 'known', value: 12, source: 'puffer_projection' } },
   ] });
   assert.deepEqual(symbiosisEntryAlivePlayerIds(value, projected), ['A', 'B', 'C']);
-  delete value.current.records.decisions.godBinding.alivePlayerIds;
+  delete stored(value).decisions.godBinding.alivePlayerIds;
   assert.equal(symbiosisEntryAlivePlayerIds(value, projected), null);
 });

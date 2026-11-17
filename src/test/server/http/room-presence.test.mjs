@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomPresence } from '#server/http/room-presence.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Transport orchestration only: queued closures and command effects are explicit
 // stubs, not another implementation of room-store transactions or game rules.
@@ -9,7 +10,7 @@ function fixture(t) {
   const NO_MUTATION = Symbol('shared-no-mutation');
   const player = { id: 'player', sessionToken: 'player-token', seat: 1, connected: true };
   const god = { id: 'god', name: 'God#1' }, helper = { id: 'helper', name: 'Helper#2' };
-  const room = { id: 'room', meta: { phase: 'lobby' }, players: [player], roster: { judges: [god, helper], god } };
+  const room = buildRoom({ phase: 'lobby', players: [player], judges: [god, helper], god });
   let current = room, stopping = false;
   t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
     const timer = { callback, delay, unref() {} };
@@ -32,12 +33,12 @@ function fixture(t) {
     findSession: token => ({ token, role: 'player' }),
     expirePlayer: (id, playerId, token) => {
       calls.push(['expire-player', id, playerId, token]);
-      room.players.find(person => person.id === playerId).connected = false;
+      stored(room).players.find(person => person.id === playerId).connected = false;
       return room;
     },
     expireAuxiliaryJudge: (id, judgeId) => {
       calls.push(['expire-judge', id, judgeId]);
-      room.roster.judges = room.roster.judges.filter(judge => judge.id !== judgeId);
+      setStored(room, 'judges', stored(room).judges.filter(judge => judge.id !== judgeId));
       return room;
     },
     resumePlayer: (...args) => { calls.push(['resume', ...args]); return null; },
@@ -96,7 +97,7 @@ test('construction is inert; multiple tabs share departure timers and disconnect
 
 test('a queued departure rechecks current token and stopping using the shared no-mutation sentinel', async t => {
   const f = fixture(t);
-  f.room.roster.judges = [f.god];
+  setStored(f.room, 'judges', [f.god]);
   f.presence.synchronizePresence('room');
   f.fire([...f.timers][0]);
   f.player.sessionToken = 'replacement-token';
@@ -119,11 +120,11 @@ test('removed memberships revoke old streams; same token/name cannot keep restor
   f.presence.connected('room', f.actor, playerResponse);
   f.presence.connected('room', f.judgeActor, judgeResponse);
   await f.flush();
-  f.room.players = [];
-  f.room.roster.judges = [f.god];
+  setStored(f.room, 'players', []);
+  setStored(f.room, 'judges', [f.god]);
   f.presence.synchronizePresence('room');
-  f.room.players = [{ ...f.player, id: 'restored-player' }];
-  f.room.roster.judges = [f.god, { ...f.helper, id: 'restored-helper' }];
+  setStored(f.room, 'players', [{ ...f.player, id: 'restored-player' }]);
+  setStored(f.room, 'judges', [f.god, { ...f.helper, id: 'restored-helper' }]);
   f.presence.synchronizePresence('room');
   assert.equal(f.timers.size, 2);
   for (const timer of [...f.timers]) f.fire(timer);
@@ -135,7 +136,7 @@ test('removed memberships revoke old streams; same token/name cannot keep restor
 
 test('judge rename retains pending connections; finished/missing rooms clear timers and stopping prevents requeue', async t => {
   const f = fixture(t), response = f.response();
-  f.room.players = [];
+  setStored(f.room, 'players', []);
   f.presence.connected('room', f.judgeActor, response);
   f.helper.name = 'Renamed#3';
   f.presence.renameJudgeConnections('room', f.judgeActor.name, f.helper.name);
@@ -145,12 +146,12 @@ test('judge rename retains pending connections; finished/missing rooms clear tim
   await f.flush();
   assert.equal(f.timers.size, 1);
   const departure = [...f.timers][0];
-  f.room.meta.phase = 'finished';
+  setStored(f.room, 'phase', 'finished');
   f.fire(departure);
   await f.flush();
   assert.equal(f.results.at(-1), f.NO_MUTATION);
   assert.equal(f.timers.size, 0);
-  f.room.meta.phase = 'lobby';
+  setStored(f.room, 'phase', 'lobby');
   f.presence.synchronizePresence('room');
   assert.equal(f.timers.size, 1);
   f.removeRoom();

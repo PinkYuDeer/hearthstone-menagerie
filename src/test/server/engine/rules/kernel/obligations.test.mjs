@@ -6,6 +6,7 @@ import { defineObligation, obligationKey, reconcileObligations, recordObligation
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 // Architecture §7 pure-kernel contract: authored wanted work and authenticated
 // receipt inputs deliberately isolate reconciliation from transport and rooms.
@@ -101,9 +102,9 @@ test('§7 audience work with several recipients → every recipient must actuall
 
 // This pure owner fixture authors canonical S/J; identity is queried by the real linker.
 function recordInput(use, review = null) {
-  const records = { draft: {}, declarations: { uses: [use], diceRolls: [] }, facts: {},
-    decisions: { declarationReviews: review ? [review] : [] }, receipts: {}, observations: {} };
-  const room = { current: { records } };
+  const room = buildRoom({ declarations: { uses: [use], diceRolls: [] },
+    decisions: { declarationReviews: review ? [review] : [] } });
+  const records = stored(room).records;
   return { room, records, links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals };
 }
 
@@ -129,8 +130,8 @@ for (const source of ['native', 'god']) test(`§7 real ${source} pregame declara
   const s = sourceScenario('goshawk', source);
   s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload: {} },
     source === 'god' ? s.judge : s.players[0]);
-  const room = s.engine.getPrivateRoom(s.room.id);
-  const obligations = deriveRecordObligations({ room, records: room.current.records,
+  const view = s.stored(), room = view.room;
+  const obligations = deriveRecordObligations({ room, records: view.records,
     links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals });
   const request = declarationUses(room).findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
   assert.equal(declarationReview(room, request).status, 'approved');

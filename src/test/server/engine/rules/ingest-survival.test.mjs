@@ -7,6 +7,8 @@ import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { key, read, self, protection, result, capture, apply } from '#test/server/support/ingest-cases/ingest-survival.mjs';
 
 const setup = () => extractionScenario('deer-playing');
+// Combat-event `players` rows (opening health, protection subjects), not a room roster.
+const eventRows = players => ({ players });
 
 test('R1.5 生还自动事实：同源开场→保护→战果即可闭合，无下一招募或狗声明也共享物理事实', async () => {
   const s = setup(), catalog = await signedFactCatalog(); apply(s, [capture()], catalog);
@@ -28,8 +30,8 @@ test('R1.5 生还条件：真实星级优先，空场、免疫、伤害上限和
     [{ own: { damageCapEnabled: true, damageCap: 4 } }, false, false],
     [{ own: { iceBlock: true } }, true, true],
     [{ board: [{ ...boardUnit('NEUTRAL', 1, 4), tags: { TECH_LEVEL: '4' } }],
-      own: { health: 8 }, opening: { players: [{ playerId: 1, health: 8, armor: 2 },
-        { playerId: 4, health: 30, armor: 0, tavernTier: 6 }] } }, true, false],
+      own: { health: 8 }, opening: eventRows([{ playerId: 1, health: 8, armor: 2 },
+        { playerId: 4, health: 30, armor: 0, tavernTier: 6 }]) }, true, false],
   ]) {
     apply(s, [capture(options)], catalog);
     assert.equal(read(s).state, 'known');
@@ -82,8 +84,8 @@ test('R1.5 生还半证据：一致缺字段不反驳完整链，两个互补来
   assert.equal(read(s).state, 'known');
   apply(s, [capture({ own: { immune: null } }), capture({ own: { iceBlock: null } })], catalog);
   assert.equal(read(s).state, 'unknown');
-  const ghost = capture({ opening: { players: [{ playerId: 1, health: 3, armor: 2 },
-    { playerId: 4, health: 0, armor: 0, tavernTier: 6 }] }, battle: { ghost: true } });
+  const ghost = capture({ opening: eventRows([{ playerId: 1, health: 3, armor: 2 },
+    { playerId: 4, health: 0, armor: 0, tavernTier: 6 }]), battle: { ghost: true } });
   apply(s, [ghost, ghost], catalog);
   assert.equal(read(s).state, 'known');
   assert.equal(read(s).value.ghost, true);
@@ -94,12 +96,12 @@ test('R1.5 生还时点和矛盾：较早阶段保护、重复主体、相反生
   const s = setup(), catalog = await signedFactCatalog();
   for (const value of [{ trigger: 'combat_phase_start', quality: 'observed_phase_boundary' },
     { observedRound: 3 }, { phase: 'recruit' },
-    { players: [self(), self()] }]) {
+    eventRows([self(), self()])]) {
     apply(s, [capture({ protections: [{ ...protection(), value: { ...protection().value, ...value } }] })], catalog);
     assert.notEqual(read(s).state, 'known');
   }
-  for (const options of [{ own: { health: 4 } }, { opening: { players: [
-    { playerId: 1, health: 3, armor: 2 }, { playerId: 4, health: 30, armor: 0, tavernTier: 5 }] } },
+  for (const options of [{ own: { health: 4 } }, { opening: eventRows([
+    { playerId: 1, health: 3, armor: 2 }, { playerId: 4, health: 30, armor: 0, tavernTier: 5 }]) },
   { battle: { healthLost: 3, armorLost: 2, damageApplied: 5 } }]) {
     apply(s, [capture(options)], catalog);
     assert.equal(read(s).state, 'conflict');

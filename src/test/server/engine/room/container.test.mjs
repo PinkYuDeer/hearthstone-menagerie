@@ -5,6 +5,7 @@ import { runContainer } from '#server/engine/room/command.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { room } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 function setup() {
   let ids = 0, codes = 0, calls = 0;
@@ -23,26 +24,26 @@ test('lobby command lifecycle: zero through eight players keeps real derive call
     f.engine.action(created.id, session.token, { type: 'join', seat, revision: seat - 1 });
     assert.equal(f.calls() - before, 1);
     const raw = f.engine.getPrivateRoom(created.id);
-    assert.equal(raw.players.length, seat);
-    assert.equal(raw.current.ruleProjection.settlementState, 'blocked');
+    assert.equal(stored(raw).players.length, seat);
+    assert.equal(stored(raw).live.ruleProjection.settlementState, 'blocked');
     if (seat < 8) {
-      assert.equal(raw.current.preparation.ready, false);
-      assert.equal(raw.current.postgamePreparation.ready, false);
+      assert.equal(stored(raw).live.preparation.ready, false);
+      assert.equal(stored(raw).live.postgamePreparation.ready, false);
     }
   }
 });
 
 test('incomplete lobby guard preserves malformed-identity, score-table and declaration rejection', () => {
   const input = room({ phase: 'lobby' });
-  input.players = []; input.current.records.draft.picks = {};
+  setStored(input, 'players', []); stored(input).draft.picks = {};
   assert.equal(deriveScores(RULE_SET, input).settlement.state, 'blocked');
-  const badIdentity = structuredClone(input); badIdentity.players = [{ id: 'same' }, { id: 'same' }];
+  const badIdentity = structuredClone(input); setStored(badIdentity, 'players', [{ id: 'same' }, { id: 'same' }]);
   assert.throws(() => deriveScores(RULE_SET, badIdentity), /unique identities/);
-  const badScores = structuredClone(input); badScores.meta.baseScores = [1];
+  const badScores = structuredClone(input); setStored(badScores, 'baseScores', [1]);
   assert.throws(() => deriveScores(RULE_SET, badScores), /eight finite scores/);
-  const prematureChoice = structuredClone(input); prematureChoice.current.records.draft.picks = { A: 'cat' };
+  const prematureChoice = structuredClone(input); stored(prematureChoice).draft.picks = { A: 'cat' };
   assert.throws(() => deriveScores(RULE_SET, prematureChoice), /cannot contain animal choices/);
-  const nonLobby = structuredClone(input); nonLobby.meta.phase = 'playing';
+  const nonLobby = structuredClone(input); setStored(nonLobby, 'phase', 'playing');
   assert.throws(() => deriveScores(RULE_SET, nonLobby), /unique identities/);
 });
 
@@ -85,17 +86,17 @@ test('frozen read interfaces expose no-copy room/session views without blocking 
   assert.equal(f.calls(), derives);
   assert.equal(f.engine.findSession('missing'), null);
   assert.ok(Object.isFrozen(f.engine.roomState(created.id)));
-  assert.ok(Object.isFrozen(f.engine.roomState(created.id).current));
+  assert.ok(Object.isFrozen(stored(f.engine.roomState(created.id)).live));
   assert.ok(Object.isFrozen(f.engine.roomStates()));
   assert.ok(Object.isFrozen(f.engine.roomStates()[created.id]));
   assert.ok(Object.isFrozen(f.engine.sessionStates()));
   assert.ok(Object.isFrozen(f.engine.findSession(f.judge.token)));
-  assert.throws(() => { f.engine.roomState(created.id).meta.title = 'mutated'; }, TypeError);
+  assert.throws(() => { setStored(f.engine.roomState(created.id), 'title', 'mutated'); }, TypeError);
   assert.throws(() => { f.engine.findSession(f.judge.token).name = 'mutated'; }, TypeError);
   // Read views are frozen in place, but command writes still operate on their own copies.
   const player = f.engine.createSession({ role: 'player', name: 'ReaderPlayer#1' });
   f.engine.action(created.id, player.token, { type: 'join', seat: 1, revision: 0 });
-  assert.equal(f.engine.roomState(created.id).players.length, 1);
+  assert.equal(stored(f.engine.roomState(created.id)).players.length, 1);
   assert.deepEqual(f.engine.sessionStates()[player.token].role, 'player');
 });
 
@@ -104,7 +105,7 @@ test('deleteSession container removes only the named session and is idempotent',
   const player = f.engine.createSession({ role: 'player', name: 'DeletePlayer#1' });
   assert.deepEqual(f.engine.deleteSession(player.token), { deleted: true });
   assert.equal(f.engine.findSession(player.token), null);
-  assert.equal(f.engine.roomState(created.id).players.length, 0);
+  assert.equal(stored(f.engine.roomState(created.id)).players.length, 0);
   assert.deepEqual(f.engine.deleteSession(player.token), { deleted: false });
   assert.throws(() => f.engine.deleteSession(''), { message: /请提供要删除的会话/ });
 });
@@ -115,12 +116,12 @@ test('engine rollback restores a failed room commit and invalidates its replay c
   const player = f.engine.createSession({ role: 'player', name: 'RollbackPlayer#1' });
   const payload = { type: 'join', seat: 1, revision: 0, operationId: 'rollback-join-0001' };
   f.engine.action(created.id, player.token, payload);
-  assert.equal(f.engine.roomState(created.id).players.length, 1);
+  assert.equal(stored(f.engine.roomState(created.id)).players.length, 1);
   f.engine.rollbackRoom(created.id, before);
   assert.equal(JSON.stringify(f.engine.roomState(created.id)), beforeJson);
   // The failed operation's cached result is gone, so a retry applies again.
   f.engine.action(created.id, player.token, payload);
-  assert.equal(f.engine.roomState(created.id).players.length, 1);
+  assert.equal(stored(f.engine.roomState(created.id)).players.length, 1);
 });
 
 test('engine rollback can remove a room and restore session state', () => {
@@ -141,5 +142,5 @@ test('roomStates map freeze does not block the next command write', () => {
   const player = f.engine.createSession({ role: 'player', name: 'FrozenMapPlayer#1' });
   f.engine.roomStates();
   f.engine.action(created.id, player.token, { type: 'join', seat: 1, revision: 0 });
-  assert.equal(f.engine.roomState(created.id).players.length, 1);
+  assert.equal(stored(f.engine.roomState(created.id)).players.length, 1);
 });

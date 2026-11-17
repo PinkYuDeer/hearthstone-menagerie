@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { stored } from '#test/server/support/room-builder.mjs';
 import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { until } from '#server/engine/rules/kernel/windows.mjs';
@@ -13,14 +14,14 @@ import parrot from '#server/engine/rules/animals/parrot.mjs';
 // C1: approvals establish evidence and timing; animal math consumes these facts.
 // A passive grant has no skills[] row; its real root is the instance projected by
 // the executor (table B: skills[].automatic is deleted, projection is authoritative).
-const use = (g, god = false) => Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+const use = (g, god = false) => Object.values(stored(g.room()).live.ruleProjection?.executionStates ?? {})
   .find(row => row.animalKey === 'hedgehog' && (god ? row.origin === 'symbiosis' : row.origin === 'native'));
 const report = (g, entries, actor = g.judge, grant = use(g)) => {
   // Passive grants carry no skills[] row: name the real grant root by actor type
   // and owner instead of a fabricated skill request id.
   g.action(actor, 'report_skunk_damage', { playerId: grant.subjectId, actorType: grant.origin === 'symbiosis' ? 'god' : 'player',
     ownerId: grant.ownerId, entries });
-  return g.room().current.records.facts.damageClaims.at(-1);
+  return stored(g.room()).facts.damageClaims.at(-1);
 };
 const read = (g, requestId = use(g).useId) => createRoomFacts(g.room()).restrict(['damage'],
   { requestId, subjectId: use(g).subjectId }).observe('damage', until(20), { playerId: use(g).subjectId });
@@ -36,7 +37,7 @@ test('damage physical identity: matching native/copy reports merge; different am
   assert.equal(rows.items.length, 1); assert.equal(rows.items[0].value.damage, 12);
   assert.deepEqual(new Set(rows.refs.map(ref => ref.identity.reportId)), new Set([first.id, second.id]));
   const different = structuredClone(g.room());
-  different.current.records.facts.damageClaims.find(row => row.id === second.id).entries[0].damage = 4;
+  stored(different).facts.damageClaims.find(row => row.id === second.id).entries[0].damage = 4;
   const input = { ...g, room: () => different };
   assert.equal(read(input).items[0].state, 'conflict'); assert.deepEqual(effects(input), []);
 });
@@ -69,7 +70,7 @@ test('damage qualification: approval cannot fill a missing damage amount or phys
   assert.equal(fact.reason, 'damage_timing_missing'); assert.equal(fact.value, null);
   assert.ok(fact.refs.some(ref => ref.identity.reportId === saved.id));
   assert.deepEqual(effects(g), []);
-  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.records.facts.combatEvents, []);
+  assert.deepEqual(g.room(), before); assert.deepEqual(stored(g.room()).facts.combatEvents, []);
 });
 
 test('damage qualification: current God grant → blank approval remains untimed and never invents round nine', () => {
@@ -104,7 +105,7 @@ test('damage qualification: native and God copy → physical facts and pending s
   assert.deepEqual(read(g, native).items.map(row => row.value.gameRound), [2, 9]);
   const approved = effects(g); assert.equal(approved.length, 2);
   const copied = approved.find(row => row.source.origin === 'symbiosis');
-  assert.equal(copied.source.grantUseId, grant); assert.equal(copied.source.ownerId, g.room().roster.god.id);
+  assert.equal(copied.source.grantUseId, grant); assert.equal(copied.source.ownerId, stored(g.room()).god.id);
   assert.equal(copied.source.subjectId, g.ids[0]); assert.equal(copied.round, 9);
   assert.equal(copied.recipient, g.ids[7]); assert.equal(copied.delta, hedgehog.params.penalty);
   assert.deepEqual(new Set(copied.refs.map(ref => ref.identity.reportId).filter(Boolean)), new Set([foreign.id, pending.id]));
@@ -117,7 +118,7 @@ test('damage qualification: native and God copy → physical facts and pending s
 test('damage qualification: physical damage plus approved timed and blank reports → independent facts preserve all source identities', () => {
   const g = publicCombatGame({ picks: { 0: 'hedgehog' } }); g.start(); g.rankings();
   g.action(g.judge, 'record_combat', { killerId: g.ids[7], victimId: g.ids[0], gameRound: 6, damage: 10, lethal: false });
-  const event = g.room().current.records.facts.combatEvents.at(-1);
+  const event = stored(g.room()).facts.combatEvents.at(-1);
   const timed = report(g, [{ killerId: g.ids[7], gameRound: 4, damage: 10 }]);
   const blank = report(g, [{ killerId: g.ids[7] }]);
   const before = structuredClone(g.room()), facts = read(g);

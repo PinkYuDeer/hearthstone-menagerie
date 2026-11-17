@@ -10,18 +10,19 @@ import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { room, ids, at } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const actors = [{ role: 'judge' }, { role: 'player', playerId: 'A' }, { role: 'player', playerId: 'B' }, { role: 'observer' }];
-const scopeFor = (value, number = value.meta.gameNumber) => ({ roomId: value.id, roomRound: number, attemptId: null, gameUuid: 'public-game:' + number });
+const scopeFor = (value, number = stored(value).game) => ({ roomId: value.id, roomRound: number, attemptId: null, gameUuid: 'public-game:' + number });
 function attach(value, repository) {
-  for (const section of value.games ?? []) Object.defineProperty(section, 'observationInputs', {
+  for (const section of stored(value).games ?? []) Object.defineProperty(section, 'observationInputs', {
     value: resolveObservationInputs(value, section, section.number, repository), enumerable: false, configurable: true });
-  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, value.current, value.meta.gameNumber, repository),
+  Object.defineProperty(value, 'observationInputs', { value: resolveObservationInputs(value, stored(value).live, stored(value).game, repository),
     enumerable: false, configurable: true });
   assert.deepEqual(value.observationInputs.diagnostics, []);
   return value;
 }
-function converted(value, repository, { formal = {}, automatic = {}, number = value.meta.gameNumber, section = value.current, tails = [] } = {}) {
+function converted(value, repository, { formal = {}, automatic = {}, number = stored(value).game, section = stored(value).live, tails = [] } = {}) {
   const scope = scopeFor(value, number), transaction = repository.begin(), sources = [];
   const documents = [...Object.entries(automatic).map(([field, original]) => ({ kind: 'legacy_automatic', payload: { scope, field, value: original } })),
     ...Object.entries(formal).map(([field, original]) => ({ kind: 'legacy_unique_formal', payload: { scope, field, value: original } })), ...tails];
@@ -59,11 +60,11 @@ test('converted closed originals render only the old page DTO and preserve the e
     ingestSettlementReviews: [{ id: 'review', playerId: 'A', status: 'pending', key: 'old-review' }],
     formalExecutionPenalties: [{ id: 'penalty', playerId: 'A', authority: 'ingest_auto', active: true, delta: -1 }],
   } });
-  value.current.records.facts.combatClaims.push({ id: 'combat', playerId: 'A', gameRound: 7, damage: 4 });
-  value.current.records.decisions.reportReviews.combatClaims.push({ id: 'combat', status: 'approved', judgeNote: 'real-J' });
-  value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ id: 'execution', playerId: 'A', source: 'judge', details: { upgraded: true } });
-  value.current.records.decisions.observationReviews.ingestSettlementReviews.push({ id: 'review', playerId: 'A', status: 'resolved', note: 'real-J-review' });
-  value.current.records.decisions.executionPenaltyReviews.push({ id: 'penalty', active: false, reviews: [{ note: 'real-J-penalty' }] });
+  stored(value).facts.combatClaims.push({ id: 'combat', playerId: 'A', gameRound: 7, damage: 4 });
+  stored(value).decisions.reportReviews.combatClaims.push({ id: 'combat', status: 'approved', judgeNote: 'real-J' });
+  stored(value).decisions.observationReviews.formalExecutionEvidence.push({ id: 'execution', playerId: 'A', source: 'judge', details: { upgraded: true } });
+  stored(value).decisions.observationReviews.ingestSettlementReviews.push({ id: 'review', playerId: 'A', status: 'resolved', note: 'real-J-review' });
+  stored(value).decisions.executionPenaltyReviews.push({ id: 'penalty', active: false, reviews: [{ note: 'real-J-penalty' }] });
   attach(value, repository); const boundary = value.observationInputs, before = structuredClone(value), originals = structuredClone(documents);
   assert.equal(Object.keys(value).includes('observationInputs'), false);
   for (const actor of actors) {
@@ -94,14 +95,14 @@ test('invalid or foreign unclosed history is never a page fallback; empty source
   for (const actor of actors) { const output = publicRoom(value, actor); assertNoBoundary(output);
     assert.equal(JSON.stringify(output).includes('forbidden-tail'), false); assert.equal(JSON.stringify(output).includes('999'), false); }
   const empty = room(), emptyRepository = createObservationRepository();
-  Object.assign(empty.current.records.observations, { scope: scopeFor(empty) }); attach(empty, emptyRepository);
+  Object.assign(stored(empty).observations, { scope: scopeFor(empty) }); attach(empty, emptyRepository);
   for (const actor of actors) { const output = publicRoom(empty, actor); assertNoBoundary(output); assert.equal(output.formalCompanion, undefined); }
 });
 
 test('archives use their exact selected boundary, not the later current formal or player state', () => {
   const value = room(), repository = createObservationRepository();
-  const archive = { ...structuredClone(value.current), number: 1, confirmedAt: at, results: [], rankings: [] };
-  value.games.push(archive); value.meta.gameNumber = 2;
+  const archive = { ...structuredClone(stored(value).live), number: 1, confirmedAt: at, results: [], rankings: [] };
+  stored(value).games.push(archive); setStored(value, 'game', 2);
   converted(value, repository, { section: archive, number: 1, formal: formal(1), automatic: {
     achievementReports: [{ id: 'old-cap', playerId: 'A', coinCap: 25, authority: 'ingest_auto' }] } });
   const current = formal(2); current.gameClock.gameRound = 19; current.gameNames.A.gameName = 'Later A';
@@ -119,7 +120,7 @@ function apply(value, patch) {
 }
 test('the actual modern sealed writer, real resolver and public read never need a legacy observation bag', () => {
   const value = room(), repository = createObservationRepository(), scope = scopeFor(value);
-  value.players.forEach(player => { player.accountId = 'account:' + player.id; });
+  stored(value).players.forEach(player => { player.accountId = 'account:' + player.id; });
   const sourceId = 'modern-source', reducer = createSourceReducer({ captureId: sourceId, verify: true,
     sourceContext: { gameUuid: scope.gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1, perspectiveOwner: 1,
       isSpectating: false, intervalId: 'modern-interval' } });
@@ -129,9 +130,9 @@ test('the actual modern sealed writer, real resolver and public read never need 
   { seq: 2, kind: 'coin_cap_snapshot', gameRound: 8, phase: 'complete', visibility: 'owner_private', observedAt: at,
     evidence: { eventId: 'modern-cap-proof', ownerPlayerId: 1 }, payload: { playerId: 1, coinCap: 25,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }]);
-  const snapshot = createRuleSnapshot({ context: { ...scope, revision: value.meta.revision, players: value.players,
+  const snapshot = createRuleSnapshot({ context: { ...scope, revision: stored(value).revision, players: stored(value).players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
-  sources: [{ sourceId, accountId: value.players[0].accountId, summary: structuredClone(reducer.getSummary()) }] });
+  sources: [{ sourceId, accountId: stored(value).players[0].accountId, summary: structuredClone(reducer.getSummary()) }] });
   const transaction = repository.begin(), admitted = acceptIngestSnapshot(value, snapshot, { at, id: () => 'real-admission', observationSources: transaction });
   assert.equal(admitted.changed, true); apply(value, admitted.patch); attach(value, transaction);
   apply(value, coinCapEvidencePatch(value, snapshot, { at, id: () => 'real-coin-report' }).patch);

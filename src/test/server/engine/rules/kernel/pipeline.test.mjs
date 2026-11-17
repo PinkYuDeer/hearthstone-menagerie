@@ -1,9 +1,6 @@
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -11,7 +8,6 @@ import { createRuleSet, KERNEL_PARAMS, animalKeyOf } from '#server/engine/rules/
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score, note, constraint, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, from, until, whole } from '#server/engine/rules/kernel/windows.mjs';
@@ -28,10 +24,9 @@ import { publicCombatGame } from '#test/server/engine/rules/support/public-comba
 // Pure kernel/adapter contract inputs: explicit persisted data exercises the
 // boundary, not fabricated reachability. Public action coverage is named below.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...current } = {}, { meta = {}, ...extra } = {}) => observationInputRoom({ id: 'pipeline-room',
-  players: ids.map(id => ({ id })), meta: { gameNumber: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], ...meta }, roster: { god: { id: 'GOD' } }, games: [],
-  current: { records: { decisions: { ...createDecisionRecords(), ...decisions },  declarations: { ...createDeclarationRecords(), uses }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, godAnimalKey },
-    facts: { ...createFactRecords(), physicalPlacements, eliminationRounds }, receipts: createReceiptRecords() }, ...current }, ...extra },
+const saved = ({ picks = { A: 'elephant' }, godAnimalKey = null, uses = [], physicalPlacements = [...ids], eliminationRounds = {}, decisions = {}, automatic = {}, ...live } = {}, { baseScores, ...extra } = {}) => observationInputRoom(buildRoom({ id: 'pipeline-room',
+  players: ids, baseScores, god: { id: 'GOD' }, rulesVersion: '1013', decisions, declarations: { uses }, draft: { picks, godAnimalKey },
+  facts: { physicalPlacements, eliminationRounds }, live, extra }),
   { scope: { roomId: 'pipeline-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -74,7 +69,7 @@ test('pipeline architecture §6 Placement: duplicate persisted player rank → r
 
 test('pipeline Placement contract: invalid score table → reject before partial totals', () => {
   for (const baseScores of [[1], [NaN, 7, 6, 5, 4, 3, 2, 1]])
-    assert.throws(() => pipeline(saved({}, { meta: { baseScores } }), [definition()]), TypeError);
+    assert.throws(() => pipeline(saved({}, { baseScores }), [definition()]), TypeError);
 });
 
 test('elephant catalog 庇护: native rank eight with unknown death → promotion uses immutable placement without unrelated timing gate', () => {
@@ -99,7 +94,7 @@ for (const gameRound of [8, 9])
     const expected = gameRound < rules.KERNEL_PARAMS.symbiosisFirstRound ? 0
       : result.settlement.preview.find(item => item.rank === row.rank - animal.params.promote).baseScore - row.baseScore;
     assert.equal(result.settlement.state, 'ready'); assert.equal(row.skillScore, expected);
-    assert.equal(row.trace[0].actorType, 'god'); assert.equal(row.trace[0].ownerId, input.roster.god.id);
+    assert.equal(row.trace[0].actorType, 'god'); assert.equal(row.trace[0].ownerId, stored(input).god.id);
     assert.equal(row.trace[0].sourceId, 'H');
   });
 
@@ -115,7 +110,7 @@ test('pipeline precision contract: fractional effects, base and adjustment → r
   const portions = [1 / 3, 1 / 7], adjustment = 1 / 11;
   const animal = definition({ emit: activation => ({ effects: portions.map((delta, index) =>
     rules.score(activation, `portion-${index}`, 'A', delta)), needs: [] }) });
-  const result = pipeline(saved({ decisions: { scoreAdjustments: { A: adjustment } } }, { meta: { baseScores: ids.map((_id, index) => 1 / (index + 2)) } }), [animal]);
+  const result = pipeline(saved({ decisions: { scoreAdjustments: { A: adjustment } } }, { baseScores: ids.map((_id, index) => 1 / (index + 2)) }), [animal]);
   const row = person(result), sum = portions.reduce((value, portion) => value + portion, 0);
   assert.equal(row.skillScore, sum); assert.equal(row.skillDelta, sum); assert.equal(row.adjustment, adjustment);
   assert.equal(row.finalScore, row.baseScore + sum + adjustment);
@@ -361,14 +356,14 @@ test('public elephant pipeline: draft/start/rank actions → native effect keeps
   // verifies pipeline wiring rather than claiming their rules are migrated.
   // The God's borrowed ability is a real second instance; give it a neutral
   // definition too, otherwise the kernel correctly reports it as unmigrated.
-  const godRole = rules.animalKeyOf(g.room().current.records.draft.godAnimalKey);
-  const selected = [...new Set([...Object.values(g.room().current.records.draft.picks).map(value => rules.animalKeyOf(value)),
+  const godRole = rules.animalKeyOf(stored(g.room()).draft.godAnimalKey);
+  const selected = [...new Set([...Object.values(stored(g.room()).draft.picks).map(value => rules.animalKeyOf(value)),
     ...(godRole ? [godRole] : [])])];
   const animals = selected.map(key => key === animal.key ? animal : definition({ key, present: { catalogKey: key, formKey: null, texts: {} } }));
   const before = structuredClone(g.room()), result = pipeline(g.room(), animals), target = person(result, g.ids[0]);
   // A passive grant has no fabricated skills[] row; its projected instance root is
   // the real request identity (table B: skills[].automatic deleted, projection kept).
-  const passive = Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+  const passive = Object.values(stored(g.room()).live.ruleProjection?.executionStates ?? {})
     .find(row => row.animalKey === 'elephant' && row.origin === 'native');
   assert.equal(result.settlement.state, 'ready');
   assert.equal(target.skillScore, result.settlement.preview.find(row => row.rank === target.rank - animal.params.promote).baseScore - target.baseScore);

@@ -1,9 +1,6 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
@@ -12,10 +9,16 @@ import { until, whole } from '#server/engine/rules/kernel/windows.mjs';
 // Read-only adapter contract inputs isolate projection propagation from room commands.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const known = value => ({ state: 'known', value, source: 'placement_projection', refs: [] });
-const room = () => (observationInputRoom({ id: 'projected-facts', meta: { gameNumber: 2 }, players: ids.map(id => ({ id })),
-  current: {   records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' }] } }, declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), physicalPlacements: [...ids], eliminationRounds: { B: 12 },
+const room = () => {
+  const built = buildRoom({ id: 'projected-facts', game: 2, players: ids,
+    facts: { physicalPlacements: [...ids], eliminationRounds: { B: 12 },
       combatEvents: [{ id: 'late-kill', killerId: 'C', victimId: 'D', gameRound: 11, lethal: true }],
-      battleClaims: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4 }] }},     combatEvents: [], battleReports: [], damageReports: [] } }, { scope: { roomId: 'projected-facts', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
+      battleClaims: [{ id: 'armor', playerId: 'A', gameRound: 12, metric: 'armored_win', armor: 4 }] },
+    live: { combatEvents: [], battleReports: [], damageReports: [] } });
+  stored(built).decisions.reportReviews.battleClaims.push({ id: 'armor', armorContext: JSON.stringify(['A', 'B', 12]), status: 'approved' });
+  return observationInputRoom(built, { scope: { roomId: 'projected-facts', roomRound: 2, attemptId: null, gameUuid: null },
+    automatic: { combatEvents: [], battleReports: [], damageReports: [] } });
+};
 const projected = (facts, patch = {}) => facts.withProjection({
   placements: ids.map((playerId, index) => ({ playerId, outcome: known(index + 1) })),
   eliminations: [{ playerId: 'C', outcome: known(10) }], terminal: known(12), ...patch });
@@ -44,7 +47,7 @@ test('Placement fact projection: armor nested board/terminal context → stale r
 });
 
 test('Placement fact projection: reports at death boundary remain valid, later observations of either participant do not score', () => {
-  const saved = room(); saved.current.records.facts.combatEvents = [];
+  const saved = room(); stored(saved).facts.combatEvents = [];
   setReportCases(saved, 'battleClaims', [10, 11].map(gameRound => ({
     claim: { id: `battle:${gameRound}`, playerId: 'A', opponentId: 'C', gameRound, outcome: 'win' },
     review: { id: `battle:${gameRound}`, status: 'approved' } })));
@@ -54,8 +57,8 @@ test('Placement fact projection: reports at death boundary remain valid, later o
 });
 
 test('Placement fact projection: rejected ghost death → a later real action revives, retained raw scalar cannot suppress it', () => {
-  const saved = room(); saved.current.records.facts.eliminationRounds = { B: 12, D: 11 };
-  saved.current.records.facts.combatEvents.push({ id: 'real-D', killerId: 'D', victimId: 'E', gameRound: 12, lethal: true });
+  const saved = room(); stored(saved).facts.eliminationRounds = { B: 12, D: 11 };
+  stored(saved).facts.combatEvents.push({ id: 'real-D', killerId: 'D', victimId: 'E', gameRound: 12, lethal: true });
   const facts = createRoomFacts(saved);
   assert.equal(facts.observe('kill', until(12)).items.some(row => row.value.id === 'real-D'), false);
   const cleaned = projected(facts, { eliminations: [{ playerId: 'C', outcome: known(10) },
@@ -73,5 +76,5 @@ test('Placement fact projection: manual damage entry attacker died earlier → n
   const restored = read(projected(facts, { eliminations: [{ playerId: 'C', outcome: known(12) }] }));
   assert.equal(restored.items.length, 1); assert.equal(restored.items[0].value.killerId, 'C');
   assert.equal(restored.items[0].refs[0].identity.reportId, 'damage');
-  assert.equal(saved.current.records.facts.damageClaims[0].entries[0].damage, 10);
+  assert.equal(stored(saved).facts.damageClaims[0].entries[0].damage, 10);
 });

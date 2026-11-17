@@ -5,11 +5,12 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { room, sessions, ids, at } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 import { recruitmentBoard, combatResult, placementEvidence } from '#test/server/support/ingest-animal-evidence.mjs';
 
 function fixture() {
-  const input = room(); input.meta.revision = 10;
-  input.players.forEach(player => { player.accountId = `account-${player.id}`; });
+  const input = setStored(room(), 'revision', 10);
+  stored(input).players.forEach(player => { player.accountId = `account-${player.id}`; });
   let calls = 0, sequence = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
     id: () => `projection-event-${++sequence}`, derive(set, value) { calls++; return deriveScores(set, value); } });
@@ -23,8 +24,8 @@ function seal(input, events) {
     perspectiveOwner: 1, intervalId: 'projection-interval' } });
   reducer.applyBatch(events.map((event, index) => ({ visibility: 'public', observedAt: at, ...event,
     seq: index + 1, evidence: { eventId: `projection-source-${index + 1}`, ...event.evidence } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision: input.meta.revision,
-    attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'projection-game', players: input.players,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: stored(input).game, revision: stored(input).revision,
+    attemptId: stored(input).observations.attempt?.id ?? null, gameUuid: 'projection-game', players: stored(input).players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
 }
@@ -44,7 +45,7 @@ test('sealed companion evidence projects roster/battles into the web room withou
   const snapshot = seal(f.input, events);
   const result = f.engine.reconcileRules('room', snapshot, { roomEvent: roomEvent('projection-event-seal-1') });
   assert.equal(result.changed, true);
-  assert.equal(f.raw().meta.revision, 11);
+  assert.equal(stored(f.raw()).revision, 11);
   const view = f.engine.getRoom('room', 'judge'), formal = view.formalCompanion;
   assert.ok(formal.rosterStatus, 'roster status is projected from the sealed snapshot');
   assert.equal(formal.rosterStatus.gameRound, 8);
@@ -62,19 +63,19 @@ test('sealed companion evidence projects roster/battles into the web room withou
   assert.deepEqual(formal.registrations, []);
   // The display projection is read-only: repeated web reads never bump revision.
   f.engine.getRoom('room', 'judge'); f.engine.getRoom('room', 'player-A'); f.raw();
-  assert.equal(f.raw().meta.revision, 11);
+  assert.equal(stored(f.raw()).revision, 11);
 });
 
 test('a newer sealed companion batch updates the web room with exactly one derivation and revision', () => {
   const f = fixture();
   const first = seal(f.input, [recruitmentBoard(ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0, placement: index + 1 })), 1)]);
   f.engine.reconcileRules('room', first, { roomEvent: roomEvent('projection-event-seal-1') });
-  const calls = f.calls(), revision = f.raw().meta.revision;
+  const calls = f.calls(), revision = stored(f.raw()).revision;
   const secondPlayers = ids.map((_, index) => ({ playerId: index + 1, health: 20, armor: 0, placement: index + 1 }));
   const second = seal(f.input, [recruitmentBoard(secondPlayers, 2), recruitmentBoard(secondPlayers, 3)]);
   f.engine.reconcileRules('room', second, { roomEvent: roomEvent('projection-event-seal-2', 2) });
   assert.equal(f.calls() - calls, 1);
-  assert.equal(f.raw().meta.revision, revision + 1);
+  assert.equal(stored(f.raw()).revision, revision + 1);
   const rows = f.engine.getRoom('room', 'judge').formalCompanion.rosterStatus;
   assert.equal(rows.gameRound, 3);
   assert.equal(rows.players.find(row => row.playerId === 'A').health, 20);

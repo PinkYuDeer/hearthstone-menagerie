@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -79,7 +80,7 @@ test('flamingo 无战斗回合：招募阶段死亡由本局记录淘汰，不�
   const blocked = evaluate(builder);
   assert.equal(blocked.settlement.state, 'blocked');
   assert.ok(blocked.needs.some(row => row.query.kind === 'kill' && row.query.op === 'coverage'));
-  const kinds = new Set(builder.persisted().current.records.facts.entries.filter(row => row.status === 'accepted').map(row => row.kind));
+  const kinds = new Set(stored(builder.persisted()).facts.entries.filter(row => row.status === 'accepted').map(row => row.kind));
   for (const kind of ['kill', 'damage', 'battle.result']) assert.equal(kinds.has(kind), false, kind);
   assert.equal(kinds.has('eliminationRound'), true);
   const covered = coverage(builder, 1, 7, 'closed:7');
@@ -113,7 +114,7 @@ for (const source of ['native', 'copy', 'god']) {
     s.request(source === 'god' ? 'god' : 'A', { targetId: 'D', ...(source === 'copy' ? { mode: 'use' } : {}) },
       { id: 'use:flamingo', stage: 'pre' });
     // 原公共案例中E在第12回合出局；更正基础夹具的第20回合，避免制造矛盾死亡证据。
-    const death = s.input.current.records.facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'E');
+    const death = stored(s.input).facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'E');
     s.revise(death.id, death.key, { gameRound: 12 });
     s.record('kill', { victimId: 'E', gameRound: 12 },
       { killerId: 'D', lethal: true, alivePlayerIds: sourceIds.filter(id => id !== 'E') });

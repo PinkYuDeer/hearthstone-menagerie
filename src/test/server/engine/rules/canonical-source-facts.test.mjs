@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import courage from '#server/engine/rules/facts/battle-courage.mjs';
 import battle from '#server/engine/rules/facts/battle-result.mjs';
 import damage from '#server/engine/rules/facts/damage.mjs';
@@ -33,13 +32,13 @@ const make = (kind, data, { id = 'source', playerId = 'self', gameRound = 10, st
 const battleSource = options => make('battle-report', { metric: 'courage', opponentId: 'opponent',
   selfHealth: 10, opponentHealth: 20, damage: 10 }, options);
 function room(inputs, originals = new Map()) {
-  return { id: scope.roomId, meta: { gameNumber: 1 }, players: [{ id: 'self', seat: 1 }, { id: 'opponent', seat: 2 }],
-    current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations: { scope } } },
-    observationInputs: { scope, sourceInputs: inputs, diagnostics: [], resolveSourceValue(pointer) {
+  const seats = [{ id: 'self', seat: 1 }, { id: 'opponent', seat: 2 }];
+  return buildRoom({ id: scope.roomId, game: 1, players: seats, observations: { scope },
+    extra: { observationInputs: { scope, sourceInputs: inputs, diagnostics: [], resolveSourceValue(pointer) {
       const key = JSON.stringify(pointer);
       if (!originals.has(key)) throw new TypeError('Unclosed source proof');
       return originals.get(key);
-    } } };
+    } } } });
 }
 const readCourage = value => courage.read(value, { playerId: 'self', gameRound: 10 });
 
@@ -61,15 +60,15 @@ for (const [name, state, review, expected] of [
   ['suspended is disputed', { status: 'suspended' }, null, 'conflict'],
 ]) test(name, () => {
   const value = room([battleSource({ state })]);
-  if (review) value.current.records.decisions.reportReviews.battleClaims.push({ id: 'source', status: review });
+  if (review) stored(value).decisions.reportReviews.battleClaims.push({ id: 'source', status: review });
   assert.equal(readCourage(value).state, expected);
 });
 
 test('F remains human and its current input coordinates win without source authority guessing', () => {
   const input = battleSource({ id: 'auto' }), value = room([input]);
-  value.current.records.facts.battleClaims.push({ id: 'human', playerId: 'self', skillRequestId: 'manual-use',
+  stored(value).facts.battleClaims.push({ id: 'human', playerId: 'self', skillRequestId: 'manual-use',
     gameRound: 10, ...input.data, damage: 5 });
-  value.current.records.decisions.reportReviews.battleClaims.push({ id: 'human', status: 'approved' });
+  stored(value).decisions.reportReviews.battleClaims.push({ id: 'human', status: 'approved' });
   const result = readCourage(value);
   assert.equal(result.source, 'human'); assert.equal(result.value.damage, 5);
   assert.deepEqual(result.refs.map(ref => ref.identity), [{ reportId: 'human', requestId: 'manual-use' }]);
@@ -142,7 +141,7 @@ test('physical positions/deaths stay facts while explicit F clears shadow automa
     make('physical-deaths', { eliminationRounds: { opponent: 9 } })]);
   assert.equal(placement.read(value, { playerId: 'self' }).value, 1);
   assert.equal(elimination.read(value, { playerId: 'opponent' }).value, 9);
-  value.current.records.facts.settlementOwnership = { scope, slots: { 1: { authority: 'human', value: null } },
+  stored(value).facts.settlementOwnership = { scope, slots: { 1: { authority: 'human', value: null } },
     placements: { self: { authority: 'human', value: null } }, eliminations: { opponent: { authority: 'human', value: null } } };
   assert.equal(placement.read(value, { playerId: 'self' }).state, 'unknown');
   assert.equal(elimination.read(value, { playerId: 'opponent' }).state, 'unknown');
@@ -151,7 +150,7 @@ test('physical positions/deaths stay facts while explicit F clears shadow automa
 test('accepted board preserves inner qualification leaves and conflicting dead marker', () => {
   const players = Array.from({ length: 8 }, (_, index) => ({ playerId: `p${index}`, place: index + 1, health: 10 })),
     value = room([accepted('board.recruitStart', { gameRound: 10, phase: 'recruit', boundary: 'round_start', players })]);
-  value.players = players.map((player, index) => ({ id: player.playerId, seat: index + 1 }));
+  setStored(value, 'players', players.map((player, index) => ({ id: player.playerId, seat: index + 1 })));
   assert.equal(board.read(value, { gameRound: 10 }).state, 'known');
   players[0].dead = true; assert.equal(board.read(value, { gameRound: 10 }).state, 'conflict');
   value.observationInputs.sourceInputs[0].data.value.gameRound = '10';
@@ -190,7 +189,7 @@ test('clock requires independent exact context/binding/revision measurements', (
 
 test('F same-id source proof attaches without replacing F identity or query key', () => {
   const input = battleSource(), value = room([input]);
-  value.current.records.facts.battleClaims.push({ id: 'source', playerId: 'self', gameRound: 10,
+  stored(value).facts.battleClaims.push({ id: 'source', playerId: 'self', gameRound: 10,
     skillRequestId: 'F-use', ...input.data });
   const record = factRecordRows(value, 'battleClaims')[0];
   assert.deepEqual(sourceRefs(value, record, 'battleReports')[0].identity, { reportId: 'source', requestId: 'F-use' });
@@ -198,11 +197,11 @@ test('F same-id source proof attaches without replacing F identity or query key'
 
 function earlyRoom(inputs, originals) {
   const value = room(inputs, originals), ids = Array.from({ length: 8 }, (_, index) => `p${index}`);
-  value.meta.phase = 'postgame'; value.players = ids.map((id, index) => ({ id, seat: index + 1 }));
-  value.current.records.draft = { rulesVersion: 2, godAnimalKey: 'turtle' };
-  value.current.records.facts.physicalPlacements = ids;
-  value.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 7]));
-  value.current.records.facts.settlementOwnership = { scope,
+  setStored(value, 'phase', 'postgame'); setStored(value, 'players', ids.map((id, index) => ({ id, seat: index + 1 })));
+  stored(value).records.draft = { rulesVersion: 2, godAnimalKey: 'turtle' };
+  stored(value).facts.physicalPlacements = ids;
+  stored(value).facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 7]));
+  stored(value).facts.settlementOwnership = { scope,
     placements: Object.fromEntries(ids.map((id, index) => [id, { authority: 'human', value: index + 1 }])),
     slots: Object.fromEntries(ids.map((id, index) => [index + 1, { authority: 'human', value: id }])),
     eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 7 }])) };
@@ -225,9 +224,9 @@ test('early-end digest uses exact original witness material rather than typed so
     witness = make('execution-assessment', { scopeClaim: { kind: 'unusable' }, terminationStatus: 'approved',
       requirement: { kind: 'other' } }, { gameRound: 7 }),
     originals = new Map([[JSON.stringify(witness.origin), original]]), value = earlyRoom([witness], originals),
-    facts = value.current.records.facts;
+    facts = stored(value).facts;
   const expected = createHash('sha256').update(canonicalText({ scope, rulesVersion: 2,
-    roster: value.players.map(player => player.id), rankings: facts.physicalPlacements, deaths: facts.eliminationRounds,
+    roster: stored(value).players.map(player => player.id), rankings: facts.physicalPlacements, deaths: facts.eliminationRounds,
     ownership: { placements: facts.settlementOwnership.placements, slots: facts.settlementOwnership.slots,
       eliminations: facts.settlementOwnership.eliminations }, generation: 0, knownRound: 0,
     borrowedAnimalKey: 'turtle', godDeclarations: [], records: [original] })).digest('hex');
@@ -242,7 +241,7 @@ test('accepted early-end requires container scope independently from proof scope
     inputs = [make('physical-positions', { placements: ids }), attestation,
       ...ids.flatMap((playerId, index) => [accepted('placement.final', index + 1, { playerId }),
         ...(index ? [accepted('eliminationRound', 7, { playerId })] : [])])], value = room(inputs);
-  value.players = ids.map((id, index) => ({ id, seat: index + 1 }));
+  setStored(value, 'players', ids.map((id, index) => ({ id, seat: index + 1 })));
   assert.equal(acceptedEarlyEnd(value).state, 'known');
   attestation.data.scopeClaim = { kind: 'unscoped' }; assert.equal(acceptedEarlyEnd(value).state, 'unknown');
   attestation.data.scopeClaim = { kind: 'coordinates', value: scope };
@@ -251,7 +250,7 @@ test('accepted early-end requires container scope independently from proof scope
 });
 
 test('hash-only F patches restore exact original presence/value but never stale or unrestricted paths', () => {
-  const value = room([]), facts = value.current.records.facts,
+  const value = room([]), facts = stored(value).facts,
     patch = (path, original, normalized) => ({ path, original, normalized });
   facts.battleClaims.push({ id: 'claim', gameRound: 7, skillRequestId: 'use' });
   facts.signatureOriginals = [
@@ -269,16 +268,16 @@ test('hash-only F patches restore exact original presence/value but never stale 
 });
 
 test('manual early-end keeps prior F numeric/FK hash domain through the single proof-only helper', () => {
-  const value = earlyRoom([]), facts = value.current.records.facts,
+  const value = earlyRoom([]), facts = stored(value).facts,
     patch = (path, original, normalized) => ({ path, original: { present: true, value: original },
       normalized: { present: true, value: normalized } });
   facts.battleClaims.push({ id: 'claim', gameRound: 7, skillRequestId: 'use' });
   facts.signatureOriginals = [patch(['battleClaims', 0, 'gameRound'], '7', 7),
     patch(['eliminationRounds', 'p1'], '7', 7), patch(['settlementOwnership', 'eliminations', 'p1', 'value'], '7', 7)];
-  value.current.records.decisions.reportReviews.battleClaims.push({ id: 'claim', status: 'approved',
+  stored(value).decisions.reportReviews.battleClaims.push({ id: 'claim', status: 'approved',
     sourceEligibility: 'ineligible', ingestCombat: { original: 'preserved audit only' } });
   const signature = factSignatureMaterial(value), expected = createHash('sha256').update(canonicalText({ scope,
-    rulesVersion: 2, roster: value.players.map(player => player.id), rankings: signature.physicalPlacements,
+    rulesVersion: 2, roster: stored(value).players.map(player => player.id), rankings: signature.physicalPlacements,
     deaths: signature.eliminationRounds, ownership: { placements: signature.settlementOwnership.placements,
       slots: signature.settlementOwnership.slots, eliminations: signature.settlementOwnership.eliminations },
     generation: 0, knownRound: 0, borrowedAnimalKey: 'turtle', godDeclarations: [],
@@ -289,7 +288,7 @@ test('manual early-end keeps prior F numeric/FK hash domain through the single p
 });
 
 test('animal-owned signature path restores the exact original leaf without rewriting stored inputs or stale measurements', () => {
-  const value = room([]), facts = value.current.records.facts;
+  const value = room([]), facts = stored(value).facts;
   facts.abilityInputs.push({ id: 'announcement', animalKey: 'koala', registrationId: 'released',
     payload: { observedRound: 4 }, basis: { observedRound: 4 } });
   facts.signatureOriginals = [{ path: ['abilityInputs', 0, 'payload', 'observedRound'],

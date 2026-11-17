@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 function fixture({ forcePostgame = false, weasel = false, incomplete = false } = {}) {
-  const input = room(); input.current.records.facts.physicalPlacements = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
-  if (weasel) input.current.records.draft.picks.A = 'weasel';
+  const input = room(); stored(input).facts.physicalPlacements = incomplete ? [null, ...ids.slice(1, 7)] : [...ids];
+  if (weasel) stored(input).draft.picks.A = 'weasel';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
@@ -23,20 +24,20 @@ function unchanged(f, action, status = 409) {
 
 test('finish without postgame work: previous gate and fresh derivation both allow settlement → eight nonempty results, at most two derivations', () => {
   const f = fixture(), before = f.calls();
-  f.act('finish_game'); assert.equal(f.raw().meta.phase, 'settlement'); assert.equal(f.calls() - before, 2);
-  assert.equal(f.raw().current.skillResults.length, 8); assert.equal(f.raw().current.postgameSkipped, true);
-  assert.equal(f.raw().current.records.decisions.phaseTransitions[0].action, 'finish_game');
+  f.act('finish_game'); assert.equal(stored(f.raw()).phase, 'settlement'); assert.equal(f.calls() - before, 2);
+  assert.equal(stored(f.raw()).live.skillResults.length, 8); assert.equal(stored(f.raw()).live.postgameSkipped, true);
+  assert.equal(stored(f.raw()).decisions.phaseTransitions[0].action, 'finish_game');
   const count = f.calls(), state = f.engine.serialize(); f.engine.getRoom('room', 'judge'); f.engine.getRoom('room');
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), state);
 });
 
 test('postgame declarations: finish enters postgame, real weasel declaration → prepare uses same complete facts and cannot produce empty settlement', () => {
-  const f = fixture({ weasel: true, forcePostgame: true }); f.act('finish_game'); assert.equal(f.raw().meta.phase, 'postgame');
+  const f = fixture({ weasel: true, forcePostgame: true }); f.act('finish_game'); assert.equal(stored(f.raw()).phase, 'postgame');
   f.act('request_skill', { payload: { targetId: 'B' } }, 'player-A');
-  const before = f.calls(); f.act('prepare_settlement'); assert.equal(f.raw().meta.phase, 'settlement');
-  assert.equal(f.calls() - before, 2); assert.equal(f.raw().current.skillResults.length, 8);
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'A').skillScore, 1);
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -1);
+  const before = f.calls(); f.act('prepare_settlement'); assert.equal(stored(f.raw()).phase, 'settlement');
+  assert.equal(f.calls() - before, 2); assert.equal(stored(f.raw()).live.skillResults.length, 8);
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'A').skillScore, 1);
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'B').skillScore, -1);
 });
 
 test('finish blocks missing physical ranks and browser-forged force/phase, all failed transactions retain original records', () => {
@@ -46,15 +47,15 @@ test('finish blocks missing physical ranks and browser-forged force/phase, all f
 });
 
 test('exact postgame opt-out: stale or extra owner list rejected; matching declaration only waiver yields nonempty settlement and preserves receipt identity', () => {
-  const f = fixture({ weasel: true }); f.act('finish_game'); assert.equal(f.raw().meta.phase, 'postgame');
+  const f = fixture({ weasel: true }); f.act('finish_game'); assert.equal(stored(f.raw()).phase, 'postgame');
   unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: [] }));
   unchanged(f, () => f.act('prepare_settlement', { skipPostgamePlayerIds: ['A', 'B'] }));
   f.act('prepare_settlement', { skipPostgamePlayerIds: ['A'] });
-  assert.equal(f.raw().meta.phase, 'settlement'); assert.equal(f.raw().current.skillResults.length, 8);
-  const waived = Object.values(f.raw().current.obligations).find(row => row.kind === 'review'
+  assert.equal(stored(f.raw()).phase, 'settlement'); assert.equal(stored(f.raw()).live.skillResults.length, 8);
+  const waived = Object.values(stored(f.raw()).live.obligations).find(row => row.kind === 'review'
     && row.content?.purpose === 'declaration' && row.content.ownerId === 'A' && row.content.stage === 'post');
   assert.equal(waived.state, 'completed'); assert.equal(waived.receipts[0].actorRole, 'judge');
-  assert.deepEqual(f.raw().current.records.receipts.executionConfirmations ?? [], []);
+  assert.deepEqual(stored(f.raw()).receipts.executionConfirmations ?? [], []);
 });
 
 test('prepare refuses missing skill evidence even when eight placements exist, and a return to postgame revalidates after real correction', () => {
@@ -62,7 +63,7 @@ test('prepare refuses missing skill evidence even when eight placements exist, a
   f.act('rank', { rank: 3, playerId: null });
   unchanged(f, () => f.act('prepare_settlement'));
   f.act('rank', { rank: 3, playerId: 'C' }); f.act('prepare_settlement');
-  assert.equal(f.raw().current.skillResults.length, 8);
+  assert.equal(stored(f.raw()).live.skillResults.length, 8);
 });
 
 
@@ -82,12 +83,12 @@ test('physical finish conflict preserves contradictory rank and timing records, 
   ]);
   assert.equal(f.engine.getRoom('room', 'player-A').current.physicalConflicts, undefined);
   assert.equal(f.engine.getRoom('room').current.physicalConflicts, undefined);
-  assert.deepEqual(f.raw().current.records.facts.eliminationRounds, { B: 12, C: 20 });
+  assert.deepEqual(stored(f.raw()).facts.eliminationRounds, { B: 12, C: 20 });
   unchanged(f, () => f.act('finish_game'));
   f.act('set_elimination_round', { playerId: 'C', gameRound: 12 });
   assert.equal(f.engine.getRoom('room', 'judge').current.physicalConflicts, undefined);
   f.act('finish_game');
-  assert.equal(f.raw().meta.phase, 'postgame');
+  assert.equal(stored(f.raw()).phase, 'postgame');
 });
 
 test('canonical manual facts cannot bypass the physical finish or archive gate', () => {
@@ -95,7 +96,7 @@ test('canonical manual facts cannot bypass the physical finish or archive gate',
   f.act('finish_game');
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: 'A' },
     value: { gameRound: 14 }, operationId: 'winner-recorded-dead-001' });
-  const fact = f.raw().current.records.facts.entries.find(row => row.kind === 'eliminationRound');
+  const fact = stored(f.raw()).facts.entries.find(row => row.kind === 'eliminationRound');
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'winner_eliminated', playerId: 'A', rank: 1, gameRound: 14 }]);
   const sources = f.engine.getRoom('room', 'judge').current.physicalConflicts[0].registrations;
@@ -108,5 +109,5 @@ test('canonical manual facts cannot bypass the physical finish or archive gate',
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.physicalConflicts.map(({ registrations, ...value }) => value),
     [{ code: 'elimination_after_terminal', playerId: 'C', rank: 3, gameRound: 21, terminalRound: 20 }]);
   unchanged(f, () => f.act('confirm_settlement'));
-  assert.deepEqual(f.raw().games, []);
+  assert.deepEqual(stored(f.raw()).games, []);
 });

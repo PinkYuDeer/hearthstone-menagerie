@@ -1,4 +1,5 @@
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
@@ -50,9 +51,10 @@ class OwnedScenario extends RuleScenario {
     const use = declarationUses(this.input).find(row => row.id === data.id);
     if (!use) throw new RangeError('Unknown declaration');
     const god = use.actorType === 'god', ownerId = god ? use.ownerId : use.playerId;
-    const token = `self-test-owner:${ownerId}`, name = god ? ownerId : this.input.players.find(row => row.id === ownerId).name;
-    const room = { ...this.input, meta: { ...this.input.meta, phase: 'pregame' }, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
-      players: this.input.players.map(row => row.id === ownerId ? { ...row, sessionToken: token } : row) };
+    const view = stored(this.input);
+    const token = `self-test-owner:${ownerId}`, name = god ? ownerId : view.players.find(row => row.id === ownerId).name;
+    const room = withStored(this.input, { phase: 'pregame', ...(god ? { god: { ...view.god, name } } : {}),
+      players: view.players.map(row => row.id === ownerId ? { ...row, sessionToken: token } : row) });
     let sequence = 0;
     const ctx = { actor: { role: god ? 'judge' : 'player', id: ownerId }, at: this.at,
       session: { role: god ? 'judge' : 'player', token, name }, id: () => `${data.operationId}:${++sequence}` };
@@ -137,7 +139,7 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   assert.equal(built.records.declarations.uses.length, 1);
   assert.equal(built.instances.filter(row => row.animalKey === 'dog').length, 2);
   assert.equal(runPipeline(built).activations.filter(row => row.instance.animalKey === 'dog').every(row => row.use === null), true);
-  assert.equal(before.current.records.decisions.declarationReviews.length, 1);
+  assert.equal(stored(before).decisions.declarationReviews.length, 1);
   // A copied passive grant cannot own dice. Only an actual random declaration creates this lock.
   const lockedRules = ruleSet(koi);
   const locked = scenario({ ruleSet: lockedRules }).players(roster).pick('A', 'koi')
@@ -145,28 +147,28 @@ test('animal-kit architecture §15.6: same operation replay → declarations loc
   const lockedBefore = locked.persisted(); locked.replay();
   assert.deepEqual(locked.persisted(), lockedBefore);
   assert.equal(locked.build(lockedRules).records.declarations.diceRolls.length, 1);
-  assert.deepEqual(lockedBefore.current.records.declarations.diceRolls.map(row => row.dice), [[1, 2]]);
+  assert.deepEqual(stored(lockedBefore).declarations.diceRolls.map(row => row.dice), [[1, 2]]);
   assert.throws(() => fixture.request('B', { mode: 'copy', targetId: 'A' }, { id: 'another-copy', stage: 'pre' }));
   assert.throws(() => scenario({ ruleSet: null }).players(roster).pick('A', 'dog').request('A'), TypeError);
   const boundRules = ruleSet(animal(), [parrot]), commandDefinitions = [], judges = [{ id: 'fixture-judge', name: 'Judge' }];
-  assert.equal(Object.hasOwn(fixture.input, 'roster'), false);
+  assert.equal(stored(fixture.input).judges, undefined);
   const bound = scenario({ ruleSet: boundRules, commandDefinitions, judges }).players(roster).pick('A', 'dog').pick('B', 'parrot');
-  assert.deepEqual(bound.input.roster.judges, judges);
-  assert.notEqual(bound.input.roster.judges, judges); assert.notEqual(bound.input.roster.judges[0], judges[0]);
+  assert.deepEqual(stored(bound.input).judges, judges);
+  assert.notEqual(stored(bound.input).judges, judges); assert.notEqual(stored(bound.input).judges[0], judges[0]);
   const cloned = bound.clone();
-  assert.deepEqual(cloned.input.roster.judges, judges); assert.notEqual(cloned.input.roster.judges, bound.input.roster.judges);
+  assert.deepEqual(stored(cloned.input).judges, judges); assert.notEqual(stored(cloned.input).judges, stored(bound.input).judges);
   const replacement = [{ id: 'replacement-judge' }], branched = bound.clone({ judges: replacement });
-  assert.deepEqual(branched.input.roster.judges, replacement); assert.notEqual(branched.input.roster.judges, replacement);
-  assert.deepEqual(bound.input.roster.judges, judges);
-  assert.deepEqual(bound.clone({ judges: [] }).input.roster.judges, []);
-  assert.equal(Object.hasOwn(fixture.clone().input, 'roster'), false);
+  assert.deepEqual(stored(branched.input).judges, replacement); assert.notEqual(stored(branched.input).judges, replacement);
+  assert.deepEqual(stored(bound.input).judges, judges);
+  assert.deepEqual(stored(bound.clone({ judges: [] }).input).judges, []);
+  assert.equal(stored(fixture.clone().input).judges, undefined);
   assert.equal(cloned.ruleSet, boundRules);
   assert.equal(cloned.commandDefinitions, commandDefinitions);
   cloned.request('B', { mode: 'copy', targetId: 'A' }, { id: 'bound-copy', stage: 'pre' });
-  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].status, 'approved');
-  assert.equal(cloned.persisted().current.records.decisions.declarationReviews[0].reviewAuthority, 'system');
-  assert.equal(Object.hasOwn(cloned.persisted().current.records.decisions.declarationReviews[0], 'autoAccepted'), false);
-  assert.deepEqual(bound.persisted().current.records.decisions.declarationReviews, []);
+  assert.equal(stored(cloned.persisted()).decisions.declarationReviews[0].status, 'approved');
+  assert.equal(stored(cloned.persisted()).decisions.declarationReviews[0].reviewAuthority, 'system');
+  assert.equal(Object.hasOwn(stored(cloned.persisted()).decisions.declarationReviews[0], 'autoAccepted'), false);
+  assert.deepEqual(stored(bound.persisted()).decisions.declarationReviews, []);
   assert.throws(() => cloned.command('not-injected', {}), RangeError);
 });
 
@@ -218,7 +220,7 @@ test('animal-kit architecture §15.6: fact withdrawal removes active input → r
   const result = runPipeline(fixture.build(ruleSet(animal())));
   assert.equal(result.settlement.state, 'blocked');
   assert.equal(result.needs.some(row => row.query.kind === 'kill'), true);
-  assert.equal(fixture.persisted().current.records.facts.entries.filter(row => row.kind === 'kill' && row.status === 'withdrawn').length, 2);
+  assert.equal(stored(fixture.persisted()).facts.entries.filter(row => row.kind === 'kill' && row.status === 'withdrawn').length, 2);
 });
 
 test('animal-kit architecture §15.6: fact removal → observations and closure are independent production sources', () => {
@@ -305,7 +307,7 @@ test('animal-kit architecture §15.6: duplicate human observations reject and co
   const built = fixture.build(ruleSet(animal()));
   const result = built.facts.get('kill', { victimId: 'G', gameRound: 10 });
   assert.equal(result.state, 'known'); assert.equal(result.value.killerId, 'D');
-  const corrected = fixture.persisted().current.records.facts.entries.find(row => row.id === 'hit-b');
+  const corrected = stored(fixture.persisted()).facts.entries.find(row => row.id === 'hit-b');
   assert.equal(corrected.history.length, 2);
   assert.deepEqual(corrected.history.map(row => row.value.killerId), ['A', 'D']);
   assert.ok(result.refs.some(row => row.identity.factId === 'hit-b' && row.identity.version === 2));

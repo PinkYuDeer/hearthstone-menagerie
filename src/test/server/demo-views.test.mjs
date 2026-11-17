@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { driver } from '#test/server/support/demo-views.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 /** The three assertions the retired pufferfish caches used to support:
  * the demo records the physical next-recruit board, every physical death is
@@ -14,7 +15,7 @@ function assertPufferBoard(view, rawRoom) {
     && Number.isFinite(row.effectiveFromRound) && Array.isArray(row.targetIds));
   if (!notice) return false;
   const deathRound = notice.effectiveFromRound;
-  const physical = (rawRoom.current.ruleProjection?.physicalEliminations ?? [])
+  const physical = (stored(rawRoom).live.ruleProjection?.physicalEliminations ?? [])
     .find(row => row.playerId === notice.sourceId);
   assert.equal(physical?.outcome?.value, deathRound, 'the death round is the recorded physical elimination round');
   const board = (view.current.ruleFacts ?? []).find(fact => fact.kind === 'board.recruitStart'
@@ -41,22 +42,22 @@ test('G18 demo public driver → three archived rounds including postgame checks
   f.act('advance');
   let visitedPostgame = false, checkedPufferBoard = false, steps = 0;
   for (; steps < 600; steps++) {
-    const current = f.raw();
-    if (current.meta.phase === 'finished') break;
-    if (current.meta.phase === 'postgame') visitedPostgame = true;
+    const current = f.raw(), room = stored(current);
+    if (room.phase === 'finished') break;
+    if (room.phase === 'postgame') visitedPostgame = true;
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no demo plan at ${current.meta.gameNumber}:${current.meta.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no demo plan at ${room.game}:${room.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
     const settled = f.raw();
-    if (settled.meta.phase === 'settlement') {
-      assert.equal(settled.current.skillResults.length, 8);
+    if (stored(settled).phase === 'settlement') {
+      assert.equal(stored(settled).live.skillResults.length, 8);
       checkedPufferBoard ||= assertPufferBoard(f.view(), settled);
     }
   }
   const view = f.view();
-  const finished = f.raw();
+  const finished = stored(f.raw());
   assert.equal(view.phase, 'finished');
   assert.equal(view.rounds.length, 3);
   assert.equal(visitedPostgame, true);
@@ -74,7 +75,7 @@ test('G18 demo public driver → three archived rounds including postgame checks
   assert.ok(view.rounds[0].god.manualBinding, 'first-round binding is the demo referee fallback record');
   assert.equal(view.rounds[1].god.manualBinding, null, 'later rounds bind automatically without a manual record');
   assert.equal(view.rounds[2].god.manualBinding, null);
-  assert.equal(finished.current.god.boundPlayerId, view.rounds.at(-1).god.boundPlayerId,
+  assert.equal(finished.binding.boundPlayerId, view.rounds.at(-1).god.boundPlayerId,
     'the finished derivation reads the archived binding');
 
   assert.deepEqual(f.engine.getRoom(real.id), real);

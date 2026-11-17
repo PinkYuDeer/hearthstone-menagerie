@@ -6,18 +6,19 @@ import assert from 'node:assert/strict';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { setup, room, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Executor integration boundary: authored existing declarations are inputs;
 // every registration, approval, correction and withdrawal uses the public action.
 function state(animals = {}, options = {}) {
   const input = room(options);
-  for (const [id, animalKey] of Object.entries(animals)) input.current.records.draft.picks[id] = animalKey;
+  for (const [id, animalKey] of Object.entries(animals)) stored(input).draft.picks[id] = animalKey;
   return input;
 }
 function use(input, id, animalKey, payload) {
-  input.current.records.draft.picks[id] = animalKey;
-  input.current.records.declarations.uses.push(submittedUse({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', animalKey: animalKey, payload: payload, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', reviewAuthority: 'human', approvedAt: at, judgeUpdates: [] });
+  stored(input).draft.picks[id] = animalKey;
+  stored(input).declarations.uses.push(submittedUse({ id: `${animalKey}-${id}`, playerId: id, kind: 'use', animalKey: animalKey, payload: payload, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', reviewAuthority: 'human', approvedAt: at, judgeUpdates: [] });
   return `${animalKey}-${id}`;
 }
 const start = (input, options = {}) => setup(PLAYING_COMBAT_COMMANDS, options, input);
@@ -93,7 +94,7 @@ test('combat direct removal: preserve explicit audit tombstone without active ev
     const input = state(), observationRepository = createObservationRepository();
     if (automatic) authorAutomaticField(input, 'combatEvents', [{ id: 'original-auto-combat', ...combat, authority: 'ingest_auto',
       source: 'companion', ingestCombat: { authority: 'ingest_auto', state: 'active' } }],
-    { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null }, observationRepository);
+    { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid: null }, observationRepository);
     const f = start(input, { observationRepository }); if (!automatic) f.act('record_combat', combat);
     const event = view(f).current.combatEvents[0];
     oneDerive(f, 'remove_combat', { eventId: event.id });
@@ -101,7 +102,7 @@ test('combat direct removal: preserve explicit audit tombstone without active ev
     assert.equal(current.combatEvents.length, 0); assert.equal(audit.status, 'withdrawn');
     assert.equal(audit.sourceType, 'directCombatWithdrawal'); assert.equal(audit.directEventId, event.id);
     assert.deepEqual(audit.eventSnapshot, event); assert.equal(audit.eventId, null);
-    const claims = snapshot(f).current.records.facts.combatClaims;
+    const claims = stored(snapshot(f)).facts.combatClaims;
     if (automatic) assert.deepEqual(claims, []);
     else assert.deepEqual(claims[0].eventSnapshot.id, event.id);
   }
@@ -133,7 +134,7 @@ test('dog passive: physical survival report → no pseudo use, false observation
   const f = start(state({ A: 'dog' }));
   oneDerive(f, 'record_skill_battle', { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true }, 'player-A');
   const report = view(f).current.battleReports[0];
-  assert.equal(report.skillRequestId, null); assert.equal(snapshot(f).current.records.decisions.declarationReviews.length, 0);
+  assert.equal(report.skillRequestId, null); assert.equal(stored(snapshot(f)).decisions.declarationReviews.length, 0);
   oneDerive(f, 'resolve_skill_battle', { reportId: report.id, approved: true });
   const fact = createRoomFacts(snapshot(f)).get('survival.killable', { playerId: 'A', gameRound: 4 });
   assert.equal(fact.state, 'known'); assert.equal(fact.value.killable, false); assert.equal(fact.value.hasIceBlock, true);
@@ -141,7 +142,7 @@ test('dog passive: physical survival report → no pseudo use, false observation
 
 test('rooster passive: raw courage measurements and terminal armor → no declaration or execution receipt invented', () => {
   const input = state({ A: 'rooster' }, { phase: 'postgame' });
-  input.current.records.facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  stored(input).facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
   const f = start(input);
   oneDerive(f, 'record_skill_battle', { playerId: 'A', metric: 'courage', opponentId: 'C', gameRound: 8,
@@ -174,7 +175,7 @@ test('D6 peacock/owl: reports after terminal remain approved raw evidence → no
   for (const animalKey of ['peacock', 'owl']) {
     const input = state(), requestId = use(input, 'A', animalKey, animalKey === 'peacock'
       ? { gameRounds: [4, 5, 6], tribes: ['野兽'] } : { gameRound: 6 });
-    input.current.records.facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+    stored(input).facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: animalKey === 'peacock' ? 3 : 6 });
     const f = start(input), fields = animalKey === 'peacock'
       ? { gameRound: 4, tribes: ['野兽'], selfCount: 2, opponentCount: 2 }
@@ -184,22 +185,22 @@ test('D6 peacock/owl: reports after terminal remain approved raw evidence → no
     oneDerive(f, 'resolve_skill_battle', { reportId, approved: true });
     const before = snapshot(f), report = view(f).current.battleReports[0];
     assert.equal(report.status, 'approved'); assert.equal(report.gameRound, fields.gameRound);
-    assert.equal(before.current.skillTrace.some(row => row.requestId === requestId && row.delta !== 0), false);
-    assert.equal(before.current.skillResults.find(row => row.playerId === 'A')?.skillDelta ?? 0, 0);
+    assert.equal(stored(before).live.skillTrace.some(row => row.requestId === requestId && row.delta !== 0), false);
+    assert.equal(stored(before).live.skillResults.find(row => row.playerId === 'A')?.skillDelta ?? 0, 0);
     const saved = f.engine.serialize();
-    saved.rooms.room.current.records.facts.entries.find(row => row.kind === 'game.terminal').value.gameRound = fields.gameRound;
+    stored(saved.rooms.room).facts.entries.find(row => row.kind === 'game.terminal').value.gameRound = fields.gameRound;
     f.engine.restore(saved);
     const corrected = snapshot(f);
     assert.deepEqual(view(f).current.battleReports[0], report);
-    assert.ok(corrected.current.skillTrace.some(row => row.requestId === requestId && row.delta > 0));
+    assert.ok(stored(corrected).live.skillTrace.some(row => row.requestId === requestId && row.delta > 0));
   }
 });
 
 function godPassive(animalKey, native = 'turtle') {
   const input = state({ A: native });
-  input.roster.god = { id: 'GOD', name: 'Judge', animalKey: animalKey };
-  input.current.records.draft.godAnimalKey = animalKey;
-  input.current.records.decisions.godBinding = { playerId: 'A', gameRound: 8,
+  setStored(input, 'god', { id: 'GOD', name: 'Judge', animalKey: animalKey });
+  stored(input).draft.godAnimalKey = animalKey;
+  stored(input).decisions.godBinding = { playerId: 'A', gameRound: 8,
     alivePlayerIds: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] };
   return input;
 }
@@ -229,17 +230,17 @@ test('passive native/copy/God choices: ambiguous eligible grants require explici
   assert.equal(view(f).current.battleReports[0].ownerId, 'GOD');
   oneDerive(f, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
   assert.equal(view(f).current.battleReports[1].ownerId, 'A');
-  assert.deepEqual(snapshot(f).current.records.decisions.declarationReviews, []);
+  assert.deepEqual(stored(snapshot(f)).decisions.declarationReviews, []);
   const copied = godPassive('rooster', 'parrot');
-  copied.current.records.draft.picks.B = 'dog';
-  copied.current.records.declarations.uses.push(submittedUse({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'dog' } }));
-  copied.current.records.decisions.declarationReviews.push({ id: 'copy-dog', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
+  stored(copied).draft.picks.B = 'dog';
+  stored(copied).declarations.uses.push(submittedUse({ id: 'copy-dog', playerId: 'A', animalKey: 'parrot', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'dog' } }));
+  stored(copied).decisions.declarationReviews.push({ id: 'copy-dog', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   const g = start(copied);
   unchanged(g, () => g.act('record_skill_battle', fields), /明确|多个|歧义/);
   oneDerive(g, 'record_skill_battle', { ...fields, actorType: 'player', ownerId: 'A' }, 'player-A');
   assert.equal(view(g).current.battleReports[0].ownerId, 'A');
   assert.equal(view(g).current.battleReports[0].skillRequestId, null);
-  assert.equal(snapshot(g).current.records.decisions.declarationReviews.length, 1);
+  assert.equal(stored(snapshot(g)).decisions.declarationReviews.length, 1);
 });
 
 test('registration combat hooks: declared subject/target relations and original settlement phase gates stay authoritative', () => {
@@ -274,7 +275,7 @@ test('registration schema and hooks: optional omissions remain absent, ignored f
   unchanged(dog, () => dog.act('record_skill_battle', { opponentId: 'C', gameRound: 5,
     killable: 'true', survived: true }, 'player-A'), { status: 400 });
   const input = state({ A: 'rooster' }, { phase: 'postgame' });
-  input.current.records.facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  stored(input).facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
   const rooster = start(input);
   unchanged(rooster, () => rooster.act('record_skill_battle', { playerId: 'A', metric: 'armored_win', gameRound: 11,
@@ -305,7 +306,7 @@ test('confirmed selection: passive measurements use the effective native form, n
   const fields = { opponentId: 'B', gameRound: 4, killable: false, survived: true, hasIceBlock: true };
   for (const status of ['pending', 'confirmed']) {
     const input = state({ A: 'chameleon' });
-    input.current.records.draft.abilitySelections = { A: { ...selected, status } };
+    stored(input).draft.abilitySelections = { A: { ...selected, status } };
     const f = start(input);
     if (status === 'pending') {
       unchanged(f, () => f.act('record_skill_battle', fields, 'player-A'), /本人有效/);
@@ -314,7 +315,7 @@ test('confirmed selection: passive measurements use the effective native form, n
     oneDerive(f, 'record_skill_battle', fields, 'player-A');
     const current = view(f).current;
     assert.equal(current.battleReports[0].animalKey, 'dog');
-    assert.equal(snapshot(f).current.records.draft.picks.A, 'chameleon');
+    assert.equal(stored(snapshot(f)).draft.picks.A, 'chameleon');
     assert.equal(current.skills.length, 0);
     unchanged(f, () => f.act('record_skill_battle', { ...fields, gameRound: 5, playerId: 'A' }, 'player-B'), /自己/);
   }
@@ -322,10 +323,10 @@ test('confirmed selection: passive measurements use the effective native form, n
 
 test('confirmed God selection: only judge may register the bound passive source with its original owner', () => {
   const input = state({ A: 'mouse' });
-  input.roster.god = { id: 'J', name: 'Judge' };
-  input.current.records.draft.godAnimalKey = 'chameleon';
-  input.current.records.decisions.godBinding = { playerId: 'A' };
-  input.current.records.draft.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
+  setStored(input, 'god', { id: 'J', name: 'Judge' });
+  stored(input).draft.godAnimalKey = 'chameleon';
+  stored(input).decisions.godBinding = { playerId: 'A' };
+  stored(input).draft.abilitySelections = { J: { animalKey: 'chameleon', actorType: 'god', options: ['dog', 'deer', 'parrot'],
     chosenAnimalKey: 'dog', status: 'confirmed', history: [] } };
   const f = start(input), fields = { playerId: 'A', actorType: 'god', ownerId: 'J', opponentId: 'B', gameRound: 9,
     killable: true, survived: true, hasIceBlock: false };
@@ -333,6 +334,6 @@ test('confirmed God selection: only judge may register the bound passive source 
   oneDerive(f, 'record_skill_battle', fields);
   const report = view(f).current.battleReports[0];
   assert.equal(report.animalKey, 'dog'); assert.equal(report.actorType, 'god'); assert.equal(report.ownerId, 'J');
-  assert.equal(snapshot(f).current.records.draft.godAnimalKey, 'chameleon');
-  assert.equal(snapshot(f).current.records.decisions.declarationReviews.length, 0);
+  assert.equal(stored(snapshot(f)).draft.godAnimalKey, 'chameleon');
+  assert.equal(stored(snapshot(f)).decisions.declarationReviews.length, 0);
 });

@@ -10,7 +10,7 @@ const setup = () => extractionScenario('deer-playing');
 test('R1.5 全员初甲：只取真实第一招募原子帧，不依赖苍鹰或其他能力声明', () => {
   const s = setup(); apply(s, [frame()]);
   assert.equal(fact(s).state, 'known');
-  assert.deepEqual(fact(s).value, Object.fromEntries(s.room.players.map((player, index) => [player.id, index])));
+  assert.deepEqual(fact(s).value, Object.fromEntries(s.stored().players.map((player, index) => [player.id, index])));
   assert.equal(fact(s, { playerId: s.id(0) }).value, 0);
   assert.equal(fact(s).refs.length, 1);
   assert.equal(roomFacts(s).observe('armor.initial', whole()).value.length, 1);

@@ -1,15 +1,11 @@
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { setObservationRecords } from '#test/server/support/observation-fixtures.mjs';
 import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { appendReportCase, setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -19,15 +15,15 @@ import { FACT_DEFINITIONS, defineFact, createRoomFacts, buildRoomTimeline, KERNE
 // Pure adapter unit fixtures: persisted fields are the input contract under test.
 const ids = Array.from({ length: 8 }, (_, index) => `p${index + 1}`);
 function room() {
-  return observationInputRoom({ id: 'fact-room', meta: { phase: 'postgame', gameNumber: 2 }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    current: { records: { receipts: createReceiptRecords(), observations: { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }),
-      picks: Object.fromEntries(ids.map(id => [id, 'deer'])) } , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {} }},
-        combatEvents: [], battleReports: [], damageReports: [],
-      formalExecutionEvidence: [], formalUpgradeAssessments: [] } }, { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] }, formal: { upgradeAssessments: [] } });
+  return observationInputRoom(buildRoom({ id: 'fact-room', phase: 'postgame', game: 2, players: ids.map((id, index) => ({ id, seat: index + 1 })),
+    observations: { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null } }, rulesVersion: '1013', draft: {
+      picks: Object.fromEntries(ids.map(id => [id, 'deer'])) }, facts: { physicalPlacements: [], eliminationRounds: {} },
+    live: { combatEvents: [], battleReports: [], damageReports: [],
+      formalExecutionEvidence: [], formalUpgradeAssessments: [] } }), { scope: { roomId: 'fact-room', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] }, formal: { upgradeAssessments: [] } });
 }
-const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
-const board = () => ({ gameRound: 4, phase: 'recruit', boundary: 'round_start',
-  players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 - index })) });
+const scope = value => ({ roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null });
+const boardRows = () => ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 - index }));
+const board = () => ({ gameRound: 4, phase: 'recruit', boundary: 'round_start', players: boardRows() });
 const accepted = (value, content) => ({ scope: scope(value), value: content, status: 'accepted', authority: 'ingest_auto',
   eventId: 'event', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 });
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
@@ -46,58 +42,58 @@ function withdrawLion(value, record) {
 
 function samples() {
   return [
-    ['placement.final', { playerId: 'p1' }, value => { value.current.records.facts.physicalPlacements = ['p1']; }, value => { value.current.records.facts.physicalPlacements = ['p1', 'p1']; }],
-    ['eliminationRound', { playerId: 'p1' }, value => { value.current.records.facts.eliminationRounds.p1 = 4; }, value => { value.current.records.facts.eliminationRounds.p1 = 0; }],
+    ['placement.final', { playerId: 'p1' }, value => { stored(value).facts.physicalPlacements = ['p1']; }, value => { stored(value).facts.physicalPlacements = ['p1', 'p1']; }],
+    ['eliminationRound', { playerId: 'p1' }, value => { stored(value).facts.eliminationRounds.p1 = 4; }, value => { stored(value).facts.eliminationRounds.p1 = 0; }],
     ['kill', { id: 'kill' }, value => { appendReportCase(value, 'combatEvents', { claim: { id: 'kill', killerId: 'p2', victimId: 'p1', gameRound: 4 }, review: { id: 'kill' } }); },
-      value => { appendReportCase(value, 'combatEvents', { claim: { id: value.current.records.facts.combatEvents[0].id, ...value.current.records.facts.combatEvents[0], killerId: 'p3' }, review: { id: value.current.records.facts.combatEvents[0].id } }); }],
-    ['damage', { reportId: 'damage' }, value => { appendReportCase(value, 'damageClaims', { claim: { id: 'damage', playerId: 'p1', entries: [{ gameRound: 4, killerId: 'p2', damage: 10 }] }, review: { id: 'damage', status: 'approved' } }); }, value => { value.current.records.decisions.reportReviews.damageClaims[0].status = 'conflict'; }],
-    ['battle.result', { id: 'battle' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'battle', playerId: 'p1', opponentId: 'p2', gameRound: 4, outcome: 'tie' }, review: { id: 'battle', status: 'approved' } }); }, value => { value.current.records.decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
+      value => { appendReportCase(value, 'combatEvents', { claim: { id: stored(value).facts.combatEvents[0].id, ...stored(value).facts.combatEvents[0], killerId: 'p3' }, review: { id: stored(value).facts.combatEvents[0].id } }); }],
+    ['damage', { reportId: 'damage' }, value => { appendReportCase(value, 'damageClaims', { claim: { id: 'damage', playerId: 'p1', entries: [{ gameRound: 4, killerId: 'p2', damage: 10 }] }, review: { id: 'damage', status: 'approved' } }); }, value => { stored(value).decisions.reportReviews.damageClaims[0].status = 'conflict'; }],
+    ['battle.result', { id: 'battle' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'battle', playerId: 'p1', opponentId: 'p2', gameRound: 4, outcome: 'tie' }, review: { id: 'battle', status: 'approved' } }); }, value => { stored(value).decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
     ['opponent.actual', { id: 'battle' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'battle', playerId: 'p1', opponentId: 'p2', gameRound: 4 }, review: { id: 'battle', status: 'approved' } }); },
-      value => { value.current.records.decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
+      value => { stored(value).decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
     ['board.recruitStart', { gameRound: 4 }, value => { authorAutomaticField(value, 'ingestSettlementLedger',
       { scope: scope(value), acceptedFacts: { roundStartBoards: { 4: accepted(value, board()) } } }); },
     value => { const original = sourcesOf(value, 'accepted-physical')[0].origin.source;
       const ledger = structuredClone(sourceValue(value, { source: original, path: ['payload', 'value'] }));
       ledger.acceptedFacts.roundStartBoards[4].dispute = { reason: 'source_conflict' };
       authorAutomaticField(value, 'ingestSettlementLedger', ledger); }],
-    ['armor.initial', {}, value => { value.current.records.facts.entries = [{ id: 'armor', kind: 'armor.initial', status: 'accepted',
+    ['armor.initial', {}, value => { stored(value).facts.entries = [{ id: 'armor', kind: 'armor.initial', status: 'accepted',
       scope: scope(value), version: 1, key: {}, value: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 0])) } }]; },
-    value => { value.current.records.facts.entries.push({ ...value.current.records.facts.entries[0], id: 'other-armor',
+    value => { stored(value).facts.entries.push({ ...stored(value).facts.entries[0], id: 'other-armor',
       value: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 1])) } }); }],
     ['armor.terminal', { id: 'armor' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'armor', playerId: 'p1', gameRound: 4, metric: 'armored_win', armor: 0 }, review: { id: 'armor', status: 'approved' } }); },
-      value => { value.current.records.decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
-    ['survival.killable', { id: 'survival' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'survival', playerId: 'p1', metric: 'survival', opponentId: 'p2', gameRound: 4, killable: true, survived: true, hasIceBlock: false }, review: { id: 'survival', status: 'approved' } }); }, value => { value.current.records.decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
+      value => { stored(value).decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
+    ['survival.killable', { id: 'survival' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'survival', playerId: 'p1', metric: 'survival', opponentId: 'p2', gameRound: 4, killable: true, survived: true, hasIceBlock: false }, review: { id: 'survival', status: 'approved' } }); }, value => { stored(value).decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
     ['tribe.count', { id: 'tribe' }, value => { appendReportCase(value, 'battleClaims', { claim: { id: 'tribe', playerId: 'p1', opponentId: 'p2', gameRound: 4, tribes: ['野兽'], selfCount: 0, opponentCount: 2 }, review: { id: 'tribe', status: 'approved' } }); },
-      value => { value.current.records.decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
-    ['tavern.upgrade', { requestId: 'upgrade' }, value => { value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'upgrade', playerId: 'p1', gameRound: 4,
+      value => { stored(value).decisions.reportReviews.battleClaims[0].status = 'conflict'; }],
+    ['tavern.upgrade', { requestId: 'upgrade' }, value => { stored(value).decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'upgrade', playerId: 'p1', gameRound: 4,
       requirement: 'upgrade_tavern', verdict: 'satisfied', details: { fromTier: 2, toTier: 2, windowClosed: true, cannotUpgrade: true } }); },
-      value => { value.current.records.decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }],
+      value => { stored(value).decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }],
     ['tavern.affordability', { requestId: 'capacity' }, value => observationInputRoom(value, { scope: scope(value),
       formal: { upgradeAssessments: [{ requestId: 'capacity', playerId: 'p1', gameRound: 4,
         canUpgrade: false, atMaximumTier: true, source: 'judge' }] } }),
     value => observationInputRoom(value, { scope: scope(value), formal: { upgradeAssessments: [{ requestId: 'capacity',
       playerId: 'p1', gameRound: 4, canUpgrade: false, atMaximumTier: true, source: 'judge', status: 'conflict' }] } })],
     ['minion.play', { requestId: 'opening' }, opening, openingConflict],
-    ['darkGift.count', { requestId: 'gifts' }, value => { value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'gifts', playerId: 'p1',
+    ['darkGift.count', { requestId: 'gifts' }, value => { stored(value).decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'gifts', playerId: 'p1',
       requirement: 'maximum_two_dark_gifts', verdict: 'satisfied', details: { used: 0, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } }); },
-      value => { value.current.records.decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }],
+      value => { stored(value).decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }],
     ['board.minionCount', { requestId: 'opening' }, opening, openingConflict],
-    ['game.terminal', {}, value => { value.current.records.facts.physicalPlacements = ['p1', 'p2']; value.current.records.facts.eliminationRounds.p2 = 4; },
-      value => { value.current.records.facts.eliminationRounds.p2 = 0; }],
+    ['game.terminal', {}, value => { stored(value).facts.physicalPlacements = ['p1', 'p2']; stored(value).facts.eliminationRounds.p2 = 4; },
+      value => { stored(value).facts.eliminationRounds.p2 = 0; }],
     // R1.5 persisted input contract: physical generic scope replaces request verdicts.
     ['kill.coverage', { playerId: 'p1', metric: 'kills', fromRound: 1, throughRound: 4 }, value => {
-      value.current.records.facts.entries = [{ id: 'covered', kind: 'kill.coverage', status: 'accepted', scope: scope(value), version: 1,
+      stored(value).facts.entries = [{ id: 'covered', kind: 'kill.coverage', status: 'accepted', scope: scope(value), version: 1,
         key: { playerId: 'p1', metric: 'kills', fromRound: 1, throughRound: 4 },
         value: { closed: true, complete: true, noTrigger: true } }]; },
-    value => { value.current.records.facts.entries.push({ ...value.current.records.facts.entries[0], id: 'other',
+    value => { stored(value).facts.entries.push({ ...stored(value).facts.entries[0], id: 'other',
       value: { closed: true, complete: true, noTrigger: false } }); }],
   ];
 }
 function opening(value) {
-  value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'opening', playerId: 'p1', gameRound: 4, requirement: 'play_minion', verdict: 'satisfied',
+  stored(value).decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'opening', playerId: 'p1', gameRound: 4, requirement: 'play_minion', verdict: 'satisfied',
     details: { boardComplete: true, windowClosed: true, observedCount: 0, cannotPlay: true } });
 }
-function openingConflict(value) { value.current.records.decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }
+function openingConflict(value) { stored(value).decisions.observationReviews.formalExecutionEvidence[0].status = 'conflict'; }
 
 for (const [kind, key, fill, contradict] of samples()) test(`facts ${kind} architecture §15.2: missing → unknown; accepted → known; contradictory → conflict`, () => {
   let value = room();
@@ -125,7 +121,7 @@ test('facts architecture §15.2: configured additional definition → queries wo
 
 test('facts humanOverAuto: explicit human clear → automatic placement and death remain unavailable', () => {
   const value = room(); appendReportCase(value, 'combatEvents', { observation: { id: 'timeline-input-1', killerId: 'p2', victimId: 'p1', gameRound: 4, authority: 'ingest_auto', ingestCombat: { state: 'active' } } });
-  value.current.records.facts.settlementOwnership = { scope: scope(value), placements: { p1: { authority: 'human', value: null } },
+  stored(value).facts.settlementOwnership = { scope: scope(value), placements: { p1: { authority: 'human', value: null } },
     slots: {}, eliminations: { p1: { authority: 'human', value: null } } };
   authorAutomaticField(value, 'ingestSettlementLedger', { scope: scope(value),
     acceptedFacts: { placements: { p1: accepted(value, 8) } } });
@@ -137,7 +133,7 @@ test('facts humanOverAuto: explicit human clear → automatic placement and deat
 
 test('facts humanOverAuto: cleared scalar timing plus independent manual death → manual death remains known', () => {
   const value = room();
-  value.current.records.facts.settlementOwnership = { scope: scope(value), placements: {}, slots: {},
+  stored(value).facts.settlementOwnership = { scope: scope(value), placements: {}, slots: {},
     eliminations: { p1: { authority: 'human', value: null } } };
   setReportCases(value, 'combatEvents', [{ claim: { id: 'manual', killerId: 'p2', victimId: 'p1', gameRound: 4, directRecorded: true, recordedBy: { role: 'judge' } }, review: { id: 'manual' } }]);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 4);
@@ -167,9 +163,9 @@ test('facts D4: earlier death → later kills and ghost survival withheld; withd
 
 test('R1.5 elephant: contradictory declarations do not become physical elimination observations', () => {
   const value = room();
-  value.current.records.decisions.declarationReviews = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, status: 'approved',
+  stored(value).decisions.declarationReviews = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, status: 'approved',
     abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }));
-  value.current.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, payload: { gameRound } }));
+  stored(value).live.skills = [6, 10].map(gameRound => ({ id: `elephant-${gameRound}`, payload: { gameRound } }));
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
 });
 
@@ -247,12 +243,12 @@ test('facts lion architecture §4.3: withdrawn human boundary → no automatic o
   const fact = lionFact(value, content);
   withdrawLion(value, fact);
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4 }).reason, 'human_board_withdrawn');
-  const withdrawn = structuredClone(value.current.records.facts.entries[0]);
-  value.current.records.facts.entries = [];
+  const withdrawn = structuredClone(stored(value).facts.entries[0]);
+  stored(value).facts.entries = [];
   const otherScope = observationInputRoom(structuredClone(value), { scope: scope(value), automatic: {
     ingestSettlementLedger: { scope: scope(value), acceptedFacts: { roundStartBoards: { 4: accepted(value, content) } } },
   } });
-  otherScope.current.records.facts.entries = [{ ...withdrawn, scope: { ...withdrawn.scope, roomRound: 1 } }];
+  stored(otherScope).facts.entries = [{ ...withdrawn, scope: { ...withdrawn.scope, roomRound: 1 } }];
   assert.equal(buildRoomTimeline(otherScope).boundary(4).state, 'known');
   assert.equal(buildRoomTimeline(value).boundary(4).state, 'known');
   assert.equal(buildRoomTimeline(value).boundary(5).state, 'unknown');
@@ -266,25 +262,25 @@ test('facts lion: per-request human board → listable; withdrawing it cannot re
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4, requestId: 'lion' }).reason, 'human_board_withdrawn');
   lionFact(value, content, 'lion-new-accepted');
   assert.equal(createRoomFacts(value).get('board.recruitStart', { gameRound: 4, requestId: 'lion' }).state, 'known');
-  assert.equal(value.current.records.facts.entries.find(row => row.id === saved.factId).status, 'withdrawn');
+  assert.equal(stored(value).facts.entries.find(row => row.id === saved.factId).status, 'withdrawn');
 });
 
 test('04初始护甲：动物申请不代观测；人工完整八人表 → 零值，撤回 → unknown，独立异值 → conflict', () => {
   const value = room(), initialArmorByPlayer = Object.fromEntries(ids.map(id => [id, 0]));
-  value.current.records.declarations.uses.push(submittedUse({ id: 'hawk', playerId: 'p1', animalKey: 'goshawk', payload: {} }));
-  value.current.records.decisions.declarationReviews.push({ id: 'hawk', status: 'approved' });
-  value.current.skills = [{ id: 'hawk', payload: { initialArmorByPlayer } }];
+  stored(value).declarations.uses.push(submittedUse({ id: 'hawk', playerId: 'p1', animalKey: 'goshawk', payload: {} }));
+  stored(value).decisions.declarationReviews.push({ id: 'hawk', status: 'approved' });
+  stored(value).live.skills = [{ id: 'hawk', payload: { initialArmorByPlayer } }];
   const read = key => createRoomFacts(value).get('armor.initial', key);
   assert.equal(read({}).state, 'unknown');
   const observation = { id: 'armor', kind: 'armor.initial', status: 'accepted', scope: scope(value), version: 1,
     key: {}, value: { initialArmorByPlayer } };
-  value.current.records.facts.entries = [observation];
+  stored(value).facts.entries = [observation];
   assert.equal(read({ playerId: 'p1' }).value, 0);
   assert.equal(read({}).source, 'human');
   observation.status = 'withdrawn';
   assert.equal(read({}).state, 'unknown');
   observation.status = 'accepted';
-  value.current.records.facts.entries.push({ ...observation, id: 'other-armor',
+  stored(value).facts.entries.push({ ...observation, id: 'other-armor',
     value: { initialArmorByPlayer: { ...initialArmorByPlayer, p1: 1 } } });
   assert.equal(read({}).state, 'conflict');
 });
@@ -298,10 +294,10 @@ test('facts coverage architecture §8.5: zero kills → unknown until exact fini
   assert.equal(facts.coverage('kill', rounds([2, 4]), { playerId: 'p1' }).state, 'known');
   assert.equal(facts.coverage('kill', rounds([2, 5]), { playerId: 'p1' }).state, 'unknown');
   assert.deepEqual(facts.list('kill', intersect(at(4), at(5))).value, []);
-  value.current.records.facts.entries[0].value.complete = false;
+  stored(value).facts.entries[0].value.complete = false;
   assert.equal(createRoomFacts(value).list('kill', at(4), { playerId: 'p1' }).state, 'unknown');
-  value.current.records.facts.entries[0].value.complete = true;
-  value.current.records.facts.entries[0].scope.roomRound--;
+  stored(value).facts.entries[0].value.complete = true;
+  stored(value).facts.entries[0].scope.roomRound--;
   assert.equal(createRoomFacts(value).coverage('kill', at(4), { playerId: 'p1' }).state, 'unknown');
 });
 
@@ -312,7 +308,7 @@ test('facts coverage: a closed flag without observed round bounds → no proof o
   const facts = createRoomFacts(value, { catalog });
   assert.equal(facts.coverage('minion.play', at(4), { requestId: 'opening' }).state, 'known');
   assert.equal(facts.coverage('minion.play', whole(), { requestId: 'opening' }).state, 'unknown');
-  delete value.current.records.decisions.observationReviews.formalExecutionEvidence[0].gameRound;
+  delete stored(value).decisions.observationReviews.formalExecutionEvidence[0].gameRound;
   assert.equal(createRoomFacts(value, { catalog }).coverage('minion.play', at(4), { requestId: 'opening' }).state, 'unknown');
 });
 
@@ -331,15 +327,15 @@ test('facts survival: trusted false and Ice Block → known observations rather 
 
 test('04阵容测量：已确认完整阵容 → 零值；缺窗口或完整性 → unknown，不按动物要求放宽', () => {
   const value = room();
-  value.current.records.decisions.observationReviews.formalExecutionEvidence = [{ requestId: 'fox', playerId: 'p1', gameRound: 4, requirement: 'maximum_six_minions',
+  stored(value).decisions.observationReviews.formalExecutionEvidence = [{ requestId: 'fox', playerId: 'p1', gameRound: 4, requirement: 'maximum_six_minions',
     verdict: 'satisfied', source: 'judge', details: { observedCount: 0, boardComplete: true, windowClosed: true } }];
   assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).value.count, 0);
-  delete value.current.records.decisions.observationReviews.formalExecutionEvidence[0].details.windowClosed;
+  delete stored(value).decisions.observationReviews.formalExecutionEvidence[0].details.windowClosed;
   assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).state, 'unknown');
-  value.current.records.decisions.observationReviews.formalExecutionEvidence[0].details.windowClosed = true;
-  delete value.current.records.decisions.observationReviews.formalExecutionEvidence[0].details.boardComplete;
+  stored(value).decisions.observationReviews.formalExecutionEvidence[0].details.windowClosed = true;
+  delete stored(value).decisions.observationReviews.formalExecutionEvidence[0].details.boardComplete;
   for (const requirement of ['maximum_six_minions', 'do_not_play_minion']) {
-    value.current.records.decisions.observationReviews.formalExecutionEvidence[0].requirement = requirement;
+    stored(value).decisions.observationReviews.formalExecutionEvidence[0].requirement = requirement;
     assert.equal(createRoomFacts(value).get('board.minionCount', { requestId: 'fox' }).state, 'unknown');
   }
 });
@@ -353,7 +349,7 @@ test('facts list: unrelated reports → each fact enumerates only its own source
   setReportCases(value, 'combatEvents', [{ claim: { id: 'kill', gameRound: 4, killerId: 'p2', victimId: 'p1' }, review: { id: 'kill' } },
     { claim: { id: 'nonlethal', gameRound: 4, killerId: 'p2', victimId: 'p3', lethal: false }, review: { id: 'nonlethal' } }]);
   opening(value);
-  value.current.records.decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'gifts', playerId: 'p2', requirement: 'maximum_two_dark_gifts',
+  stored(value).decisions.observationReviews.formalExecutionEvidence.push({ source: 'judge', requestId: 'gifts', playerId: 'p2', requirement: 'maximum_two_dark_gifts',
     verdict: 'satisfied', details: { used: 1, windowClosed: true, effectFromRound: 4, observedThroughRound: 4 } });
   const facts = createRoomFacts(value);
   assert.deepEqual(facts.list('battle.result', at(4)).value.map(row => row.outcome), ['tie']);
@@ -382,7 +378,7 @@ test('facts humanOverAuto: matching manual event → automatic contradictory cop
   const value = room(); setReportCases(value, 'combatEvents', [{ claim: { id: 'kill', gameRound: 4, killerId: 'p2', victimId: 'p1' }, review: { id: 'kill' }, observation: { id: 'kill', authority: 'human' } },
     { observation: { id: 'kill', gameRound: 4, killerId: 'p3', victimId: 'p1', authority: 'ingest_auto', ingestCombat: { state: 'active' } } }]);
   assert.equal(createRoomFacts(value).get('kill', { id: 'kill' }).value.killerId, 'p2');
-  value.current.records.decisions.reportReviews.combatEvents[0].status = 'withdrawn';
+  stored(value).decisions.reportReviews.combatEvents[0].status = 'withdrawn';
   assert.equal(createRoomFacts(value).get('kill', { id: 'kill' }).state, 'unknown');
 });
 
@@ -393,20 +389,20 @@ test('04死亡时点：人工登记/最早真实致死可用；已批准大象�
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 6);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 6);
   const before = structuredClone(value);
-  const original = value.current.records.observations.sources.find(reference => reference.kind === 'legacy_automatic'
+  const original = stored(value).observations.sources.find(reference => reference.kind === 'legacy_automatic'
     && sourceValue(value, { source: reference, path: ['payload', 'field'] }) === 'combatEvents');
   const events = sourceValue(value, { source: original, path: ['payload', 'value'] });
-  value.current.records.facts.combatEvents.reverse();
+  stored(value).facts.combatEvents.reverse();
   authorAutomaticField(value, 'combatEvents', [...events].reverse());
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 6);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 6);
-  value.current.records.facts.combatEvents.reverse();
+  stored(value).facts.combatEvents.reverse();
   authorAutomaticField(value, 'combatEvents', events);
   assert.deepEqual(value, before);
-  value.current.records.facts.eliminationRounds.p1 = 5;
+  stored(value).facts.eliminationRounds.p1 = 5;
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), 5);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 5);
-  setReportCases(value, 'combatEvents', []); delete value.current.records.facts.eliminationRounds.p1;
+  setReportCases(value, 'combatEvents', []); delete stored(value).facts.eliminationRounds.p1;
   setDeclarations(value, { uses: [], reviews: [{ id: "elephant", status: 'approved', abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }] });
   assert.equal(buildRoomTimeline(value).eliminationRoundFor('p1'), undefined);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'unknown');
@@ -419,19 +415,19 @@ test('timeline elimination: no observation → unknown; duplicate matching death
   setReportCases(value, 'combatEvents', [{ claim: { id: 'timeline-input-6', killerId: 'p2', victimId: 'p1', gameRound: 4 }, review: { id: 'timeline-input-6' } },
     { claim: { id: 'timeline-input-7', killerId: 'p3', victimId: 'p1', gameRound: '4' }, review: { id: 'timeline-input-7' } }]);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 4);
-  value.current.records.facts.combatEvents.splice(1, 1);
+  stored(value).facts.combatEvents.splice(1, 1);
   authorAutomaticField(value, 'combatEvents', [{ id: 'timeline-input-7', killerId: 'p3', victimId: 'p1', gameRound: 5,
     authority: 'ingest_auto', ingestCombat: { state: 'active', authority: 'ingest_auto' } }]);
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 4);
-  value.current.records.facts.combatEvents[0].gameRound = 0;
+  stored(value).facts.combatEvents[0].gameRound = 0;
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').state, 'conflict');
 });
 
 test('timeline game.clock: bound complete clock → separate timing fact; rule terminal stays unknown', () => {
   const base = room(), currentScope = { ...scope(base), gameUuid: 'game' }, repository = createObservationRepository();
   const value = observationInputRoom(base, { scope: currentScope, formal: {
-    version: 2, roomRound: base.meta.gameNumber, gameUuid: 'game', gameClockRevision: 1,
-    gameClockBinding: { roomRound: base.meta.gameNumber, gameUuid: 'game' },
+    version: 2, roomRound: stored(base).game, gameUuid: 'game', gameClockRevision: 1,
+    gameClockBinding: { roomRound: stored(base).game, gameUuid: 'game' },
     gameClock: { gameRound: KERNEL_PARAMS.symbiosisFirstRound - 1, phase: 'complete', evidenceFactId: 'clock' },
   } }, repository);
   assert.equal(buildRoomTimeline(value).gameClock().value.phase, 'complete');
@@ -439,40 +435,40 @@ test('timeline game.clock: bound complete clock → separate timing fact; rule t
   // Re-author persistent O for a different game; the old closed clock sources
   // and their original documents are unchanged, never mutated through RAM.
   const differentGame = structuredClone(value);
-  setObservationRecords(differentGame, { ...differentGame.current.records.observations,
+  setObservationRecords(differentGame, { ...stored(differentGame).observations,
     scope: { ...currentScope, gameUuid: 'old-game' } });
   assert.equal(buildRoomTimeline(resolvedObservationRoom(differentGame, repository)).gameClock().state, 'unknown');
 });
 
 test('timeline early end: saved flag alone → unknown; matching current human evidence → known; corrected timing → unknown', () => {
-  const base = room(); base.meta.gameNumber = 1; base.meta.phase = 'playing';
+  const base = setStored(setStored(room(), 'game', 1), 'phase', 'playing');
   const currentScope = { ...scope(base), gameUuid: 'game' };
   const value = observationInputRoom(base, { scope: currentScope,
     formal: { version: 2, roomRound: 1, gameUuid: 'game' } });
-  value.current.records.draft.godAnimalKey = 'deer'; value.current.god = {};
-  value.current.records.facts.physicalPlacements = [...ids];
-  value.current.records.decisions.earlyEndDecision = { decision: 'confirm', scope: currentScope, evidenceDigest: 'saved' };
+  stored(value).draft.godAnimalKey = 'deer'; setStored(value, 'binding', {});
+  stored(value).facts.physicalPlacements = [...ids];
+  stored(value).decisions.earlyEndDecision = { decision: 'confirm', scope: currentScope, evidenceDigest: 'saved' };
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'manualEarlyEnd' }).state, 'unknown');
-  value.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 8]));
+  stored(value).facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 8]));
   const ownership = { placements: Object.fromEntries(ids.map((id, index) => [id, { authority: 'human', value: index + 1 }])),
     slots: Object.fromEntries(ids.map((id, index) => [index + 1, { authority: 'human', value: id }])),
     eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 8 }])) };
-  value.current.records.facts.settlementOwnership = { scope: currentScope, ...ownership };
-  value.current.records.decisions.earlyEndDecision.evidenceDigest = hash({ scope: currentScope, rulesVersion: '1013', roster: ids, rankings: ids,
-    deaths: value.current.records.facts.eliminationRounds, ownership, generation: 0, knownRound: 0, borrowedAnimalKey: 'deer',
+  stored(value).facts.settlementOwnership = { scope: currentScope, ...ownership };
+  stored(value).decisions.earlyEndDecision.evidenceDigest = hash({ scope: currentScope, rulesVersion: '1013', roster: ids, rankings: ids,
+    deaths: stored(value).facts.eliminationRounds, ownership, generation: 0, knownRound: 0, borrowedAnimalKey: 'deer',
     godDeclarations: [], records: [] });
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'manualEarlyEnd' }).value.gameRound, 8);
-  value.current.records.facts.eliminationRounds.p8 = 7;
-  value.current.records.facts.settlementOwnership.eliminations.p8.value = 7;
+  stored(value).facts.eliminationRounds.p8 = 7;
+  stored(value).facts.settlementOwnership.eliminations.p8.value = 7;
   assert.equal(createRoomFacts(value).get('game.terminal', { kind: 'manualEarlyEnd' }).state, 'unknown');
 });
 
 test('timeline early end: eight independently accepted outcomes → known; later recruit boundary → unknown', () => {
-  const base = room(); base.meta.gameNumber = 1;
+  const base = setStored(room(), 'game', 1);
   const currentScope = { ...scope(base), gameUuid: 'game' };
   const value = observationInputRoom(base, { scope: currentScope,
     formal: { version: 2, roomRound: 1, gameUuid: 'game' } });
-  value.current.records.facts.physicalPlacements = [...ids];
+  stored(value).facts.physicalPlacements = [...ids];
   const fact = data => ({ ...accepted(value, data), scope: currentScope });
   const ledger = { scope: currentScope,
     proof: { scope: currentScope, snapshotRef: { digest: 'a'.repeat(64) },

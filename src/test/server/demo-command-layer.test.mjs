@@ -1,10 +1,7 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, setStored, stored as storedView } from '#test/server/support/room-builder.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { DemoEngine, DemoController } from '#server/tournament/demo.mjs';
 import { demoClockPlan, demoFactPlan, demoOpeningFactPlan } from '#server/tournament/demo-facts.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
@@ -46,7 +43,7 @@ function drive(f, { limit = 3000, until = 'finished' } = {}) {
   const actions = [];
   for (let step = 0; step < limit; step++) {
     const room = f.engine.getPrivateRoom(f.room.id);
-    if (until === 'finished' ? room.meta.phase === 'finished' : room.meta.phase === until) {
+    if (storedView(room).phase === until) {
       return { reached: true, actions, steps: step, room };
     }
     const plan = f.controller.plan(room, f.judge.token)
@@ -63,7 +60,7 @@ test('the demo driver runs the whole draft and pre-game through public commands'
   const f = setup();
   openDraw(f);
   const result = drive(f, { limit: 60, until: 'playing' });
-  assert.equal(result.reached, true, JSON.stringify({ phase: result.room.meta.phase, tail: result.actions.slice(-6) }));
+  assert.equal(result.reached, true, JSON.stringify({ phase: storedView(result.room).phase, tail: result.actions.slice(-6) }));
   assert.ok(result.actions.includes('choose_god_role'));
   assert.ok(result.actions.includes('request_skill'));
   assert.ok(result.actions.includes('start_game'));
@@ -101,20 +98,19 @@ test('the first-round teaching example and the deer refresh hook stay isolated t
   f.engine.demoOpeningPlayerId = opening.id;
   f.act('draw');
   f.advance(8000);
-  const drawn = f.engine.getPrivateRoom(f.room.id).current.records.draft.picks;
+  const drawn = storedView(f.engine.getPrivateRoom(f.room.id)).draft.picks;
   // The fixed example hands the visitor the elephant before the refresh lesson.
   assert.equal(drawn[opening.id], 'elephant');
   assert.equal(f.view().players.find(player => player.id === opening.id).number, 1);
   const token = f.controller.state(f.room.id).bots.get(opening.id);
   f.act('refresh_animal', { expectedAnimalKey: drawn[opening.id], operationId: 'demo-refresh-operation-0001' }, token);
-  assert.equal(f.engine.getPrivateRoom(f.room.id).current.records.draft.picks[opening.id], 'deer');
+  assert.equal(storedView(f.engine.getPrivateRoom(f.room.id)).draft.picks[opening.id], 'deer');
 });
 
 test('demo-facts registers simulated physical facts only, once per coordinate', () => {
   const players = ['a', 'b', 'c'].map(id => ({ id }));
-  const room = (factInputs = {}) => ({ meta: { phase: 'playing', gameNumber: 1 }, players,
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: { ...createFactRecords(), physicalPlacements: [null, 'b', null], ...factInputs } }, combatEvents: [], battleReports: [], combatReports: [],
-      damageReports: [] } });
+  const room = (factInputs = {}) => buildRoom({ players, facts: { physicalPlacements: [null, 'b', null], ...factInputs },
+    live: { combatEvents: [], battleReports: [], combatReports: [], damageReports: [] } });
   assert.equal(demoOpeningFactPlan(room(), 'judge-token').payload.kind, 'armor.initial');
   assert.equal(demoOpeningFactPlan(room({ entries: [{ kind: 'armor.initial', status: 'accepted' }] }), 'judge-token'), null);
   assert.equal(demoFactPlan(room({ physicalPlacements: [null, null, null] }), 'judge-token'), null);
@@ -137,23 +133,23 @@ test('the recorded game clock opens the rabbit receipt window for a real acknowl
     engine.action(room.id, session.token, { type: 'join', seat, revision: engine.roomRevision(room.id) });
   }
   const saved = engine.serialize(), raw = saved.rooms[room.id];
-  raw.meta.phase = 'playing';
-  raw.current.records.draft.picks = Object.fromEntries(raw.players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
-  setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: raw.players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
+  setStored(raw, 'phase', 'playing');
+  storedView(raw).draft.picks = Object.fromEntries(storedView(raw).players.map((player, index) => [player.id, index === 0 ? 'rabbit' : 'turtle']));
+  setDeclarations(raw, { uses: [submittedUse({ id: 'rabbit-use', playerId: storedView(raw).players[0].id, animalKey: 'rabbit', kind: 'use', payload: { gameRound: 3, effectiveRound: 4 }, submittedAt: at })], reviews: [{ id: 'rabbit-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [], evidenceRevision: 0 }] });
   engine.restore(saved);
   const act = (session, type, payload = {}) => engine.action(room.id, session.token,
     { type, revision: engine.roomRevision(room.id), ...payload });
-  const privateRoom = () => engine.getPrivateRoom(room.id);
+  const stored = () => storedView(engine.getPrivateRoom(room.id));
   act(judge, 'notify_skill', { requestId: 'rabbit-use' });
   assert.throws(() => act(players[1], 'acknowledge_skill_collaboration', { requestId: 'rabbit-use' }), { status: 409 });
-  const clockPlan = demoClockPlan(privateRoom(), judge.token);
+  const clockPlan = demoClockPlan(stored().room, judge.token);
   assert.equal(clockPlan.payload.kind, 'game.clock');
   act(judge, 'record_rule_fact', clockPlan.payload);
-  const state = privateRoom().current.ruleProjection.executionStates['rabbit-use'];
+  const state = stored().live.ruleProjection.executionStates['rabbit-use'];
   assert.equal(state.receiptWindow.state, 'active');
   assert.equal(state.receiptWindow.receiptRequired, true);
   act(players[1], 'acknowledge_skill_collaboration', { requestId: 'rabbit-use' });
-  assert.ok(Object.values(privateRoom().current.obligations ?? {}).length > 0);
+  assert.ok(Object.values(stored().live.obligations ?? {}).length > 0);
 });
 
 test('the test view time-travels through serialize and restore, not direct room writes', () => {
@@ -165,6 +161,6 @@ test('the test view time-travels through serialize and restore, not direct room 
   assert.equal(f.view().phase, 'playing');
   f.engine.restore(checkpoint);
   assert.equal(f.view().phase, 'pregame');
-  assert.equal(f.engine.getPrivateRoom(f.room.id).meta.phase, 'pregame');
+  assert.equal(storedView(f.engine.getPrivateRoom(f.room.id)).phase, 'pregame');
 });
 

@@ -10,6 +10,7 @@ import { AccountStore } from '#server/accounts/accounts.mjs';
 import { createAccountHttp } from '#server/accounts/account-http.mjs';
 import { createRoomTransactions, persistFullState } from '#server/http/room-store.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 import { createRoomAttachments } from '#server/http/room-attachments.mjs';
 import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
@@ -132,7 +133,7 @@ test('房间HTTP：列表/建房/短码读取与Bearer优先query、stream cooki
   const created = await h.request('/api/rooms', { actor: judge, body: { title: 'Created through HTTP' } });
   assert.equal(created.status, 201);
   const room = created.data.room;
-  assert.equal(JSON.parse(h.db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).meta.title, room.title);
+  assert.equal(stored(JSON.parse(h.db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state)).title, room.title);
   assert.deepEqual(h.calls.slice(-2), [['presence', room.id, false], 'view']);
   const projection = t.mock.method(RoomEngine.prototype, 'getRoom');
   const read = await h.request(`/api/rooms/${room.joinCode}?token=wrong-token`, { actor: judge });
@@ -187,7 +188,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   const player = h.engine.createSession({ name: 'RoomsPlayer#1', role: 'player' });
   h.engine.action(room.id, player.token, { type: 'join', seat: 1, revision: h.engine.roomRevision(room.id) });
   persistFullState({ db: h.db }, h.engine.serialize());
-  const renamed = await h.action(room, judge, 'rename', { playerId: h.engine.storedRoom(room.id).players[0].id,
+  const renamed = await h.action(room, judge, 'rename', { playerId: stored(h.engine.storedRoom(room.id)).players[0].id,
     name: '  Renamed#1  ' });
   assert.equal(renamed.status, 200);
   assert.equal(renamed.data.room.players[0].name, 'Renamed#1');
@@ -199,7 +200,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId: room.id });
   assert.deepEqual(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(room.id).state),
-    { ...before, meta: { ...before.meta, phase: 'disbanded' } });
+    setStored(structuredClone(before), 'phase', 'disbanded'));
   assert.deepEqual(h.calls.slice(-2), [['archive', room.id, true], ['deleted', room.id, false]]);
 });
 
@@ -245,13 +246,13 @@ test('房间HTTP：刷新账户门禁先于transaction，withOperationTime包裹
   }, wallet: accountId => { order.push('wallet'); return { accountId, available: 9 }; } };
   h = await fixture(t, { authenticated: true, engine, refreshCoins });
   const player = await h.register(players[0]);
-  const raw = engine.storedRoom(room.id), playerId = raw.players.find(row => row.sessionToken === players[0].token).id;
-  const payload = { expectedAnimalKey: raw.current.records.draft.picks[playerId], operationId: 'http-refresh-operation-0001' };
+  const raw = engine.storedRoom(room.id), playerId = stored(raw).players.find(row => row.sessionToken === players[0].token).id;
+  const payload = { expectedAnimalKey: stored(raw).draft.picks[playerId], operationId: 'http-refresh-operation-0001' };
   now = Date.parse(engine.animalRefreshAvailability(raw, playerId).opensAt);
   const result = await h.action(room, players[0], 'refresh_animal', payload, player);
   assert.equal(result.status, 200, JSON.stringify(result.data));
   assert.deepEqual(order, ['enter', 'consume', 'wallet', 'exit']);
-  const receipt = engine.storedRoom(room.id).current.records.draft.refreshes[0];
+  const receipt = stored(engine.storedRoom(room.id)).draft.refreshes[0];
   assert.deepEqual(debit, [{ accountId: player.account.id, amount: 1, idempotencyKey: `${room.id}:${receipt.operationId}`,
     reason: '首局动物刷新', metadata: { roomId: room.id, roundNumber: 1, playerId,
       fromAnimalKey: receipt.fromAnimalKey, toAnimalKey: receipt.toAnimalKey } }]);
@@ -271,17 +272,17 @@ test('房间截图HTTP：原上传权限与字节/GET/HEAD头、Bearer优先quer
     headers: { 'Content-Type': 'image/png', 'x-skill-request': skill.id, 'x-file-name': encodeURIComponent("证据'().png") }, ...extra });
   assert.equal((await upload(s.players[2], { body: Buffer.from('not an image') })).status, 403);
   assert.equal((await h.request('/api/rooms/not-a-uuid/attachments', { method: 'POST' })).status, 404);
-  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
+  assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
   const created = await upload();
   assert.equal(created.status, 201);
-  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
+  assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
   const replied = await h.action(s.room, s.players[0], 'reply_skill', { requestId: skill.id, note: 'first reply through HTTP' });
   assert.equal(replied.status, 200);
-  const execution = s.privateRoom().current.records.receipts.declarationReceipts.find(row => row.id === skill.id);
+  const execution = s.stored().receipts.declarationReceipts.find(row => row.id === skill.id);
   assert.equal(execution.replies.length, 1);
   assert.equal(execution.replies[0].note, 'first reply through HTTP');
   assert.equal(execution.replies[0].playerId, s.id(0));
-  assert.equal(s.privateRoom().current.records.decisions.declarationReviews.find(row => row.id === skill.id).replies, undefined);
+  assert.equal(s.stored().decisions.declarationReviews.find(row => row.id === skill.id).replies, undefined);
   const attachment = created.data.attachment;
   assert.ok(attachment.url.endsWith(`?token=${s.players[0].token}`));
   const read = await h.request(attachment.url);

@@ -13,6 +13,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Real production commands stay in the room partition; each scoring reader keeps
 // the original explicitly loaded definitions and unchanged test registrations.
@@ -29,7 +30,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     game.start(); game.bind(); game.rankings([game.subject, ...game.ids.filter(id => id !== game.subject)]);
     // The record keeps the declaration unbound; the executor projection carries the
     // effective subject and effect status (table B: playerId/effectStatus are projections).
-    const bound = game.room().current.ruleProjection?.executionStates?.[requestId];
+    const bound = stored(game.room()).live.ruleProjection?.executionStates?.[requestId];
     assert.equal(bound.subjectId, game.subject);
     assert.equal(bound.effectStatus, 'active');
     // The legacy calcSettlement reads the old bound playerId record; the new layer
@@ -85,37 +86,37 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     // A real earlier tie proves the observed list is known after the late victory is excluded.
     for (const [gameRound, outcome] of [[boundary - 2, 'tie'], [boundary + 1, 'win']]) {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound, opponentId: g.ids[2], outcome });
-      g.action(g.judge, 'resolve_skill_battle', { reportId: g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id, approved: true });
+      g.action(g.judge, 'resolve_skill_battle', { reportId: stored(g.room()).decisions.reportReviews.battleClaims.at(-1).id, approved: true });
     }
     const correct = gameRound => {
       for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
     };
-    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.records.decisions.reportReviews.battleClaims);
-    const claims = structuredClone(g.room().current.records.facts.battleClaims);
+    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(stored(g.room()).decisions.reportReviews.battleClaims);
+    const claims = structuredClone(stored(g.room()).facts.battleClaims);
     correct(7); const original = projected(g.room());
     assert.equal(effects(original).filter(row => row.delta !== 0).length, 2);
     assert.deepEqual(effects(original).filter(row => row.delta !== 0).map(row => row.delta), [reward, reward]);
     assert.deepEqual(original.needs, []);
     correct(5); const excluded = projected(g.room());
     assert.deepEqual(effects(excluded), []); assert.deepEqual(excluded.needs, []);
-    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
+    assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(g.room()).facts.battleClaims, claims);
     correct(7); const restored = projected(g.room());
-    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
+    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(g.room()).facts.battleClaims, claims);
     assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
     assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
     const reloaded = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.facts.battleClaims, claims);
+    assert.deepEqual(stored(reloaded.getPrivateRoom(g.room().id)).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(reloaded.getPrivateRoom(g.room().id)).facts.battleClaims, claims);
     const victoryId = claims.find(row => row.outcome === 'win').id;
     g.action(g.judge, 'remove_skill_battle', { reportId: victoryId });
     assert.deepEqual(effects(projected(g.room())), []);
     const record = () => {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: boundary + 1,
         opponentId: g.ids[2], outcome: 'win' });
-      return g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
+      return stored(g.room()).decisions.reportReviews.battleClaims.at(-1).id;
     };
     const rejectedId = record();
     assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'battle.result'));
@@ -127,7 +128,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.deepEqual(effects(replacement).filter(row => row.delta !== 0).map(row => row.delta), [reward, reward]);
     assert.ok(effects(replacement).filter(row => row.delta !== 0)
       .every(row => row.refs.some(ref => ref.kind === 'battle.result' && ref.key.id === replacementId)));
-    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
+    assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims.map(row => row.status), ['approved', 'withdrawn', 'rejected', 'approved']);
     const replacementReload = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
   });
@@ -139,7 +140,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
   test('panda 图鉴: public adjudicate and clear → adapter supplies current rulings without changing the native identity', () => {
     const game = publicCombatGame({ picks: { 0: 'panda' } }); game.start(); game.rankings();
     // A passive grant has no skills[] row; the adjudication names the projected instance.
-    const grant = Object.values(game.room().current.ruleProjection?.executionStates ?? {}).find(row => row.animalKey === 'panda');
+    const grant = Object.values(stored(game.room()).live.ruleProjection?.executionStates ?? {}).find(row => row.animalKey === 'panda');
     const before = grant.useId;
     game.action(game.judge, 'adjudicate_panda', { instanceId: before,
       payload: { simultaneousPlayerIds: [game.ids[3]], overrides: [{ playerId: game.ids[2], delta: -panda.params.reward }] } });
@@ -169,36 +170,36 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
       opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1),
       selfCount: peacock.params.minCount, opponentCount: peacock.params.minCount });
-    const reportId = g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
+    const reportId = stored(g.room()).decisions.reportReviews.battleClaims.at(-1).id;
     g.action(g.judge, 'resolve_skill_battle', { reportId, approved: true });
     const correct = gameRound => {
       for (const id of g.ids.slice(1)) g.action(g.judge, 'set_elimination_round', { playerId: id, gameRound });
     };
-    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(g.room().current.records.decisions.reportReviews.battleClaims);
-    const claims = structuredClone(g.room().current.records.facts.battleClaims);
+    const projected = room => deriveScores(ruleSet, room), audit = structuredClone(stored(g.room()).decisions.reportReviews.battleClaims);
+    const claims = structuredClone(stored(g.room()).facts.battleClaims);
     correct(7); const original = projected(g.room());
     assert.deepEqual(effects(original).map(row => row.delta), [reward, reward]);
     assert.deepEqual(original.needs, []);
     correct(5); const excluded = projected(g.room());
     assert.ok(effects(excluded).every(row => row.delta === 0)); assert.deepEqual(excluded.needs, []);
-    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
+    assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(g.room()).facts.battleClaims, claims);
     correct(7); const restored = projected(g.room());
-    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(g.room().current.records.facts.battleClaims, claims);
+    assert.deepEqual(effects(restored), effects(original)); assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(g.room()).facts.battleClaims, claims);
     // Other public picks remain explicitly unmigrated in this isolated rule set.
     assert.equal(restored.settlement.state, 'partial'); assert.equal(restored.settlement.results, null);
     assert.ok(restored.diagnostics.every(row => row.kind === 'unmigratedAnimal'));
     const reloaded = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(reloaded.getPrivateRoom(g.room().id))), effects(original));
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.decisions.reportReviews.battleClaims, audit);
-    assert.deepEqual(reloaded.getPrivateRoom(g.room().id).current.records.facts.battleClaims, claims);
+    assert.deepEqual(stored(reloaded.getPrivateRoom(g.room().id)).decisions.reportReviews.battleClaims, audit);
+    assert.deepEqual(stored(reloaded.getPrivateRoom(g.room().id)).facts.battleClaims, claims);
     g.action(g.judge, 'remove_skill_battle', { reportId });
     assert.deepEqual(effects(projected(g.room())), []);
     const record = () => {
       g.action(g.actors[0], 'record_skill_battle', { skillRequestId: useId, gameRound: 7,
         opponentId: g.ids[2], tribes: peacock.params.tribes.slice(0, 1), selfCount: 0, opponentCount: 0 });
-      return g.room().current.records.decisions.reportReviews.battleClaims.at(-1).id;
+      return stored(g.room()).decisions.reportReviews.battleClaims.at(-1).id;
     };
     const rejectedId = record();
     assert.ok(projected(g.room()).needs.some(row => row.query.kind === 'tribe.count'));
@@ -209,11 +210,11 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.deepEqual(replacement.needs, []);
     assert.deepEqual(effects(replacement).map(row => row.delta), [penalty, penalty]);
     assert.ok(effects(replacement).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.key.id === replacementId)));
-    assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
+    assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims.map(row => row.status), ['withdrawn', 'rejected', 'approved']);
     for (const field of ['id', 'skillRequestId', 'gameRound', 'selfCount', 'opponentCount'])
-      assert.deepEqual(g.room().current.records.facts.battleClaims[0][field], claims[0][field]);
+      assert.deepEqual(stored(g.room()).facts.battleClaims[0][field], claims[0][field]);
     for (const field of ['id', 'approvedAt'])
-      assert.deepEqual(g.room().current.records.decisions.reportReviews.battleClaims[0][field], audit[0][field]);
+      assert.deepEqual(stored(g.room()).decisions.reportReviews.battleClaims[0][field], audit[0][field]);
     const replacementReload = createTestEngine(g.engine.serialize());
     assert.deepEqual(effects(projected(replacementReload.getPrivateRoom(g.room().id))), effects(replacement));
   });
@@ -249,7 +250,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     const effect = own(deriveScores(scoringRuleSet(spider, { opponents: [parrot] }), g.room())).find(row => row.source.useId === use);
     assert.equal(effect.recipient, g.ids[4]); assert.equal(effect.delta, spider.params.otherKillerPenalty);
     assert.equal(effect.source.origin, 'symbiosis'); assert.equal(effect.source.subjectId, g.ids[3]);
-    assert.equal(effect.source.ownerId, g.room().roster.god.id); assert.equal(effect.source.grantUseId, grant);
+    assert.equal(effect.source.ownerId, stored(g.room()).god.id); assert.equal(effect.source.grantUseId, grant);
   });
 }
 
@@ -311,7 +312,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
     assert.equal(god.length, 3); assert.equal(god.filter(row => row.kind === 'note').length, 1);
     assert.deepEqual(new Set(god.filter(row => row.kind === 'score').map(row => row.delta)), new Set([wolf.params.killReward, wolf.params.deathPenalty]));
     assert.equal(god.every(row => row.source.origin === 'symbiosis' && row.source.grantUseId === grantId
-      && row.source.ownerId === g.room().roster.god.id && row.source.subjectId === g.ids[0]), true);
+      && row.source.ownerId === stored(g.room()).god.id && row.source.subjectId === g.ids[0]), true);
     assert.deepEqual(g.room(), before);
   });
 }

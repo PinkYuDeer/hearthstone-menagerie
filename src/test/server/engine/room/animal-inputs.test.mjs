@@ -8,6 +8,7 @@ import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // This fake definition exercises the production registered-input command. No
 // shipped animal, ballot arithmetic, UI, or rule-loader discovery is involved.
@@ -18,13 +19,13 @@ function fixture({ invalidUse = false } = {}) {
     schema: { type: 'object', required: ['vote'], additionalProperties: false, properties: { vote: { type: 'boolean' } } },
     authorize(_data, context) {
       observedContexts.push(context);
-      const allowed = context.participant?.kind === 'player' && context.room.current.rankings.slice(0, 4).includes(context.participant.id)
+      const allowed = context.participant?.kind === 'player' && stored(context.room).live.rankings.slice(0, 4).includes(context.participant.id)
         || context.participant?.kind === 'god' && context.participant.id === 'G';
       return allowed && (context.actor.role === 'judge'
         || context.actor.role === 'player' && context.participant.kind === 'player'
           && context.actor.playerId === context.participant.id);
     },
-    basis: context => ({ voters: [...context.room.current.rankings.slice(0, 4).sort().map(id => ({ kind: 'player', id })),
+    basis: context => ({ voters: [...stored(context.room).live.rankings.slice(0, 4).sort().map(id => ({ kind: 'player', id })),
       { kind: 'god', id: 'G' }] }),
   };
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
@@ -34,9 +35,9 @@ function fixture({ invalidUse = false } = {}) {
     emit: () => ({ effects: [], needs: [] }) };
   const ruleSet = createRuleSet([definition], { facts: FACT_DEFINITIONS });
   const input = room({ phase: 'settlement' });
-  input.roster.god = { id: 'G', name: 'Judge' };
-  input.meta.plannedGames = 1;
-  input.current.records.draft.picks = { A: 'cat' };
+  setStored(input, 'god', { id: 'G', name: 'Judge' });
+  setStored(input, 'plannedGames', 1);
+  stored(input).draft.picks = { A: 'cat' };
   setDeclarations(input, { uses: [submittedUse({ id: 'input-use', playerId: 'A', animalKey: 'cat', submittedPhase: 'pre' })], reviews: [{ id: 'input-use', status: invalidUse ? 'pending' : 'approved', ...(invalidUse ? {} : { reviewAuthority: 'human' }), approvedAt: at }] });
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal');
@@ -54,18 +55,18 @@ function fixture({ invalidUse = false } = {}) {
 test('registered animal input: real player authority, schema and immutable callback context guard an append-only correction', () => {
   const f = fixture();
   const first = f.action({ operationId: 'input-operation-0001' });
-  const saved = f.engine.getPrivateRoom('room').current.records.facts.abilityInputs;
+  const saved = stored(f.engine.getPrivateRoom('room')).facts.abilityInputs;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].payload.vote, true);
   assert.deepEqual(saved[0].actor, { role: 'player', id: 'A', playerId: 'A', name: 'A' });
-  const revision = f.engine.getPrivateRoom('room').meta.revision;
+  const revision = stored(f.engine.getPrivateRoom('room')).revision;
   f.action({ operationId: 'input-operation-0001', revision: revision - 1 });
-  assert.equal(f.engine.getPrivateRoom('room').meta.revision, revision);
-  assert.equal(f.engine.getPrivateRoom('room').current.records.facts.abilityInputs.length, 1);
+  assert.equal(stored(f.engine.getPrivateRoom('room')).revision, revision);
+  assert.equal(stored(f.engine.getPrivateRoom('room')).facts.abilityInputs.length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs ?? []).length, 1);
   assert.equal((first.current?.abilityInputs ?? first.abilityInputs)[0].payload.vote, true);
   f.action({ payload: { vote: false }, operationId: 'input-operation-0002' }, 'judge');
-  const corrected = f.engine.getPrivateRoom('room').current.records.facts.abilityInputs;
+  const corrected = stored(f.engine.getPrivateRoom('room')).facts.abilityInputs;
   assert.equal(corrected.length, 2);
   assert.equal(corrected[0].payload.vote, true);
   assert.equal(corrected[1].supersedesId, corrected[0].id);
@@ -76,7 +77,7 @@ test('registered animal input: real player authority, schema and immutable callb
   assert.equal(context.engine, undefined);
   assert.equal(context.token, undefined);
   assert.equal(context.session?.token, undefined);
-  assert.equal(context.room.players[0].sessionToken, undefined);
+  assert.equal(stored(context.room).players[0].sessionToken, undefined);
   assert.throws(() => { context.actor.role = 'judge'; }, TypeError);
   const before = f.engine.serialize();
   assert.throws(() => f.action({ participant: { kind: 'player', id: 'B' } }), { status: 403 });
@@ -97,9 +98,9 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   assert.deepEqual(f.engine.serialize(), snapshot);
   f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.roomRevision('room') });
   const finished = f.engine.getPrivateRoom('room');
-  assert.equal(finished.meta.phase, 'finished');
-  assert.equal(finished.games[0].records.facts.abilityInputs.length, 1);
-  assert.deepEqual(finished.games[0].records.facts.abilityInputs[0].payload, { vote: true });
+  assert.equal(stored(finished).phase, 'finished');
+  assert.equal(stored(finished).games[0].records.facts.abilityInputs.length, 1);
+  assert.deepEqual(stored(finished).games[0].records.facts.abilityInputs[0].payload, { vote: true });
   assert.equal(f.engine.getRoom('room', 'observer').rounds[0].abilityInputs?.length ?? 0, 0);
 });
 
@@ -115,7 +116,7 @@ test('registered animal inputs retain original F audit, scope and basis beside t
   const context = prepared.contextFor(activation), row = context.records.facts.abilityInputs[0];
   assert.equal(row.useId, activation.use.id);
   assert.equal(row.instanceId, activation.instance.instanceId);
-  assert.deepEqual(row, before.current.records.facts.abilityInputs[0]);
+  assert.deepEqual(row, stored(before).facts.abilityInputs[0]);
   assert.deepEqual(row.scope, { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null });
   assert.deepEqual(row.basis, { voters: [...ids.slice(0, 4).map(id => ({ kind: 'player', id })), { kind: 'god', id: 'G' }] });
   assert.equal(row.supersedesId, null);

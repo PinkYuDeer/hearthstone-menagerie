@@ -2,22 +2,22 @@ import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } f
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
 import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, loadRuleSet, registryErrors, BETA_SOURCE_CATALOG, at } from '#server/engine/rules/index.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
 
 // Explicit persisted adapter boundary; public approval workflows are covered by rooster-skills.
-const room = repository => (observationInputRoom({ id: 'courage-facts', meta: { gameNumber: 1 }, players: [{ id: 'self' }, { id: 'opponent' }],
-  current: { records: { decisions: createDecisionRecords(),  facts: { ...createFactRecords(), eliminationRounds: {} } }, battleReports: [], combatEvents: [], rankings: []} }, { scope: { roomId: 'courage-facts', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }, repository));
+const playerIds = ['self', 'opponent'];
+const room = repository => (observationInputRoom(buildRoom({ id: 'courage-facts', game: 1, players: playerIds,
+  facts: { eliminationRounds: {} }, live: { battleReports: [], combatEvents: [], rankings: [] } }), { scope: { roomId: 'courage-facts', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }, repository));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'rooster-use', playerId: 'self', opponentId: 'opponent',
     metric: 'courage', gameRound: 10, selfHealth: 10, opponentHealth: 20, damage: 10, ...claim },
   review: review === null ? null : { id, status: 'approved', ...review }, observation: observation ? { id, ...observation } : null });
-const scope = value => ({ roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null });
+const scope = value => ({ roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null });
 const read = (value, key = {}) => createRoomFacts(value).get('battle.courage', key);
 
 test('courage source registration binds the real form, health/damage producer and private opening section', () => {
@@ -100,7 +100,7 @@ test('courage independent conflicting values keep both identities in either reco
   const first = read(value, { requestId: 'rooster-use', gameRound: 10 });
   assert.equal(first.state, 'conflict');
   assert.deepEqual(first.refs.map(ref => ref.identity.reportId), ['first', 'second']);
-  value.current.records.facts.battleClaims.reverse();
+  stored(value).facts.battleClaims.reverse();
   assert.deepEqual(read(value, { requestId: 'rooster-use', gameRound: 10 }), first);
 });
 
@@ -127,12 +127,12 @@ test('courage human authority overrides auto values and stable refs retain curre
   const [staleReference] = seedObservationSources(repository, [{ kind: 'legacy_automatic',
     payload: { scope: ledger.scope, field: 'ingestCombatLedger', value: ledger } }]);
   const currentScope = scope(value);
-  const retained = value.current.records.observations.sources.filter(reference => {
+  const retained = stored(value).observations.sources.filter(reference => {
     const original = repository.resolve(reference);
     return !(original.kind === 'legacy_automatic' && original.payload.field === 'ingestCombatLedger')
       && !(original.kind === 'source_inputs' && original.payload.owner.kind === 'conversion');
   });
-  value.current.records.observations.sources = [...retained, ...seedObservationSources(repository,
+  stored(value).observations.sources = [...retained, ...seedObservationSources(repository,
     [decodeLegacySourceSet({ scope: currentScope, sources: retained, resolve: reference => repository.resolve(reference) })])];
   value = resolvedObservationRoom(value, repository);
   assert.deepEqual(repository.resolve(staleReference).payload.value, ledger);
@@ -150,7 +150,7 @@ test('R1.5 courage coverage: old request verdict cannot certify a physical range
   const s = sourceScenario('deer', 'native'), playerId = s.id(0);
   s.act('record_rule_fact', { kind: 'kill.coverage', key: { playerId, metric: 'courage', fromRound: 1, throughRound: 20 },
     value: { closed: true, complete: true, noTrigger: true }, operationId: 'courage-physical-range' });
-  const facts = createRoomFacts(s.privateRoom());
+  const facts = createRoomFacts(s.stored().room);
   assert.equal(facts.coverage('battle.courage', at(10), { playerId }).state, 'known');
   assert.deepEqual(facts.list('battle.courage', at(10), { playerId }).value, []);
 });

@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -66,7 +67,7 @@ test('deer 联动: fractional placement table and immutable base → full precis
     .request('A', { targetId: 'B' }, { id: 'fractional-link', stage: 'pre' });
   const result = runPipeline(builder.build(ruleSet));
   assert.equal(scoreFor(result, 'A'), scores[0] - scores[3]);
-  assert.deepEqual(builder.persisted().meta.baseScores, scores);
+  assert.deepEqual(stored(builder.persisted()).baseScores, scores);
 });
 
 test('deer 联动: whole-game terminal unknown → no unrelated gate; delayed God terminal unknown → need', () => {

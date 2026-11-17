@@ -5,6 +5,7 @@ import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { defineObligation, reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { archivedExecutionConfirmed, recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Pure instruction identity boundary: explicit constraint and reflection-layer
 // inputs isolate semantic hashing from room command creation and display text.
@@ -87,11 +88,11 @@ test('archived execution outlet authenticates the exact Q root, every audience a
     ...(row.content.executionRange ? { executionRange: row.content.executionRange } : {}),
     actorRole: 'judge', actorId: 'judge', at };
   const completed = recordObligationReceipt(reconcileObligations([row]), confirmation)[row.key];
-  const room = { id: scope.roomId, meta: { gameNumber: scope.roomRound }, roster: { judges: [{ id: 'judge' }] },
-    current: { confirmedAt: at, records: { receipts: { executionConfirmations: [], obligations: {
+  const room = buildRoom({ id: scope.roomId, game: scope.roomRound, judges: [{ id: 'judge' }],
+    live: { confirmedAt: at }, receipts: { executionConfirmations: [], obligations: {
       [row.key]: { generation: 1, receipts: completed.receipts,
         history: [{ kind: 'defined', generation: 1, scope, definition: row }] },
-    } }, decisions: { declarationReviews: [{ id: row.useId, status: 'approved', executionConfirmed: true }] } } } };
+    } }, decisions: { declarationReviews: [{ id: row.useId, status: 'approved', executionConfirmed: true }] } });
   const request = { id: row.useId }, before = structuredClone(room);
   assert.equal(archivedExecutionConfirmed(room, request), true);
   assert.deepEqual(room, before);
@@ -100,23 +101,23 @@ test('archived execution outlet authenticates the exact Q root, every audience a
     ['useId', 'other-root'], ['instanceId', 'other-instance'], ['scope', { ...scope, attemptId: 'other' }],
     ['audience', ['B']], ['actorId', 'not-a-judge'], ['actorRole', 'player']]) {
     const changed = structuredClone(room);
-    changed.current.records.receipts.obligations[row.key].receipts[0][field] = value;
+    stored(changed).receipts.obligations[row.key].receipts[0][field] = value;
     assert.equal(archivedExecutionConfirmed(changed, request), false, field);
   }
   const partial = structuredClone(room);
-  partial.current.records.receipts.obligations[row.key].receipts = [];
-  partial.current.records.receipts.executionConfirmations = [{ ...confirmation, id: 'partial-audience',
+  stored(partial).receipts.obligations[row.key].receipts = [];
+  stored(partial).receipts.executionConfirmations = [{ ...confirmation, id: 'partial-audience',
     kind: 'executionConfirmation', source: 'complete_skill_collaboration', state: 'active',
     actor: { id: 'judge', role: 'judge' }, playerIds: ['B'] }];
   assert.equal(archivedExecutionConfirmed(partial, request), false);
-  partial.current.records.receipts.executionConfirmations[0].playerIds = ['B', 'C'];
+  stored(partial).receipts.executionConfirmations[0].playerIds = ['B', 'C'];
   assert.equal(archivedExecutionConfirmed(partial, request), true);
   const unproven = structuredClone(room);
-  unproven.current.records.receipts.obligations[row.key].receipts = [];
-  unproven.current.obligations = { [row.key]: { ...completed, state: 'completed', resolved: true } };
+  stored(unproven).receipts.obligations[row.key].receipts = [];
+  stored(unproven).live.obligations = { [row.key]: { ...completed, state: 'completed', resolved: true } };
   assert.equal(archivedExecutionConfirmed(unproven, request), false);
-  const foreign = structuredClone(room); foreign.meta.gameNumber++;
+  const foreign = structuredClone(room); setStored(foreign, 'game', stored(foreign).game + 1);
   assert.equal(archivedExecutionConfirmed(foreign, request), false);
-  const live = structuredClone(room); delete live.current.confirmedAt;
+  const live = structuredClone(room); delete stored(live).live.confirmedAt;
   assert.throws(() => archivedExecutionConfirmed(live, request), /confirmed archive rounds only/);
 });

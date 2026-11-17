@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { compilePenaltyInputDocument } from '#scripts/maintenance/room-record-conversion/penalty-inputs.mjs';
 import { compileRegistrationInputDocument } from '#scripts/maintenance/room-record-conversion/registration-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
@@ -39,7 +40,7 @@ export function observationInputRoom(room, { scope, automatic = {}, formal = {} 
 export function resolvedObservationRoom(room, repository, options = {}) {
   const resolved = { ...room, games: (room.games ?? []).map(round => attach({ ...round },
     resolveObservationInputs(room, round, round.number ?? round.roundNumber, repository, options), repository)) };
-  return attach(resolved, resolveObservationInputs(room, room.current, room.meta.gameNumber, repository, options), repository);
+  return attach(resolved, resolveObservationInputs(room, room.current, stored(room).game, repository, options), repository);
 }
 
 /** Replace one explicitly authored field in its original repository; there is no detached raw-bag fallback. */
@@ -58,5 +59,5 @@ export function authorAutomaticField(room, field, value, scope = room.current.re
   const [reference] = seedObservationSources(repository, [document]);
   const sources = canonicalSources(repository, scope, [...retained, reference, ...preparedSources(repository, reference, document)]);
   setObservationRecords(room, { ...room.current.records.observations, scope: structuredClone(scope), sources });
-  return attach(room, resolveObservationInputs(room, room.current, room.meta.gameNumber, repository), repository);
+  return attach(room, resolveObservationInputs(room, room.current, stored(room).game, repository), repository);
 }

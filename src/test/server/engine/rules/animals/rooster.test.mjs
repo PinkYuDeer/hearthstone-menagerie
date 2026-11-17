@@ -1,3 +1,4 @@
+import { buildRoom, stored, setStored, withStored } from '#test/server/support/room-builder.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -87,13 +88,13 @@ const copied = () => closed(closed(peaceful().pick('D', 'parrot')
 const borrowed = (terminal, matchRound = 1) => peaceful({ god: true, terminal, matchRound });
 function productionEngine(builder) {
   const room = structuredClone(builder.clone({ judges: [{ id: 'judge', name: 'judge' }] }).productRoom()); let sequence = 0;
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active', sessionToken: `player-${player.id}` }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active', sessionToken: `player-${player.id}` })));
   const engine = new RoomEngine({ rooms: { [room.id]: room }, sessions: {
     judge: { token: 'judge', id: 'judge', role: 'judge', name: 'judge' },
-    ...Object.fromEntries(room.players.map(player => [player.sessionToken, { token: player.sessionToken,
+    ...Object.fromEntries(stored(room).players.map(player => [player.sessionToken, { token: player.sessionToken,
       id: player.id, playerId: player.id, role: 'player', name: player.name }])),
   } }, { ruleSet: declarationRules, id: () => `rooster-production-${++sequence}`, now: () => builder.at });
-  if (room.meta.gameNumber === 1 && room.current.records.draft.godAnimalKey)
+  if (stored(room).game === 1 && stored(room).draft.godAnimalKey)
     engine.action(room.id, 'judge', { type: 'bind_god', playerId: 'A', gameRound: 8,
       revision: engine.roomRevision(room.id) });
   return engine;
@@ -101,8 +102,8 @@ function productionEngine(builder) {
 function companionObservations(builder, observations) {
   const engine = productionEngine(builder), room = engine.storedRoom(builder.input.id);
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'rooster-observed-game',
-    players: room.players }, sources: [] }));
+    roomRound: stored(room).game, revision: stored(room).revision, gameUuid: 'rooster-observed-game',
+    players: stored(room).players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
 }
@@ -188,8 +189,8 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
           evidence: { ...event.evidence, eventId: `${sourceId}-event-${seq + 1}` } })));
         return { sourceId, accountId: 'courage-account-A', summary: structuredClone(reducer.getSummary()) };
       });
-      engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: room.meta.gameNumber,
-        revision: room.meta.revision, gameUuid, players: room.players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
+      engine.reconcileRules(roomId, createRuleSnapshot({ context: { roomId, roomRound: stored(room).game,
+        revision: stored(room).revision, gameUuid, players: stored(room).players.map(player => ({ ...player, accountId: `courage-account-${player.id}` })),
         bindings: Object.fromEntries(sources.map(source => [source.sourceId,
           Object.fromEntries(players.map((playerId, index) => [index + 1, playerId]))])) }, sources }));
     }
@@ -383,7 +384,7 @@ for (const origin of ['native', 'copy', 'symbiosis'])
     const work = armorWork(result, origin);
     assert.equal(work.state, 'open'); assert.equal(work.resolution, null); assert.equal(work.generation, previous.generation);
     assert.equal(scores(result, 'wu').some(row => row.source.subjectId === 'A'), false);
-    assert.equal(builder.persisted().current.records.facts.entries.find(row => row.id === 'armor:20').status, 'withdrawn');
+    assert.equal(stored(builder.persisted()).facts.entries.find(row => row.id === 'armor:20').status, 'withdrawn');
   });
 
 test('rooster guard10 copied ability withdrawal → completed armor work retires rather than transferring completion', () => {
@@ -404,8 +405,8 @@ test('rooster guard10 symbiosis first-game window: terminal before entry → no 
 });
 
 test('rooster records: archived Ren keeps only proven survivors and timing requirements follow the grant origin', () => {
-  const room = { players: ['A', 'B', 'C', 'D'].map(id => ({ id })),
-    current: { rankings: ['A', 'B', 'C', 'D'] } };
+  const room = buildRoom({ players: ['A', 'B', 'C', 'D'],
+    live: { rankings: ['A', 'B', 'C', 'D'] } });
   const event = { killerId: 'A', victimId: 'D', gameRound: 10, alivePlayerIds: ['B', 'C'] };
   const before = structuredClone({ room, event });
   const context = { eliminationRoundFor: (_room, id) => id === 'B' ? 10 : null,
@@ -423,7 +424,7 @@ test('rooster achievements: only a winner with all four positive virtues earns, 
   const entries = ['文', '武', '勇', '仁'].map(virtue => ({ animalKey: 'rooster', requestId: 'virtues',
     playerId: 'A', sourceId: 'A', actorType: 'player', label: `雄鸡·五德·${virtue}`, delta: 1 }));
   const result = { playerId: 'A', rank: 1, trace: entries }, round = { results: [result], records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { A: 'rooster' } } } };
-  const room = { roster: { god: { name: 'OldFallback#1001' } } };
+  const room = buildRoom({ god: { name: 'OldFallback#1001' } });
   const helpers = { nameOf: value => typeof value === 'string' ? value.trim().normalize('NFC') : '',
     positive: value => typeof value === 'number' && Number.isFinite(value) && value > 0,
     rawTrace: item => item.trace, traceEntryAllowed: () => true,
@@ -479,17 +480,17 @@ function dustArchive(mode = 'native', opponents = []) {
   const set = dustRules;
   if (mode.includes('selector')) {
     const owner = mode === 'god-selector' ? 'God' : 'A';
-    builder.input.current.records.draft.abilitySelections = { [owner]: { animalKey: 'chameleon', status: 'confirmed',
+    stored(builder.input).draft.abilitySelections = { [owner]: { animalKey: 'chameleon', status: 'confirmed',
       options: ['rooster', 'bear', 'turtle'], chosenAnimalKey: 'rooster' } };
   }
-  const input = builder.build(set), outcome = runPipeline(input), current = input.room.current;
+  const input = builder.build(set), outcome = runPipeline(input), current = stored(input.room).live;
   const results = players.map((playerId, index) => ({ playerId, rank: playerId === 'A' ? 8 : index,
     trace: structuredClone(outcome.settlement.trace.filter(row => row.playerId === playerId)) }));
-  const round = { ...structuredClone(current), number: input.room.meta.gameNumber, results,
+  const round = { ...structuredClone(current), number: stored(input.room).game, results,
     confirmedAt: '2026-11-13T12:00:00.000Z', skillTrace: outcome.settlement.trace,
     ...(mode.startsWith('god') ? { godResult: { playerId: 'God', boundPlayerId: 'A', judgeName: 'ArchivedGod',
-      borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
-  const room = { ...input.room, games: [round] };
+      borrowedAnimalKey: stored(input.room).draft.godAnimalKey } } : {}) };
+  const room = withStored(input.room, { games: [round] });
   return { room, round, outcome, winners: () => dustReader.events(room).filter(row => row.id === 'eight_sided_dust').map(row => row.name) };
 }
 

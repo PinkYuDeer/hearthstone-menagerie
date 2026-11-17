@@ -1,6 +1,4 @@
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -9,15 +7,15 @@ import { createIngestGateway } from '#server/ingest/service/gateway.mjs';
 import { createIngestStore } from '#server/ingest/service/store.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from '#server/ingest/service/source-reducer.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { secondRound, declare } from '#test/server/support/room.mjs';
 
 // Retired display caches are not authoritative. Only the command layer's current
 // terminal and complete placements may end capture work (user agreement 2026-11-10).
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const room = { id: 'live-capture-room', meta: { phase: 'playing', gameNumber: 2 }, players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
-  current: { records: { observations: { ...createObservationRecords(), attempt: { id: 'attempt-live' } }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 },
-    rankings: [...ids] } };
+const room = buildRoom({ id: 'live-capture-room', game: 2,
+  players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
+  observations: { attempt: { id: 'attempt-live' } },
+  live: { pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 }, rankings: [...ids] } });
 const account = { id: 'account-live', name: 'Live#1234' };
 const capture = { captureId: 'capture-live', context: { gameUuid: 'game-live', localRole: 'player',
   localPlayerId: 1, perspectiveOwner: 1 } };
@@ -82,14 +80,14 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
   const waiting = await f.status();
   assert.equal(waiting.status, 200);
   assert.notEqual(waiting.body.webState.uploadRequired, false);
-  assert.notEqual(s.privateRoom().current.ruleProjection.terminal.state, 'known');
+  assert.notEqual(s.stored().live.ruleProjection.terminal.state, 'known');
   s.act('record_rule_fact', { operationId: 'capture-authority-board', kind: 'board.recruitStart', key: { gameRound: 13 },
     value: { players: [1, 2, 3, 4, 5, 6, 7, 0].map((seat, index) => ({
       playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30,
     })) } });
   assert.equal(s.room.phase, 'playing');
-  assert.equal(s.privateRoom().current.ruleProjection.terminal.state, 'known');
-  assert.equal(s.privateRoom().current.ruleProjection.terminal.value, 12);
+  assert.equal(s.stored().live.ruleProjection.terminal.state, 'known');
+  assert.equal(s.stored().live.ruleProjection.terminal.value, 12);
   const stopped = await f.status();
   assert.equal(stopped.status, 200);
   assert.equal(stopped.body.webState.uploadRequired, false);
@@ -106,7 +104,7 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
   assert.equal(rejected.body.ack, 1);
   assert.equal(f.store.getCapture(f.captureId).ack, 1);
   assert.equal(f.store.readRoundEvents(f.captureId, 13).length, 1);
-  const death = s.privateRoom().current.records.facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === s.id(0));
+  const death = s.stored().facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === s.id(0));
   s.act('withdraw_rule_fact', { operationId: 'capture-authority-correction', factId: death.id,
     version: death.version, note: '撤回死亡误记，恢复本局采集' });
   const resumed = await f.status();
@@ -129,8 +127,8 @@ test('pufferfish multiple protected survivors without final order → capture re
     value: { players: [1, 2, 3, 4, 5, 6, 7, 0].map((seat, index) => ({
       playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30,
     })) } });
-  assert.equal(s.privateRoom().current.ruleProjection.terminal.state, 'unknown');
-  assert.equal(s.privateRoom().current.rankings.filter(Boolean).length, 6);
+  assert.equal(s.stored().live.ruleProjection.terminal.state, 'unknown');
+  assert.equal(s.stored().live.rankings.filter(Boolean).length, 6);
   const status = await f.status();
   assert.equal(status.status, 200);
   assert.notEqual(status.body.webState.uploadRequired, false);

@@ -1,5 +1,6 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import assert from 'node:assert/strict';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 /** Fixtures unrelated to opening instructions close the field-wide notice of an
  * automatically declared pangolin: it takes effect without judge approval, and
@@ -14,7 +15,7 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
     && ['pending', 'approved'].includes(declarationReview(currentRoom, request)?.status));
   for (const request of notices) {
     const room = engine.getPrivateRoom(roomId);
-    const current = (room.current.records.receipts.declarationReceipts ?? []).find(item => item.id === request.id);
+    const current = (stored(room).receipts.declarationReceipts ?? []).find(item => item.id === request.id);
     const [type, payload] = declarationReview(room, request)?.status === 'pending'
       ? ['resolve_skill', { requestId: request.id, approved: true }]
       : current?.collaboration && !current.collaboration.completedAt && !current.collaboration.judgeNotificationConfirmation
@@ -27,9 +28,9 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
   // only, with no skills[] row: deliver it, then let the judge confirm all players
   // informed so the acknowledgement receipts close before pregame->playing.
   const room = engine.getPrivateRoom(roomId);
-  if (room.current.ruleProjection === undefined) return engine.getRoom(roomId);
+  if (stored(room).live.ruleProjection === undefined) return engine.getRoom(roomId);
   const roots = new Map();
-  for (const row of Object.values(room.current.obligations ?? {}))
+  for (const row of Object.values(stored(room).live.obligations ?? {}))
     if (row.kind === 'acknowledge' && row.state === 'open') {
       const requestId = row.useId ?? row.instanceId;
       if (requestId && !declarationUses(room).some(use => use.id === requestId)) roots.set(requestId, row);

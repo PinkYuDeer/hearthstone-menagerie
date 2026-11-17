@@ -1,8 +1,6 @@
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
@@ -18,11 +16,12 @@ const use = (animalKey, extra = {}, review = {}, execution = null) => {
   const declaration = submittedUse({ id: animalKey, playerId: 'A', animalKey, submittedAt: at, ...extra });
   return { declaration, review: { id: declaration.id, status: 'approved', reviewAuthority: 'human', judgeUpdates: [], ...review }, execution: execution ? { id: declaration.id, ...execution } : null };
 };
-function input(submissions, { automatic = {}, ...current } = {}) {
-  const room = { id: scope.roomId, meta: { phase: 'playing', gameNumber: scope.roomRound }, games: [],
-    players: ['A', 'B', 'C', 'D'].map(id => ({ id })), current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: submissions.map(row => row.review) }, declarations: { ...createDeclarationRecords(), uses: submissions.map(row => row.declaration) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }),
-      picks: Object.fromEntries(submissions.map(row => [row.declaration.playerId, row.declaration.animalKey])) } },
-      skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...current } };
+const playerIds = ['A', 'B', 'C', 'D'];
+function input(submissions, { automatic = {}, ...live } = {}) {
+  const room = buildRoom({ id: scope.roomId, phase: 'playing', game: scope.roomRound, games: [],
+    players: playerIds, decisions: { declarationReviews: submissions.map(row => row.review) }, declarations: { uses: submissions.map(row => row.declaration) }, rulesVersion: '1013', draft: {
+      picks: Object.fromEntries(submissions.map(row => [row.declaration.playerId, row.declaration.animalKey])) },
+    live: { skills: submissions.flatMap(row => row.execution ? [row.execution] : []), ...live } });
   return Object.keys(automatic).length ? observationInputRoom(room, { scope, automatic }) : room;
 }
 const ledger = registrations => ({ scope, registrations });
@@ -101,7 +100,7 @@ test('stage04 viper: manual revision and explicit withdrawals retain exact targe
   assert.equal(derive(RULE_SET, value).observations.registrations[0].withdrawn, true);
   saved.withdrawn = false;
   authorAutomaticField(value, 'ingestSettlementLedger', ledger({ 'viper:viper:0': saved }), scope);
-  value.current.records.declarations.uses[0].withdrawal.active = true;
+  stored(value).declarations.uses[0].withdrawal.active = true;
   assert.deepEqual(runtime(value).activations, []);
   assert.equal(derive(RULE_SET, value).links.links[0].use.withdrawal.active, true);
 });
@@ -111,9 +110,9 @@ test('stage04 viper: stale scope or changed applied coordinates → strict failu
   const saved = { automatic: true, appliedValue: { requestId: request.declaration.id, hitIndex: 0, ...viperHit } }, data = ledger({ 'viper:viper:0': saved });
   const value = input([request], { automatic: { ingestSettlementLedger: data } });
   assert.equal(resolution(value).state, 'bound');
-  value.current.records.observations.scope = { ...scope, attemptId: 'old' };
+  stored(value).observations.scope = { ...scope, attemptId: 'old' };
   assert.throws(() => resolution(value), { name: 'TypeError', message: 'Registration inputs are invalid' });
-  value.current.records.observations.scope = { ...scope };
+  stored(value).observations.scope = { ...scope };
   saved.appliedValue.gameRound++;
   authorAutomaticField(value, 'ingestSettlementLedger', data, scope);
   assert.equal(resolution(value).needs[0].reason, 'declaration_changed');
@@ -139,9 +138,9 @@ test('stage04 penalty: original value and judge review → suppression caches ne
   const review = { id: 'review', at, actorRole: 'judge', active: true, note: 'reviewed', sources: [] };
   const penalty = { id: 'penalty', playerId: 'B', gameRound: 4, requirement: 'upgrade_tavern', delta: -2, active: true, sourceRequestIds: ['rabbit'], source: 'judge', obligationBindings: [] };
   const value = input([], { automatic: { formalExecutionPenalties: [penalty] } });
-  value.current.formalExecutionPenalties = [{ ...penalty }];
-  poison(value.current.formalExecutionPenalties[0], ['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget']);
-  value.current.records.decisions.executionPenaltyReviews = [{ id: 'penalty', active: true, reviewedAt: at, reviews: [{ active: true, reviewedAt: at }], obligationReview: review }];
+  stored(value).live.formalExecutionPenalties = [{ ...penalty }];
+  poison(stored(value).live.formalExecutionPenalties[0], ['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget']);
+  stored(value).decisions.executionPenaltyReviews = [{ id: 'penalty', active: true, reviewedAt: at, reviews: [{ active: true, reviewedAt: at }], obligationReview: review }];
   const graph = derive(RULE_SET, value), result = graph.observations.penalties[0], adjudication = graph.records.decisions.executionPenaltyReviews[0];
   assert.equal(result.delta, -2);
   assert.equal(result.active, true);

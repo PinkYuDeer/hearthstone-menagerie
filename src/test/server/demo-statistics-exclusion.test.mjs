@@ -10,13 +10,14 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { createServer } from '#server/server.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 import { fixture, fastForward } from '#test/server/support/demo-tutorials.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const roleOf = pick => (typeof pick === 'object' ? pick?.animalKey : pick);
 
 test('演示局不进入账号统计、动物统计和上帝服务：演示引擎由明确配置标记，服务器房间表里没有演示房', async t => {
   const f = fixture({ seed: 31 });
   assert.equal(fastForward(f).finished, true);
-  const demo = f.entry.engine, finished = f.raw();
+  const demo = f.entry.engine, finished = stored(f.raw());
   assert.equal(demo.options.isolatedDemo, true, 'isolated demos carry an explicit construction marker');
   const name = finished.players[0].name, roleId = roleOf(finished.games[0].records.draft.picks[finished.players[0].id]);
 

@@ -9,12 +9,7 @@ import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score } from '#server/engine/rules/kernel/effects.mjs';
 import { from, until, intersect } from '#server/engine/rules/kernel/windows.mjs';
 import { applyImmunity } from '#server/engine/rules/interactions/immunity.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored, withStored } from '#test/server/support/room-builder.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -56,15 +51,11 @@ function rulesFor({ amounts, gameRound, protection }) {
 }
 
 function roomFor(data, { id = 'property-room', roundNumber = 2 } = {}) {
-  const room = { id, games: [],
-    players: ids.map(playerId => ({ id: playerId, name: playerId })), meta: { phase: 'playing', gameNumber: roundNumber, revision: 0, baseScores: [...data.bases] },
-    current: { god: {}, records: {
-      draft: { ...createDraftRecords(), picks: Object.fromEntries(ids.map((playerId, index) =>
-        [playerId, index === 0 ? 'property-emitter' : index === 1 ? 'property-shield' : 'property-neutral'])) },
-      declarations: createDeclarationRecords(), facts: createFactRecords(),
-      decisions: { ...createDecisionRecords(), scoreAdjustments: Object.fromEntries(ids.map((playerId, index) =>
-        [playerId, data.adjustments[index]])) }, receipts: createReceiptRecords(), observations: createObservationRecords(),
-    } } };
+  const room = buildRoom({ id, game: roundNumber, baseScores: data.bases,
+    players: ids.map(playerId => ({ id: playerId, name: playerId })),
+    draft: { picks: Object.fromEntries(ids.map((playerId, index) =>
+      [playerId, index === 0 ? 'property-emitter' : index === 1 ? 'property-shield' : 'property-neutral'])) },
+    decisions: { scoreAdjustments: Object.fromEntries(ids.map((playerId, index) => [playerId, data.adjustments[index]])) } });
   let sequence = 0;
   const record = (kind, key, value) => {
     const identity = `property-${roundNumber}-${++sequence}`;
@@ -140,9 +131,9 @@ test('kernel property: A-B-A derivation and an unrelated archived game cannot co
     assert.deepEqual(semantics(execute(a)), expected);
     const prior = roomFor(other, { id: a.id, roundNumber: 1 }), priorScores = execute(prior);
     assert.equal(priorScores.settlement.state, 'ready');
-    const archived = { ...prior.current, number: 1, confirmedAt: at, rankings: [...right.ranks],
+    const archived = { ...stored(prior).live, number: 1, confirmedAt: at, rankings: [...right.ranks],
       results: priorScores.settlement.results };
-    const withHistory = { ...a, games: [archived] }, beforeHistory = structuredClone(withHistory);
+    const withHistory = withStored(a, { games: [archived] }), beforeHistory = structuredClone(withHistory);
     assert.deepEqual(semantics(execute(withHistory)), expected);
     assert.deepEqual(a, beforeA);
     assert.deepEqual(b, beforeB);

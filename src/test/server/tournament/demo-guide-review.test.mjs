@@ -1,9 +1,7 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { DemoGuideController } from '#server/tournament/demo-guide.mjs';
 import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs';
 
@@ -12,7 +10,7 @@ import { guideLesson, demoAutomation } from '#server/tournament/demo-lessons.mjs
 // cannot confirm it during play; the review lesson waited for that confirmation forever.
 const guide = new DemoGuideController(null);
 const request = { id: 'review', status: 'approved' };
-const playing = (executionStatus, acknowledged = ['a', 'b']) => ({ meta: { phase: 'playing' }, current: { ruleProjection: {
+const playing = (executionStatus, acknowledged = ['a', 'b']) => buildRoom({ live: { ruleProjection: {
   executionStates: { review: { executionStatus, collaboration: { mode: 'two_step', playerIds: ['a', 'b'],
     acknowledgedPlayerIds: acknowledged, completedAt: null } } } } } });
 
@@ -26,9 +24,11 @@ test('demo review lesson: execution the referee can confirm now, or missing rece
 });
 
 test('demo lesson strategies keep second-use data, manual notification review and declaration timing without room writes', () => {
-  const room = { id: 'lesson-room', meta: { phase: 'playing', revision: 1, gameNumber: 1 }, players: [
+  const room = buildRoom({ id: 'lesson-room', revision: 1, players: [
     { id: 'owner', number: 2 }, { id: 'recipient', number: 3 },
-  ], current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'first', status: 'approved' }] }, declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] }, draft: { ...createDraftRecords(), picks: { owner: 'rabbit' } } } } };
+  ], decisions: { declarationReviews: [{ id: 'first', status: 'approved' }] },
+  declarations: { uses: [submittedUse({ id: 'first', animalKey: 'rabbit', playerId: 'owner', payload: { effectiveRound: 4 } })] },
+  draft: { picks: { owner: 'rabbit' } } });
   const controller = { botToken: () => 'bot-token' };
   const driver = new DemoGuideController(controller);
   driver.mode = 'player';
@@ -42,7 +42,7 @@ test('demo lesson strategies keep second-use data, manual notification review an
   assert.equal(driver.lesson(room, active, null, 'action', { type: 'request_skill', payload: { effectiveRound: 5 } }).error, undefined);
   assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'weasel' }, room), 'timing:post');
   assert.equal(guideLesson({ kind: 'player', step: 'intro', animalKey: 'lion' }, room), 'timing:during');
-  const notificationRoom = { ...room, meta: { ...room.meta, phase: 'pregame' } };
+  const notificationRoom = setStored(structuredClone(room), 'phase', 'pregame');
   const notification = { kind: 'review', step: 'intro', animalKey: 'pangolin', number: 8, waiting: false };
   assert.equal(guideLesson(notification, notificationRoom, 'judge'), 'review:notification-intro');
   const entry = { mode: 'judge', session: { token: 'judge-token' }, taught: new Set(),
@@ -53,26 +53,26 @@ test('demo lesson strategies keep second-use data, manual notification review an
 
 test('demo receipt schedule issues real acknowledgement plans only when due and never completes the record itself', () => {
   let now = 1000;
-  const room = { id: 'receipt-room', players: [{ id: 'owner', number: 2 }, { id: 'recipient', number: 3 }], current: {
-    records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'notice', status: 'approved' }] },
-      declarations: { ...createDeclarationRecords(), uses: [submittedUse({ id: 'notice', playerId: 'owner', animalKey: 'cat' })] } },
-    ruleProjection: { executionStates: { notice: { collaboration: {
+  const room = buildRoom({ id: 'receipt-room', players: [{ id: 'owner', number: 2 }, { id: 'recipient', number: 3 }],
+    decisions: { declarationReviews: [{ id: 'notice', status: 'approved' }] },
+    declarations: { uses: [submittedUse({ id: 'notice', playerId: 'owner', animalKey: 'cat' })] },
+    live: { ruleProjection: { executionStates: { notice: { collaboration: {
       playerIds: ['owner', 'recipient'], acknowledgedPlayerIds: ['owner'], completedAt: null,
-    } } } },
-  } };
+    } } } } } });
   const plans = [];
   const controller = { room: () => room, botToken: (_room, id) => `token:${id}`,
     applyPlan(_roomId, _judgeToken, plan) { plans.push(plan); return { changed: true }; } };
   const driver = new DemoGuideController(controller, { now: () => now, random: () => 0 });
   const state = {};
-  driver.states.set(room.id, state);
+  driver.states.set(stored(room).id, state);
   driver.sync = () => ({ kind: 'review', requestId: 'notice' });
   const before = structuredClone(room);
-  driver.scheduleReceipts(state, room, room.current.records.decisions.declarationReviews[0]);
-  driver.tick(room.id, 'judge-token');
+  driver.scheduleReceipts(state, room, stored(room).decisions.declarationReviews[0]);
+  const roomId = stored(room).id;
+  driver.tick(roomId, 'judge-token');
   assert.deepEqual(plans, []);
-  now += driver.nextReceiptDelay(room.id);
-  const result = driver.tick(room.id, 'judge-token');
+  now += driver.nextReceiptDelay(roomId);
+  const result = driver.tick(roomId, 'judge-token');
   assert.equal(result.changed, true);
   assert.deepEqual(plans, [{ token: 'token:recipient', playerId: 'recipient',
     payload: { type: 'acknowledge_skill_collaboration', requestId: 'notice' } }]);

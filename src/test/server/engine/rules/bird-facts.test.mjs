@@ -1,14 +1,14 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
 
 // Fact-reader boundary: persisted report eligibility is resolved before animal arithmetic.
-const room = () => (observationInputRoom({ id: 'bird-facts', meta: { gameNumber: 2 }, players: ['A', 'B', 'C'].map(id => ({ id })),
-  current: { records: { decisions: createDecisionRecords(),  facts: createFactRecords() }, battleReports: [] } }, { scope: { roomId: 'bird-facts', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
+const playerIds = ['A', 'B', 'C'];
+const room = () => (observationInputRoom(buildRoom({ id: 'bird-facts', game: 2, players: playerIds,
+  live: { battleReports: [] } }), { scope: { roomId: 'bird-facts', roomRound: 2, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } }));
 const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
   claim: claim === null ? null : { id, skillRequestId: 'use-A', playerId: 'A', opponentId: 'B',
     gameRound: 7, authority: 'human', ...claim },
@@ -41,7 +41,7 @@ for (const [kind, fields] of cases) {
       assert.deepEqual(byId.refs.map(ref => ref.identity.reportId), ['first', 'second']);
       return { byId, listed };
     };
-    const original = evaluate(); value.current.records.facts.battleClaims.reverse(); value.current.battleReports.reverse();
+    const original = evaluate(); stored(value).facts.battleClaims.reverse(); stored(value).live.battleReports.reverse();
     assert.deepEqual(evaluate(), original);
   });
 

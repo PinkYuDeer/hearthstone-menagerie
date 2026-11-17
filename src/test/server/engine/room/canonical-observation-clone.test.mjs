@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 test('command clone retains the exact selected RAM boundary and closed source resolver without persisting either', () => {
   const raw = { payload: { value: { playerId: 'p0', gameRound: 4 } } };
@@ -15,7 +16,7 @@ test('command clone retains the exact selected RAM boundary and closed source re
   const admission = { players: [{ id: 'p0', accountId: 'original-account' }] };
   const boundary = Object.freeze({ sourceInputs: Object.freeze([]), selectedSnapshotAdmission: admission,
     resolveSourceValue: resolver, diagnostics: Object.freeze([]) });
-  const room = { id: 'clone-room', players: [{ id: 'p0' }], current: { records: { facts: { entries: [] } } } };
+  const room = buildRoom({ id: 'clone-room', players: ['p0'] });
   Object.defineProperty(room, 'observationInputs', { value: boundary, enumerable: false });
   const before = JSON.stringify(room), copy = cloneObservationRoom(room);
   assert.notStrictEqual(copy, room);
@@ -25,15 +26,15 @@ test('command clone retains the exact selected RAM boundary and closed source re
   assert.strictEqual(copy.observationInputs.resolveSourceValue({ path: ['payload', 'value'] }), raw.payload.value);
   assert.equal(Object.getOwnPropertyDescriptor(copy, 'observationInputs').enumerable, false);
   assert.equal(JSON.stringify(copy), before);
-  copy.current.records.facts.entries.push({ kind: 'manual-only' });
-  copy.players[0].id = 'later-edit';
-  assert.deepEqual(room.current.records.facts.entries, []);
-  assert.equal(room.players[0].id, 'p0');
+  stored(copy).facts.entries.push({ kind: 'manual-only' });
+  stored(copy).players[0].id = 'later-edit';
+  assert.deepEqual(stored(room).facts.entries, []);
+  assert.equal(stored(room).players[0].id, 'p0');
   assert.equal(JSON.stringify(room), before);
 });
 
 test('no RAM boundary stays absent; an explicit null remains null and nonenumerable', () => {
-  const room = { id: 'clone-room', current: { records: {} } };
+  const room = buildRoom({ id: 'clone-room' });
   const copy = cloneObservationRoom(room);
   assert.equal(Object.hasOwn(copy, 'observationInputs'), false);
   Object.defineProperty(room, 'observationInputs', { value: null, enumerable: false });
@@ -45,7 +46,7 @@ test('no RAM boundary stays absent; an explicit null remains null and nonenumera
 
 test('an unclosed original proof stays rejected across cloning rather than being reconstructed', () => {
   const boundary = { resolveSourceValue() { throw new TypeError('Unclosed source proof'); } };
-  const room = { id: 'clone-room', observationInputs: boundary, current: { records: {} } };
+  const room = buildRoom({ id: 'clone-room', extra: { observationInputs: boundary } });
   const copy = cloneObservationRoom(room);
   assert.strictEqual(copy.observationInputs, boundary);
   assert.throws(() => copy.observationInputs.resolveSourceValue({ path: ['absent'] }), /Unclosed source proof/);

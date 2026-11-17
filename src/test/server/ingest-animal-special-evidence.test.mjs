@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { evidenceGame, placementEvidence, recruitmentBoard } from '#test/server/support/ingest-animal-evidence.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 
 function companionFact(g, kind, key) {
@@ -54,7 +55,7 @@ test('采集 monkey：首局God合法赛前八人竞猜，伴侣真实名次逐�
 
 function finishPublic(g) {
   const order = [...g.ids.filter(id => id !== g.subject), g.subject];
-  if (g.raw().current.records.draft.godAnimalKey != null && !g.raw().current.god.boundPlayerId)
+  if (stored(g.raw()).draft.godAnimalKey != null && !stored(g.raw()).binding.boundPlayerId)
     g.bindGod({ gameRound: 8, rankings: [...order], alivePlayerIds: [...g.ids] });
   g.fact('game.terminal', { kind: 'rules' }, { gameRound: 20 });
   for (const [index, playerId] of order.entries()) {
@@ -66,14 +67,14 @@ function finishPublic(g) {
     }
   }
   g.act(g.judge, 'finish_game');
-  assert.equal(g.raw().meta.phase, 'postgame');
+  assert.equal(stored(g.raw()).phase, 'postgame');
   return order;
 }
 
 test('采集 weasel：真实完赛后亚军死亡证据推导终局，窃取实际产生双方加减一分', () => {
   const g = evidenceGame('weasel'); g.start(); const order = finishPublic(g);
   const target = order[0], use = g.declare({ targetId: target });
-  const terminal = g.raw().current.records.facts.entries.find(row => row.kind === 'game.terminal' && row.status === 'accepted');
+  const terminal = stored(g.raw()).facts.entries.find(row => row.kind === 'game.terminal' && row.status === 'accepted');
   g.act(g.judge, 'withdraw_rule_fact', { factId: terminal.id, version: terminal.version,
     note: '转用伴侣独立亚军死亡证明', operationId: 'weasel-source-terminal' });
   assert.equal(g.facts().get('game.terminal', { kind: 'rules' }).state, 'unknown');
@@ -91,7 +92,7 @@ test('采集 weasel：真实完赛后亚军死亡证据推导终局，窃取实�
 });
 
 test('采集 parrot：真实复制猫头鹰grant后，伴侣实际战果产生复制来源的双方半分', () => {
-  const g = evidenceGame('parrot'), owlIndex = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'owl');
+  const g = evidenceGame('parrot'), owlIndex = g.ids.findIndex(id => stored(g.raw()).draft.picks[id] === 'owl');
   assert.ok(owlIndex >= 0);
   const grant = g.declare({ mode: 'copy', targetId: g.ids[owlIndex] });
   assert.equal(grant.kind ?? grant.payload.mode, 'copy');
@@ -113,7 +114,7 @@ test('采集 parrot：真实复制猫头鹰grant后，伴侣实际战果产生�
 
 test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、禁怪与服务器锁骰结果', () => {
   for (const animal of ['bear', 'turtle']) {
-    const g = evidenceGame(animal), owlIndex = g.ids.findIndex(id => g.raw().current.records.draft.picks[id] === 'owl');
+    const g = evidenceGame(animal), owlIndex = g.ids.findIndex(id => stored(g.raw()).draft.picks[id] === 'owl');
     const use = declareActor(g, owlIndex, { gameRound: 6 }); g.start();
     g.fact('game.terminal', { kind: 'rules' }, { gameRound: 8 });
     g.apply([g.combatOpening({ gameRound: 7, localPlayerId: owlIndex + 1, opponentPlayerId: g.localPlayerId, players: [
@@ -152,7 +153,7 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
   {
     const g = evidenceGame('koi'); g.start(); finishPublic(g);
     g.act(g.actors[g.subjectIndex], 'request_skill', { payload: {}, operationId: 'ingest-koi-source-operation-0001' });
-    const useId = g.raw().current.records.declarations.uses.at(-1).id;
+    const useId = stored(g.raw()).declarations.uses.at(-1).id;
     const use = g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills.find(row => row.id === useId);
     assert.deepEqual(use.koiRoll.dice, [6, 6]); assert.equal(use.koiRoll.source, 'server');
     const d = g.derive(), score = d.effects.find(effect => effect.source.useId === use.id && effect.kind === 'score');

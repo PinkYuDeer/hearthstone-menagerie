@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 /** Synthetic source events through real public first-game actions and reducers.
  * No room mutation, restored business state or fabricated accepted fact pool. */
 import assert from 'node:assert/strict';
@@ -37,14 +38,14 @@ export function evidenceGame(animalKey, {
     const actor = engine.createSession({ role: 'player', name: `EvidencePlayer${index + 1}#1` }); actors.push(actor); act(actor, 'join', { seat: index + 1 });
   }
   act(judge, 'draw'); act(judge, 'advance');
-  const ids = raw().players.map(player => player.id);
-  const plannedSubjectIndex = ids.findIndex(id => raw().current.records.draft.picks[id] === hostAnimal);
+  const ids = stored(raw()).players.map(player => player.id);
+  const plannedSubjectIndex = ids.findIndex(id => stored(raw()).draft.picks[id] === hostAnimal);
   assert.ok(plannedSubjectIndex >= 0, `${animalKey}: deterministic real draw must select the requested host`);
   if (source === 'god') act(judge, 'choose_god_role', { animalKey: animalKey });
   else {
     // The new lifecycle always requires a real God choice. An undeclared
     // non-passive monkey grant does not introduce another ability's effects.
-    assert.equal(Object.values(raw().current.records.draft.picks).includes('monkey'), false);
+    assert.equal(Object.values(stored(raw()).draft.picks).includes('monkey'), false);
     act(judge, 'choose_god_role', { animalKey: 'monkey' });
   }
   const subject = () => source === 'god' ? raw().current.god.boundPlayerId ?? ids[plannedSubjectIndex] : ids[plannedSubjectIndex];
@@ -99,9 +100,9 @@ export function evidenceGame(animalKey, {
     assert.deepEqual(selected.map(event => event.seq).toSorted((a, b) => a - b),
       selected.map((_, index) => index + 1), 'snapshot events must have contiguous real source sequences');
     reducer.applyBatch(selected);
-    const context = { roomId, roomRound: 1, gameUuid, revision: raw().meta.revision,
-      attemptId: raw().current.records.observations.attempt?.id ?? null,
-      players: raw().players.map((player, index) => ({ ...player, accountId: `evidence-account-${index}` })),
+    const context = { roomId, roomRound: 1, gameUuid, revision: stored(raw()).revision,
+      attemptId: stored(raw()).observations.attempt?.id ?? null,
+      players: stored(raw()).players.map((player, index) => ({ ...player, accountId: `evidence-account-${index}` })),
       bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } };
     return createRuleSnapshot({ context, sources: [{ sourceId, accountId: `evidence-account-${localPlayerIndex}`,
       summary: structuredClone(reducer.getSummary()) }] });

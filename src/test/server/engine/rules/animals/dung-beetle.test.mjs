@@ -1,3 +1,4 @@
+import { stored, setStored } from '#test/server/support/room-builder.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,13 +34,13 @@ function fixture({ source = 'native', tier = 3, yes = 3, matchRound = 2, death =
   const origin = source === 'god' ? 'symbiosis' : source;
   const instanceId = instanceIdFor(origin, source === 'god' ? 'god' : 'A', 'dung-beetle');
   const room = structuredClone(builder.productRoom());
-  room.meta.phase = 'postgame';
-  (room.roster ??= {}).god ??= { id: 'God' };
-  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
+  setStored(room, 'phase', 'postgame');
+  if (!stored(room).god) setStored(room, 'god', { id: 'God' });
+  const scope = { roomId: room.id, roomRound: stored(room).game, attemptId: null, gameUuid: null };
   const f = { room, rules, instanceId, scope, builder };
   // The registration consumes the executor's projected rankings, never a hand-authored authority list.
-  room.current.rankings = projectRoom(room, deriveScores(rules, room))['current.rankings'];
-  f.voters = [{ kind: 'god', id: room.roster.god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
+  stored(room).live.rankings = projectRoom(room, deriveScores(rules, room))['current.rankings'];
+  f.voters = [{ kind: 'god', id: stored(room).god.id }, ...ranks.slice(0, 4).map(id => ({ kind: 'player', id }))];
   if (withVotes) for (const [index, participant] of f.voters.entries()) recordVote(f, participant, index < yes);
   return f;
 }
@@ -47,15 +48,15 @@ const ownEffects = value => value.effects.filter(effect => effect.kind === 'scor
 const scores = value => ['vote', 'tier'].map(slot => ownEffects(value).find(effect => effect.key.includes(`:${slot}:`))?.delta);
 function recordVote(f, participant, vote) {
   const command = ANIMAL_INPUT_COMMANDS.find(row => row.type === 'record_animal_input');
-  const index = f.room.current.records.facts.abilityInputs?.length ?? 0;
+  const index = stored(f.room).facts.abilityInputs?.length ?? 0;
   const ctx = { options: { ruleSet: f.rules }, scope: f.scope, at: '2026-11-13T00:00:00.000Z',
     actor: { role: 'judge', id: 'judge', name: 'Judge' }, id: () => `vote-${index}` };
   const payload = { type: command.type, instanceId: f.instanceId, useId: 'beetle-use', registrationId: 'ballot',
     participant, payload: { vote } };
   command.validate(f.room, payload, ctx);
   const { patch } = command.write(f.room, payload, ctx);
-  f.room.current.records.facts.abilityInputs = patch['current.records.facts.abilityInputs'];
-  return f.room.current.records.facts.abilityInputs.at(-1);
+  stored(f.room).facts.abilityInputs = patch['current.records.facts.abilityInputs'];
+  return stored(f.room).facts.abilityInputs.at(-1);
 }
 function correctRankings(f, ranks) {
   // Corrections go through the real ledger and keep original records/history.
@@ -65,9 +66,9 @@ function correctRankings(f, ranks) {
     else f.builder.withdraw(record.id);
   }
   const recorded = f.builder.productRoom();
-  f.room.current.records.facts.entries = structuredClone(recorded.current.records.facts.entries);
-  f.room.current.records.receipts.ruleFactOperations = structuredClone(recorded.current.records.receipts.ruleFactOperations);
-  f.room.current.rankings = projectRoom(f.room, deriveScores(f.rules, f.room))['current.rankings'];
+  stored(f.room).facts.entries = structuredClone(stored(recorded).facts.entries);
+  stored(f.room).receipts.ruleFactOperations = structuredClone(stored(recorded).receipts.ruleFactOperations);
+  stored(f.room).live.rankings = projectRoom(f.room, deriveScores(f.rules, f.room))['current.rankings'];
 }
 
 test('dung-beetle native/copy/symbiosis: five named votes plus terminal tier emit two independent original score values', () => {
@@ -93,7 +94,7 @@ test('dung-beetle missing votes and incomplete rankings remain needs, never a ze
   // Detached corrupt-reader input: the production schema correctly refuses a non-boolean vote.
   assert.throws(() => recordVote(f, f.voters[4], null), { status: 400 });
   const damaged = structuredClone(f.room);
-  damaged.current.records.facts.abilityInputs.push({ ...damaged.current.records.facts.abilityInputs[0], participant: f.voters[4],
+  stored(damaged).facts.abilityInputs.push({ ...stored(damaged).facts.abilityInputs[0], participant: f.voters[4],
     basis: { voterKind: f.voters[4].kind, voterId: f.voters[4].id }, payload: { vote: null } });
   result = deriveScores(f.rules, damaged);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
@@ -105,12 +106,12 @@ test('dung-beetle missing votes and incomplete rankings remain needs, never a ze
 
 test('dung-beetle audit: latest changed vote wins; top-four swaps keep eligibility and a replacement loses only the former voter slot', () => {
   const f = fixture({ yes: 2 });
-  const first = f.room.current.records.facts.abilityInputs[4];
+  const first = stored(f.room).facts.abilityInputs[4];
   const changed = recordVote(f, first.participant, true);
   assert.equal(changed.supersedesId, first.id);
   let result = deriveScores(f.rules, f.room);
   assert.equal(scores(result)[0], 2);
-  assert.equal(f.room.current.records.facts.abilityInputs[4].payload.vote, false);
+  assert.equal(stored(f.room).facts.abilityInputs[4].payload.vote, false);
   correctRankings(f, ['D', 'B', 'C', 'A', 'E', 'F', 'G', 'H']);
   result = deriveScores(f.rules, f.room);
   assert.equal(scores(result)[0], 2);
@@ -122,7 +123,7 @@ test('dung-beetle audit: latest changed vote wins; top-four swaps keep eligibili
   assert.equal(result.settlement.state, 'ready');
   // Detached identity-reader input: an unrelated God cannot inherit the previous participant's vote.
   const replaced = structuredClone(f.room);
-  replaced.roster.god.id = 'new-god';
+  stored(replaced).god.id = 'new-god';
   result = deriveScores(f.rules, replaced);
   assert.equal(result.needs.filter(row => row.query.kind === 'ability.input').length, 1);
 });
@@ -133,9 +134,9 @@ test('dung-beetle authority: current finalists self-vote while judges can record
   const context = { room: f.room, instance, actor: { role: 'player', playerId: 'A' }, participant: { kind: 'player', id: 'A' } };
   assert.equal(registration.authorize({ vote: true }, context), true);
   assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'player', id: 'B' } }), false);
-  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'god', id: f.room.roster.god.id } }), false);
+  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'god', id: stored(f.room).god.id } }), false);
   const judge = { ...context, actor: { role: 'judge' } };
-  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'god', id: f.room.roster.god.id } }), true);
+  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'god', id: stored(f.room).god.id } }), true);
   assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'D' } }), true);
   assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'H' } }), false);
   assert.equal(registration.visibility, 'public');
@@ -154,7 +155,7 @@ test('dung-beetle delayed God: pre-entry death disables the entire ability witho
   assert.ok(deriveScores(missingDeath.rules, missingDeath.room).needs.some(row => row.query.kind === 'eliminationRound'));
   const missingEndpoint = fixture({ death: null });
   for (const row of missingEndpoint.builder.activeFactRecords('game.terminal')) missingEndpoint.builder.withdraw(row.id);
-  missingEndpoint.room.current.records.facts.entries = structuredClone(missingEndpoint.builder.productRoom().current.records.facts.entries);
+  stored(missingEndpoint.room).facts.entries = structuredClone(stored(missingEndpoint.builder.productRoom()).facts.entries);
   assert.ok(deriveScores(missingEndpoint.rules, missingEndpoint.room).needs.some(row => row.query.kind === 'game.terminal'));
 });
 

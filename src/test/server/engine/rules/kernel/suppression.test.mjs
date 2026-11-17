@@ -1,5 +1,4 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -120,20 +119,19 @@ test('only during native/copy uses and per-round observations are suppressed; pr
 test('explicit cancellation input records immutable interruption audit, does not refund any of three spent uses', () => {
   const declarations = [1, 2, 3].map(index => submittedUse({ id: `use-${index}`, playerId: 'A', animalKey: 'cat', payload: { gameRound: 4 } }));
   const reviews = declarations.map(({ id }) => ({ id, status: 'approved', reviewAuthority: 'human' }));
-  const room = { current: { records: { declarations: { ...createDeclarationRecords(), uses: declarations },
-    decisions: { ...createDecisionRecords(), declarationReviews: reviews } } } };
-  const before = structuredClone(room.current.records);
+  const room = buildRoom({ declarations: { uses: declarations }, decisions: { declarationReviews: reviews } });
+  const before = structuredClone(stored(room).records);
   const interruptions = reviews.map(row => ({ useId: row.id, sourceUseId: 'source', sourceInstanceId: 'source-instance',
     targetId: 'B', gameRound: 5, scope, consumesCharge: true }));
   const patch = interruptionPatch({ reviews, cancellations: interruptions, at: '2026-11-13T01:00:00.000Z',
     id: () => 'audit', actor: { id: 'judge', role: 'judge' } });
   const updated = patch['current.records.decisions.declarationReviews'];
-  room.current.records.decisions.declarationReviews = updated;
+  stored(room).decisions.declarationReviews = updated;
   const links = updated.map(review => ({ use: declarations.find(use => use.id === review.id), review }));
   assert.equal(links.filter(link => isUseSpent(link)).length, 3);
   assert.equal(links.map(link => ({ ...link, review: { ...link.review, status: 'rejected' } })).filter(link => isUseSpent(link)).length, 3);
   assert.equal(links.map(link => ({ ...link, use: { ...link.use, withdrawal: { active: true } } })).filter(link => isUseSpent(link)).length, 3);
-  assert.deepEqual(room.current.records.declarations.uses.map(row => row.payload), before.declarations.uses.map(row => row.payload));
+  assert.deepEqual(stored(room).declarations.uses.map(row => row.payload), before.declarations.uses.map(row => row.payload));
   assert.deepEqual(reviews, before.decisions.declarationReviews);
   assert.deepEqual(interruptionPatch({ reviews: updated, cancellations: interruptions,
     at: 'later', id: () => 'another', actor: { id: 'judge', role: 'judge' } })['current.records.decisions.declarationReviews'], updated);
@@ -287,8 +285,8 @@ test('stored interruption is excluded by score adapter and record review project
   f.s.pick('B', 'fox').request('B', { gameRound: 4, effectiveRound: 5 }, { id: 'interrupted', stage: 'during' })
     .revise('clock', {}, { gameRound: 5, phase: 'recruit' });
   const room = structuredClone(f.s.clone({ judges: [{ id: 'J', name: 'Judge' }] }).productRoom());
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, active: true,
-    sessionToken: `player-${player.id}` }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, active: true,
+    sessionToken: `player-${player.id}` })));
   let auditId = 0;
   const engine = new RoomEngine({ rooms: { [room.id]: room }, sessions: {
     judge: { token: 'judge', id: 'J', name: 'Judge', role: 'judge' },
@@ -298,16 +296,16 @@ test('stored interruption is excluded by score adapter and record review project
     revision: engine.roomRevision(room.id), operationId: 'confirm-interruption-audit-01' };
   assert.throws(() => engine.action(room.id, 'player-B', command), { status: 403 });
   engine.action(room.id, 'judge', command);
-  const interruption = engine.storedRoom(room.id).current.records.decisions.declarationReviews.find(row => row.id === 'interrupted').interruption;
+  const interruption = stored(engine.storedRoom(room.id)).decisions.declarationReviews.find(row => row.id === 'interrupted').interruption;
   assert.equal(interruption.consumesCharge, true);
   assert.equal(interruption.sourceUseId, 'suppress');
   assert.equal(interruption.audit.actor.role, 'judge');
   engine.action(room.id, 'judge', { type: 'resolve_skill', requestId: 'suppress', approved: false,
     revision: engine.roomRevision(room.id), operationId: 'withdraw-suppression-source-01' });
-  const stored = engine.storedRoom(room.id), result = deriveScores(f.rules, stored);
+  const saved = engine.storedRoom(room.id), result = deriveScores(f.rules, saved);
   assert.deepEqual(result.activations, []);
   assert.equal(result.records.declarations.uses.filter(row => row.id === 'interrupted').length, 1);
   assert.deepEqual(result.effects, []);
   assert.equal(result.obligations.some(row => row.useId === 'interrupted'), false);
-  assert.deepEqual(stored.current.records.decisions.declarationReviews.find(row => row.id === 'interrupted').interruption, interruption);
+  assert.deepEqual(stored(saved).decisions.declarationReviews.find(row => row.id === 'interrupted').interruption, interruption);
 });

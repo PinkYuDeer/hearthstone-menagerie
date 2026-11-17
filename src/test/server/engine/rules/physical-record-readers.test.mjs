@@ -1,12 +1,8 @@
 import { authorAutomaticField, observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
@@ -20,33 +16,33 @@ import { applyProductionFact } from '#test/server/engine/rules/kit/production-fa
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T11:30:00.000Z';
 function room() {
-  return observationInputRoom({ id: 'physical-record-room',  meta: { phase: 'playing', gameNumber: 1,  baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {} }, players: ids.map((id, index) => ({ id, seat: index + 1 })),
-    games: [], current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }) , facts: { ...createFactRecords(), physicalPlacements: [], eliminationRounds: {}, entries: [] }}, god: {},        rankings: [],   combatEvents: [], battleReports: [],
-      adjustments: {}, notes: {} } }, { scope: { roomId: 'physical-record-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } });
+  return observationInputRoom(buildRoom({ id: 'physical-record-room', phase: 'playing', game: 1, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: {}, players: ids.map((id, index) => ({ id, seat: index + 1 })),
+    games: [], rulesVersion: '1013', facts: { physicalPlacements: [], eliminationRounds: {}, entries: [] }, binding: {},
+    live: { rankings: [], combatEvents: [], battleReports: [], adjustments: {}, notes: {} } }), { scope: { roomId: 'physical-record-room', roomRound: 1, attemptId: null, gameUuid: null }, automatic: { combatEvents: [], battleReports: [], damageReports: [] } });
 }
 function fact(input, kind, key, value, id = kind) {
-  applyProductionFact(input, { type: 'record_rule_fact', operationId: `physical-record-${input.current.records.facts.entries.length}`,
+  applyProductionFact(input, { type: 'record_rule_fact', operationId: `physical-record-${stored(input).facts.entries.length}`,
     kind, key, value }, { isJudge: true, name: 'Judge' }, { id: () => id, now: () => at });
 }
 const event = (id, killerId, victimId, gameRound) => ({ id, killerId, victimId, gameRound,
   lethal: true, createdAt: at });
 
 test('physical placements are independent from public ranked projection, and projection-only placements remain unknown', () => {
-  const input = room(); input.current.records.facts.physicalPlacements = [...ids]; input.current.rankings = [...ids].reverse();
+  const input = room(); stored(input).facts.physicalPlacements = [...ids]; stored(input).live.rankings = [...ids].reverse();
   const before = structuredClone(input), facts = createRoomFacts(input);
   assert.equal(facts.get('placement.final', { playerId: 'B' }).value, 2);
   assert.deepEqual(input, before);
-  input.current.records.facts.physicalPlacements = [];
+  stored(input).facts.physicalPlacements = [];
   assert.equal(createRoomFacts(input).get('placement.final', { playerId: 'B' }).state, 'unknown');
 });
 
 test('duplicate physical placement is conflict while contradictory public rankings never choose the physical result', () => {
-  const input = room(); input.current.records.facts.physicalPlacements = ['A', 'B', 'B']; input.current.rankings = [...ids];
+  const input = room(); stored(input).facts.physicalPlacements = ['A', 'B', 'B']; stored(input).live.rankings = [...ids];
   assert.equal(createRoomFacts(input).get('placement.final', { playerId: 'B' }).state, 'conflict');
 });
 
 test('a declaration is not a death: elephant approval cannot become a timeline elimination', () => {
-  const input = room(); input.current.records.draft.picks.B = 'elephant';
+  const input = room(); stored(input).draft.picks.B = 'elephant';
   setDeclarations(input, { uses: [], reviews: [{ id: 'elephant-approval', status: 'approved', abilityRef: { playerId: 'B', ownerId: 'B', actorType: 'player', animalKey: 'elephant' } }] });
   const timeline = buildRoomTimeline(input);
   assert.equal(timeline.eliminationRound('B').state, 'unknown');
@@ -54,7 +50,7 @@ test('a declaration is not a death: elephant approval cannot become a timeline e
 });
 
 test('human scalar correction has priority over incompatible actual deaths and original events remain auditable', () => {
-  const input = room(); input.current.records.facts.eliminationRounds.B = 7;
+  const input = room(); stored(input).facts.eliminationRounds.B = 7;
   setReportCases(input, 'combatEvents', [{ claim: event('old-death', 'A', 'B', 3) },
     { claim: event('correct-death', 'C', 'B', 7) }, { claim: event('later-ghost', 'B', 'D', 9) }]);
   const before = structuredClone(input), facts = createRoomFacts(input);
@@ -73,22 +69,22 @@ test('source-active real deaths choose the earliest round, but later ghost battl
 });
 
 test('record combat filtering never reads a retired blast cache, including when manual scalar exists', () => {
-  const input = room(); input.current.records.facts.eliminationRounds.B = 7;
+  const input = room(); stored(input).facts.eliminationRounds.B = 7;
   setReportCases(input, 'combatEvents', [{ claim: event('wrong', 'A', 'B', 3) }, { claim: event('correct', 'A', 'B', 7) }]);
-  Object.defineProperty(input.current, 'pufferfishAutomaticEliminations', { enumerable: true,
+  Object.defineProperty(stored(input).live, 'pufferfishAutomaticEliminations', { enumerable: true,
     get() { throw new Error('retired blast cache was read'); } });
   assert.doesNotThrow(() => effectiveEvents(input));
   assert.deepEqual(effectiveFactEvents(input).map(row => factInput(row).id), ['correct']);
 });
 
 test('default and exported terminal use physical runner-up death, never public ranking or old blast metadata', () => {
-  const input = room(); input.current.records.facts.physicalPlacements = [...ids]; input.current.rankings = ['H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'];
-  input.current.records.facts.eliminationRounds = { B: 15, G: 2 };
-  input.current.pufferfishEndedRound = 1; input.current.pufferfishPlayerId = 'H';
+  const input = room(); stored(input).facts.physicalPlacements = [...ids]; stored(input).live.rankings = ['H', 'G', 'F', 'E', 'D', 'C', 'B', 'A'];
+  stored(input).facts.eliminationRounds = { B: 15, G: 2 };
+  stored(input).live.pufferfishEndedRound = 1; stored(input).live.pufferfishPlayerId = 'H';
   const before = structuredClone(input);
   assert.equal(createRoomFacts(input).get('game.terminal', { kind: 'rules' }).value, 15);
   assert.equal(terminal(input).value, 15); assert.deepEqual(input, before);
-  input.current.records.facts.physicalPlacements = [];
+  stored(input).facts.physicalPlacements = [];
   assert.equal(terminal(input).state, 'unknown');
 });
 
@@ -111,17 +107,17 @@ test('sealed physical placement and death pool determine terminal without a pers
 });
 
 test('initial armor never derives a physical opening from approved declaration payload, even on an old query coordinate', () => {
-  const input = room(); input.current.records.draft.picks.A = 'goshawk';
+  const input = room(); stored(input).draft.picks.A = 'goshawk';
   setDeclarations(input, { uses: [submittedUse({ id: 'hawk', playerId: 'A', animalKey: 'goshawk', kind: 'use', payload: {} })], reviews: [{ id: 'hawk', status: 'approved' }] });
-  input.current.skills = [{ id: 'hawk', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }];
+  stored(input).live.skills = [{ id: 'hawk', payload: { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) } }];
   assert.equal(initialArmor.read(input, { requestId: 'hawk', compatibility: true }).state, 'unknown');
   fact(input, 'armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, 3])) });
   assert.equal(createRoomFacts(input).get('armor.initial', { playerId: 'B' }).value, 3);
 });
 
 test('terminal armor report context binds physical champion/runner-up and terminal, not public result projection', () => {
-  const input = room(); input.current.records.facts.physicalPlacements = [...ids]; input.current.rankings = [...ids].reverse();
-  input.current.records.facts.eliminationRounds.B = 15;
+  const input = room(); stored(input).facts.physicalPlacements = [...ids]; stored(input).live.rankings = [...ids].reverse();
+  stored(input).facts.eliminationRounds.B = 15;
   setReportCases(input, 'battleClaims', [{ claim: { id: 'armor', playerId: 'A', metric: 'armored_win', gameRound: 15, armor: 3,
     armorContext: JSON.stringify(['A', 'B', 15]) }, review: { id: 'armor', status: 'approved' } }]);
   const result = terminalArmor.read(input, { playerId: 'A', gameRound: 15 });
@@ -130,15 +126,15 @@ test('terminal armor report context binds physical champion/runner-up and termin
 
 
 test('companion lifecycle consumes known physical death only, never approved elephant, projection or blast cache', () => {
-  const input = room(); input.current.records.draft.picks.B = 'elephant';
+  const input = room(); stored(input).draft.picks.B = 'elephant';
   setDeclarations(input, { uses: [submittedUse({ id: 'elephant-use', playerId: 'B', animalKey: 'elephant',
     kind: 'use', payload: { gameRound: 7 } })], reviews: [{ id: 'elephant-use', status: 'approved' }] });
-  input.current.ruleProjection = { eliminationRounds: { B: 7 } };
-  input.current.pufferfishAutomaticEliminations = { B: 7 };
-  input.current.pufferfishAdditionalEliminations = { B: 7 };
+  stored(input).live.ruleProjection = { eliminationRounds: { B: 7 } };
+  stored(input).live.pufferfishAutomaticEliminations = { B: 7 };
+  stored(input).live.pufferfishAdditionalEliminations = { B: 7 };
   for (const [value, state] of [[undefined, 'unknown'], [0, 'conflict'], [7, 'known']]) {
-    if (value === undefined) delete input.current.records.facts.eliminationRounds.B;
-    else input.current.records.facts.eliminationRounds.B = value;
+    if (value === undefined) delete stored(input).facts.eliminationRounds.B;
+    else stored(input).facts.eliminationRounds.B = value;
     const before = structuredClone(input);
     assert.equal(createRoomFacts(input).get('eliminationRound', { playerId: 'B' }).state, state);
     assert.equal(formalOwnEliminated(input, 'B'), state === 'known', state);

@@ -1,3 +1,4 @@
+import { stored as storedView } from '#test/server/support/room-builder.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
 import { createTestEngine, roomReader, observationDocuments } from '#test/server/support/engine.mjs';
@@ -14,7 +15,8 @@ function scenarioOver(engine, roomId, judge, players) {
     // collaboration, execution state and lion target are projected there while
     // the anonymous observer view intentionally redacts them.
     get room() { return reader.room(roomId, judge.token); },
-    privateRoom() { return reader.privateRoom(roomId); },
+    /** Saved records and the live projection, read by name; see room-builder.mjs. */
+    stored() { return storedView(reader.privateRoom(roomId)); },
     act(type, payload = {}, actor = judge) { return engine.action(roomId, actor.token, { ...payload, type, revision: reader.revision(roomId) }); },
     // Declarations are always enforced (stage 10 kept only the confirmation workflow): the judge
     // starts and settles with the exact list of players who did not declare, as the page does.
@@ -149,7 +151,7 @@ export function declare(s, payload, source = 'native', seat = 0, fields = {}) {
 }
 
 export function receipts(s, requestId) {
-  const state = s.privateRoom().current.ruleProjection?.executionStates?.[requestId];
+  const state = s.stored().live.ruleProjection?.executionStates?.[requestId];
   if (!state?.receiptWindow?.receiptRequired) return;
   const c = s.skill(requestId).collaboration;
   if (!c || c.closedAt || c.completedAt) return;
@@ -159,7 +161,7 @@ export function receipts(s, requestId) {
 
 /** Public order notice audience for a declared skill, from the last projection. */
 export function audience(s, requestId) {
-  const room = s.privateRoom();
+  const room = s.stored().room;
   const rows = Object.values(room.current.obligations ?? {}).filter(row => row.kind === 'acknowledge'
     && (row.useId ?? row.instanceId) === requestId);
   return [...new Set(rows.flatMap(row => row.audience ?? []))];
@@ -173,7 +175,7 @@ export function confirmOpenNotices(s) {
     .filter(row => row.automaticReason === 'entry_execution' && row.status === 'pending'))
     s.act('resolve_skill', { requestId: request.id, approved: true });
   for (let pass = 0; pass < 5; pass++) {
-    const obligations = Object.values(s.privateRoom().current.obligations ?? {})
+    const obligations = Object.values(s.stored().live.obligations ?? {})
       .filter(row => ['open', 'completed'].includes(row.state));
     const roots = [...new Set(obligations
       .filter(row => row.state === 'open' && ['notify', 'acknowledge', 'confirmExecution'].includes(row.kind))
@@ -182,7 +184,7 @@ export function confirmOpenNotices(s) {
     for (const requestId of roots) {
       const rows = obligations.filter(row => (row.useId ?? row.instanceId) === requestId);
       if (rows.some(row => row.kind === 'notify')) s.act('notify_skill', { requestId });
-      const state = s.privateRoom().current.ruleProjection?.executionStates?.[requestId];
+      const state = s.stored().live.ruleProjection?.executionStates?.[requestId];
       if (!(state?.receiptWindow && !state.receiptWindow.receiptRequired)
           && rows.some(row => row.kind === 'acknowledge' && row.state === 'open')) s.act('confirm_skill_notification', { requestId, allPlayersInformed: true });
       if (rows.some(row => row.kind === 'confirmExecution' && row.state === 'open')) s.act('complete_skill_collaboration', { requestId });
@@ -194,7 +196,7 @@ export const confirmEntryNotices = confirmOpenNotices;
 
 export function complete(s, requestId) {
   receipts(s, requestId);
-  const room = s.privateRoom();
+  const room = s.stored().room;
   const rows = Object.values(room.current.obligations ?? {}).filter(row => (row.useId ?? row.instanceId) === requestId);
   if (rows.some(row => row.kind === 'notify')) s.act('notify_skill', { requestId });
   const open = rows.filter(row => row.state === 'open' && row.kind === 'confirmExecution' && row.receiptRole === 'judge');

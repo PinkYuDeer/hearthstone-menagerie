@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-08T12:00:00.000Z';
 function setup() {
@@ -18,20 +19,20 @@ function setup() {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session);
     act('join', { seat }, session);
   }
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'playing';
-  raw.players.forEach(player => { raw.current.records.draft.picks[player.id] = 'turtle'; });
-  raw.current.records.draft.godAnimalKey = 'bear'; engine.restore(saved);
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; setStored(raw, 'phase', 'playing');
+  stored(raw).players.forEach(player => { stored(raw).draft.picks[player.id] = 'turtle'; });
+  stored(raw).draft.godAnimalKey = 'bear'; engine.restore(saved);
   return { engine, room, judge, players, act, count: () => derives, raw: () => engine.getPrivateRoom(room.id),
-    ids: () => engine.getPrivateRoom(room.id).players.map(player => player.id) };
+    ids: () => stored(engine.getPrivateRoom(room.id)).players.map(player => player.id) };
 }
 
 test('physical rank is a record and the unique last survivor is projected without autoWinnerId or a false winner input', () => {
   const f = setup(), count = f.count();
   for (let rank = 8; rank >= 2; rank--) f.act('rank', { playerId: f.ids()[rank - 1], rank });
   const raw = f.raw();
-  assert.equal(raw.current.records.facts.physicalPlacements[0], null);
-  assert.equal(raw.current.rankings[0], f.ids()[0]);
-  assert.equal(raw.current.autoWinnerId, undefined);
+  assert.equal(stored(raw).facts.physicalPlacements[0], null);
+  assert.equal(stored(raw).live.rankings[0], f.ids()[0]);
+  assert.equal(stored(raw).live.autoWinnerId, undefined);
   assert.equal(f.count() - count, 7);
   const before = f.engine.serialize();
   assert.throws(() => f.act('rank', { playerId: f.ids()[1], rank: 1 }), { status: 409 });
@@ -41,15 +42,15 @@ test('physical rank is a record and the unique last survivor is projected withou
 test('physical elimination order, move and undo retain raw combat, clear only owned timing and withdraw winner inference', () => {
   const f = setup();
   for (let index = 7; index >= 1; index--) f.act('record_elimination', { playerId: f.ids()[index] }, f.players[0]);
-  assert.equal(f.raw().current.rankings[0], f.ids()[0]);
+  assert.equal(stored(f.raw()).live.rankings[0], f.ids()[0]);
   f.act('set_elimination_round', { playerId: f.ids()[7], gameRound: 8 });
   f.act('move_elimination', { playerId: f.ids()[7], rank: 2 });
-  assert.equal(f.raw().current.records.facts.physicalPlacements[1], f.ids()[7]);
+  assert.equal(stored(f.raw()).facts.physicalPlacements[1], f.ids()[7]);
   f.act('undo_elimination', { playerId: f.ids()[7] });
-  assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[7]], undefined);
-  assert.equal(f.raw().current.rankings[0], null);
-  assert.deepEqual(f.raw().current.records.facts.combatEvents, []);
-  assert.ok(f.raw().current.records.decisions.ruleHistory.length >= 10);
+  assert.equal(stored(f.raw()).facts.eliminationRounds[f.ids()[7]], undefined);
+  assert.equal(stored(f.raw()).live.rankings[0], null);
+  assert.deepEqual(stored(f.raw()).facts.combatEvents, []);
+  assert.ok(stored(f.raw()).decisions.ruleHistory.length >= 10);
 });
 
 test('death timing requires current judge, preserves zero-vs-missing validation and never mutates declaration inputs', () => {
@@ -58,20 +59,20 @@ test('death timing requires current judge, preserves zero-vs-missing validation 
   assert.throws(() => f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: 8 }, f.players[2]), { status: 403 });
   assert.deepEqual(f.engine.serialize(), before);
   f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: 8 });
-  const row = f.raw().current.ruleProjection.physicalEliminations.find(row => row.playerId === f.ids()[2]);
-  assert.equal(row.outcome.value, 8); assert.equal(f.raw().current.records.decisions.declarationReviews.length, 0);
+  const row = stored(f.raw()).live.ruleProjection.physicalEliminations.find(row => row.playerId === f.ids()[2]);
+  assert.equal(row.outcome.value, 8); assert.equal(stored(f.raw()).decisions.declarationReviews.length, 0);
   f.act('set_elimination_round', { playerId: f.ids()[2], gameRound: null });
-  assert.equal(f.raw().current.records.facts.eliminationRounds[f.ids()[2]], undefined);
+  assert.equal(stored(f.raw()).facts.eliminationRounds[f.ids()[2]], undefined);
 });
 
 test('specific rank/death corrections supersede older generic facts and explicit clears do not revive accepted automatic sources', () => {
   const f = setup(), playerId = f.ids()[0], deadId = f.ids()[1];
   f.act('record_rule_fact', { kind: 'placement.final', key: { playerId }, value: { rank: 8 }, operationId: 'playing-generic-rank-0001' });
-  const original = f.raw().current.records.facts.entries[0];
+  const original = stored(f.raw()).facts.entries[0];
   f.act('rank', { playerId, rank: 7 });
-  assert.equal(f.raw().current.rankings[6], playerId);
+  assert.equal(stored(f.raw()).live.rankings[6], playerId);
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).value, 7);
-  assert.equal(f.raw().current.records.facts.entries.find(row => row.id === original.id).history[0].value.rank, 8);
+  assert.equal(stored(f.raw()).facts.entries.find(row => row.id === original.id).history[0].value.rank, 8);
   f.act('rank', { playerId: null, rank: 7 });
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId }).state, 'unknown');
   f.act('record_rule_fact', { kind: 'eliminationRound', key: { playerId: deadId }, value: { gameRound: 10 }, operationId: 'playing-generic-death-0001' });
@@ -79,7 +80,7 @@ test('specific rank/death corrections supersede older generic facts and explicit
   assert.equal(createRoomFacts(f.raw()).get('eliminationRound', { playerId: deadId }).value, 12);
   f.act('set_elimination_round', { playerId: deadId, gameRound: null });
   const saved = f.engine.serialize(), raw = saved.rooms[f.room.id];
-  const scope = { ...raw.current.records.facts.settlementOwnership.scope, gameUuid: null };
+  const scope = { ...stored(raw).facts.settlementOwnership.scope, gameUuid: null };
   Object.assign(raw, observationInputRoom(raw, { scope, automatic: {
     ingestSettlementLedger: { scope: structuredClone(scope), acceptedFacts: { placements: { [playerId]: { scope: structuredClone(scope),
       status: 'accepted', authority: 'ingest_auto', value: 5, eventId: 'old', sealId: 'seal', cursor: 1, roomRev: 1, contextRevision: 1 } } } },
@@ -100,8 +101,8 @@ test('first-game binding writes only the manual observation, validates full rost
   const operationId = 'playing-bind-operation-0001', count = f.count();
   const result = f.act('bind_god', { gameRound: 8, rankings: order, operationId });
   const raw = f.raw();
-  assert.equal(raw.current.records.decisions.godBinding.playerId, order.at(-1));
-  assert.deepEqual(raw.current.records.decisions.godBinding.rankings, order);
+  assert.equal(stored(raw).decisions.godBinding.playerId, order.at(-1));
+  assert.deepEqual(stored(raw).decisions.godBinding.rankings, order);
   assert.equal(result.current.god.boundPlayerId, order.at(-1));
   assert.equal(f.count() - count, 1);
   f.act('bind_god', { gameRound: 8, rankings: order, operationId });

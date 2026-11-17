@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -36,7 +37,7 @@ function fixture({ source = 'native', matchRound = 2, terminal = 12, opponents =
   // Real derived obligation state and the receipt writer feed the real fact reader.
   const evaluate = (recordedObligations = recorded) => {
     const input = s.build(rules), room = structuredClone(s.clone({ judges: [{ id: 'judge' }] }).productRoom());
-    room.current.obligations = recordedObligations;
+    stored(room).live.obligations = recordedObligations;
     return runPipeline({ ...input, facts: createProductionFacts(room), recordedObligations });
   };
   const receipt = (work, { digest = work.digest, actorId = 'judge', actorRole = 'judge' } = {}) => {

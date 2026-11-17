@@ -1,17 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomView } from '#server/http/room-view.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 // HTTP overlay stubs deliberately contain no rule engine or persistence.
 function fixture(extra = {}) {
   const calls = [];
-  const privateRoom = { id: 'room', meta: { phase: 'lobby' }, players: [
+  const privateRoom = buildRoom({ phase: 'lobby', players: [
     { id: 'owner', seat: 1, sessionToken: 'owner-token' },
     { id: 'departed', seat: 2, membership: 'left', sessionToken: 'departed-token' },
     { id: 'unseated', seat: null, sessionToken: 'unseated-token' },
-  ] };
+  ] });
   const canonicalRoom = structuredClone(privateRoom);
-  const sessions = new Map(privateRoom.players.map(player => [player.sessionToken,
+  const sessions = new Map(stored(privateRoom).players.map(player => [player.sessionToken,
     { role: 'player', token: player.sessionToken }]));
   sessions.set('judge-token', { role: 'judge', token: 'judge-token' });
   const inputs = {

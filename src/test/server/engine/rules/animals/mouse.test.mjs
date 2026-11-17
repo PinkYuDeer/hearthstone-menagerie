@@ -1,3 +1,4 @@
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -103,14 +104,14 @@ test('mouse 图鉴: fractional custom placement scores → exchange retains full
     .players(roster).pick('A', 'mouse').rankings(order)
     .request('A', { targetId: 'E' }, { id: 'fractional', stage: 'pre' });
   const source = builder.productRoom();
-  const room = { ...source, meta: { ...source.meta, phase: 'settlement' } };
+  const room = withStored(source, { phase: 'settlement' });
   const command = SETTLEMENT_COMMANDS.find(row => row.type === 'adjust');
   const payload = { playerId: 'A', value: 2, note: 'judge-adjustment' };
   command.validate(room, payload);
-  builder.input.current.records.decisions.scoreAdjustments = command.write(room, payload).patch['current.records.decisions.scoreAdjustments'];
+  stored(builder.input).decisions.scoreAdjustments = command.write(room, payload).patch['current.records.decisions.scoreAdjustments'];
   const result = evaluate(builder), own = result.settlement.results.find(row => row.playerId === 'A');
   assert.equal(own.skillScore, scores[4] - scores[3]); assert.equal(own.finalScore, scores[4] + 2);
-  assert.deepEqual(builder.persisted().meta.baseScores, scores);
+  assert.deepEqual(stored(builder.persisted()).baseScores, scores);
 });
 
 test('mouse 图鉴: production record adapter → authored native and copy arithmetic is preserved', () => {

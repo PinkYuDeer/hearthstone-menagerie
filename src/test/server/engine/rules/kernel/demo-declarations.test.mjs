@@ -1,6 +1,4 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoDeclarationCandidates } from '#server/engine/rules/shared/demo-declarations.mjs';
@@ -8,7 +6,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 
-const context = patch => ({ room: { players: ['A', 'B', 'C'].map(id => ({ id })) }, source: { playerId: 'A' },
+const context = patch => ({ room: buildRoom({ players: ['A', 'B', 'C'] }), source: { playerId: 'A' },
   own: [], kind: 'use', choose: items => items[0], shuffle: items => [...items].reverse(), start: 1, times: 0,
   others: ['C', 'B'], ...patch });
 const definition = (schema, targets = {}) => ({ declare: { schema, targets } });
@@ -26,7 +24,7 @@ test('demo fallback: target policy and array uniqueness produce only explicit ro
     assert.ok(row.targetIds.every(id => ['B', 'C'].includes(id)));
   }
   assert.deepEqual({ def, room: ctx.room, others: ctx.others }, before);
-  assert.deepEqual(demoDeclarationCandidates(def, context({ others: [], room: { players: [{ id: 'A' }] } })), []);
+  assert.deepEqual(demoDeclarationCandidates(def, context({ others: [], room: buildRoom({ players: ['A'] }) })), []);
   const self = definition({ type: 'object', properties: { targetId: { type: 'string' } }, required: ['targetId'] },
     { field: 'targetId', count: 1, allowSelf: true });
   assert.ok(demoDeclarationCandidates(self, context()).some(row => row.targetId === 'A'));
@@ -68,8 +66,8 @@ test('demo fallback: injected choices are deterministic and caller validation al
   const ctx = context(), generated = demoDeclarationCandidates(def, ctx);
   assert.deepEqual(demoDeclarationCandidates(def, ctx), generated);
   assert.ok(generated.some(row => row.low >= row.high));
-  const room = { id: 'demo', meta: { phase: 'pregame', gameNumber: 2 }, players: ctx.room.players,
-    current: { records: { decisions: createDecisionRecords(),  draft: { ...createDraftRecords(), picks: { A: 'deer' } }, declarations: createDeclarationRecords() }, god: {} } };
+  const room = buildRoom({ id: 'demo', phase: 'pregame', game: 2, players: stored(ctx.room).players,
+    draft: { picks: { A: 'deer' } } });
   const rules = createRuleSet([def]);
   const rejected = [];
   const accepted = generated.filter(payload => {

@@ -5,6 +5,7 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-08T13:00:00.000Z';
 function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 }) {
@@ -19,14 +20,14 @@ function setup(animal = 'lion', payload = { gameRound: 10, effectiveRound: 11 })
   for (let seat = 1; seat <= 8; seat++) {
     const session = engine.createSession({ role: 'player', name: `Player${seat}#${seat}` }); players.push(session); act(session, 'join', { seat });
   }
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'playing';
-  raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = (index ? 'elephant' : animal); });
-  setDeclarations(raw, { uses: [submittedUse({ id: 'measurement-use', playerId: raw.players[0].id, animalKey: animal,
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; setStored(raw, 'phase', 'playing');
+  stored(raw).players.forEach((player, index) => { stored(raw).draft.picks[player.id] = (index ? 'elephant' : animal); });
+  setDeclarations(raw, { uses: [submittedUse({ id: 'measurement-use', playerId: stored(raw).players[0].id, animalKey: animal,
     payload, submittedAt: at, submittedPhase: 'during' })], reviews: [{ id: 'measurement-use', status: 'approved', reviewAuthority: 'system', approvedAt: at, resolvedAt: at, judgeUpdates: [] }] });
   engine.restore(saved);
   return { engine, judge, players, room, act, raw: () => engine.getPrivateRoom(room.id), calls: () => calls };
 }
-const ids = f => f.raw().players.map(player => player.id);
+const ids = f => stored(f.raw()).players.map(player => player.id);
 const facts = f => createRoomFacts(f.raw());
 const record = (f, kind, key, value, operationId = 'measurement-record-operation-0001') =>
   f.act(f.judge, 'record_rule_fact', { kind, key, value, operationId });
@@ -41,12 +42,12 @@ test('generic manual fact records are scoped, readable and exactly replayed with
   assert.equal(facts(f).get('game.clock').value.gameRound, 11);
   record(f, 'game.clock', {}, { gameRound: 11, phase: 'recruit' }, operationId);
   assert.equal(f.calls() - count, 1); assert.deepEqual(f.engine.serialize(), state);
-  assert.equal(f.raw().current.records.facts.entries[0].authority, 'human');
+  assert.equal(stored(f.raw()).facts.entries[0].authority, 'human');
 });
 
 test('generic revision/withdrawal preserve original history and reject stale versions atomically', () => {
   const f = setup(); record(f, 'eliminationRound', { playerId: ids(f)[1] }, { gameRound: 10 });
-  const first = f.raw().current.records.facts.entries[0];
+  const first = stored(f.raw()).facts.entries[0];
   f.act(f.judge, 'revise_rule_fact', { factId: first.id, version: 1, key: first.key, value: { gameRound: 12 },
     note: 'correct actual time', operationId: 'measurement-revise-operation-0001' });
   const state = f.engine.serialize();
@@ -55,7 +56,7 @@ test('generic revision/withdrawal preserve original history and reject stale ver
     value: { gameRound: 15 }, note: 'stale', operationId: 'measurement-stale-operation-0001' }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), state);
   f.act(f.judge, 'withdraw_rule_fact', { factId: first.id, version: 2, note: 'withdraw observation', operationId: 'measurement-withdraw-operation-01' });
-  const saved = f.raw().current.records.facts.entries[0];
+  const saved = stored(f.raw()).facts.entries[0];
   assert.deepEqual(saved.history.map(row => row.value.gameRound), [10, 12, 12]);
   assert.equal(saved.status, 'withdrawn'); assert.equal(facts(f).get('eliminationRound', first.key).state, 'unknown');
 });
@@ -71,13 +72,13 @@ test('manual facts reject client role forgery and stale game scope with no input
 });
 
 test('lion original full recruitment board is a shared physical fact and never rewrites skill target/status fields', () => {
-  const f = setup(), skills = f.raw().current.records.decisions.declarationReviews, count = f.calls(), players = board(f);
+  const f = setup(), skills = stored(f.raw()).decisions.declarationReviews, count = f.calls(), players = board(f);
   f.act(f.judge, 'record_lion_survivor_board', { requestId: 'measurement-use', gameRound: 11, players, confirmed: true, note: 'actual recruit board' });
-  assert.deepEqual(f.raw().current.records.decisions.declarationReviews, skills); assert.equal(f.calls() - count, 1);
+  assert.deepEqual(stored(f.raw()).decisions.declarationReviews, skills); assert.equal(f.calls() - count, 1);
   assert.equal(facts(f).get('board.recruitStart', { gameRound: 11 }).state, 'known');
-  assert.deepEqual(f.raw().current.records.facts.entries[0].value.players, players);
-  assert.equal(f.raw().current.records.decisions.ruleHistory[0].scope.roomId, f.room.id);
-  assert.equal(f.raw().current.lionSurvivorBoards, undefined);
+  assert.deepEqual(stored(f.raw()).facts.entries[0].value.players, players);
+  assert.equal(stored(f.raw()).decisions.ruleHistory[0].scope.roomId, f.room.id);
+  assert.equal(stored(f.raw()).live.lionSurvivorBoards, undefined);
 });
 
 test('lion partial/wrong-turn boards and future clock are rejected before commit', () => {
@@ -94,13 +95,13 @@ test('lion partial/wrong-turn boards and future clock are rejected before commit
 });
 
 test('fox manual actual pairing writes physical coordinates, supports real correction and never binds declaration payload', () => {
-  const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), skills = f.raw().current.records.decisions.declarationReviews;
+  const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), skills = stored(f.raw()).decisions.declarationReviews;
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'manual' });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.opponentId, ids(f)[1]);
   assert.equal(facts(f).get('opponent.next', { playerId: ids(f)[0], gameRound: 11 }).state, 'unknown');
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, ghost: true, version: 1 });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.ghost, true);
-  assert.equal(f.raw().current.records.facts.entries[0].history.length, 2); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, skills);
+  assert.equal(stored(f.raw()).facts.entries[0].history.length, 2); assert.deepEqual(stored(f.raw()).decisions.declarationReviews, skills);
 });
 
 test('fox self/incorrect-round and forged companion origin are rejected atomically', () => {
@@ -112,9 +113,9 @@ test('fox self/incorrect-round and forged companion origin are rejected atomical
 });
 
 test('hawk initial armor uses complete eight-player physical map and retains original approved declaration unchanged', () => {
-  const f = setup('goshawk', {}), before = f.raw().current.records.decisions.declarationReviews, values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
+  const f = setup('goshawk', {}), before = stored(f.raw()).decisions.declarationReviews, values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
   f.act(f.judge, 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values } });
-  assert.deepEqual(facts(f).get('armor.initial').value, values); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, before);
+  assert.deepEqual(facts(f).get('armor.initial').value, values); assert.deepEqual(stored(f.raw()).decisions.declarationReviews, before);
   const state = f.engine.serialize(); delete values[ids(f)[7]];
   assert.throws(() => f.act(f.judge, 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values }, version: 1 }), { status: 400 });
   assert.deepEqual(f.engine.serialize(), state);
@@ -123,7 +124,7 @@ test('hawk initial armor uses complete eight-player physical map and retains ori
 test('real hawk owner submits pending physical measurement, judge accepts the same version and wrong owner cannot impersonate reviewer', () => {
   const f = setup('goshawk', {}), values = Object.fromEntries(ids(f).map((id, index) => [id, index]));
   f.act(f.players[0], 'declare_hawk_armor', { requestId: 'measurement-use', payload: { initialArmorByPlayer: values } });
-  const pending = f.raw().current.records.facts.entries[0];
+  const pending = stored(f.raw()).facts.entries[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.authority, 'human');
   assert.equal(pending.history[0].actor.role, 'player'); assert.equal(pending.history[0].actor.playerId, ids(f)[0]);
   assert.equal(facts(f).get('armor.initial').state, 'unknown');
@@ -140,11 +141,11 @@ test('hawk window observation stores cumulative audit without inventing per-turn
   const payload = { requestId: 'measurement-use', playerId: ids(f)[1], fromRound: 1, throughRound: 4, used: 3,
     digest: 'a'.repeat(64), terminalKind: 'none', windowClosed: false, thirdChoiceRound: 4, note: 'three measured selections' };
   f.act(f.judge, 'record_hawk_manual_evidence', payload);
-  assert.equal(f.raw().current.records.facts.entries.length, 0); assert.equal(f.raw().current.records.decisions.ruleHistory[0].observation.used, 3);
-  assert.deepEqual(f.raw().current.records.receipts.executionConfirmations, []);
+  assert.equal(stored(f.raw()).facts.entries.length, 0); assert.equal(stored(f.raw()).decisions.ruleHistory[0].observation.used, 3);
+  assert.deepEqual(stored(f.raw()).receipts.executionConfirmations, []);
   f.act(f.judge, 'record_hawk_manual_evidence', { ...payload, fromRound: 4, throughRound: 4 });
   assert.equal(facts(f).get('darkGift.count', { playerId: ids(f)[1], gameRound: 4 }).value.used, 3);
-  assert.equal(f.raw().current.formalExecutionEvidence, undefined);
+  assert.equal(stored(f.raw()).live.formalExecutionEvidence, undefined);
 });
 
 test('manual affordability retains actual resources and independent cannot-upgrade decision instead of execution completion', () => {
@@ -155,8 +156,8 @@ test('manual affordability retains actual resources and independent cannot-upgra
     assessment, acceptedCannotUpgrade: true, note: 'verified actual resources' });
   const value = facts(f).get('tavern.affordability', { playerId, gameRound: 10 }).value;
   assert.equal(value.canUpgrade, false); assert.equal(value.exceptionAccepted, true); assert.equal(value.shortfall, 7);
-  assert.deepEqual(f.raw().current.records.decisions.ruleHistory[0].observation.resources, assessment);
-  assert.equal(f.raw().current.formalExecutionEvidence, undefined);
+  assert.deepEqual(stored(f.raw()).decisions.ruleHistory[0].observation.resources, assessment);
+  assert.equal(stored(f.raw()).live.formalExecutionEvidence, undefined);
   const before = f.engine.serialize(), calls = f.calls(); f.engine.getRoom(f.room.id); f.engine.serialize();
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
 });

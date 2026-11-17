@@ -21,25 +21,26 @@ import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const same = (left, right) => left.kind === right.kind && left.documentHash === right.documentHash;
 function fixture(repository = createObservationRepository()) {
   const input = room();
-  for (const name of ['combatReports', 'battleReports', 'damageReports']) delete input.current[name];
-  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
-  Object.assign(input.current.records.observations, { scope });
+  for (const name of ['combatReports', 'battleReports', 'damageReports']) delete stored(input).live[name];
+  const scope = { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid: null };
+  Object.assign(stored(input).observations, { scope });
   const stage = document => { const view = repository.begin(), reference = view.stage(document); view.commit(); return reference; };
   const add = (field, value, rawScope = scope, kind = 'legacy_automatic') => {
     const reference = stage({ kind, payload: { scope: structuredClone(rawScope), field, value } });
-    input.current.records.observations.sources.push(reference); return reference;
+    stored(input).observations.sources.push(reference); return reference;
   };
   const pair = () => {
-    const records = input.current.records.observations;
+    const records = stored(input).observations;
     const document = decodeLegacySourceSet({ scope: records.scope, sources: records.sources, resolve: repository.resolve });
     const reference = stage(document); records.sources.push(reference); return reference;
   };
   return { input, scope, repository, stage, add, pair,
-    resolve: (resolver = repository, options = {}) => resolveObservationInputs(input, input.current, input.meta.gameNumber, resolver, options) };
+    resolve: (resolver = repository, options = {}) => resolveObservationInputs(input, stored(input).live, stored(input).game, resolver, options) };
 }
 function apply(input, patch) {
   for (const [path, value] of Object.entries(patch)) {
@@ -62,7 +63,7 @@ function admit(context, snapshot = sealedBoard(context.input), suffix = 'one') {
 function canonical(context, reference) { return context.repository.resolve(reference); }
 function replace(context, reference, change) {
   const document = structuredClone(canonical(context, reference)); change(document);
-  const next = context.stage(document), records = context.input.current.records.observations;
+  const next = context.stage(document), records = stored(context.input).observations;
   records.sources = records.sources.map(source => same(source, reference) ? next : source); return next;
 }
 const combat = id => ({ id, source: 'companion', gameRound: 4, killerId: 'A', victimId: 'B', damage: 2 });
@@ -82,14 +83,14 @@ test('legacy raw without canonical is known invalid, never an empty source list'
 });
 test('canonical first-distinct manifest and selected pointer consume exact typed rows without re-decoding', () => {
   const context = fixture(), first = context.add('combatReports', [combat('A')]), selected = context.add('combatReports', [combat('B')]);
-  context.input.current.records.observations.sources.push(first);
+  stored(context.input).observations.sources.push(first);
   context.add('combatReports', [{ source: 'companion', damage: 'invalid' }]);
-  const reference = context.pair(), originals = context.input.current.records.observations.sources.map(source => canonicalJson(canonical(context, source)));
+  const reference = context.pair(), originals = stored(context.input).observations.sources.map(source => canonicalJson(canonical(context, source)));
   replace(context, reference, document => { document.payload.inputs[0].data.damage = 9; });
   const boundary = context.resolve(), [row] = boundary.sourceInputs;
   assert.equal(row.data.damage, 9); assert.equal(boundary.resolveSourceValue(row.origin).id, 'B');
   assert.deepEqual(row.origin.source, selected); noLegacyBags(boundary);
-  assert.deepEqual(originals.slice(0, 4), context.input.current.records.observations.sources.slice(0, 4).map(source => canonicalJson(canonical(context, source))));
+  assert.deepEqual(originals.slice(0, 4), stored(context.input).observations.sources.slice(0, 4).map(source => canonicalJson(canonical(context, source))));
 });
 for (const mode of ['missing raw', 'missing canonical', 'corrupt raw', 'corrupt canonical'])
   test(`known ${mode} is diagnostic null and pointer access refuses`, () => {
@@ -117,9 +118,9 @@ for (const [name, change] of [
   ['false admission', document => { document.payload.owner = { kind: 'admission', id: 'invented', document: document.payload.originals[0] }; delete document.payload.legacySources; }],
 ]) test(`canonical ${name} fails structurally without a raw-parser fallback`, () => {
   const context = fixture(); context.add('combatReports', [combat('source')]); context.add('enabled', true, context.scope, 'legacy_unique_formal');
-  const reference = context.pair(), before = context.input.current.records.observations.sources.map(source => canonicalJson(canonical(context, source)));
+  const reference = context.pair(), before = stored(context.input).observations.sources.map(source => canonicalJson(canonical(context, source)));
   replace(context, reference, change); assert.equal(context.resolve().sourceInputs, null);
-  assert.deepEqual(before.slice(0, 2), context.input.current.records.observations.sources.slice(0, 2).map(source => canonicalJson(canonical(context, source))));
+  assert.deepEqual(before.slice(0, 2), stored(context.input).observations.sources.slice(0, 2).map(source => canonicalJson(canonical(context, source))));
 });
 test('changed current legacy set invalidates stale conversion even when its prior winners still resolve', () => {
   const context = fixture(); context.add('combatReports', [combat('A')]); context.pair();
@@ -127,9 +128,9 @@ test('changed current legacy set invalidates stale conversion even when its prio
 });
 test('duplicate equal canonical references are harmless but distinct conversion documents conflict', () => {
   const context = fixture(); context.add('combatReports', [combat('A')]); const reference = context.pair();
-  context.input.current.records.observations.sources.push(reference); assert.equal(context.resolve().sourceInputs.length, 1);
+  stored(context.input).observations.sources.push(reference); assert.equal(context.resolve().sourceInputs.length, 1);
   const document = structuredClone(canonical(context, reference)); document.payload.inputs[0].data.damage = 7;
-  context.input.current.records.observations.sources.push(context.stage(document)); assert.equal(context.resolve().sourceInputs, null);
+  stored(context.input).observations.sources.push(context.stage(document)); assert.equal(context.resolve().sourceInputs, null);
 });
 test('pointer resolver only accepts closed immutable own original paths and survives the approved room clone', () => {
   const context = fixture(), raw = context.add('combatReports', [combat('source')]); context.pair();
@@ -146,26 +147,26 @@ test('pointer resolver only accepts closed immutable own original paths and surv
   assert.equal(cloned.observationInputs.resolveSourceValue, boundary.resolveSourceValue);
   assert.equal(JSON.stringify(cloned).includes('observationInputs'), false);
   assert.equal(JSON.stringify(boundary).includes('resolveSourceValue'), false);
-  cloned.current.records.observations.scope = { ...context.scope, roomRound: 9 };
-  assert.equal(resolveObservationInputs(cloned, cloned.current, 9, context.repository).sourceInputs, null);
+  stored(cloned).observations.scope = { ...context.scope, roomRound: 9 };
+  assert.equal(resolveObservationInputs(cloned, stored(cloned).live, 9, context.repository).sourceInputs, null);
 });
 for (const field of ['formalExecutionPenalties', 'ingestSettlementLedger'])
   test(`${field} remains separately paired to its exact selected original without legacy value parsing`, () => {
     const context = fixture(), raw = context.add(field, field === 'formalExecutionPenalties' ? [{ playerId: 'A', delta: -2 }] : {});
     const compiler = field === 'formalExecutionPenalties' ? compilePenaltyInputDocument : compileRegistrationInputDocument;
-    const sidecar = context.stage(compiler(raw, canonical(context, raw))); context.input.current.records.observations.sources.push(sidecar);
+    const sidecar = context.stage(compiler(raw, canonical(context, raw))); stored(context.input).observations.sources.push(sidecar);
     context.pair(); const boundary = context.resolve(), property = field === 'formalExecutionPenalties' ? 'penalties' : 'registrations';
     assert.ok(Array.isArray(boundary[property]));
-    context.input.current.records.observations.sources = context.input.current.records.observations.sources.filter(source => !same(source, sidecar));
+    stored(context.input).observations.sources = stored(context.input).observations.sources.filter(source => !same(source, sidecar));
     assert.equal(context.resolve()[property], null);
   });
 
 test('one-time O conversion stages one canonical and a second conversion is false without raw/hash changes', () => {
   const context = fixture(), raw = context.add('combatReports', [combat('old')]), before = canonicalJson(canonical(context, raw));
   const view = context.repository.begin(), options = { room: context.input, roomRound: 1, label: 'synthetic', sourceView: view };
-  assert.equal(convertObservationsSection(context.input.current, options), true);
-  assert.equal(convertObservationsSection(context.input.current, options), false); view.commit();
-  assert.equal(context.input.current.records.observations.sources.filter(source => source.kind === 'source_inputs').length, 1);
+  assert.equal(convertObservationsSection(stored(context.input).live, options), true);
+  assert.equal(convertObservationsSection(stored(context.input).live, options), false); view.commit();
+  assert.equal(stored(context.input).observations.sources.filter(source => source.kind === 'source_inputs').length, 1);
   assert.equal(context.resolve().sourceInputs[0].reference.identity.reportId, 'old');
   assert.equal(canonicalJson(canonical(context, raw)), before); assert.equal(contentHash(canonical(context, raw)), raw.documentHash);
 });
@@ -189,7 +190,7 @@ test('real seal admission pairs the exact original body, frozen roster and immut
   assert.equal(boundary.selectedSnapshotAdmission.id, 'real-admission-one');
   assert.deepEqual(boundary.selectedSnapshotAdmission.players.map(player => player.id), ids);
   assert.equal(boundary.admittedSnapshotAdmissions.length, 1);
-  context.input.players[0].name = 'later name'; context.input.players.reverse();
+  stored(context.input).players[0].name = 'later name'; stored(context.input).players.reverse();
   assert.deepEqual(context.resolve().selectedSnapshotAdmission.players.map(player => player.id), ids);
   assert.equal(Object.isFrozen(boundary.admittedSnapshotAdmissions[0].admission.players), true); noLegacyBags(boundary);
 });
@@ -207,14 +208,14 @@ test('multiple real snapshot admissions retain actual order, selected watermark 
   const boundary = context.resolve(); assert.deepEqual(boundary.admittedSnapshotAdmissions.map(row => row.admission.id), ['real-admission-one', 'real-admission-two']);
   assert.equal(boundary.selectedSnapshotAdmission.id, 'real-admission-two');
   assert.equal(boundary.sourceInputs.filter(row => row.kind === 'snapshot').length, 1);
-  const records = context.input.current.records.observations;
+  const records = stored(context.input).observations;
   records.sources = records.sources.filter(source => source.kind !== 'source_inputs'
     || canonical(context, source).payload.owner.id !== 'real-admission-two');
   assert.equal(context.resolve().sourceInputs, null);
 });
 for (const mode of ['no admission', 'forged id', 'roster changed', 'missing canonical', 'wrong owner'])
   test(`real snapshot ${mode} cannot silently expose empty or unauthenticated source inputs`, () => {
-    const context = fixture(); admit(context); const records = context.input.current.records.observations;
+    const context = fixture(); admit(context); const records = stored(context.input).observations;
     if (mode === 'no admission') records.admissions = [];
     else if (mode === 'forged id') records.admissions[0].id = 'forged';
     else if (mode === 'roster changed') records.admissions[0].players[0].name = 'forged';
@@ -250,21 +251,21 @@ function coinSeal(input) {
   reducer.applyBatch([{ seq: 1, kind: 'coin_cap_snapshot', gameRound: 8, phase: 'complete', visibility: 'owner_private', observedAt: at,
     evidence: { eventId: 'transaction-coin-event', ownerPlayerId: 1 }, payload: { playerId: 1, coinCap: 25,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST', stateQuality: 'observed_tag_state', final: true } }]);
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null,
-    gameUuid: 'transaction-coin-game', revision: input.meta.revision,
-    players: input.players.map(player => ({ ...player, accountId: `transaction-account:${player.id}` })),
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: stored(input).game, attemptId: null,
+    gameUuid: 'transaction-coin-game', revision: stored(input).revision,
+    players: stored(input).players.map(player => ({ ...player, accountId: `transaction-account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'transaction-account:A', summary: structuredClone(reducer.getSummary()) }] });
 }
 test('real coin and clock writers finalize only actual admission identities and replace provisional refs before durability', () => {
   const context = fixture(), snapshot = coinSeal(context.input), view = context.repository.begin(); let minted = 0;
   apply(context.input, acceptIngestSnapshot(context.input, snapshot, { at, id: () => 'coin-admission', observationSources: view }).patch);
-  const provisional = context.input.current.records.observations.sources.find(source => source.kind === 'source_inputs');
+  const provisional = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
   attach(context, view); const coin = coinCapEvidencePatch(context.input, snapshot, { at, id: () => `actual-cap-${++minted}` });
   apply(context.input, coin.patch); apply(context.input, snapshotClockPatch(context.input, snapshot).patch);
   apply(context.input, finalizeSnapshotSourceInputs(context.input, view));
-  const final = context.input.current.records.observations.sources.find(source => source.kind === 'source_inputs');
-  assert.ok(minted > 0); assert.equal(context.input.current.records.observations.sources.some(source => same(source, provisional)), false);
+  const final = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
+  assert.ok(minted > 0); assert.equal(stored(context.input).observations.sources.some(source => same(source, provisional)), false);
   assertSourceInputsClosure(view.resolve(final), view); view.commit(); const boundary = context.resolve();
   const admission = boundary.selectedSnapshotAdmission;
   assert.deepEqual(boundary.sourceInputs.filter(row => row.kind === 'coin-cap').map(row => row.reference.identity.reportId), admission.coinCapUpdates.map(row => row.reportId));
@@ -278,7 +279,7 @@ for (const failurePoint of ['canonical insert', 'after source inserts'])
     const db = new DatabaseSync(':memory:'); t.after(() => db.close()); const repository = createObservationRepository({ db });
     const context = fixture(repository), before = structuredClone(context.input), checkpoint = repository.checkpoint(), view = repository.begin();
     const result = acceptIngestSnapshot(context.input, sealedBoard(context.input), { at, id: () => 'transaction-admission', observationSources: view });
-    apply(context.input, result.patch); view.commit(); const refs = context.input.current.records.observations.sources;
+    apply(context.input, result.patch); view.commit(); const refs = stored(context.input).observations.sources;
     db.exec('CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL)');
     db.prepare('INSERT INTO rooms(id,state) VALUES(?,?)').run(before.id, JSON.stringify(before));
     if (failurePoint === 'canonical insert') db.exec(`CREATE TRIGGER reject_canonical BEFORE INSERT ON room_observation_sources
@@ -297,10 +298,10 @@ test('real SQLite persists only final paired references, reopens exact bytes, an
   const db = new DatabaseSync(':memory:'); t.after(() => db.close()); const context = fixture(createObservationRepository({ db }));
   const snapshot = coinSeal(context.input), view = context.repository.begin();
   apply(context.input, acceptIngestSnapshot(context.input, snapshot, { at, id: () => 'durable-admission', observationSources: view }).patch);
-  const provisional = context.input.current.records.observations.sources.find(source => source.kind === 'source_inputs');
+  const provisional = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
   attach(context, view); apply(context.input, coinCapEvidencePatch(context.input, snapshot, { at, id: () => 'durable-cap' }).patch);
   apply(context.input, finalizeSnapshotSourceInputs(context.input, view)); view.commit();
-  const refs = context.input.current.records.observations.sources, final = refs.find(source => source.kind === 'source_inputs');
+  const refs = stored(context.input).observations.sources, final = refs.find(source => source.kind === 'source_inputs');
   context.repository.persistReferences(refs); const reader = createObservationRepository({ db });
   assert.equal(reader.resolve(provisional), null); assert.deepEqual(reader.resolve(final), context.repository.resolve(final));
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM room_observation_sources').get().count, refs.length);
@@ -313,7 +314,7 @@ test('real SQLite persists only final paired references, reopens exact bytes, an
 
 for (const mode of ['empty', 'duplicate', 'wrong origin'])
   test(`actual snapshot canonical ${mode} descriptor cannot become a known empty or unrelated typed source`, () => {
-    const context = fixture(); admit(context); const records = context.input.current.records.observations;
+    const context = fixture(); admit(context); const records = stored(context.input).observations;
     replace(context, records.sources.find(source => source.kind === 'source_inputs'), document => {
       const snapshot = document.payload.inputs.find(row => row.kind === 'snapshot');
       if (mode === 'empty') document.payload.inputs = [];
@@ -324,7 +325,7 @@ for (const mode of ['empty', 'duplicate', 'wrong origin'])
   });
 for (const mode of ['all refs removed', 'raw ref removed', 'admission ref changed'])
   test(`actual orphan admission with ${mode} refuses instead of source-free []`, () => {
-    const context = fixture(); admit(context); const records = context.input.current.records.observations;
+    const context = fixture(); admit(context); const records = stored(context.input).observations;
     if (mode === 'all refs removed') { records.sources = []; records.watermarks = {}; }
     else if (mode === 'raw ref removed') records.sources = records.sources.filter(source => source.kind !== 'sealed_snapshot');
     else records.admissions[0].document = { kind: 'sealed_snapshot', documentHash: '0'.repeat(64) };
@@ -336,7 +337,7 @@ for (const mode of ['empty', 'one missing', 'duplicate index', 'cross owner'])
     const payload = { type: 'record_combat', killerId: 'A', victimId: 'B', gameRound: 4, lethal: true, damage: 7 };
     apply(context.input, acceptCompanionObservation(context.input, payload,
       { at, id: () => 'two-measurements', observationSources: view }).patch); view.commit();
-    const records = context.input.current.records.observations;
+    const records = stored(context.input).observations;
     const source = records.sources.find(reference => reference.kind === 'source_inputs'
       && canonical(context, reference).payload.owner.id === 'two-measurements');
     const original = canonicalJson(canonical(context, records.admissions.at(-1).document));
@@ -364,7 +365,7 @@ test('actual reconcile command assembles canonical inputs after its real coin an
     observationSources: view, options: {} });
   apply(context.input, result.patch); view.commit(); const boundary = context.resolve();
   assert.ok(Array.isArray(boundary.sourceInputs)); assert.ok(boundary.selectedSnapshotAdmission.coinCapUpdates.length);
-  assert.equal(context.input.current.records.observations.sources.filter(row => row.kind === 'source_inputs').length, 1);
+  assert.equal(stored(context.input).observations.sources.filter(row => row.kind === 'source_inputs').length, 1);
   assert.equal(boundary.sourceInputs.filter(row => row.kind === 'coin-cap').length, boundary.selectedSnapshotAdmission.coinCapUpdates.length);
 });
 test('canonical staging failure keeps its actual original private and never mutates the room or commits half a pair', () => {

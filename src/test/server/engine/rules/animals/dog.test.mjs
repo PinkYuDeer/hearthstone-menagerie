@@ -1,3 +1,4 @@
+import { stored, setStored } from '#test/server/support/room-builder.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
@@ -50,14 +51,14 @@ const borrowed = (gameRound = 9, matchRound = 1) => close(survival(base(matchRou
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 function companionObservations(builder, observations) {
   const room = structuredClone(builder.productRoom()); let sequence = 0;
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' })));
   const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
     ruleSet: declarationRules, id: () => `dog-companion-${++sequence}`, now: () => builder.at,
   });
   // Admit a real empty seal to bind the game, then submit raw measured values.
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'dog-observed-game',
-    players: room.players }, sources: [] }));
+    roomRound: stored(room).game, revision: stored(room).revision, gameUuid: 'dog-observed-game',
+    players: stored(room).players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
 }
@@ -201,8 +202,8 @@ test('dog production registrations: independent approved survival sources disagr
   assert.equal(result.settlement.state, 'blocked'); assert.equal(scored(result).length, 0);
   const conflict = result.needs.find(row => row.query.kind === 'survival.killable' && row.state === 'conflict');
   assert.ok(conflict); assert.equal(conflict.refs.length, 2);
-  assert.equal(conflict.refs.some(ref => ref.identity.reportId === room.current.records.facts.battleClaims[0].id), true);
-  assert.equal(conflict.refs.some(ref => ref.identity.eventId === room.current.records.facts.combatEvents[0].id), true);
+  assert.equal(conflict.refs.some(ref => ref.identity.reportId === stored(room).facts.battleClaims[0].id), true);
+  assert.equal(conflict.refs.some(ref => ref.identity.eventId === stored(room).facts.combatEvents[0].id), true);
   assert.deepEqual(room, before);
 });
 

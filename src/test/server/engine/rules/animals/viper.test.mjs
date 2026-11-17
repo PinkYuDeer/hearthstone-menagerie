@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
@@ -50,8 +51,8 @@ const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk
 // Restored companion data is tested at its production reader boundary.
 const productWithRegistration = (builder, registration) => {
   const room = structuredClone(builder.productRoom());
-  room.current.records.facts.physicalPlacements = [...roster];
-  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
+  stored(room).facts.physicalPlacements = [...roster];
+  const scope = { roomId: room.id, roomRound: stored(room).game, attemptId: null, gameUuid: null };
   return observationInputRoom(room, { scope, automatic: { ingestSettlementLedger: { scope,
     registrations: { 'viper:poison:0': registration }, ownership: { eliminations: {} } } } });
 };
@@ -142,10 +143,10 @@ test('viper 毒液: final placements alone precede an unconfirmed hit → do not
 test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no effect is emitted and the raw declaration survives', () => {
   const builder = base().request('A', { gameRound: 10, targetRank: 3 }, { id: 'poison', stage: 'pre' });
   const authored = structuredClone(builder.productRoom());
-  authored.current.records.facts.physicalPlacements = [...roster];
-  const scope = { roomId: authored.id, roomRound: authored.meta.gameNumber, attemptId: null, gameUuid: 'game' };
-  const formal = { version: 2, roomRound: authored.meta.gameNumber, gameUuid: 'game',
-    gameClockBinding: { roomRound: authored.meta.gameNumber, gameUuid: 'game' }, gameClockRevision: 1,
+  stored(authored).facts.physicalPlacements = [...roster];
+  const scope = { roomId: authored.id, roomRound: stored(authored).game, attemptId: null, gameUuid: 'game' };
+  const formal = { version: 2, roomRound: stored(authored).game, gameUuid: 'game',
+    gameClockBinding: { roomRound: stored(authored).game, gameUuid: 'game' }, gameClockRevision: 1,
     gameClock: { gameRound: 9, phase: 'complete', evidenceFactId: 'clock' } };
   const room = observationInputRoom(authored, { scope, formal });
   const before = structuredClone(room), result = deriveScores(ruleSet, room);
@@ -169,7 +170,7 @@ test('viper 毒液: accepted completed clock precedes an unconfirmed hit → no 
   { resolve: reference => transaction.resolve(reference) }));
   transaction.commit();
   const selected = structuredClone(room);
-  selected.current.records.observations = { ...createObservationRecords(), scope: structuredClone(scope), sources: [...originals, compiled] };
+  stored(selected).records.observations = { ...createObservationRecords(), scope: structuredClone(scope), sources: [...originals, compiled] };
   const changed = resolvedObservationRoom(selected, repository);
   assert.deepEqual(changed.observationInputs.diagnostics, []);
   assert.deepEqual(changed.observationInputs.resolveSourceValue(pointer('gameClockBinding')), staleFormal.gameClockBinding);
@@ -186,7 +187,7 @@ test('viper 毒液: current automatic registration → only its matching declare
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'E'), viper.params.otherPenalty);
   assert.equal(result.effects[0].refs[0].source, 'automatic');
   registration.appliedValue.targetId = 'F';
-  const scope = room.current.records.observations.scope;
+  const scope = stored(room).observations.scope;
   authorAutomaticField(room, 'ingestSettlementLedger', { scope, registrations: { 'viper:poison:0': registration },
     ownership: { eliminations: {} } }, scope);
   assert.equal(deriveScores(ruleSet, room).needs[0].state, 'conflict');

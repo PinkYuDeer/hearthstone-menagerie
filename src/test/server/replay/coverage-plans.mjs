@@ -4,10 +4,11 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 function clockPlan(room, judgeToken, value, suffix) {
-  const fact = (room.current.records.facts.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
-  const shared = { key: {}, value, operationId: `replay-clock-${room.meta.gameNumber}-${suffix}`,
+  const fact = (stored(room).facts.entries ?? []).find(row => row.kind === 'game.clock' && row.status !== 'withdrawn');
+  const shared = { key: {}, value, operationId: `replay-clock-${stored(room).game}-${suffix}`,
     note: '隔离回放样本的受控观测，非炉石实战或伴侣采集' };
   return { token: judgeToken, payload: fact
     ? { ...shared, type: 'revise_rule_fact', factId: fact.id, version: fact.version }
@@ -19,8 +20,8 @@ function clockPlan(room, judgeToken, value, suffix) {
 export function timedCoveragePlanner() {
   const progress = new Map();
   return (room, judgeToken, controller) => {
-    if (room.meta.phase !== 'playing') return null;
-    const key = room.meta.gameNumber;
+    if (stored(room).phase !== 'playing') return null;
+    const key = stored(room).game;
     let step = progress.get(key);
     if (step?.done) return null;
     if (!step) {
@@ -36,7 +37,7 @@ export function timedCoveragePlanner() {
     }
     if (step.stage === 'declare') {
       const source = step.source, reasons = [];
-      for (const target of room.players.filter(player => player.id !== source.playerId)) {
+      for (const target of stored(room).players.filter(player => player.id !== source.playerId)) {
         const payload = { gameRound: step.gameRound, targetId: target.id };
         try {
           validateDeclaration(RULE_SET, room, { playerId: source.playerId, animalKey: source.animalKey,

@@ -1,8 +1,5 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, at } from '#server/engine/rules/index.mjs';
@@ -15,14 +12,14 @@ for (const kind of ['armor.initial', 'eliminationRound', 'tavern.affordability']
   const players = Array.from({ length: 8 }, (_, index) => ({ id: `p${index}` }));
   const initialArmorByPlayer = Object.fromEntries(players.map(({ id }) => [id, 2]));
   for (const status of ['approved', 'pending', 'withdrawn']) {
-    const room = { id: 'source-boundary', meta: { gameNumber: 2 }, players,
-      current: { records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'armor', status }, { id: 'death', status, abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }, { id: 'capacity', status, evidenceRevision: 1, judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p2', gameRound: 4, evidenceRevision: 1 }] }] }, declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: { p0: 'goshawk', p1: 'elephant', p2: 'rabbit' } } , facts: createFactRecords()}, skills: [
+    const room = buildRoom({ id: 'source-boundary', game: 2, players,
+      decisions: { declarationReviews: [{ id: 'armor', status }, { id: 'death', status, abilityRef: { playerId: 'p1', ownerId: 'p1', actorType: 'player', animalKey: 'elephant' } }, { id: 'capacity', status, evidenceRevision: 1, judgeUpdates: [{ kind: 'rabbit_unable_to_upgrade', playerId: 'p2', gameRound: 4, evidenceRevision: 1 }] }] }, rulesVersion: '1013', draft: { picks: { p0: 'goshawk', p1: 'elephant', p2: 'rabbit' } }, live: { skills: [
         { id: 'armor', payload: { initialArmorByPlayer } },
         { id: 'death', payload: { gameRound: 4 } },
         { id: 'capacity', collaboration: { verifiedCannotUpgradePlayerIds: ['p2'] },
           replies: [{ playerId: 'p2', evidenceRevision: 1, attachments: ['proof'] }] },
-      ] } };
-    room.current.records.declarations.uses = [submittedUse({ id: 'armor', playerId: 'p0', animalKey: 'goshawk' }),
+      ] } });
+    stored(room).declarations.uses = [submittedUse({ id: 'armor', playerId: 'p0', animalKey: 'goshawk' }),
       submittedUse({ id: 'capacity', playerId: 'p2', animalKey: 'rabbit', payload: { effectiveRound: 4 } })];
     {
       const key = kind === 'armor.initial' ? {} : { playerId: kind === 'eliminationRound' ? 'p1' : 'p2', gameRound: 4 };
@@ -49,7 +46,7 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
     s.act('record_rule_fact', { kind: item.kind, key: item.key, value: item.value,
       operationId: `source-boundary-record-${index}` });
     const row = s.room.current.ruleFacts.at(-1);
-    const facts = createRoomFacts(s.privateRoom()), expected = facts.get(item.kind, item.key);
+    const facts = createRoomFacts(s.stored().room), expected = facts.get(item.kind, item.key);
     for (const requestId of ['native-use', 'copied-use', 'symbiosis-use']) {
       const shared = facts.restrict([item.kind], { requestId });
       assert.deepEqual(shared.get(item.kind, { ...item.key, requestId }), expected);
@@ -59,20 +56,21 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
     }
     s.act('revise_rule_fact', { factId: row.id, version: 1, key: item.nextKey, value: item.nextValue,
       note: '更正测试观察', operationId: `source-boundary-revise-${index}` });
-    assert.equal(createRoomFacts(s.privateRoom()).get(item.kind, item.nextKey).state, 'known');
+    assert.equal(createRoomFacts(s.stored().room).get(item.kind, item.nextKey).state, 'known');
     if (index > 0) {
-      assert.equal(createRoomFacts(s.privateRoom()).get(item.kind, item.key).reason, 'manual_coordinates_corrected');
-      assert.equal(createRoomFacts(s.privateRoom()).observe(item.kind, undefined, item.key).items.length, 0);
+      assert.equal(createRoomFacts(s.stored().room).get(item.kind, item.key).reason, 'manual_coordinates_corrected');
+      assert.equal(createRoomFacts(s.stored().room).observe(item.kind, undefined, item.key).items.length, 0);
     }
     s.act('withdraw_rule_fact', { factId: row.id, version: 2, note: '撤回测试观察',
       operationId: `source-boundary-withdraw-${index}` });
-    assert.equal(createRoomFacts(s.privateRoom()).get(item.kind, item.key).state, 'unknown');
-    assert.equal(createRoomFacts(s.privateRoom()).get(item.kind, item.nextKey).state, 'unknown');
+    assert.equal(createRoomFacts(s.stored().room).get(item.kind, item.key).state, 'unknown');
+    assert.equal(createRoomFacts(s.stored().room).get(item.kind, item.nextKey).state, 'unknown');
   }
 });
 
 test('R1.5 physical elimination reference cannot depend on the requesting ability', () => {
-  const room = { id: 'death-reference', players: [{ id: 'p' }], current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), eliminationRounds: { p: 4 } }}} };
+  const playerIds = ['p'];
+  const room = buildRoom({ id: 'death-reference', players: playerIds, facts: { eliminationRounds: { p: 4 } } });
   const facts = createRoomFacts(room), expected = facts.get('eliminationRound', { playerId: 'p' });
   for (const requestId of ['native-use', 'copied-use', 'symbiosis-use'])
     assert.deepEqual(facts.get('eliminationRound', { playerId: 'p', requestId }), expected);

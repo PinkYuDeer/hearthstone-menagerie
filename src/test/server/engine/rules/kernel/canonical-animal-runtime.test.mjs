@@ -5,12 +5,7 @@ import { whole } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import koi from '#server/engine/rules/animals/koi.mjs';
 import koala from '#server/engine/rules/animals/koala.mjs';
 import panda from '#server/engine/rules/animals/panda.mjs';
@@ -45,10 +40,7 @@ const activeDefinition = { key: 'synthetic', archetype: 'declaredScore', uses: [
   interactions: {}, emit: () => ({ effects: [], needs: [] }) };
 const passiveDefinition = { ...activeDefinition, archetype: 'passiveTrigger' };
 function fixture(definition = activeDefinition, { origin = 'native', sourceUseId = null, subject = 'A' } = {}) {
-  const input = { id: 'room', meta: { gameNumber: 1 }, current: { god: {}, records: {
-    draft: createDraftRecords(), declarations: createDeclarationRecords(), facts: createFactRecords(),
-    decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() } } },
-    records = input.current.records;
+  const input = buildRoom({ id: 'room' }), records = stored(input).records;
   const instance = { instanceId: instanceIdFor(origin, 'A', definition.key), animalKey: definition.key,
     selectedAnimalKey: origin === 'copy' ? 'parrot' : definition.key,
     owner: 'A', subject, origin, sourceUseId, state: 'active', grantWindow: whole(), definition };
@@ -135,7 +127,7 @@ for (const count of [0, 1, 2]) test(`passive ${count} original J anchors produce
 
 test('real original declaration links retain their S/J references through activation', () => {
   const f = fixture(koi);
-  f.input.current.records.draft.picks.A = 'koi';
+  stored(f.input).draft.picks.A = 'koi';
   f.args.links = linkDeclarations(f.input, [f.instance], { animals: [koi] });
   const activation = runtime(f).activations[0];
   assert.equal(activation.use, f.use); assert.equal(activation.review, f.review);

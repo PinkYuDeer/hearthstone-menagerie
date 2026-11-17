@@ -7,6 +7,7 @@ import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { encodeRuleSnapshotManifest } from '#server/ingest/service/rule-snapshot-storage.mjs';
 import { lobby } from '#test/server/support/room.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-11T12:00:00.000Z';
 const service = { async get() { return null; } };
@@ -30,9 +31,9 @@ function fixture(t) {
     isStopping: () => true, pollMs: 0,
     publish(room) {
       assert.ok(db.prepare('SELECT cursor FROM ingest_room_event_consumers').get()?.cursor > 0);
-      assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state).meta.revision,
-        engine.storedRoom(room.id).meta.revision);
-      publishedRoomEvents.push(engine.storedRoom(room.id).current.records.observations.watermarks?.roomEvent);
+      assert.equal(stored(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(room.id).state)).revision,
+        stored(engine.storedRoom(room.id)).revision);
+      publishedRoomEvents.push(stored(engine.storedRoom(room.id)).observations.watermarks?.roomEvent);
       published.push(room);
     },
     queueMutation(operation, key) {
@@ -47,7 +48,7 @@ function fixture(t) {
 }
 
 function sealed(f, { build = null } = {}) {
-  const room = f.engine.storedRoom(f.roomId), sourceId = 'runtime-source';
+  const room = stored(f.engine.storedRoom(f.roomId)), sourceId = 'runtime-source';
   const reducer = createSourceReducer({ captureId: sourceId, verify: true,
     sourceContext: { gameUuid: 'runtime-game', gameType: 'friendly', localRole: 'player',
       localPlayerId: 1, perspectiveOwner: 1, intervalId: 'runtime-interval' } });
@@ -57,14 +58,14 @@ function sealed(f, { build = null } = {}) {
       ({ playerId: index + 1, placement: index + 1, health: 30, armor: index })) } }]);
   if (build) reducer.applyBatch([{ seq: 2, kind: 'game_build_observed', gameRound: 1, phase: 'recruit',
     visibility: 'public', observedAt: at, evidence: { eventId: 'runtime-build-event' }, payload: { build } }]);
-  const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.meta.gameNumber,
-    gameUuid: 'runtime-game', revision: room.meta.revision, attemptId: room.current.records.observations.attempt?.id ?? null,
+  const snapshot = createRuleSnapshot({ context: { roomId: room.id, roomRound: room.game,
+    gameUuid: 'runtime-game', revision: room.revision, attemptId: room.observations.attempt?.id ?? null,
     players: room.players.map((player, index) => ({ ...player, accountId: `runtime-account-${index}` })),
     bindings: { [sourceId]: Object.fromEntries(room.players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'runtime-account-0', summary: structuredClone(reducer.getSummary()) }] });
   const snapshotId = `rules-${snapshot.digest}`;
   const event = { cursor: 1, roomId: room.id, roomRev: 1, eventId: 'runtime-sealed-event', sealId: 'runtime-seal',
-    contextRevision: room.meta.revision, key: [room.id, room.meta.gameNumber, snapshot.gameUuid, 'game', 'rule.snapshot', 'game']
+    contextRevision: room.revision, key: [room.id, room.game, snapshot.gameUuid, 'game', 'rule.snapshot', 'game']
       .map(encodeURIComponent).join('/'), value: { snapshotId, digest: snapshot.digest }, evidence: [] };
   const encoded = encodeRuleSnapshotManifest(snapshot), chunks = new Map(encoded.chunks.map(row => [row.digest, row.json]));
   const requests = [];
@@ -139,7 +140,7 @@ test('sealed batch commits evidence, cursor and room atomically after asynchrono
   const pending = runtime.drain();
   await entered.promise;
   assert.equal(f.trace.some(row => row[0] === 'queue'), false);
-  assert.equal(f.engine.storedRoom(f.roomId).current.records.observations.admissions.length, 0);
+  assert.equal(stored(f.engine.storedRoom(f.roomId)).observations.admissions.length, 0);
   gate.resolve();
   assert.deepEqual(await pending, { cursor: 1, processed: 1 });
   assert.equal(f.trace.findIndex(row => row[0] === 'capture') < f.trace.findIndex(row => row[0] === 'queue'), true);
@@ -151,9 +152,9 @@ test('sealed batch commits evidence, cursor and room atomically after asynchrono
   assert.equal(runtime.loadRuleEvidence(f.roomId).digest, evidence.snapshot.digest);
   assert.equal(f.publishedRoomEvents[0].eventId, evidence.event.eventId);
   assert.ok(f.published.length > 0);
-  const revision = f.engine.storedRoom(f.roomId).meta.revision, refreshes = f.refreshes.length;
+  const revision = stored(f.engine.storedRoom(f.roomId)).revision, refreshes = f.refreshes.length;
   assert.deepEqual(await runtime.drain(), { cursor: 1, processed: 0 });
-  assert.equal(f.engine.storedRoom(f.roomId).meta.revision, revision);
+  assert.equal(stored(f.engine.storedRoom(f.roomId)).revision, revision);
   assert.equal(f.refreshes.length, refreshes);
 });
 
@@ -165,20 +166,20 @@ test('catalog fingerprint changes trigger one shared refresh while the same seal
   } });
   t.after(() => runtime.close());
   await runtime.drain();
-  const firstRevision = f.engine.storedRoom(f.roomId).meta.revision;
+  const firstRevision = stored(f.engine.storedRoom(f.roomId)).revision;
   const refreshes = f.refreshes.length;
   assert.equal(refreshes, 1);
   await runtime.drain();
   assert.equal(f.refreshes.length, refreshes);
-  assert.equal(f.engine.storedRoom(f.roomId).meta.revision, firstRevision);
+  assert.equal(stored(f.engine.storedRoom(f.roomId)).revision, firstRevision);
   catalog = Object.freeze({ revision: 2, payloadSha256: 'b'.repeat(64) });
   assert.deepEqual(await runtime.drain(), { cursor: 1, processed: 0 });
   assert.equal(f.refreshes.length, refreshes + 1);
-  assert.ok(f.engine.storedRoom(f.roomId).meta.revision > firstRevision);
-  const nextRevision = f.engine.storedRoom(f.roomId).meta.revision;
+  assert.ok(stored(f.engine.storedRoom(f.roomId)).revision > firstRevision);
+  const nextRevision = stored(f.engine.storedRoom(f.roomId)).revision;
   await runtime.drain();
   assert.equal(f.refreshes.length, refreshes + 1);
-  assert.equal(f.engine.storedRoom(f.roomId).meta.revision, nextRevision);
+  assert.equal(stored(f.engine.storedRoom(f.roomId)).revision, nextRevision);
 });
 
 test('failed evidence-head commit rolls back room, applications, cursor and cache; the shared queue retries the same batch', async t => {

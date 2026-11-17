@@ -1,3 +1,4 @@
+import { stored, setStored, buildRoom } from '#test/server/support/room-builder.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -49,14 +50,14 @@ const copied = () => kill(native().pick('D', 'parrot').request('D', { mode: 'cop
 const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor(opponents)));
 function companionObservations(builder, observations) {
   const room = structuredClone(builder.productRoom()); let sequence = 0;
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' })));
   const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
     ruleSet: declarationRules, id: () => `wolf-companion-${++sequence}`, now: () => builder.at,
   });
   // Admit a real empty seal to bind the game, then submit raw measured values.
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'wolf-observed-game',
-    players: room.players }, sources: [] }));
+    roomRound: stored(room).game, revision: stored(room).revision, gameUuid: 'wolf-observed-game',
+    players: stored(room).players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
 }
@@ -119,12 +120,12 @@ test('wolf production registrations: another accepted declaration registers one 
   const builder = terminal(hunt()).pick('B', 'wolf')
     .request('B', { targetIds: ['A', 'E', 'F'] }, { id: 'another-registration', stage: 'pre' })
     .command('record_combat', { skillRequestId: 'another-registration', killerId: 'A', victimId: 'B', gameRound: 10, lethal: true });
-  const room = builder.productRoom(), eventId = room.current.records.facts.combatEvents[0].id;
+  const room = builder.productRoom(), eventId = stored(room).facts.combatEvents[0].id;
   const before = structuredClone(room), result = deriveScores(ruleSet, room);
   const effect = result.effects.find(row => row.source.useId === 'hunt');
   assert.equal(result.settlement.state, 'ready'); assert.equal(delta(result, 'A'), wolf.params.killReward);
   assert.equal(effect.source.useId, 'hunt'); assert.equal(sourceEvidenceId(effect), eventId);
-  assert.equal(room.current.records.facts.combatEvents.length, 1);
+  assert.equal(stored(room).facts.combatEvents.length, 1);
   assert.deepEqual(room, before);
 });
 
@@ -179,8 +180,8 @@ test('wolf production registrations: pending report → preserve unknown need an
   const builder = terminal(hunt()).pick('C', 'flamingo')
     .request('C', { targetId: 'A' }, { id: 'pending-source', stage: 'pre' });
   const seeded = structuredClone(builder.productRoom());
-  seeded.players = seeded.players.map((player, index) => ({ ...player, seat: index + 1, active: true,
-    sessionToken: `player-${player.id}` }));
+  setStored(seeded, 'players', stored(seeded).players.map((player, index) => ({ ...player, seat: index + 1, active: true,
+    sessionToken: `player-${player.id}` })));
   let sequence = 0;
   const engine = new RoomEngine({ rooms: { [seeded.id]: seeded }, sessions: {
     'player-C': { token: 'player-C', id: 'C', name: 'C', role: 'player' },
@@ -188,7 +189,7 @@ test('wolf production registrations: pending report → preserve unknown need an
   engine.action(seeded.id, 'player-C', { type: 'record_combat', skillRequestId: 'pending-source',
     killerId: 'A', victimId: 'B', gameRound: 10, lethal: true,
     revision: engine.roomRevision(seeded.id), operationId: 'pending-wolf-physical-kill-01' });
-  const room = engine.storedRoom(seeded.id), report = room.current.records.decisions.reportReviews.combatClaims[0];
+  const room = engine.storedRoom(seeded.id), report = stored(room).decisions.reportReviews.combatClaims[0];
   assert.equal(report.status, 'pending');
   const before = structuredClone(room), result = deriveScores(declarationRules, room);
   assert.equal(result.settlement.state, 'blocked');
@@ -261,7 +262,7 @@ test('wolf归档成就：三名不同指定目标均在有效窗口真击杀才�
   const declaration = submittedUse({ id: 'archive-wolf', playerId: 'A', animalKey: 'wolf', payload: { targetIds: ['B', 'C', 'D'] } });
   const events = ['B', 'C', 'D'].map((victimId, index) => ({ id: `archive-kill-${index}`, killerId: 'A',
     victimId, gameRound: 9 + index, lethal: true }));
-  const context = { snapshot: { current: { confirmedAt: '2026-11-13T00:00:00.000Z' } },
+  const context = { snapshot: buildRoom({ live: { confirmedAt: '2026-11-13T00:00:00.000Z' } }),
     results: new Map(roster.map(playerId => [playerId, { playerId }])), declaration,
     instance: { instanceId: 'native-wolf', subject: 'A', origin: 'native' }, review: { id: declaration.id, status: 'approved' },
     data: declaration.payload, state: { effectStartRound: 9 }, ownerName: 'ArchiveWolf',

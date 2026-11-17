@@ -21,8 +21,8 @@ function blastGame(firstKillRound) {
   if (s.room.phase === 'playing') s.act('finish_game');
   return s;
 }
-const roosterCheck = s => s.privateRoom().current.ruleProjection.postgameChecks.find(row => row.animalKey === 'rooster' && row.hasTrigger !== undefined);
-const roosterWork = s => Object.values(s.privateRoom().current.obligations)
+const roosterCheck = s => s.stored().live.ruleProjection.postgameChecks.find(row => row.animalKey === 'rooster' && row.hasTrigger !== undefined);
+const roosterWork = s => Object.values(s.stored().live.obligations)
   .find(row => row.kind === 'postgameCheck' && row.slot === 'combat' && row.content?.animalKey === 'rooster');
 
 test('G28 rooster eliminated by the blast: a later real first kill does not trigger 仁, and the no-trigger check settles', () => {

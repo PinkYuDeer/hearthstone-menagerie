@@ -4,6 +4,7 @@ import { deriveScores, createRuleSet, FACT_DEFINITIONS } from '#server/engine/ru
 import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import deer from '#server/engine/rules/animals/deer.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 
 // Public settlement projection → room write-back shape. Source: beta-new-engine-20261107 stage 08 cutover
 // step 1 missing interface (old write in tournament.calculateSkillResults).
@@ -34,7 +35,7 @@ test('settlement write-back: bound god row copies the bound player result; autom
   assert.equal(written.godResult.animalKey, undefined);
   assert.equal(written.godResult.boundPlayerId, 'A');
   assert.equal(written.godResult.finalScore, written.skillResults[0].finalScore);
-  const automaticRoom = { ...first.room, roster: { ...first.room.roster, god: { ...first.room.roster.god, automatic: true } } };
+  const automaticRoom = withStored(first.room, { god: { ...stored(first.room).god, automatic: true } });
   const automatic = settlementWriteback(automaticRoom, deriveScores(ruleSet, automaticRoom));
   assert.equal(automatic.godResult.automatic, true);
   assert.equal(automatic.godResult.rank, null);

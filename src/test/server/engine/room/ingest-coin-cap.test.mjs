@@ -4,22 +4,20 @@ import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
 import { sourceInputs } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { coinCapEvidencePatch, projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Pure admission boundary: all observations pass through the real source
 // reducer and sealed snapshot. No achievement result or automatic state is mocked.
 function input() {
   const value = room();
-  value.current.records.observations.scope = { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: 'coin-game' };
+  stored(value).observations.scope = { roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: 'coin-game' };
   return value;
 }
 function snapshot(value, { coinCap = 25, localRole = 'player', visibility = 'owner_private', subject = 1, priorCoinCaps = [] } = {}) {
@@ -33,9 +31,9 @@ function snapshot(value, { coinCap = 25, localRole = 'player', visibility = 'own
       playerId: subject, coinCap: observedCoinCap, coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true,
     } })));
-  return createRuleSnapshot({ context: { roomId: value.id, roomRound: value.meta.gameNumber,
-    attemptId: null, gameUuid: 'coin-game', revision: value.meta.revision,
-    players: value.players.map(player => ({ ...player, accountId: player.id === 'A' ? 'coin-account' : `account:${player.id}` })),
+  return createRuleSnapshot({ context: { roomId: value.id, roomRound: stored(value).game,
+    attemptId: null, gameUuid: 'coin-game', revision: stored(value).revision,
+    players: stored(value).players.map(player => ({ ...player, accountId: player.id === 'A' ? 'coin-account' : `account:${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'coin-account', summary: structuredClone(source.getSummary()) }] });
 }
@@ -80,13 +78,13 @@ test('coin-cap admission: human report keeps ownership; newer own value retains 
   const manualRepository = createObservationRepository();
   const manual = input(); setReportCases(manual, 'achievementClaims', [{
     claim: { id: 'human', playerId: 'A', coinCap: 99, authority: 'human', revisions: [] },
-    review: { id: 'human', status: 'approved' }, observation: { id: 'human', source: 'judge' } }], { scope: manual.current.records.observations.scope, observationRepository: manualRepository });
+    review: { id: 'human', status: 'approved' }, observation: { id: 'human', source: 'judge' } }], { scope: stored(manual).observations.scope, observationRepository: manualRepository });
   const held = pipeline(manual, snapshot(manual), { at, id: () => { throw new Error('manual record must not be replaced'); } }, manualRepository);
   assert.equal(factRecordRows(manual, 'achievementClaims').length, 1);
   assert.deepEqual(factRecordRows(held.room, 'achievementClaims'), factRecordRows(manual, 'achievementClaims'));
   assert.deepEqual(reports(held.room), reports(manual));
-  assert.deepEqual(held.room.current.records.facts.achievementClaims, manual.current.records.facts.achievementClaims);
-  assert.equal(held.room.current.records.facts.achievementClaims[0].coinCap, 99);
+  assert.deepEqual(stored(held.room).facts.achievementClaims, stored(manual).facts.achievementClaims);
+  assert.equal(stored(held.room).facts.achievementClaims[0].coinCap, 99);
   const repository = createObservationRepository();
   let value = input(); const first = snapshot(value);
   value = pipeline(value, first, { at, id: () => 'auto-report' }, repository).room;
@@ -99,7 +97,7 @@ test('coin-cap admission: human report keeps ownership; newer own value retains 
   value = revised.room;
   assert.deepEqual(coinCapEvidencePatch(value, newer, { at, id: () => { throw new Error('replay must not allocate'); } }), { patch: {} });
   // Actual admission supplies source identity/time; default fixture command options feed the record-only writer.
-  const legacy = pipeline(input(), first); assert.equal(legacy.room.current.records.observations.admissions[0].coinCapUpdates.length > 0, true);
+  const legacy = pipeline(input(), first); assert.equal(stored(legacy.room).observations.admissions[0].coinCapUpdates.length > 0, true);
   assert.equal(reports(legacy.room)[0].coinCap, 25); assert.equal(projectCoinCapStates(legacy.room)[0].state, 'final');
 });
 
@@ -107,9 +105,9 @@ test('coin-cap admission: invalid seal, scope, archive or failing injected id â†
   const value = input(), seal = snapshot(value), before = structuredClone(value);
   const corrupt = structuredClone(seal); corrupt.sources[0].throughSeq++;
   assert.throws(() => pipeline(value, corrupt, { at, id: () => 'unused' }), /invalid_ingest_rule_evidence/);
-  for (const mutate of [copy => { copy.meta.gameNumber++; }, copy => { copy.current.records.observations.attempt = { id: 'other' }; },
-    copy => { copy.current.records.observations.scope.gameUuid = 'other'; }, copy => { copy.meta.phase = 'finished'; },
-    copy => { copy.games = [{ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() }, confirmedAt: at }]; }]) {
+  for (const mutate of [copy => { setStored(copy, 'game', stored(copy).game + 1); }, copy => { stored(copy).observations.attempt = { id: 'other' }; },
+    copy => { stored(copy).observations.scope.gameUuid = 'other'; }, copy => { setStored(copy, 'phase', 'finished'); },
+    copy => { setStored(copy, 'games', [{ number: 1, records: stored(buildRoom()).records, confirmedAt: at }]); }]) {
     const changed = structuredClone(value); mutate(changed); const original = structuredClone(changed);
     assert.throws(() => pipeline(changed, seal, { at, id: () => 'unused' }), { status: 409 });
     assert.deepEqual(changed, original);

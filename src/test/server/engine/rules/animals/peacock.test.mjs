@@ -1,3 +1,4 @@
+import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -52,13 +53,13 @@ const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor
 const effects = result => result.effects.filter(effect => effect.source.animalKey === 'peacock');
 function companionObservations(builder, observations) {
   const room = structuredClone(builder.productRoom()); let sequence = 0;
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' })));
   const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
     ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `peacock-companion-${++sequence}`, now: () => builder.at,
   });
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'peacock-observed-game',
-    players: room.players }, sources: [] }));
+    roomRound: stored(room).game, revision: stored(room).revision, gameUuid: 'peacock-observed-game',
+    players: stored(room).players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
 }
@@ -168,10 +169,10 @@ test('peacock D6: terminal correction excludes a retained report; restoration re
   const late = evaluate(builder);
   assert.equal(late.settlement.state, 'ready');
   assert.ok(effects(late).every(row => row.delta === 0));
-  assert.deepEqual(builder.persisted().current.records.facts.entries.find(row => row.id === 'report:7'),
-    before.current.records.facts.entries.find(row => row.id === 'report:7'));
+  assert.deepEqual(stored(builder.persisted()).facts.entries.find(row => row.id === 'report:7'),
+    stored(before).facts.entries.find(row => row.id === 'report:7'));
   builder.revise('terminal', { kind: 'rules' }, { gameRound: 7 });
-  const restored = evaluate(builder), terminal = builder.persisted().current.records.facts.entries.find(row => row.id === 'terminal');
+  const restored = evaluate(builder), terminal = stored(builder.persisted()).facts.entries.find(row => row.id === 'terminal');
   assert.deepEqual(effects(restored).map(row => [row.key, row.delta, row.round]),
     effects(original).map(row => [row.key, row.delta, row.round]));
   assert.ok(effects(restored).every(row => row.refs.some(ref => ref.kind === 'tribe.count' && ref.identity.factId === 'report:7')));
@@ -209,7 +210,7 @@ test('peacock 开屏: declaration shape → three distinct rounds and one or two
 });
 
 test('peacock records: preparation and God inactivity read only the declared rounds and original activation boundary', () => {
-  const room = { meta: { gameNumber: 1 } }, use = { payload: { gameRounds: [6, 8, 10] } };
+  const room = buildRoom({ game: 1 }), use = { payload: { gameRounds: [6, 8, 10] } };
   const before = structuredClone({ room, use });
   assert.equal(peacock.records.preparation(room, use, { start: 9 }), true);
   assert.equal(peacock.records.preparation(room, use, { start: 11 }), false);
@@ -217,14 +218,14 @@ test('peacock records: preparation and God inactivity read only the declared rou
   const inactive = peacock.records.godEffectState(room, { payload: { gameRounds: [3, 6, 8] } }, { effectStartRound: 9 });
   assert.deepEqual(Object.keys(inactive), ['ineffectiveReason']);
   assert.equal(typeof inactive.ineffectiveReason, 'string');
-  assert.deepEqual(peacock.records.godEffectState({ meta: { gameNumber: 2 } }, { payload: { gameRounds: [3, 6, 8] } },
+  assert.deepEqual(peacock.records.godEffectState(buildRoom({ game: 2 }), { payload: { gameRounds: [3, 6, 8] } },
     { effectStartRound: 9 }), {});
   assert.deepEqual({ room, use }, before);
 });
 
 test('peacock judge facts: invalid count and terminal corrections leave stored evidence untouched', () => {
   const builder = native(), before = builder.persisted();
-  const record = before.current.records.facts.entries.find(row => row.id === 'report:7');
+  const record = stored(before).facts.entries.find(row => row.id === 'report:7');
   assert.throws(() => builder.revise(record.id, record.key, { ...record.value, selfCount: -1 }), /请核对/);
   assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
   assert.deepEqual(builder.persisted(), before);

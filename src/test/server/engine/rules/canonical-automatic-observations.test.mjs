@@ -5,6 +5,7 @@ import { ingestObservationDigest, ingestFactSnapshotIsStale, readIngestFact } fr
 import opponentNext from '#server/engine/rules/facts/opponent-next.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { frozenInPlace } from '#server/engine/rules/shared/immutable.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const scope = { roomId: 'canonical-auto-room', roomRound: 1, attemptId: null, gameUuid: 'canonical-auto-game' };
 const players = () => Array.from({ length: 8 }, (_, index) => ({ id: `p${index}`, seat: index + 1,
@@ -43,32 +44,34 @@ function fixture({ snapshot = null, direct = [] } = {}) {
       }
       return value;
     } };
-  const room = { id: scope.roomId, meta: { gameNumber: 1 }, players: players(), current: { records: {
+  const room = buildRoom({ id: scope.roomId, game: 1, players: players(),
     facts: { combatEvents: [], entries: [] }, decisions: { observationReviews: {} },
-    observations: { scope, attempt: null } } } };
+    observations: { scope, attempt: null } });
   Object.defineProperty(room, 'observationInputs', { value: boundary, enumerable: false });
   return { room, boundary, originals, inputs };
 }
 function pairing(seq, opponent = 'p1', phase = 'recruit') {
+  const healths = [{ playerId: 'p0', health: 30 }, { playerId: opponent, health: 30 }];
   return { seq, playerId: 'p0', observedRound: 4, phase,
     sourceContext: { localPlayerId: 'p0', localRole: 'player', perspectiveOwner: 'p0',
       gameType: 'normal', gameUuid: scope.gameUuid, intervalId: 'interval-a' },
     proof: { eventId: `event-${seq}` }, missing: [], value: { kind: 'combat_pairing', localPlayerId: 'p0',
       opponentPlayerId: opponent, round: 4, source: 'next_opponent_player_id', boundary: 'next_opponent_observed',
-      pairingScope: 'scheduled_in_recruit', players: [{ playerId: 'p0', health: 30 }, { playerId: opponent, health: 30 }] } };
+      pairingScope: 'scheduled_in_recruit', players: healths } };
 }
 function physical(records = [pairing(1)]) {
+  const roundPlayers = [];
   return { ...scope, version: 1, contextRevision: 5, rosterDigest: 'r'.repeat(64), digest: 'a'.repeat(64),
     sourceWatermarks: { agent: 10 }, missing: [], conflicts: [], sources: [{ sourceId: 'agent', accountId: 'account-0',
-      throughSeq: 10, rounds: [{ round: 4, closed: false, players: [], sectionCoverage: {}, sections: { pairings: records } }] }] };
+      throughSeq: 10, rounds: [{ round: 4, closed: false, players: roundPlayers, sectionCoverage: {}, sections: { pairings: records } }] }] };
 }
 const row = (pool, kind) => pool?.facts.find(item => item.kind === kind);
 
 test('canonical automatic pool uses live fact extraction, frozen admission roster and selected original body', () => {
   const snapshot = physical(), { room, boundary } = fixture({ snapshot });
   frozenInPlace(boundary);
-  room.players = room.players.map(player => ({ ...player, accountId: 'later-wrong-account', seat: 99 }));
-  room.current.records.facts.entries.push({ kind: 'opponent.next', key: { playerId: 'p0', gameRound: 4 }, value: { opponentId: 'p7', ghost: false } });
+  setStored(room, 'players', stored(room).players.map(player => ({ ...player, accountId: 'later-wrong-account', seat: 99 })));
+  stored(room).facts.entries.push({ kind: 'opponent.next', key: { playerId: 'p0', gameRound: 4 }, value: { opponentId: 'p7', ghost: false } });
   const pool = automaticFactPool(room), observation = row(pool, 'opponent.next');
   assert.equal(observation.state, 'known');
   assert.deepEqual(observation.value, { opponentId: 'p1', ghost: false });
@@ -123,7 +126,7 @@ test('latest forecasts and independent physical conflicts use the unchanged real
 test('direct typed measurements aggregate without F priority and preserve exact original proof refs', () => {
   const key = { victimId: 'p1', gameRound: 4 };
   const { room, boundary } = fixture({ direct: [{ kind: 'kill', key, value: { killerId: 'p0', lethal: true } }] });
-  room.current.records.facts.combatEvents.push({ id: 'human', killerId: 'p7', victimId: 'p1', gameRound: 4 });
+  stored(room).facts.combatEvents.push({ id: 'human', killerId: 'p7', victimId: 'p1', gameRound: 4 });
   const actual = row(automaticFactPool(room), 'kill');
   assert.deepEqual(actual.value, { killerId: 'p0', lethal: true });
   const pointer = boundary.sourceInputs[0].reference.evidenceRefs[0];
@@ -149,7 +152,7 @@ test('review withdrawal changes the fact read, never the raw automatic query or 
   const { room, boundary } = fixture({ snapshot: physical() });
   frozenInPlace(boundary);
   const observed = row(automaticFactPool(room), 'opponent.next');
-  room.current.records.decisions.observationReviews.ingestReviewDecisions = [{ kind: observed.kind, key: observed.key,
+  stored(room).decisions.observationReviews.ingestReviewDecisions = [{ kind: observed.kind, key: observed.key,
     scope, observationDigest: ingestObservationDigest(observed), decision: 'withdraw' }];
   assert.equal(readIngestFact(room, opponentNext, observed.key).reason, 'automatic_observation_withdrawn');
   assert.strictEqual(row(automaticFactPool(room), 'opponent.next'), observed);
@@ -183,8 +186,8 @@ test('physical continuity, account and observed-round checks remain live rather 
     snapshot => { snapshot.sources[0].rounds[0].sections.pairings[0].observedRound = 5; },
     snapshot => { snapshot.conflicts.push({ sourceId: 'agent', section: 'pairings', seq: 1 }); }]) {
     const snapshot = physical(); change(snapshot);
-    const pool = extractAutomaticFactPool({ id: scope.roomId, meta: { gameNumber: 1 }, players: players(),
-      current: { records: { observations: { scope } } } }, snapshot);
+    const pool = extractAutomaticFactPool(buildRoom({ id: scope.roomId, game: 1, players: players(),
+      observations: { scope } }), snapshot);
     assert.notEqual(row(pool, 'opponent.next')?.state, 'known');
   }
 });

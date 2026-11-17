@@ -5,6 +5,7 @@ import { preparationWork } from '#server/engine/rules/kernel/preparation-work.mj
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Pure preparation contract: scenarios author choices/declarations/facts; this
 // boundary consumes a derivation without requiring a finished score pipeline.
@@ -75,7 +76,7 @@ test('first-game passive symbiosis: panda needs entry recipients even without sy
 test('first-game physical entry: explicit fact correction changes panda timing eligibility, not the saved observation', () => {
   const s = setup({ animal: 'panda' });
   s.record('eliminationRound', { playerId: 'G' }, { gameRound: 6 }).record('eliminationRound', { playerId: 'H' }, { gameRound: 12 });
-  const room = structuredClone(s.productRoom()); room.current.god.alivePlayerIds = ids.filter(id => id !== 'H');
+  const room = structuredClone(s.productRoom()); stored(room).binding.alivePlayerIds = ids.filter(id => id !== 'H');
   const derived = preparationDerivation(room), before = structuredClone(room);
   const value = preparationWork(room, { ...derived, facts: derived.facts, obligations: [] });
   assert.deepEqual(timings(value), ['B', 'C', 'D', 'E', 'F', 'H']);
@@ -142,7 +143,7 @@ test('current declarations: approved inputs and enforcement retained; withdrawn 
 
 test('first-game timing: cached effect status cannot suppress a current accepted declaration or physical timing question', () => {
   const s = setup({ animal: 'mouse' }); s.request('god', { targetId: 'C' }, { stage: 'pre' });
-  const room = structuredClone(s.productRoom()); room.current.skills = [{ id: room.current.records.declarations.uses[0].id, effectStatus: 'ineffective' }];
+  const room = structuredClone(s.productRoom()); stored(room).live.skills = [{ id: stored(room).declarations.uses[0].id, effectStatus: 'ineffective' }];
   const derived = preparationDerivation(room);
   const value = preparationWork(room, { ...derived, obligations: [] });
   assert.deepEqual(timings(value), ['B']);
@@ -162,5 +163,5 @@ test('current declarations: unknown unimplemented definition never falls back to
   const instances = derived.instances.map(instance => ({ ...instance, definition: { key: instance.animalKey } }));
   const value = preparationWork(room, { ...derived, instances, obligations: [], facts: createRoomFacts(room) });
   assert.deepEqual(value.declarations, []);
-  assert.equal(room.current.records.draft.godAnimalKey, 'mouse');
+  assert.equal(stored(room).draft.godAnimalKey, 'mouse');
 });

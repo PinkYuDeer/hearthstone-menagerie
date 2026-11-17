@@ -88,8 +88,8 @@ test('R1.5 开场边界：损坏标签、冲突时间别名或已死本地主体
     apply(s, [combatBoardCapture({ friendly: [{ ...boardUnit('DUAL', 1), ...extra }] })], catalog);
     assert.equal(read(s).state, 'unknown');
   }
-  for (const opening of [{ phase: 'recruit' }, { observedRound: 3 },
-    { players: [{ playerId: 1, health: 0, playState: 'LOST' }, { playerId: 4, health: 30 }] }]) {
+  const deadOpening = [{ playerId: 1, health: 0, playState: 'LOST' }, { playerId: 4, health: 30 }];
+  for (const opening of [{ phase: 'recruit' }, { observedRound: 3 }, { players: deadOpening }]) {
     apply(s, [combatBoardCapture(opening)], catalog);
     assert.equal(read(s).state, 'unknown');
   }

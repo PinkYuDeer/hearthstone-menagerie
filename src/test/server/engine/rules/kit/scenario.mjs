@@ -1,6 +1,6 @@
+import { buildRoom, stored, setStored, withStored } from '#test/server/support/room-builder.mjs';
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
  * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
@@ -13,11 +13,6 @@ import { createHash } from 'node:crypto';
 import { applyProductionFact, createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { createAbilitySelectionCommands } from '#server/engine/room/commands/ability-selection.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const copy = structuredClone;
@@ -42,10 +37,8 @@ export class RuleScenario {
     this.observationRepository = createObservationRepository();
     this.ruleSet = ruleSet;
     this.commandDefinitions = commandDefinitions;
-    this.input = { id, players: [], games: [], meta: { phase: 'playing', gameNumber: matchRound, revision: 0, baseScores: copy(baseScores) }, judge: { id: 'judge' },
-      ...(judges === undefined ? {} : { roster: { judges: copy(judges) } }),
-      current: { records: { draft: createDraftRecords({ rulesVersion: RULES_VERSION }), declarations: createDeclarationRecords(), facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, rankings: [], god: {},
-        battleReports: [], damageReports: [], notices: [] } };
+    this.input = buildRoom({ id, game: matchRound, baseScores, rulesVersion: RULES_VERSION, judges: judges === undefined ? undefined : copy(judges),
+      live: { rankings: [], battleReports: [], damageReports: [], notices: [] }, extra: { judge: { id: 'judge' } } });
     this.operations = new Map(); this.commands = [];
   }
 
@@ -59,42 +52,43 @@ export class RuleScenario {
     const before = copy(this.input), checkpoint = this.observationRepository.checkpoint();
     try { this.execute(command.type, copy(command.data)); }
     catch (error) { this.input = before; this.observationRepository.rollback(checkpoint); throw error; }
-    this.operations.set(command.operationId, copy(command)); this.commands.push(copy(command)); this.input.meta.revision++;
+    this.operations.set(command.operationId, copy(command)); this.commands.push(copy(command)); setStored(this.input, 'revision', stored(this.input).revision + 1);
     return this;
   }
 
   execute(type, data) {
     const current = this.input.current;
     const player = id => {
-      if (!this.input.players.some(row => row.id === id)) throw new RangeError('Unknown scenario player'); return id;
+      if (!stored(this.input).players.some(row => row.id === id)) throw new RangeError('Unknown scenario player'); return id;
     };
     const use = id => {
       const found = declarationUses(this.input).find(row => row.id === id); if (!found) throw new RangeError('Unknown declaration'); return found;
     };
     if (type === 'players') {
       if (new Set(data.ids).size !== data.ids.length || data.ids.some(id => typeof id !== 'string' || !id)) throw new TypeError('Distinct player identities required');
-      this.input.players = data.ids.map(id => ({ id, name: id })); return;
+      setStored(this.input, 'players', data.ids.map(id => ({ id, name: id }))); return;
     }
     if (type === 'pick') { current.records.draft.picks[player(data.actor)] = data.animalKey; return; }
     if (type === 'god') {
-      (this.input.roster ??= {}).god = { id: data.owner };
+      setStored(this.input, 'god', { id: data.owner });
       current.records.draft.godAnimalKey = data.animalKey;
       current.god = { boundPlayerId: data.bind == null ? null : player(data.bind),
-        effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (this.input.meta.gameNumber === 1 ? 1 : 0),
-        alivePlayerIds: this.input.players.map(row => row.id) }; return;
+        effectStartRound: data.fromRound, boundAtGameRound: data.fromRound - (stored(this.input).game === 1 ? 1 : 0),
+        alivePlayerIds: stored(this.input).players.map(row => row.id) }; return;
     }
     if (type === 'request') {
       if (!this.ruleSet) throw new TypeError('Scenario request requires an explicitly bound ruleSet');
       if (declarationUses(this.input).some(row => row.id === data.id)) throw new TypeError('Declaration identity already exists');
       const god = data.actor === 'god';
-      const phase = data.stage == null ? this.input.meta.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
-      const actorId = god ? this.input.roster?.god?.id : player(data.actor);
-      const person = this.input.players.find(row => row.id === actorId);
+      const view = stored(this.input);
+      const phase = data.stage == null ? view.phase : { pre: 'pregame', during: 'playing', post: 'postgame' }[data.stage];
+      const actorId = god ? view.god?.id : player(data.actor);
+      const person = view.players.find(row => row.id === actorId);
       const token = `scenario-player:${actorId}`;
-      const name = god ? this.input.roster?.god?.name ?? actorId : person?.name;
+      const name = god ? view.god?.name ?? actorId : person?.name;
       const role = god ? 'judge' : 'player';
-      const room = { ...this.input, meta: { ...this.input.meta, phase }, ...(god ? { roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : {}),
-        players: god ? this.input.players : this.input.players.map(row => row === person ? { ...row, sessionToken: token } : row) };
+      const room = withStored(this.input, { phase, ...(god ? { god: { ...view.god, name } } : {}),
+        players: god ? view.players : view.players.map(row => row === person ? { ...row, sessionToken: token } : row) });
       const commandType = god ? 'request_god_skill' : 'request_skill';
       const command = PREGAME_COMMANDS.find(row => row.type === commandType);
       const operationId = `kit-${createHash('sha256').update(data.operationId).digest('hex').slice(0, 32)}`;
@@ -126,11 +120,11 @@ export class RuleScenario {
       return;
     }
     if (type === 'chooseGodForm') {
-      if (!this.ruleSet || !this.input.roster?.god?.id) throw new TypeError('Choose a God animal before selecting its form');
-      const ownerId = this.input.roster.god.id;
+      if (!this.ruleSet || !stored(this.input).god?.id) throw new TypeError('Choose a God animal before selecting its form');
+      const ownerId = stored(this.input).god.id;
       const [prepare, , confirm] = createAbilitySelectionCommands({ animals: this.ruleSet.animals });
       const ctx = { actor: { role: 'judge', id: ownerId }, at: this.at, randomInt: max => max - 1 };
-      const room = { ...this.input, meta: { ...this.input.meta, phase: 'pregame' } };
+      const room = withStored(this.input, { phase: 'pregame' });
       for (const [command, fields] of [[prepare, { ownerId }], [confirm, { ownerId, animalKey: data.animalKey }]]) {
         const payload = { type: command.type, ...fields };
         command.validate(room, payload, ctx);
@@ -143,7 +137,7 @@ export class RuleScenario {
       // A production command's own validate/write on this input; no executor, engine or derivation.
       const definition = this.commandDefinitions.find(row => row.type === data.type);
       if (!definition) throw new RangeError('Unknown production command');
-      if (!definition.phases.includes(this.input.meta.phase)) throw new RangeError(`Command not allowed in phase ${this.input.meta.phase}`);
+      if (!definition.phases.includes(stored(this.input).phase)) throw new RangeError(`Command not allowed in phase ${stored(this.input).phase}`);
       let ids = 0;
       const observationSources = this.observationRepository.begin();
       const ctx = { ...data.ctx, observationSources, ruleSet: this.ruleSet, options: { ruleSet: this.ruleSet },
@@ -158,7 +152,7 @@ export class RuleScenario {
       return;
     }
     if (type === 'rankings') {
-      if (data.ids.length !== this.input.players.length || new Set(data.ids).size !== data.ids.length) throw new TypeError('A full distinct ranking is required');
+      if (data.ids.length !== stored(this.input).players.length || new Set(data.ids).size !== data.ids.length) throw new TypeError('A full distinct ranking is required');
       data.ids.forEach(player);
       for (const [index, playerId] of data.ids.entries()) {
         const kind = 'placement.final', key = { playerId }, value = { rank: index + 1 };
@@ -171,8 +165,8 @@ export class RuleScenario {
     if (type === 'withdraw') {
       if (current.records.facts.entries?.some(row => row.id === data.id)) { this.execute('withdrawRecord', { id: data.id, operationId: `withdraw:${data.id}` }); return; }
       const row = use(data.id), command = PREGAME_COMMANDS.find(entry => entry.type === 'resolve_skill');
-      const name = row.actorType === 'god' ? this.input.roster?.god?.name ?? this.input.roster?.god?.id : 'judge';
-      const room = row.actorType === 'god' ? { ...this.input, roster: { ...this.input.roster, god: { ...this.input.roster?.god, name } } } : this.input;
+      const name = row.actorType === 'god' ? stored(this.input).god?.name ?? stored(this.input).god?.id : 'judge';
+      const room = row.actorType === 'god' ? withStored(this.input, { god: { ...stored(this.input).god, name } }) : this.input;
       let ids = 0;
       const ctx = { actor: { role: 'judge', id: name }, session: { role: 'judge', name },
         at: this.at, id: () => `${data.operationId}:audit:${++ids}`, ruleSet: this.ruleSet };
@@ -194,7 +188,7 @@ export class RuleScenario {
   pick(actor, animalKey, { operationId = `pick:${actor}` } = {}) {
     return this.apply({ operationId, type: 'pick', data: { actor, animalKey } });
   }
-  god(animalKey, { bind = null, owner = 'god', fromRound = this.input.meta.gameNumber === 1 ? 9 : 1, operationId = 'god' } = {}) {
+  god(animalKey, { bind = null, owner = 'god', fromRound = stored(this.input).game === 1 ? 9 : 1, operationId = 'god' } = {}) {
     return this.apply({ operationId, type: 'god', data: { animalKey, bind, owner, fromRound } });
   }
   chooseGodForm(animalKey, { operationId = `god-form:${animalKey}` } = {}) {
@@ -203,7 +197,7 @@ export class RuleScenario {
   /** Alias for a production request; its declared stage comes from the explicitly loaded animal. */
   declare(actor, payload = {}, { id = `use:${actor}`, operationId = id, status = 'approved', record } = {}) {
     if (status !== 'approved' || record != null) throw new TypeError('Scenario declarations cannot override production acceptance');
-    const god = actor === 'god', source = god ? { actorType: 'god', ownerId: this.input.roster?.god?.id,
+    const god = actor === 'god', source = god ? { actorType: 'god', ownerId: stored(this.input).god?.id,
       playerId: this.input.current.god?.boundPlayerId, animalKey: this.input.current.records.draft.godAnimalKey }
       : { playerId: actor, animalKey: this.input.current.records.draft.picks[actor] };
     const grant = approvedCopy(this.input, source, null, this.ruleSet ?? {});

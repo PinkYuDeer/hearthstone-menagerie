@@ -5,9 +5,10 @@ import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { qualifyCoverageReviews } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Public DTOs redact physical records; these rule reads need the canonical room.
-const raw = s => s.engine.getPrivateRoom(s.room.id);
+const raw = s => s.stored().room;
 
 const work = (s, animalKey, slot) => {
   const result = deriveScores(RULE_SET, raw(s));
@@ -41,12 +42,12 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
   assert.equal(pending.noTrigger, true); assert.equal(pending.hasTrigger, false);
-  assert.equal(pending.submittedAt, raw(s).current.records.facts.coverageClaims[0].createdAt);
+  assert.equal(pending.submittedAt, s.stored().facts.coverageClaims[0].createdAt);
   assert.equal(work(s, 'spider', 'combat').state, 'open');
   s.act('resolve_postgame_combat_check', { skillRequestId: q.id, approved: true });
   const approved = work(s, 'spider', 'combat');
   assert.equal(approved.state, 'completed'); assert.deepEqual(approved.receipts, []);
-  assert.equal(approved.resolution.checkId, raw(s).current.records.facts.coverageClaims[0].id);
+  assert.equal(approved.resolution.checkId, s.stored().facts.coverageClaims[0].id);
 });
 
 test('spider G15: new combat after an approved no-trigger check → obsolete approval cannot complete current work', () => {
@@ -80,9 +81,9 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
   const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.armor, 0); assert.equal(pending.stale, false);
-  assert.equal(pending.reportId, raw(s).current.records.facts.battleClaims[0].id);
+  assert.equal(pending.reportId, s.stored().facts.battleClaims[0].id);
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
-  s.act('resolve_skill_battle', { reportId: raw(s).current.records.facts.battleClaims[0].id, approved: true });
+  s.act('resolve_skill_battle', { reportId: s.stored().facts.battleClaims[0].id, approved: true });
   const approved = work(s, 'rooster', 'armor');
   assert.equal(approved.state, 'completed'); assert.equal(approved.resolution.value.armor, 0);
   s.act('set_elimination_round', { playerId: s.id(1), gameRound: 21 });
@@ -114,12 +115,12 @@ test('postgame canonical qualification: current automatic check → no fabricate
   for (const source of [{ submittedBy: { role: 'system' } },
     { ingestCombat: { authority: 'ingest_auto', state: 'active' } }]) {
     const automatic = structuredClone(real);
-    if (source.submittedBy) Object.assign(automatic.current.records.facts.coverageClaims[0], source);
+    if (source.submittedBy) Object.assign(stored(automatic).facts.coverageClaims[0], source);
     else {
       // Obsolete automatic coverage cache has no producer and is deliberately ignored.
-      automatic.current.postgameCombatChecks = [{ ...automatic.current.records.facts.coverageClaims[0], status: 'approved', ...source }];
-      automatic.current.records.facts.coverageClaims = [];
-      automatic.current.records.decisions.reportReviews.coverageClaims = [];
+      stored(automatic).live.postgameCombatChecks = [{ ...stored(automatic).facts.coverageClaims[0], status: 'approved', ...source }];
+      stored(automatic).facts.coverageClaims = [];
+      stored(automatic).decisions.reportReviews.coverageClaims = [];
     }
     const before = structuredClone(automatic);
     const derived = derive(RULE_SET, automatic);

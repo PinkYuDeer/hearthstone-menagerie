@@ -5,6 +5,7 @@ import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
 import { tickBetaTestBots } from '#server/tournament/beta-test-bots.mjs';
 import { driver, seeded } from '#test/server/support/demo-views.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // A three-round sequential draft needs eight picks plus six bans plus one unused
 // God ability, so a restricted room pool has to contain at least fifteen animals.
@@ -24,21 +25,21 @@ function botRoomAtRoundTwoDraft() {
   const human = engine.createSession({ role: 'player', name: 'PoolHuman#2222' });
   engine.action(room.id, human.token, { type: 'join', seat: 8, revision: engine.roomRevision(room.id) });
   startJudgeTestBots(engine, room.id, judge);
-  assert.deepEqual(engine.getPrivateRoom(room.id).meta.settings.allowedAnimalKeys, POOL);
+  assert.deepEqual(stored(engine.getPrivateRoom(room.id)).settings.allowedAnimalKeys, POOL);
   const controller = new DemoController(engine, { random });
-  controller.state(room.id).bots = new Map(engine.getPrivateRoom(room.id).players.map(player => [player.id, player.sessionToken]));
+  controller.state(room.id).bots = new Map(stored(engine.getPrivateRoom(room.id)).players.map(player => [player.id, player.sessionToken]));
   controller.act(room.id, judge.token, { type: 'draw' });
   clock += 10_000; // past the first-round draw reveal of this automatic-referee room
   tickBetaTestBots(engine, engine.getPrivateRoom(room.id));
-  const drawn = engine.getPrivateRoom(room.id), humanId = drawn.players.find(player => !player.testBot).id;
-  engine.action(room.id, human.token, { type: 'confirm_draw_animal', expectedAnimalKey: drawn.current.records.draft.picks[humanId], revision: drawn.meta.revision });
+  const drawn = stored(engine.getPrivateRoom(room.id)), humanId = drawn.players.find(player => !player.testBot).id;
+  engine.action(room.id, human.token, { type: 'confirm_draw_animal', expectedAnimalKey: drawn.draft.picks[humanId], revision: drawn.revision });
   controller.invalidated(room.id);
   controller.act(room.id, judge.token, { type: 'advance' });
   for (let step = 0; step < 400; step++) {
     const current = controller.privateRoom(room.id);
-    if (current.meta.gameNumber === 2 && current.meta.phase === 'ban') return { engine, room, controller, judge, humanId };
+    if (stored(current).game === 2 && stored(current).phase === 'ban') return { engine, room, controller, judge, humanId };
     const plan = controller.plan(current, judge.token) ?? controller.judgePlan(current, judge.token) ?? controller.stagePlan(current, judge.token);
-    assert.ok(plan, `no plan at ${current.meta.gameNumber}:${current.meta.phase} (${controller.waiting(current)})`);
+    assert.ok(plan, `no plan at ${stored(current).game}:${stored(current).phase} (${controller.waiting(current)})`);
     controller.applyPlan(room.id, judge.token, plan, current);
   }
   assert.fail('round two draft was not reached');
@@ -51,14 +52,14 @@ test('test-bot room: round-two draft only uses the room allowed animal pool', ()
   for (let step = 0; step < 20; step++) {
     waiting.push(...tickBetaTestBots(engine, engine.getPrivateRoom(room.id)).waiting);
     const current = engine.getPrivateRoom(room.id);
-    if (!['ban', 'pick'].includes(current.meta.phase) || Object.values(current.current.records.draft.picks).filter(Boolean).length === 8) break;
+    if (!['ban', 'pick'].includes(stored(current).phase) || Object.values(stored(current).draft.picks).filter(Boolean).length === 8) break;
     controller.invalidated(room.id);
     const plan = controller.draftPlan(current, judge.token, { preferredPlayerId: humanId });
     if (plan?.playerId === humanId) controller.applyPlan(room.id, judge.token, plan, current);
   }
   assert.deepEqual(waiting, [], JSON.stringify(waiting));
-  const current = engine.getPrivateRoom(room.id).current;
-  const bans = Object.values(current.records.draft.bans).flat(), picks = Object.values(current.records.draft.picks).filter(Boolean);
+  const { draft } = stored(engine.getPrivateRoom(room.id));
+  const bans = Object.values(draft.bans).flat(), picks = Object.values(draft.picks).filter(Boolean);
   assert.equal(bans.length, 6, 'round two bans 1+2+3 roles');
   assert.equal(picks.length, 8, `every seat picks, got ${picks.length}`);
   assert.ok(inPool([...bans, ...picks]),
@@ -72,11 +73,11 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
   f.act('draw'); f.act('advance');
   for (let step = 0; step < 600; step++) {
     const current = f.raw();
-    if (current.meta.phase === 'finished') break;
+    if (stored(current).phase === 'finished') break;
     const plan = f.controller.plan(current, f.judge.token)
       ?? f.controller.judgePlan(current, f.judge.token)
       ?? f.controller.stagePlan(current, f.judge.token);
-    assert.ok(plan, `no controller plan at ${current.meta.gameNumber}:${current.meta.phase} (${f.controller.waiting(current)})`);
+    assert.ok(plan, `no controller plan at ${stored(current).game}:${stored(current).phase} (${f.controller.waiting(current)})`);
     assert.ok(!plan.payload.roles || inPool(plan.payload.roles), `off-pool ban plan: ${JSON.stringify(plan.payload.roles)}`);
     assert.ok(plan.payload.animalKey == null || inPool([plan.payload.animalKey]), `off-pool role plan: ${plan.payload.animalKey}`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
@@ -85,7 +86,7 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
   assert.equal(view.phase, 'finished');
   assert.equal(view.rounds.length, 3);
   const roles = [...view.rounds.flatMap(round => [...Object.values(round.bans ?? {}).flat(), ...Object.values(round.picks ?? {}).filter(Boolean)]),
-    ...Object.values(room.current.records.draft.picks).filter(Boolean)];
+    ...Object.values(stored(room).draft.picks).filter(Boolean)];
   assert.ok(inPool(roles), `off-pool archived roles: ${JSON.stringify(roles.filter(role => !POOL.includes(role)))}`);
 });
 
@@ -106,24 +107,24 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
   act('draw');
   clock += 10_000;
   tickBetaTestBots(engine, engine.storedRoom(created.id));
-  act('confirm_draw_animal', { expectedAnimalKey: engine.storedRoom(created.id).current.records.draft.picks[
-    engine.storedRoom(created.id).players.find(player => !player.testBot).id] }, human);
+  act('confirm_draw_animal', { expectedAnimalKey: stored(engine.storedRoom(created.id)).draft.picks[
+    stored(engine.storedRoom(created.id)).players.find(player => !player.testBot).id] }, human);
   act('choose_god_role', { animalKey: 'bear' });
   act('advance');
   const actions = [];
   for (let step = 0; step < 3; step++) actions.push(...tickBetaTestBots(engine, engine.storedRoom(created.id)).actions);
-  const preparation = engine.storedRoom(created.id).current.preparation;
+  const preparation = stored(engine.storedRoom(created.id)).live.preparation;
   act('start_game', { skipPregamePlayerIds: preparation.waitingIds });
   for (let step = 0; step < 3; step++) actions.push(...tickBetaTestBots(engine, engine.storedRoom(created.id)).actions);
   assert.ok(actions.some(action => action.type === 'request_skill'));
   assert.ok(actions.every(action => ['request_skill', 'acknowledge_skill_collaboration'].includes(action.type)));
-  const current = engine.storedRoom(created.id).current;
+  const current = stored(engine.storedRoom(created.id));
   for (const field of ['ruleFacts', 'combatEvents', 'combatReports', 'battleReports', 'damageReports', 'manualRuleHistory']) {
-    assert.deepEqual(current[field] ?? [], [], `${field} cannot be fabricated by a real beta bot`);
+    assert.deepEqual(current.live[field] ?? [], [], `${field} cannot be fabricated by a real beta bot`);
   }
-  assert.equal(current.god.boundPlayerId == null, true);
-  const goshawk = current.records.declarations.uses.find(use => use.animalKey === 'goshawk');
-  assert.equal(current.records.receipts.declarationReceipts.find(use => use.id === goshawk.id)?.payload?.initialArmorByPlayer, undefined);
+  assert.equal(current.binding.boundPlayerId == null, true);
+  const goshawk = current.declarations.uses.find(use => use.animalKey === 'goshawk');
+  assert.equal(current.receipts.declarationReceipts.find(use => use.id === goshawk.id)?.payload?.initialArmorByPlayer, undefined);
 });
 
 test('真实beta机器人提出选择形态但等待裁判确认，不替裁判登记事实', () => {
@@ -141,22 +142,22 @@ test('真实beta机器人提出选择形态但等待裁判确认，不替裁判�
   startJudgeTestBots(engine, created.id, judge);
   act('draw'); clock += 10_000;
   tickBetaTestBots(engine, engine.storedRoom(created.id));
-  const drawn = engine.storedRoom(created.id), humanId = drawn.players.find(player => !player.testBot).id;
-  act('confirm_draw_animal', { expectedAnimalKey: drawn.current.records.draft.picks[humanId] }, human);
+  const drawn = stored(engine.storedRoom(created.id)), humanId = drawn.players.find(player => !player.testBot).id;
+  act('confirm_draw_animal', { expectedAnimalKey: drawn.draft.picks[humanId] }, human);
   act('choose_god_role', { animalKey: 'bear' });
   act('advance');
-  const bot = engine.storedRoom(created.id).players.find(player => player.testBot
-    && engine.storedRoom(created.id).current.records.draft.picks[player.id] === 'chameleon');
+  const bot = stored(engine.storedRoom(created.id)).players.find(player => player.testBot
+    && stored(engine.storedRoom(created.id)).draft.picks[player.id] === 'chameleon');
   assert.ok(bot, 'fixture draws the selection capability for a real beta bot');
   const actions = tickBetaTestBots(engine, engine.storedRoom(created.id)).actions;
   assert.ok(actions.some(action => action.playerId === bot.id && action.type === 'prepare_animal_choice'));
   assert.ok(actions.some(action => action.playerId === bot.id && action.type === 'choose_animal_form'));
   assert.ok(actions.every(action => !['confirm_animal_form', 'record_animal_input', 'record_skill_battle'].includes(action.type)));
-  const before = engine.storedRoom(created.id).current.records.draft.abilitySelections[bot.id];
+  const before = stored(engine.storedRoom(created.id)).draft.abilitySelections[bot.id];
   assert.equal(before.status, 'pending');
   assert.ok(before.options.includes(before.chosenAnimalKey));
   tickBetaTestBots(engine, engine.storedRoom(created.id));
-  assert.equal(engine.storedRoom(created.id).current.records.draft.abilitySelections[bot.id].status, 'pending');
+  assert.equal(stored(engine.storedRoom(created.id)).draft.abilitySelections[bot.id].status, 'pending');
   act('confirm_animal_form', { ownerId: bot.id, animalKey: before.chosenAnimalKey });
-  assert.equal(engine.storedRoom(created.id).current.records.draft.abilitySelections[bot.id].status, 'confirmed');
+  assert.equal(stored(engine.storedRoom(created.id)).draft.abilitySelections[bot.id].status, 'confirmed');
 });

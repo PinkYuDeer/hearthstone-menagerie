@@ -12,6 +12,7 @@ import { opponentFactSnapshot } from '#test/server/support/opponent-facts.mjs';
 import { tier } from '#test/server/support/ingest-cases/ingest-upgrade.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing-execution.mjs';
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 
 // Projection/kernel boundary over production-authored declarations and facts.
 // Exact kernel receipts below exercise the projector, not delivery/authentication lifecycle.
@@ -23,25 +24,25 @@ function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, pic
   for (const [playerId, key] of Object.entries(picks)) builder.pick(playerId, key);
   if (animal !== 'pangolin') builder.declare('A', payload);
   const judged = builder.clone({ judges: [{ id: 'judge' }] }), value = judged.input;
-  value.players.forEach((player, index) => { player.seat = index + 1; });
+  stored(value).players.forEach((player, index) => { player.seat = index + 1; });
   builders.set(value, judged);
   return value;
 }
 function fact(value, kind, key, data) {
-  const id = 'fact:' + (value.current.records.facts.entries?.length ?? 0);
+  const id = 'fact:' + (stored(value).facts.entries?.length ?? 0);
   applyProductionFact(value, { type: 'record_rule_fact', operationId: 'execution-projection-record-' + id.replace(':', '-'),
     kind, key, value: data }, { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });
   return id;
 }
 function revise(value, id, data) {
-  const row = value.current.records.facts.entries.find(entry => entry.id === id);
+  const row = stored(value).facts.entries.find(entry => entry.id === id);
   applyProductionFact(value, { type: 'revise_rule_fact', operationId: 'execution-projection-revise-' + id.replace(':', '-') + '-' + row.version,
     factId: row.id, version: row.version, key: row.key, value: data, note: 'correct physical observation' },
   { isJudge: true, name: 'judge' }, { now: () => at, id: () => id });
 }
 function evidence(value, captures) {
   // Raw source observations -> fixed server seal -> production admission. No accepted pool or verdict is authored here.
-  const snapshot = opponentFactSnapshot({ room: value, privateRoom: () => value }, { captures });
+  const snapshot = opponentFactSnapshot({ stored: () => stored(value) }, { captures });
   let sequence = 0;
   const observationSources = builders.get(value).observationRepository.begin();
   const accepted = acceptIngestSnapshot(value, snapshot, { at, observationSources, id: () => 'projection-admission-' + ++sequence });
@@ -57,7 +58,8 @@ function evidence(value, captures) {
 }
 function requireEvidence(value) {
   const command = PLAYING_EXECUTION_COMMANDS.find(row => row.type === 'require_skill_evidence');
-  const input = { ...value, current: { ...value.current, ruleProjection: { executionStates: states(value) } } };
+  const input = withStored(value, {});
+  stored(input).live.ruleProjection = { executionStates: states(value) };
   const payload = { type: command.type, requestId: 'use:A', requireEvidence: true }, ctx = { actor: { role: 'judge', id: 'judge' } };
   command.validate(input, payload, ctx);
   for (const [path, item] of Object.entries(command.write(input, payload, ctx).patch)) {
@@ -79,7 +81,7 @@ function receipts(value, kinds, root = 'use:A', options) {
       ...(row.kind === 'evidence' ? { actorId: 'judge', actorRole: 'judge',
         evidence: { replyId: 'proof', evidenceRevision: row.content.evidenceRevision, attachmentRefs: ['attachment'] } } : {}) });
   }
-  value.current.obligations = recorded;
+  stored(value).live.obligations = recorded;
 }
 
 test('execution projection: a new definition classifies its own unresolved kind without a central animal table', () => {
@@ -101,7 +103,7 @@ test('execution projection: a new definition classifies its own unresolved kind 
 
 test('04执行投影：定义通知不等于投递，旧完成flag不能伪造任何收条', () => {
   const value = room();
-  value.current.skills = [{ id: value.current.records.declarations.uses[0].id, executionConfirmed: true, executionStatus: 'confirmed',
+  stored(value).live.skills = [{ id: stored(value).declarations.uses[0].id, executionConfirmed: true, executionStatus: 'confirmed',
     collaboration: { completedAt: at, playerIds: ids, completedPlayerIds: ids } }];
   const before = structuredClone(value), state = states(value)['use:A'];
   assert.equal(state.executionStatus, 'awaiting_notification');
@@ -252,7 +254,7 @@ test('04执行投影：无skills穿山甲grant通知使用instance根，狐狸�
   const d = derive(passive), notices = projectSkillNotices(passive, d, { isJudge: true });
   assert.equal(notices[0].requestId, 'native:A:pangolin');
   assert.equal(projectExecutionStates(passive, d)['native:A:pangolin'].executionStatus, 'awaiting_notification');
-  assert.equal(passive.current.records.receipts.declarationReceipts.length, 0);
+  assert.equal(stored(passive).receipts.declarationReceipts.length, 0);
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
   const forecast = fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
   const before = derive(value);

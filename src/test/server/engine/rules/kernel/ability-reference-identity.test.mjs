@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { resolveAbilityReferenceIdentity, resolveDeclarationIdentity, declarationIdentity,
   abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 
@@ -14,14 +11,9 @@ const copy = (id, donor = 'panda', fields = {}) => use(id, { kind: 'copy',
   payload: { copiedAnimalKey: donor, targetId: 'B' }, ...fields });
 const review = (id = 'ruling', ref = {}, fields = {}) => ({ id, status: 'approved',
   abilityRef: { animalKey: 'parrot', playerId: 'A', sourceUseId: 'old', ...ref }, ...fields });
-const room = (uses = [], reviews = [], draft = {}) => ({ id: 'historical-reference', meta: { gameNumber: 1 },
-  players: ['A', 'B', 'C'].map(id => ({ id })), roster: { god: { id: 'G' } }, games: [],
-  current: { god: { boundPlayerId: 'C' }, records: {
-    draft: { ...createDraftRecords(), picks: { A: 'parrot' }, ...draft },
-    declarations: { ...createDeclarationRecords(), uses },
-    decisions: { ...createDecisionRecords(), declarationReviews: reviews }, receipts: createReceiptRecords(),
-  } },
-});
+const room = (uses = [], reviews = [], draft = {}) => buildRoom({ id: 'historical-reference',
+  players: ['A', 'B', 'C'], god: { id: 'G' }, binding: { boundPlayerId: 'C' },
+  draft: { picks: { A: 'parrot' }, ...draft }, declarations: { uses }, decisions: { declarationReviews: reviews } });
 const freeze = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
@@ -47,8 +39,8 @@ test('native J references expose only original coordinates, without S, approval 
   for (const key of ['useId', 'legacyRequestId', 'payload', 'status', 'withdrawal', 'approvedAt', 'pandaRulingProof'])
     assert.equal(Object.hasOwn(result.identity, key), false);
   assert.equal(Object.hasOwn(original.abilityRef, 'sourceUseId'), false);
-  assert.equal(input.current.records.decisions.declarationReviews[0], original);
-  assert.deepEqual(input.current.records.declarations.uses, []);
+  assert.equal(stored(input).decisions.declarationReviews[0], original);
+  assert.deepEqual(stored(input).declarations.uses, []);
   assert.deepEqual(input, before);
   assert.equal(Object.isFrozen(original), false);
   freeze(input);
@@ -68,9 +60,9 @@ test('exact historical copy FK ignores rejection, withdrawal, interruption, new 
     const activeInput = room([current, real, old]);
     assert.deepEqual(coordinates(resolveDeclarationIdentity(activeInput, real).identity), coordinates(result.identity));
     assert.equal(resolveDeclarationIdentity(activeInput, old).identity.animalKey, 'parrot');
-    input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
+    stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     assert.deepEqual(resolveAbilityReferenceIdentity(input, original), result);
-    input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
+    stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     assert.deepEqual(input, before);
   }
   const sameId = copy('same'), original = review('same', { sourceUseId: 'same' });
@@ -141,9 +133,9 @@ test('God references preserve their original subject and exact God owner instead
   assert.deepEqual(result.identity, { reviewId: original.id, instanceId: 'symbiosis:G:panda',
     selectedAnimalKey: 'parrot', animalKey: 'panda', origin: 'symbiosis', actorType: 'god',
     ownerId: 'G', subjectId: 'B', grantUseId: godCopy.id });
-  input.current.god.boundPlayerId = 'A';
+  stored(input).binding.boundPlayerId = 'A';
   assert.deepEqual(resolveAbilityReferenceIdentity(input, original), result);
-  input.current.god.boundPlayerId = before.current.god.boundPlayerId;
+  stored(input).binding.boundPlayerId = stored(before).binding.boundPlayerId;
   for (const ref of [{ ownerId: 'other' }, { sourceUseId: 'player-copy' }]) {
     const wrong = { ...original, abilityRef: { ...original.abilityRef, ...ref } };
     assert.equal(resolveAbilityReferenceIdentity(input, wrong).identity.relationState, 'unknown');
@@ -166,18 +158,18 @@ test('reference and source queries share confirmed selection and explicit virtua
   assert.deepEqual(coordinates(resolveDeclarationIdentity(input, real, options).identity), coordinates(result.identity));
   assert.equal(resolveAbilityReferenceIdentity(input, original, { animals: [selected, provider] }).identity, null);
   assert.equal(resolveAbilityReferenceIdentity(input, original, { animals: [provider, donor] }).identity, null);
-  input.current.records.draft.abilitySelections.A.status = 'pending';
+  stored(input).draft.abilitySelections.A.status = 'pending';
   assert.deepEqual(resolveAbilityReferenceIdentity(input, original, options), {
     identity: null, diagnostics: [{ code: 'invalid_ability_reference', reviewId: original.id }],
   });
-  input.current.records.draft.abilitySelections.A.status = 'confirmed';
+  stored(input).draft.abilitySelections.A.status = 'confirmed';
   assert.deepEqual(input, before);
   const native = review('native-form', { animalKey: selected.key, sourceUseId: undefined });
   const nativeInput = room([], [native], { abilitySelections: {
     A: { animalKey: selected.key, status: 'confirmed', options: [donor.key], chosenAnimalKey: donor.key },
   } });
   assert.equal(resolveAbilityReferenceIdentity(nativeInput, native, options).identity.animalKey, donor.key);
-  assert.deepEqual(nativeInput.current.records.declarations.uses, []);
+  assert.deepEqual(stored(nativeInput).declarations.uses, []);
 });
 
 test('invalid J anchors cannot borrow owner, form or FK from current room records or audit snapshots', () => {

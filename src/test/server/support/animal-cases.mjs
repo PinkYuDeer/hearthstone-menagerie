@@ -68,7 +68,7 @@ export function animalCase(key, source) {
     fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
   }
   if (key === 'pangolin') {
-    const obligations = Object.values(s.privateRoom().current.obligations ?? {})
+    const obligations = Object.values(s.stored().live.obligations ?? {})
       .filter(row => row.kind === 'acknowledge' && String(row.instanceId ?? '').endsWith(':pangolin'));
     const recipients = [...new Set(obligations.flatMap(row => row.audience ?? []))];
     // The copied ability targets the donor at seat 1; native/god notices exclude
@@ -123,13 +123,13 @@ export function animalCase(key, source) {
     coverage(seat, 'kills'); coverage(seat, 'courage', false);
   }
   if (key === 'rooster') {
-    const room = s.privateRoom();
+    const room = s.stored();
     const battle = fields => s.act('record_skill_battle', { metric: 'courage', opponentId: s.id(3), gameRound: 12,
       selfHealth: 40, opponentHealth: 30, damage: 5, ...fields });
-    for (let seat = 0; seat < 8; seat++) if ((room.current.records.draft.picks[s.id(seat)]) === 'rooster') battle({ playerId: s.id(seat) });
-    if (room.current.records.draft.godAnimalKey === 'rooster' && room.current.god.boundPlayerId)
-      battle({ playerId: room.current.god.boundPlayerId, actorType: 'god', ownerId: room.roster.god.id });
-    const copied = (room.current.skills ?? []).find(use => use.status === 'approved'
+    for (let seat = 0; seat < 8; seat++) if ((room.draft.picks[s.id(seat)]) === 'rooster') battle({ playerId: s.id(seat) });
+    if (room.draft.godAnimalKey === 'rooster' && room.binding.boundPlayerId)
+      battle({ playerId: room.binding.boundPlayerId, actorType: 'god', ownerId: room.god.id });
+    const copied = (room.live.skills ?? []).find(use => use.status === 'approved'
       && (use.kind ?? use.payload?.mode) !== 'copy' && use.payload?.copiedAnimalKey === 'rooster');
     if (copied) battle({ skillRequestId: copied.id });
   }
@@ -151,9 +151,9 @@ export function animalCase(key, source) {
     }
     // Passive rooster instances have no skills[] declaration row; their
     // postgame combat check is projected by instance id.
-    const privateRoom = s.privateRoom();
-    const submitted = new Set((privateRoom.current.records.facts.coverageClaims ?? []).map(check => check.skillRequestId));
-    for (const check of privateRoom.current.ruleProjection?.postgameChecks ?? []) {
+    const saved = s.stored();
+    const submitted = new Set((saved.facts.coverageClaims ?? []).map(check => check.skillRequestId));
+    for (const check of saved.live.ruleProjection?.postgameChecks ?? []) {
       if (check.animalKey !== 'rooster') continue;
       // The projection labels a check by its obligation: armor rows carry the
       // terminal/rank decision, combat rows carry hasTrigger.

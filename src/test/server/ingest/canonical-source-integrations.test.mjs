@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
@@ -28,12 +23,10 @@ const ids = [...'ABCDEFGH'], at = '2026-11-15T12:00:00.000Z';
 const scope = { roomId: 'canonical-integration', roomRound: 1, attemptId: null, gameUuid: 'canonical-game' };
 const state = { activity: 'active', status: null, withdrawal: 'live', reportedDispute: 'none' };
 function room() {
-  return { id: scope.roomId, meta: { phase: 'playing', gameNumber: 1,  revision: 1 }, games: [],
+  return buildRoom({ id: scope.roomId, revision: 1,
     players: ids.map((id, index) => ({ id, name: id, seat: index + 1,
       accountId: id === 'A' ? 'owner-account' : `account:${id}` })),
-    current: { god: {}, records: { draft: createDraftRecords(), declarations: createDeclarationRecords(),
-      facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(),
-      observations: { ...createObservationRecords(), scope: structuredClone(scope) } } } };
+    observations: { scope: structuredClone(scope) } });
 }
 const refFor = document => ({ kind: document.kind, documentHash: contentHash(document) });
 const formalContext = () => ({ version: 2, roomRound: 1, gameUuid: scope.gameUuid, enabled: true });
@@ -64,7 +57,7 @@ function converted(value, { automatic = {}, formal = {}, snapshots = [], selecte
     legacySources: legacy.payload.legacySources, inputs }, { resolve });
   const selectedSnapshotAdmission = selected ? { document: refFor({ kind: 'sealed_snapshot', payload: selected }),
     digest: selected.digest, contextRevision: selected.contextRevision,
-    sourceWatermarks: selected.sourceWatermarks, players: value.players } : null;
+    sourceWatermarks: selected.sourceWatermarks, players: stored(value).players } : null;
   const resolveSourceValue = pointer => {
     let target = resolve(pointer.source);
     if (!target) throw new TypeError('Missing exact original document');
@@ -91,7 +84,7 @@ function seal(value, coinCap = 25) {
     observedAt: at, evidence: { eventId: `original-cap-${coinCap}`, ownerPlayerId: 1 }, payload: {
       playerId: 1, coinCap, coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true } }]);
-  return createRuleSnapshot({ context: { ...scope, revision: value.meta.revision, players: value.players,
+  return createRuleSnapshot({ context: { ...scope, revision: stored(value).revision, players: stored(value).players,
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'owner-account', summary: structuredClone(reducer.getSummary()) }] });
 }
@@ -120,9 +113,9 @@ test('game name evidence keeps original whitespace, partial/null absence, strict
   for (const id of ['B', 'C', 'D', 'E', 'constructor']) assert.equal(gameNameEvidence(f.value, id), null);
   assert.equal(gameNameEvidence(converted(room(), { formal: { ...formalContext(), gameNames: null } }).value, 'A'), null);
   const fail = (message, status) => { throw Object.assign(new Error(message), { status }); };
-  assert.deepEqual(validateGameNameChoice(f.value, f.value.players[0], { mode: 'game', ...names.A }, fail), { mode: 'game', ...names.A });
-  assert.throws(() => validateGameNameChoice(f.value, f.value.players[0], { playerId: 'B', mode: 'game', ...names.A }, fail), { status: 403 });
-  assert.throws(() => validateGameNameChoice(f.value, f.value.players[0], { mode: 'game', gameName: 'changed', evidenceFactId: 'original-name-proof' }, fail), { status: 409 });
+  assert.deepEqual(validateGameNameChoice(f.value, stored(f.value).players[0], { mode: 'game', ...names.A }, fail), { mode: 'game', ...names.A });
+  assert.throws(() => validateGameNameChoice(f.value, stored(f.value).players[0], { playerId: 'B', mode: 'game', ...names.A }, fail), { status: 403 });
+  assert.throws(() => validateGameNameChoice(f.value, stored(f.value).players[0], { mode: 'game', gameName: 'changed', evidenceFactId: 'original-name-proof' }, fail), { status: 409 });
   assert.deepEqual(projectRoomGameNames(names, { playerId: 'A' }).A, names.A);
   assert.deepEqual(projectRoomGameNames(names, { playerId: 'B' }).A, { gameName: names.A.gameName });
 });
@@ -172,7 +165,7 @@ test('typed combat coordinates and original trigger evidence retain source activ
   assert.deepEqual(events[0].triggerEvidence, { manual: false, trigger: { alivePlayerIds: ['A', 'B', 'C'] },
     marker: { state: 'active', authority: 'ingest_auto', scopeKey: 'original-scope-key' }, combatMarker: { authority: 'ingest_auto' } });
   assert.equal(Object.hasOwn(events[0], 'ingestCombat'), false); assert.deepEqual(f.documents, before);
-  f.value.current.records.facts.eliminationRounds.B = 4;
+  stored(f.value).facts.eliminationRounds.B = 4;
   assert.deepEqual(effectiveCombatEvents(f.value).map(row => row.id), ['later']);
   assert.deepEqual(combatEliminationTiming(f.value, 'B'), { round: 4, authority: 'human' });
 });
@@ -181,29 +174,29 @@ test('typed death ownership keeps exact scope and does not make an unmarked manu
   const ledger = { scope, automaticEliminationRounds: { B: 4 }, ownership: { eliminations: { B: { authority: 'ingest_auto', value: 4 } } } };
   const f = converted(room(), { automatic: { ingestSettlementLedger: ledger } });
   assert.deepEqual(combatEliminationTiming(f.value, 'B'), { round: 4, authority: 'automatic' });
-  f.value.current.records.facts.eliminationRounds.B = 4;
+  stored(f.value).facts.eliminationRounds.B = 4;
   assert.deepEqual(combatEliminationTiming(f.value, 'B'), { round: 4, authority: 'human' });
 });
 
 test('coin-cap admission keeps the exact original report identity and hash domain without touching source documents', () => {
   const value = room(), snapshot = seal(value), source = refFor({ kind: 'sealed_snapshot', payload: snapshot });
-  value.current.records.observations.admissions.push({ id: 'actual-admission', at, document: source, digest: snapshot.digest,
-    contextRevision: snapshot.contextRevision, sourceWatermarks: snapshot.sourceWatermarks, players: value.players, scope });
+  stored(value).observations.admissions.push({ id: 'actual-admission', at, document: source, digest: snapshot.digest,
+    contextRevision: snapshot.contextRevision, sourceWatermarks: snapshot.sourceWatermarks, players: stored(value).players, scope });
   const f = converted(value, { formal: formalContext(), snapshots: [snapshot], automatic: {
     achievementReports: [{ id: 'original-cap-report', playerId: 'A', coinCap: 24, status: 'approved', authority: 'ingest_auto',
       evidenceDigest: 'original-older-digest', revisions: [], revision: 2 }] } });
-  const before = structuredClone(f.documents), originalAdmissions = structuredClone(value.current.records.observations.admissions);
+  const before = structuredClone(f.documents), originalAdmissions = structuredClone(stored(value).observations.admissions);
   const result = coinCapEvidencePatch(value, snapshot, { at, id: () => { throw new Error('Must retain original report identity'); } });
   assert.deepEqual(result.patch['current.records.observations.admissions'][0].coinCapUpdates, [{ playerId: 'A', reportId: 'original-cap-report' }]);
-  assert.deepEqual(value.current.records.observations.admissions, originalAdmissions); assert.deepEqual(f.documents, before);
-  value.current.records.facts.achievementClaims.push({ id: 'manual-cap', playerId: 'A', coinCap: 99 });
+  assert.deepEqual(stored(value).observations.admissions, originalAdmissions); assert.deepEqual(f.documents, before);
+  stored(value).facts.achievementClaims.push({ id: 'manual-cap', playerId: 'A', coinCap: 99 });
   const retained = coinCapEvidencePatch(value, snapshot, { at, id: () => { throw new Error('Human claim must not be replaced'); } });
   assert.equal(Object.hasOwn(retained.patch['current.records.observations.admissions'][0], 'coinCapUpdates'), false);
 });
 
 test('review validates the actual automatic-only pool, preserves callable boundary while cloning, and rejects stale or foreign candidates', () => {
   const value = room(), snapshot = seal(value), manualBoard = { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) };
-  value.current.records.facts.entries.push({ id: 'original-human-board', kind: 'board.recruitStart', key: { gameRound: 4 },
+  stored(value).facts.entries.push({ id: 'original-human-board', kind: 'board.recruitStart', key: { gameRound: 4 },
     value: manualBoard, scope, version: 1, status: 'accepted', authority: 'human', createdAt: at, history: [] });
   const f = converted(value, { formal: formalContext(), snapshots: [snapshot] });
   const pool = automaticFactPool(value);
@@ -234,8 +227,8 @@ test('review validates the actual automatic-only pool, preserves callable bounda
 
 test('settlement current-value projection exposes only finite candidate fields and never substitutes a current declaration', () => {
   const value = room();
-  value.current.records.declarations.uses.push({ id: 'viper-original', payload: { gameRound: 10, targetRank: 2, targetId: 'B' } });
-  value.current.records.decisions.declarationReviews.push({ id: 'viper-original', viperTargetProof: {
+  stored(value).declarations.uses.push({ id: 'viper-original', payload: { gameRound: 10, targetRank: 2, targetId: 'B' } });
+  stored(value).decisions.declarationReviews.push({ id: 'viper-original', viperTargetProof: {
     lastRevision: { updateId: 'original-revision', binding: { gameRound: 10, targetRank: 2, targetId: 'C' } } } });
   assert.deepEqual(settlementReviewCurrentValue(value, { requirement: 'viper_target', requestId: 'viper-original',
     currentValue: { hitIndex: 0, gameRound: 10, targetRank: 2, targetId: 'B', evidence: 'original' } }),

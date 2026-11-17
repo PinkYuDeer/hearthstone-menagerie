@@ -1,3 +1,4 @@
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +34,7 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
   s.request(source === 'god' ? 'god' : 'A', { gameRound, ...(source === 'copy' ? { mode: 'use' } : {}) },
     { id: 'koala-use', stage: 'pre' });
   if (death != null) s.record('eliminationRound', { playerId: 'A' }, { gameRound: death }, { id: 'subject-death' });
-  const inputs = s.input.current.records.facts.abilityInputs;
+  const inputs = stored(s.input).facts.abilityInputs;
   const evaluate = () => runPipeline(s.build(rules));
   const record = (registrationId = 'released', fields = {}) => {
     const input = s.build(rules), link = input.links.links.find(row => row.use.id === 'koala-use');
@@ -41,7 +42,7 @@ function fixture({ gameRound = 5, death = null, matchRound = 2, source = 'native
     const payload = { confirmed: true, subjectAlive: registrationId === 'released',
       observedRound: gameRound === 1 ? 1 : gameRound - 1, boundary: gameRound === 1 ? 'game_start' : 'before_combat_3s', ...fields };
     const source = s.productRoom();
-    const room = { ...source, meta: { ...source.meta, phase: 'playing' } };
+    const room = withStored(source, { phase: 'playing' });
     const originalUse = declarationUses(room).find(row => row.id === 'koala-use');
     const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
     const ctx = { room, use: originalUse, fail };

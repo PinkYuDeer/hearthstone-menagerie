@@ -1,9 +1,7 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { effectiveRole } from '#server/tournament/demo-rules.mjs';
 import { demoAnimalInputPlan, demoBoardNeeded, demoCoverageMetrics } from '#server/tournament/demo-facts.mjs';
@@ -12,11 +10,10 @@ const choice = (status, chosenAnimalKey = null) => ({ animalKey: 'chameleon', st
   options: ['pufferfish', 'rabbit', 'lion'], chosenAnimalKey });
 function roomFor(actorType, record) {
   const ownerId = actorType === 'god' ? 'god' : 'p1';
-  return { meta: { phase: 'pregame', gameNumber: 1 }, players: [{ id: 'p1' }, { id: 'p2' }], roster: { god: { id: 'god' } },
-    current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
-      picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
-      godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} } },
-      god: actorType === 'god' ? { boundPlayerId: 'p1' } : {} } };
+  return buildRoom({ phase: 'pregame', players: ['p1', 'p2'], god: { id: 'god' },
+    draft: { picks: { p1: actorType === 'god' ? 'turtle' : 'chameleon', p2: 'bear' },
+      godAnimalKey: actorType === 'god' ? 'chameleon' : null, abilitySelections: record ? { [ownerId]: record } : {} },
+    binding: actorType === 'god' ? { boundPlayerId: 'p1' } : {} });
 }
 const selectionDriver = { internal: room => room, botToken: (_room, id) => `token-${id}`,
   frozen: () => false, choose: options => options[0] };
@@ -40,7 +37,7 @@ test('selection plans propose as owner and confirm as judge, without drawing or 
     assert.equal(DemoController.prototype.selectionPlan.call(selectionDriver,
       roomFor(actorType, choice('confirmed', 'rabbit')), 'judge'), null);
   }
-  const playing = roomFor('player', null); playing.meta.phase = 'playing';
+  const playing = setStored(roomFor('player', null), 'phase', 'playing');
   assert.equal(DemoController.prototype.selectionPlan.call(selectionDriver, playing, 'judge'), null);
 });
 
@@ -58,8 +55,8 @@ test('declaration and fact plans read the confirmed ability but preserve the sel
     const physical = roomFor(actorType, choice('confirmed', 'pufferfish'));
     assert.equal(demoBoardNeeded(physical), true, `${actorType} resolved fact dependencies`);
     const native = structuredClone(physical);
-    if (actorType === 'god') native.current.records.draft.godAnimalKey = 'pufferfish';
-    else native.current.records.draft.picks.p1 = 'pufferfish';
+    if (actorType === 'god') stored(native).draft.godAnimalKey = 'pufferfish';
+    else stored(native).draft.picks.p1 = 'pufferfish';
     assert.deepEqual(demoCoverageMetrics(physical, 'p1'), demoCoverageMetrics(native, 'p1'));
   }
 });
@@ -67,7 +64,7 @@ test('declaration and fact plans read the confirmed ability but preserve the sel
 
 test('owner-only selection passes pending confirmations to find another owner without inventing judge authority', () => {
   const room = roomFor('player', choice('pending', 'rabbit'));
-  room.current.records.draft.picks.p2 = 'chameleon';
+  stored(room).draft.picks.p2 = 'chameleon';
   assert.deepEqual(DemoController.prototype.selectionPlan.call(selectionDriver, room, null), {
     token: 'token-p2', playerId: 'p2', animalKey: 'chameleon',
     payload: { type: 'prepare_animal_choice', ownerId: 'p2' },
@@ -75,9 +72,9 @@ test('owner-only selection passes pending confirmations to find another owner wi
 });
 
 test('isolated decision plans read registration schemas and obligation observations through ordinary input commands', () => {
-  const room = roomFor('player', null); room.meta.phase = 'playing'; room.current.records.draft.picks.p1 = 'koala';
+  const room = roomFor('player', null); setStored(room, 'phase', 'playing'); stored(room).draft.picks.p1 = 'koala';
   setDeclarations(room, { uses: [submittedUse({ id: 'sleep-use', playerId: 'p1', animalKey: 'koala', payload: { gameRound: 4 } })], reviews: [{ id: 'sleep-use', status: 'approved' }] });
-  room.current.obligations = { announcement: { state: 'open', kind: 'decide',
+  stored(room).live.obligations = { announcement: { state: 'open', kind: 'decide',
     instanceId: 'native:p1:koala', useId: 'sleep-use', content: { gameRound: 4,
       boundary: { observedRound: 3, boundary: 'before_combat_3s' }, reason: 'awaitingAnnouncement' } } };
   const before = structuredClone(room);
@@ -87,15 +84,15 @@ test('isolated decision plans read registration schemas and obligation observati
       observedRound: 3, boundary: 'before_combat_3s' } });
   assert.deepEqual(room, before, 'planning never records an input');
   assert.equal(demoAnimalInputPlan(room, null), null, 'owner bots cannot fabricate judge observations');
-  room.current.obligations.announcement.state = 'completed';
+  stored(room).live.obligations.announcement.state = 'completed';
   assert.equal(demoAnimalInputPlan(room, 'judge'), null);
 });
 
 
 test('isolated ability-input fact needs resolve their registered participant basis, not a per-animal voter list', () => {
-  const room = roomFor('player', null); room.meta.phase = 'postgame'; room.current.records.draft.picks.p1 = 'dung-beetle';
+  const room = roomFor('player', null); setStored(room, 'phase', 'postgame'); stored(room).draft.picks.p1 = 'dung-beetle';
   setDeclarations(room, { uses: [submittedUse({ id: 'beetle-use', playerId: 'p1', animalKey: 'dung-beetle', payload: { tavernTier: 3 } })], reviews: [{ id: 'beetle-use', status: 'approved' }] });
-  room.current.obligations = { vote: { state: 'open', kind: 'fact',
+  stored(room).live.obligations = { vote: { state: 'open', kind: 'fact',
     instanceId: 'beetle-use:need.ability.input:encoded-query', content: { query: { kind: 'ability.input', op: 'get',
       key: { registrationId: 'ballot', voterKind: 'player', voterId: 'p2' } } } } };
   const before = structuredClone(room);

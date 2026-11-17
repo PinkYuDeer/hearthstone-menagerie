@@ -5,6 +5,7 @@ import { runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effec
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup({ reflect = null, matchRound = 2, god = false } = {}) {
@@ -24,13 +25,13 @@ function runtime(s, subject = 'A') {
   const room = structuredClone(s.persisted());
   // The shared-holder read is an archive-only record reader; mark the synthetic
   // scenario as a confirmed frozen round so the archive guard is exercised.
-  room.current.confirmedAt = '2026-11-08T00:00:00.000Z';
+  stored(room).live.confirmedAt = '2026-11-08T00:00:00.000Z';
   const actor = subject === 'E' ? { actorType: 'god', ownerId: 'god', animalKey: 'parrot' }
     : { animalKey: (subject === 'B' ? 'parrot' : 'pangolin') };
   const request = submittedUse({ ...actor, id: 'entry:' + subject, playerId: subject, kind: 'use', payload: {},
     ...(subject === 'B' ? { sourceUseId: 'copy:B' } : subject === 'E' ? { sourceUseId: 'copy:god' } : {}) });
-  room.current.records.declarations.uses.push(request);
-  room.current.records.decisions.declarationReviews.push({ id: request.id, status: 'approved' });
+  stored(room).declarations.uses.push(request);
+  stored(room).decisions.declarationReviews.push({ id: request.id, status: 'approved' });
   return runtimeSkillEffect(room, request);
 }
 

@@ -16,17 +16,18 @@ import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { room, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const field = 'ingestSettlementLedger', invalid = 'observation_registration_inputs_invalid';
-const resolve = (context, repository = context.view) => resolveObservationInputs(context.input, context.input.current, context.input.meta.gameNumber, repository);
-const convert = context => convertObservationsSection(context.input.current, {
-  room: context.input, roomRound: context.input.meta.gameNumber, label: 'synthetic-registrations', sourceView: context.view,
+const resolve = (context, repository = context.view) => resolveObservationInputs(context.input, stored(context.input).live, stored(context.input).game, repository);
+const convert = context => convertObservationsSection(stored(context.input).live, {
+  room: context.input, roomRound: stored(context.input).game, label: 'synthetic-registrations', sourceView: context.view,
 });
 function fixture(gameUuid = 'ingest-game') {
   const input = room(), repo = createObservationRepository(), view = repo.begin();
-  for (const key of ['combatReports', 'battleReports', 'damageReports']) delete input.current[key];
-  const records = input.current.records.observations;
-  records.scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid };
+  for (const key of ['combatReports', 'battleReports', 'damageReports']) delete stored(input).live[key];
+  const records = stored(input).observations;
+  records.scope = { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid };
   return { input, repo, view, records, scope: records.scope };
 }
 const ledger = (context, registrations) => ({ scope: structuredClone(context.scope), registrations });
@@ -72,7 +73,7 @@ function seal(context) {
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts.at(-1)] = structuredClone(value);
   }
-  context.records = context.input.current.records.observations;
+  context.records = stored(context.input).observations;
   context.scope = context.records.scope;
   return snapshot;
 }
@@ -282,10 +283,10 @@ test('registration conversion: exact raw stays immutable, both sidecars compile 
 
 test('registration conversion: externalizes an explicitly old ledger without inventing admission or touching the raw', () => {
   const context = fixture(), value = ledger(context, { 'panda:use-A': {} });
-  delete context.input.current.records.observations;
-  context.input.current.ingestSettlementLedger = structuredClone(value);
+  delete stored(context.input).records.observations;
+  stored(context.input).live.ingestSettlementLedger = structuredClone(value);
   assert.equal(convert(context), true);
-  const records = context.input.current.records.observations;
+  const records = stored(context.input).observations;
   const raw = context.view.resolve(records.sources[0]);
   assert.deepEqual(raw.payload.value, value);
   assert.equal(Object.hasOwn(records, 'admissions'), false);
@@ -550,7 +551,7 @@ for (const [name, value] of [
   const instance = { instanceId: instanceIdFor('native', 'A', pandaAnimal.key), animalKey: pandaAnimal.key,
     selectedAnimalKey: pandaAnimal.key, owner: 'A', subject: 'A', origin: 'native' };
   const review = { id: candidate.useId, status: 'approved', abilityRef: { animalKey: pandaAnimal.key, playerId: 'A' } };
-  context.input.current.records.decisions.declarationReviews.push(review);
+  stored(context.input).decisions.declarationReviews.push(review);
   const links = linkDeclarations(context.input, [instance], { animals: [pandaAnimal] });
   assert.deepEqual(links.links, []);
   assert.deepEqual(links.diagnostics, []);
@@ -558,8 +559,8 @@ for (const [name, value] of [
   const [ruling] = pandaAnimal.records.resolutions(context.input, undefined,
     { id: links.abilityReferences[0], registration: candidate, review });
   assert.deepEqual(ruling[key], value);
-  const ctx = { players: context.input.players, params: pandaAnimal.params, scope: context.scope,
-    records: context.input.current.records, links, observations: { registrations: [candidate] },
+  const ctx = { players: stored(context.input).players, params: pandaAnimal.params, scope: context.scope,
+    records: stored(context.input).records, links, observations: { registrations: [candidate] },
     placement: { rankOf: () => ({ state: 'known', value: 1 }) } };
   assert.throws(() => pandaAnimal.emit({ instance, review }, ctx), { name: 'TypeError', message: 'Invalid panda ruling' });
   assert.deepEqual(context.view.resolve(raw.reference).payload.value.registrations['panda:use-A'][name], value);
@@ -569,15 +570,15 @@ test('registration fixture authoring pairs raw and canonical, replaces only its 
   const context = fixture(), value = ledger(context, { 'panda:use-A': { initialized: true, manualOverrides: [] } });
   const input = observationInputRoom(context.input, { scope: context.scope,
     automatic: { [field]: value, formalExecutionPenalties: [{ playerId: 'A', delta: -1 }] } }, context.repo);
-  assert.deepEqual(input.current.records.observations.sources.map(ref => ref.kind),
+  assert.deepEqual(stored(input).observations.sources.map(ref => ref.kind),
     ['legacy_automatic', 'legacy_automatic', 'registration_inputs', 'penalty_inputs', 'source_inputs']);
   assert.equal(input.observationInputs.registrations.length, 1);
-  const retained = input.current.records.observations.sources.filter(ref => ref.kind === 'penalty_inputs'
+  const retained = stored(input).observations.sources.filter(ref => ref.kind === 'penalty_inputs'
     || context.repo.resolve(ref).payload.field === 'formalExecutionPenalties');
   authorAutomaticField(input, field, ledger(context, { 'viper:use-B:0': { automatic: true } }), context.scope, context.repo);
   assert.deepEqual(input.observationInputs.registrations.map(row => row.useId), ['use-B']);
-  assert.ok(retained.every(ref => input.current.records.observations.sources.some(row => row.documentHash === ref.documentHash)));
-  assert.equal(input.current.records.observations.sources.filter(ref => ref.kind === 'registration_inputs').length, 1);
+  assert.ok(retained.every(ref => stored(input).observations.sources.some(row => row.documentHash === ref.documentHash)));
+  assert.equal(stored(input).observations.sources.filter(ref => ref.kind === 'registration_inputs').length, 1);
 });
 
 test('registration dispatch uses the supplied animal guard, and an explicit missing definition never falls back', () => {

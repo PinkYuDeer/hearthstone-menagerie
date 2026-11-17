@@ -12,20 +12,21 @@ import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-
 import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
 import { room, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const field = 'formalExecutionPenalties';
-const resolve = (input, repository) => resolveObservationInputs(input, input.current, input.meta.gameNumber, repository);
+const resolve = (input, repository) => resolveObservationInputs(input, stored(input).live, stored(input).game, repository);
 const codes = inputs => inputs.diagnostics.map(row => row.code);
-const convert = ({ input, view }) => convertObservationsSection(input.current, {
-  room: input, roomRound: input.meta.gameNumber, label: 'synthetic-penalties', sourceView: view,
+const convert = ({ input, view }) => convertObservationsSection(stored(input).live, {
+  room: input, roomRound: stored(input).game, label: 'synthetic-penalties', sourceView: view,
 });
 
 function fixture({ gameUuid = 'ingest-game' } = {}) {
   const input = room(), repo = createObservationRepository(), view = repo.begin();
   // The shared room fixture still includes old automatic leaves; this fixture is already converted O.
-  for (const key of ['combatReports', 'battleReports', 'damageReports']) delete input.current[key];
-  const records = input.current.records.observations;
-  records.scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid };
+  for (const key of ['combatReports', 'battleReports', 'damageReports']) delete stored(input).live[key];
+  const records = stored(input).observations;
+  records.scope = { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid };
   return { input, repo, view, records, scope: records.scope };
 }
 
@@ -88,7 +89,7 @@ function admitSeal(context) {
   });
   assert.equal(result.changed, true);
   applyPatch(context.input, result.patch);
-  context.records = context.input.current.records.observations;
+  context.records = stored(context.input).observations;
   context.scope = context.records.scope;
   return snapshot;
 }
@@ -185,21 +186,21 @@ for (const [name, change] of [
 
 test('penalty conversion: old O leaf becomes exact raw plus canonical, and the second pass is false', () => {
   const context = fixture(), rows = [fullRow()];
-  delete context.input.current.records.observations;
-  context.input.current.formalExecutionPenalties = structuredClone(rows);
-  context.input.current.formalCompanion = { gameUuid: context.scope.gameUuid };
+  delete stored(context.input).records.observations;
+  stored(context.input).live.formalExecutionPenalties = structuredClone(rows);
+  stored(context.input).live.formalCompanion = { gameUuid: context.scope.gameUuid };
   const rawDocument = { kind: 'legacy_automatic', payload: { scope: context.scope, field, value: rows } };
   const originalHash = contentHash(rawDocument);
   assert.equal(convert(context), true);
-  const records = context.input.current.records.observations;
+  const records = stored(context.input).observations;
   const rawRef = records.sources.find(ref => ref.kind === 'legacy_automatic');
   const canonicalRef = records.sources.find(ref => ref.kind === 'penalty_inputs');
   assert.deepEqual(rawRef, { kind: 'legacy_automatic', documentHash: originalHash });
   assert.deepEqual(context.view.resolve(rawRef), rawDocument);
   assert.deepEqual(context.view.resolve(canonicalRef).payload.source, rawRef);
   assert.notEqual(canonicalRef.documentHash, originalHash);
-  assert.equal(Object.hasOwn(context.input.current, 'formalExecutionPenalties'), false);
-  assert.equal(Object.hasOwn(context.input.current, 'formalCompanion'), false);
+  assert.equal(Object.hasOwn(stored(context.input).live, 'formalExecutionPenalties'), false);
+  assert.equal(Object.hasOwn(stored(context.input).live, 'formalCompanion'), false);
   const before = canonicalJson(context.input);
   assert.equal(convert(context), false);
   assert.equal(canonicalJson(context.input), before);
@@ -395,7 +396,7 @@ test('penalty resolution/conversion: original null UUID follows only a real sele
     ['another attempt', records => { records.scope.attemptId = 'other-attempt'; records.attempt = { id: 'other-attempt' }; }],
   ]) {
     const input = structuredClone(context.input);
-    change(input.current.records.observations);
+    change(stored(input).observations);
     const invalid = resolve(input, context.view);
     assert.equal(invalid.snapshot, null, name);
     assert.equal(invalid.penalties, null, name);
@@ -486,9 +487,9 @@ test('penalty reader: known canonical reference without supplied observation inp
 
 for (const [name, change] of [
   ['another room', input => { input.id = 'another-room'; }],
-  ['another round', input => { input.meta.gameNumber++; }],
-  ['another attempt', input => { input.current.records.observations.scope.attemptId = 'another-attempt'; }],
-  ['another game', input => { input.current.records.observations.scope.gameUuid = 'another-game'; }],
+  ['another round', input => { setStored(input, 'game', stored(input).game + 1); }],
+  ['another attempt', input => { stored(input).observations.scope.attemptId = 'another-attempt'; }],
+  ['another game', input => { stored(input).observations.scope.gameUuid = 'another-game'; }],
 ]) {
   test(`penalty reader: known canonical reference cannot inject resolved penalties into ${name}`, () => {
     const context = pair();
@@ -510,7 +511,7 @@ test('penalty reader: source-free resolved O is an intentional empty list', () =
 
 test('penalty reader: new O without a penalty source or boundary input remains empty', () => {
   const input = room(), before = canonicalJson(input);
-  assert.deepEqual(input.current.records.observations.sources, []);
+  assert.deepEqual(stored(input).observations.sources, []);
   assert.deepEqual(gameObservations(input).penalties, []);
   assert.equal(canonicalJson(input), before);
 });

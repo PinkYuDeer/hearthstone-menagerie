@@ -11,6 +11,7 @@ import test from 'node:test';
 import { RULES_VERSION } from '#server/engine/rules/index.mjs';
 import { databaseArgument, rederiveCheck } from '#scripts/dev/rules/rederive-check.mjs';
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 
 function archivedRoom() {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -33,8 +34,10 @@ function archivedRoom() {
   const unsupported = { ...structuredClone(game), number: 4 };
   unsupported.records.draft.rulesVersion = 'legacy';
   for (const archived of [mismatch, missing, unsupported]) archived.records.observations.scope.roomRound = archived.number;
-  return { id: 'synthetic', privateNote: 'not-in-audit-report', players, meta: { phase: 'ban', baseScores, discardedAttempts: [{ current: game }] },
-    games: [game, mismatch, missing, unsupported], current: game };
+  // The live game is the first archive itself: same records, binding and saved results.
+  const { records, god, ...live } = game;
+  return buildRoom({ id: 'synthetic', players, phase: 'ban', baseScores, discardedAttempts: [{ current: game }],
+    games: [game, mismatch, missing, unsupported], ...records, binding: god, live, extra: { privateNote: 'not-in-audit-report' } });
 }
 
 async function fixture(t) {
@@ -50,7 +53,7 @@ async function fixture(t) {
     const add = db.prepare('INSERT INTO rooms (id, state) VALUES (?, ?)');
     const room = archivedRoom();
     add.run(room.id, JSON.stringify(room));
-    add.run('empty', JSON.stringify({ id: 'empty', games: [] }));
+    add.run('empty', JSON.stringify(buildRoom({ id: 'empty' })));
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   } finally {
     db.close();

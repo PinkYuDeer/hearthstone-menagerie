@@ -16,6 +16,7 @@ import { room, setup, at } from '#test/server/engine/room/support/fixture.mjs';
 import { deathRoundOf, deathRounds } from '#server/tournament/demo-rules.mjs';
 import { demoTerminalPlan } from '#server/tournament/demo-facts.mjs';
 import { websiteRecordsForDev } from '#server/http/live-dev-website.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const originalAt = '2026-11-01T03:04:05.000Z';
 const sourceActor = { role: 'companion', name: 'original collector', playerId: 'A' };
@@ -31,7 +32,7 @@ const original = (id, data = {}) => ({ id, authority: 'ingest_auto', source: 'or
 
 /** Real repository + saved finite protocol; no automatic-field fixture, decoder or fake RAM boundary. */
 function authored(input, specifications, repository = createObservationRepository()) {
-  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid: null };
   const transaction = repository.begin(), originals = [], inputs = [], documents = [];
   for (const { kind, raw, data, binding = {}, coordinates = {}, status = 'approved', activity = 'active', version,
     identity = {}, metadata = { createdAt: originalAt, submittedBy: sourceActor } } of specifications) {
@@ -46,7 +47,7 @@ function authored(input, specifications, repository = createObservationRepositor
   }
   const document = finalizeSourceInputs({ scope, owner: { kind: 'conversion' }, originals, legacySources: originals, inputs }, transaction);
   const reference = transaction.stage(document); transaction.commit();
-  Object.assign(input.current.records.observations, { scope, sources: [...originals, reference] });
+  Object.assign(stored(input).observations, { scope, sources: [...originals, reference] });
   return { repository, documents, document, reference };
 }
 function applyPatch(input, patch) {
@@ -67,10 +68,10 @@ function coinSeal(input, caps) {
     evidence: { eventId: `command-coin-${index + 1}`, ownerPlayerId: 1 }, payload: { playerId: 1, coinCap,
       coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
       stateQuality: 'observed_tag_state', final: true } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null,
-    gameUuid: 'command-coin-game', revision: input.meta.revision,
-    players: input.players.map(player => ({ ...player, accountId: `coin-account:${player.id}` })),
-    bindings: { [sourceId]: Object.fromEntries(input.players.map((player, index) => [index + 1, player.id])) } },
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: stored(input).game, attemptId: null,
+    gameUuid: 'command-coin-game', revision: stored(input).revision,
+    players: stored(input).players.map(player => ({ ...player, accountId: `coin-account:${player.id}` })),
+    bindings: { [sourceId]: Object.fromEntries(stored(input).players.map((player, index) => [index + 1, player.id])) } },
   sources: [{ sourceId, accountId: 'coin-account:A', summary: structuredClone(reducer.getSummary()) }] });
 }
 /** Execute the production admission and coin-event writers against a real transaction. */
@@ -80,7 +81,7 @@ function admitCoin(input, repository, caps, admittedAt) {
     observationSources: transaction });
   let output = applyPatch(input, admitted.patch);
   Object.defineProperty(output, 'observationInputs', { configurable: true,
-    value: resolveObservationInputs(output, output.current, output.meta.gameNumber, transaction) });
+    value: resolveObservationInputs(output, stored(output).live, stored(output).game, transaction) });
   output = applyPatch(output, coinCapEvidencePatch(output, seal,
     { at: admittedAt, id: () => 'admitted-cap-report' }).patch);
   output = applyPatch(output, finalizeSnapshotSourceInputs(output, transaction));
@@ -88,16 +89,16 @@ function admitCoin(input, repository, caps, admittedAt) {
   return { input: output, seal };
 }
 function use(input, playerId, animalKey, payload) {
-  input.current.records.draft.picks[playerId] = animalKey;
+  stored(input).draft.picks[playerId] = animalKey;
   const id = `${animalKey}-${playerId}`;
-  input.current.records.declarations.uses.push(submittedUse({ id, playerId, kind: 'use', animalKey, payload, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id, status: 'approved', reviewAuthority: 'human',
+  stored(input).declarations.uses.push(submittedUse({ id, playerId, kind: 'use', animalKey, payload, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id, status: 'approved', reviewAuthority: 'human',
     approvedAt: at, judgeUpdates: [] });
   return id;
 }
 const start = (input, authoredSource, commands = PLAYING_COMBAT_COMMANDS, options = {}) => setup(commands,
   { observationRepository: authoredSource.repository, ...options }, input);
-const stored = f => f.engine.storedRoom('room');
+const storedRoom = f => f.engine.storedRoom('room');
 function refuses(f, action, expected) {
   const before = f.engine.serialize(), derives = f.calls.length;
   assert.throws(action, expected); assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, derives);
@@ -118,9 +119,9 @@ test('typed combat claims preserve original request identity, participant gates 
     refuses(f, () => f.act('remove_combat_report', { reportId: raw.id }, 'player-B'), /只能撤回/);
     if (status === 'pending') {
       f.act('remove_combat_report', { reportId: raw.id }, 'player-A');
-      assert.equal(stored(f).current.records.decisions.reportReviews.combatClaims[0].status, 'withdrawn');
+      assert.equal(stored(storedRoom(f)).decisions.reportReviews.combatClaims[0].status, 'withdrawn');
     } else refuses(f, () => f.act('remove_combat_report', { reportId: raw.id }, 'player-A'), /只能撤回/);
-    assert.equal(stored(f).current.records.facts.combatClaims.length, 0); originalsUnchanged(source);
+    assert.equal(stored(storedRoom(f)).facts.combatClaims.length, 0); originalsUnchanged(source);
   }
 });
 
@@ -138,7 +139,7 @@ test('typed combat approval reuses the original active event and exact raw audit
   refuses(f, () => f.act('resolve_combat_report', { reportId: rawClaim.id, approved: true }, 'player-C'), /权限/);
   const before = issued.length;
   f.act('resolve_combat_report', { reportId: rawClaim.id, approved: true });
-  const records = stored(f).current.records, event = records.facts.combatEvents[0];
+  const records = stored(storedRoom(f)).records, event = records.facts.combatEvents[0];
   assert.equal(event.id, rawEvent.id); assert.equal(event.gameRound, 5); assert.equal(event.createdAt, originalAt);
   assert.deepEqual(event.reportIds, ['prior-report', rawClaim.id]); assert.equal(event.directRecorded, true);
   const audit = records.decisions.reportReviews.combatEvents[0].observationHistory[0];
@@ -152,12 +153,12 @@ test('typed combat withdrawal reads the original event link before creating a ju
   const input = room(), requestId = use(input, 'C', 'spider', { targetId: 'B' });
   const raw = original('linked-claim', { ...combat, gameRound: 5, eventId: 'human-event', playerId: 'C',
     skillRequestId: requestId, status: 'approved' });
-  input.current.records.facts.combatEvents.push({ id: 'human-event', ...combat, gameRound: 5,
+  stored(input).facts.combatEvents.push({ id: 'human-event', ...combat, gameRound: 5,
     reportIds: [raw.id], directRecorded: false, createdAt: at });
   const source = authored(input, [{ kind: 'combat-claim', raw, data: combat, binding: bind('C', 'spider', requestId),
     coordinates: { gameRound: 5 }, identity: { eventId: 'human-event' } }]);
   const f = start(input, source); f.act('remove_combat_report', { reportId: raw.id });
-  const records = stored(f).current.records, review = records.decisions.reportReviews.combatClaims[0];
+  const records = stored(storedRoom(f)).records, review = records.decisions.reportReviews.combatClaims[0];
   assert.equal(records.facts.combatEvents.length, 0); assert.equal(review.status, 'withdrawn');
   assert.equal(records.facts.combatClaims.length, 0); originalsUnchanged(source);
 });
@@ -167,7 +168,7 @@ test('typed combat source activity remains an independent event reuse gate', () 
     const input = room(), raw = original('observed-event', { ...combat, gameRound: 5 });
     const source = authored(input, [{ kind: 'combat-event', raw, data: combat, coordinates: { gameRound: 5 }, activity }]);
     const f = start(input, source); f.act('record_combat', { ...combat, gameRound: 5 });
-    const event = stored(f).current.records.facts.combatEvents[0];
+    const event = stored(storedRoom(f)).facts.combatEvents[0];
     assert.equal(event.id === raw.id, activity === 'active'); originalsUnchanged(source);
   }
 });
@@ -184,17 +185,17 @@ test('typed battle duplicate/adoption and pending approval keep bindings, origin
       f.act('resolve_skill_battle', { reportId: raw.id, approved: true });
     } else {
       f.act('record_skill_battle', payload);
-      assert.deepEqual(stored(f).current.records.decisions.reportReviews.battleClaims[0].observationHistory[0].previous, raw);
+      assert.deepEqual(stored(storedRoom(f)).decisions.reportReviews.battleClaims[0].observationHistory[0].previous, raw);
     }
-    const claim = stored(f).current.records.facts.battleClaims[0];
+    const claim = stored(storedRoom(f)).facts.battleClaims[0];
     assert.equal(claim.id, raw.id); assert.equal(claim.gameRound, 4); assert.equal(claim.ownerId, 'A');
     assert.equal(claim.createdAt, originalAt); assert.deepEqual(claim.submittedBy, sourceActor);
-    assert.equal(stored(f).current.records.facts.battleClaims.length, 1); originalsUnchanged(source);
+    assert.equal(stored(storedRoom(f)).facts.battleClaims.length, 1); originalsUnchanged(source);
   }
 });
 
 test('typed damage revision uses reportRevision rather than reference.version and preserves original audit before human replacement', () => {
-  const input = room(); input.current.records.draft.picks.A = 'hedgehog';
+  const input = room(); stored(input).draft.picks.A = 'hedgehog';
   const entries = [{ gameRound: 6, killerId: 'B', damage: 8, outcome: 'loss' }], raw = original('observed-damage', {
     ...bind('A', 'hedgehog'), entries, noTrigger: false, eventIds: [], reportRevision: 3, version: 91 });
   const source = authored(input, [{ kind: 'damage-report', raw, binding: bind('A', 'hedgehog'), version: 91,
@@ -204,15 +205,15 @@ test('typed damage revision uses reportRevision rather than reference.version an
     { gameRound: 6, killerId: 'B', damage: 9, outcome: 'loss' }], noTrigger: false, note: '核对原登记后修正' };
   refuses(f, () => f.act('revise_skunk_damage', { ...payload, reportRevision: 91 }), /已更新/);
   f.act('revise_skunk_damage', { ...payload, reportRevision: 3 });
-  const records = stored(f).current.records, claim = records.facts.damageClaims[0], review = records.decisions.reportReviews.damageClaims[0];
+  const records = stored(storedRoom(f)).records, claim = records.facts.damageClaims[0], review = records.decisions.reportReviews.damageClaims[0];
   assert.equal(claim.id, raw.id); assert.deepEqual(claim.entries, payload.entries); assert.equal(claim.createdAt, originalAt);
   assert.deepEqual(claim.submittedBy, sourceActor); assert.deepEqual(claim.manualRevisionHistory[0].previous.entries, entries);
   assert.equal(review.reportRevision, 4); assert.equal(review.manualRevisionHistory[0].previous.reportRevision, 3);
   assert.deepEqual(review.observationHistory[0].previous, raw);
   refuses(f, () => f.act('revise_skunk_damage', { ...payload, reportRevision: 3 }), /已更新/);
   f.act('revise_skunk_damage', { reportId: raw.id, reportRevision: 4, decision: 'withdraw', note: '撤回重复登记' });
-  assert.equal(stored(f).current.records.decisions.reportReviews.damageClaims[0].reportRevision, 5);
-  assert.equal(stored(f).current.records.facts.damageClaims.length, 1); originalsUnchanged(source);
+  assert.equal(stored(storedRoom(f)).decisions.reportReviews.damageClaims[0].reportRevision, 5);
+  assert.equal(stored(storedRoom(f)).facts.damageClaims.length, 1); originalsUnchanged(source);
 });
 
 test('typed coin-cap commands retain report/player identity, own idempotence, generation and exact original audit', () => {
@@ -227,7 +228,7 @@ test('typed coin-cap commands retain report/player identity, own idempotence, ge
       refuses(f, () => f.act('resolve_achievement_report', { reportId: raw.id, reportRevision: 65, approved: true }), /已修改/);
       f.act('resolve_achievement_report', { reportId: raw.id, reportRevision: 7, approved: true });
     } else f.act('report_achievement', { coinCap: mode === 'own-same' ? 80 : 90 }, 'player-A');
-    const records = stored(f).current.records, claim = records.facts.achievementClaims[0];
+    const records = stored(storedRoom(f)).records, claim = records.facts.achievementClaims[0];
     assert.equal(claim.id, raw.id); assert.equal(claim.playerId, 'A'); assert.equal(claim.playerName, 'Original A');
     assert.equal(claim.createdAt, originalAt); assert.equal(claim.revision, mode === 'own-same' ? 7 : 8);
     assert.equal(records.facts.achievementClaims.length, 1);
@@ -239,10 +240,10 @@ test('typed coin-cap commands retain report/player identity, own idempotence, ge
 test('modern coin admissions feed command identity, frozen metadata, generation and exact report audit rather than a whole seal', () => {
   for (const sameValue of [true, false]) {
     const repository = createObservationRepository(), initial = room({ phase: 'postgame' });
-    const originalName = initial.players.find(player => player.id === 'A').name;
+    const originalName = stored(initial).players.find(player => player.id === 'A').name;
     const first = admitCoin(initial, repository, [25], originalAt), updatedAt = '2026-11-02T03:04:05.000Z';
     const second = admitCoin(first.input, repository, [25, 30], updatedAt), input = second.input;
-    const boundary = resolveObservationInputs(input, input.current, input.meta.gameNumber, repository);
+    const boundary = resolveObservationInputs(input, stored(input).live, stored(input).game, repository);
     const selected = { ...input, observationInputs: boundary }, rows = factRecordRows(selected, 'achievementClaims');
     assert.equal(rows.length, 1);
     const projected = factInput(rows[0]), previous = coinCapReportSignatureMaterial(selected, rows[0]);
@@ -252,10 +253,10 @@ test('modern coin admissions feed command identity, frozen metadata, generation 
     assert.equal(previous.source, 'ingest'); assert.equal(previous.authority, 'ingest_auto');
     assert.equal(previous.revisions[0].coinCap, 25); assert.equal(previous.evidenceDigest.length, 64);
     assert.notDeepEqual(previous, second.seal); assert.equal(Object.hasOwn(previous, 'sources'), false);
-    input.players.find(player => player.id === 'A').name = 'Current renamed A';
+    stored(input).players.find(player => player.id === 'A').name = 'Current renamed A';
     const f = start(input, { repository }, SETTLEMENT_COMMANDS);
     f.act('report_achievement', { coinCap: sameValue ? 30 : 90 }, 'player-A');
-    const records = stored(f).current.records, claim = records.facts.achievementClaims[0];
+    const records = stored(storedRoom(f)).records, claim = records.facts.achievementClaims[0];
     assert.equal(records.facts.achievementClaims.length, 1); assert.equal(claim.id, 'admitted-cap-report');
     assert.equal(claim.playerName, originalName); assert.equal(claim.createdAt, originalAt);
     assert.equal(claim.revision, sameValue ? 2 : 3); assert.equal(claim.coinCap, sameValue ? 30 : 90);
@@ -269,7 +270,7 @@ test('modern coin admissions feed command identity, frozen metadata, generation 
       assert.deepEqual(audit.submittedBy, projected.submittedBy);
       assert.equal(records.decisions.reportReviews.achievementClaims[0].status, 'pending');
     }
-    const admissions = input.current.records.observations.admissions;
+    const admissions = stored(input).observations.admissions;
     assert.deepEqual(repository.resolve(admissions[0].document).payload, first.seal);
     assert.deepEqual(repository.resolve(admissions[1].document).payload, second.seal);
   }
@@ -282,17 +283,17 @@ test('demo physical plans and isolated HTTP projection select typed coordinates 
     { kind: 'combat-event', raw: original('historical-death', { ...combat, gameRound: 9 }), data: combat,
       coordinates: { gameRound: 9 } },
   ]);
-  const boundary = resolveObservationInputs(input, input.current, 1, source.repository);
+  const boundary = resolveObservationInputs(input, stored(input).live, 1, source.repository);
   assert.equal(boundary.sourceInputs.length, 2);
   const selected = { ...input, observationInputs: boundary };
   assert.equal(deathRoundOf(selected, 'B'), 9); assert.deepEqual(deathRounds(selected), [9]);
-  input.current.records.facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  stored(input).facts.physicalPlacements = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   assert.equal(demoTerminalPlan(selected, 'judge').payload.value.gameRound, 9);
-  const historical = { ...input.current, number: 1, confirmedAt: at, observationInputs: boundary };
-  const next = room(); next.meta.gameNumber = 2;
+  const historical = { ...stored(input).live, number: 1, confirmedAt: at, observationInputs: boundary };
+  const next = room(); setStored(next, 'game', 2);
   const later = authored(next, [{ kind: 'coin-cap', raw: original('current-cap', { playerId: 'B', coinCap: 90 }),
     data: { coinCap: 90, revision: 2, playerName: 'B' }, binding: { playerId: 'B' } }], source.repository);
-  const currentBoundary = resolveObservationInputs(next, next.current, 2, source.repository);
+  const currentBoundary = resolveObservationInputs(next, stored(next).live, 2, source.repository);
   const records = websiteRecordsForDev({ ...next, games: [historical], observationInputs: currentBoundary });
   assert.deepEqual(records.economy.map(row => [row.id, row.siteGameNumber, row.data.playerId, row.data.coinCap]), [
     ['historical-cap', 1, 'A', 70], ['current-cap', 2, 'B', 90],

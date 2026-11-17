@@ -7,14 +7,15 @@ import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { room, sessions, at } from '#test/server/engine/room/support/fixture.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // The room boundary consumes a previous rule conclusion. Its computation is
 // tested in the kernel; this fixture only supplies that immutable prior DTO.
 function fixture() {
   const input = room();
-  input.current.records.draft.picks = { A: 'cat' };
-  input.current.records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', payload: {}, submittedPhase: 'during', submittedGameRound: 3 })] };
-  input.current.records.decisions.declarationReviews = [{ id: 'blocked-use', status: 'approved', reviewAuthority: 'human', approvedAt: at }];
+  stored(input).draft.picks = { A: 'cat' };
+  stored(input).records.declarations = { ...createDeclarationRecords(), uses: [submittedUse({ id: 'blocked-use', playerId: 'A', animalKey: 'cat', kind: 'use', payload: {}, submittedPhase: 'during', submittedGameRound: 3 })] };
+  stored(input).decisions.declarationReviews = [{ id: 'blocked-use', status: 'approved', reviewAuthority: 'human', approvedAt: at }];
   const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
     declare: { stages: ['during'], charges: 1 },
     interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
@@ -24,7 +25,7 @@ function fixture() {
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { ruleSet,
     derive(set, value) {
       calls++;
-      const scope = { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null };
+      const scope = { roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null };
       return { ...deriveScores(set, value), suppression: { scope, windows: [], needs: [], interruptions: [{
         useId: 'blocked-use', instanceId: 'native:A:cat', sourceUseId: 'suppressing-use',
         sourceInstanceId: 'native:B:cat', targetId: 'A', gameRound: 4, scope, consumesCharge: true,
@@ -46,14 +47,14 @@ test('real interruption confirmation: judge authority, prior-list identity, one 
   assert.equal(f.calls(), 0);
   f.action({ operationId: 'confirm-interruption-01' });
   assert.equal(f.calls(), 1);
-  const use = f.engine.getPrivateRoom('room').current.records.decisions.declarationReviews[0];
+  const use = stored(f.engine.getPrivateRoom('room')).decisions.declarationReviews[0];
   assert.equal(use.status, 'approved');
   assert.equal(use.interruption.consumesCharge, true);
   assert.equal(use.interruption.sourceUseId, 'suppressing-use');
   assert.deepEqual(use.interruption.audit.actor, { role: 'judge', id: 'J' });
-  const revision = f.engine.getPrivateRoom('room').meta.revision;
+  const revision = stored(f.engine.getPrivateRoom('room')).revision;
   f.action({ operationId: 'confirm-interruption-01', revision: revision - 1 });
-  assert.equal(f.engine.getPrivateRoom('room').meta.revision, revision);
+  assert.equal(stored(f.engine.getPrivateRoom('room')).revision, revision);
   assert.equal(f.calls(), 1);
-  assert.deepEqual(f.engine.getPrivateRoom('room').current.records.decisions.declarationReviews[0], use);
+  assert.deepEqual(stored(f.engine.getPrivateRoom('room')).decisions.declarationReviews[0], use);
 });

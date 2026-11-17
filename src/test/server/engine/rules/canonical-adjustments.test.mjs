@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
@@ -16,15 +11,11 @@ import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const ruleSet = createRuleSet([], { facts: FACT_DEFINITIONS });
-function savedRoom({ players = ids, scoreAdjustments = {}, scoreNotes = {} } = {}) {
-  return { id: 'canonical-adjustments', players: players.map(id => ({ id })), meta: { phase: 'settlement', gameNumber: 1, baseScores: [...baseScores] }, games: [],
-    current: { records: {
-      draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks: Object.fromEntries(players.map(id => [id, null])) },
-      declarations: createDeclarationRecords(),
-      facts: { ...createFactRecords(), physicalPlacements: [...players] },
-      decisions: { ...createDecisionRecords(), scoreAdjustments, scoreNotes },
-      receipts: createReceiptRecords(), observations: createObservationRecords(),
-    } } };
+function savedRoom({ playerIds = ids, scoreAdjustments = {}, scoreNotes = {} } = {}) {
+  return buildRoom({ id: 'canonical-adjustments', players: playerIds, phase: 'settlement', game: 1, baseScores, games: [],
+    rulesVersion: '1013', draft: { picks: Object.fromEntries(playerIds.map(id => [id, null])) },
+    facts: { physicalPlacements: [...playerIds] },
+    decisions: { scoreAdjustments, scoreNotes } });
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -41,8 +32,8 @@ function pipelineWithDecisionInputs(room, decisionInputs) {
 }
 function assertUnchanged(room, before) {
   assert.deepEqual(room, before);
-  assert.deepEqual(room.current.records.decisions.scoreAdjustments, before.current.records.decisions.scoreAdjustments);
-  assert.deepEqual(room.current.records.decisions.scoreNotes, before.current.records.decisions.scoreNotes);
+  assert.deepEqual(stored(room).decisions.scoreAdjustments, stored(before).decisions.scoreAdjustments);
+  assert.deepEqual(stored(room).decisions.scoreNotes, stored(before).decisions.scoreNotes);
 }
 
 test('canonical adjustments: zero, fractions and an explicit empty note retain exact values through real derivation', () => {
@@ -69,10 +60,10 @@ test('canonical adjustments: zero, fractions and an explicit empty note retain e
 for (const playerId of ['A', '__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
   test(`canonical adjustments: notes-only ${playerId} reads no inherited value and never persists a zero`, () => {
     const players = [playerId, ...ids.slice(1)];
-    const input = savedRoom({ players, scoreNotes: Object.fromEntries([[playerId, `note for ${playerId}`]]) });
+    const input = savedRoom({ playerIds: players, scoreNotes: Object.fromEntries([[playerId, `note for ${playerId}`]]) });
     const before = structuredClone(input), { records } = derive(ruleSet, freeze(input)), result = deriveScores(ruleSet, input);
-    assert.equal(Object.getPrototypeOf(input.current.records.decisions.scoreAdjustments), Object.prototype);
-    assert.equal(Object.hasOwn(input.current.records.decisions.scoreAdjustments, playerId), false);
+    assert.equal(Object.getPrototypeOf(stored(input).decisions.scoreAdjustments), Object.prototype);
+    assert.equal(Object.hasOwn(stored(input).decisions.scoreAdjustments, playerId), false);
     assert.deepEqual(records.decisions.scoreAdjustments, {});
     assert.equal(Object.hasOwn(records.decisions.scoreAdjustments, playerId), false);
     assert.deepEqual(records.decisions.scoreNotes, Object.fromEntries([[playerId, `note for ${playerId}`]]));
@@ -80,7 +71,7 @@ for (const playerId of ['A', '__proto__', 'constructor', 'toString', 'hasOwnProp
     assert.equal(person(result, playerId).adjustment, 0);
     assert.equal(person(result, playerId).finalScore, baseScores[0]);
     assert.equal(person(result, playerId).note, `note for ${playerId}`);
-    assert.deepEqual(Object.keys(input.current.records.decisions.scoreAdjustments), []);
+    assert.deepEqual(Object.keys(stored(input).decisions.scoreAdjustments), []);
     assertUnchanged(input, before);
   });
 }
@@ -90,11 +81,11 @@ test('canonical adjustments: own special-name player values and empty notes are 
   const values = [0, 0.25, -0.5, 1 / 8];
   const scoreAdjustments = Object.fromEntries(players.slice(0, 4).map((id, index) => [id, values[index]]));
   const scoreNotes = Object.fromEntries(players.slice(0, 4).map(id => [id, '']));
-  const input = savedRoom({ players, scoreAdjustments, scoreNotes }), before = structuredClone(input);
+  const input = savedRoom({ playerIds: players, scoreAdjustments, scoreNotes }), before = structuredClone(input);
   const { records } = derive(ruleSet, freeze(input)), result = deriveScores(ruleSet, input);
   assert.equal(result.settlement.state, 'ready');
   for (const [index, playerId] of players.slice(0, 4).entries()) {
-    assert.equal(Object.hasOwn(input.current.records.decisions.scoreAdjustments, playerId), true);
+    assert.equal(Object.hasOwn(stored(input).decisions.scoreAdjustments, playerId), true);
     assert.equal(Object.hasOwn(records.decisions.scoreAdjustments, playerId), true);
     assert.equal(records.decisions.scoreAdjustments[playerId], values[index]);
     assert.equal(person(result, playerId).adjustment, values[index]);
@@ -124,12 +115,13 @@ for (const field of ['delta', 'amount', 'adjustment']) {
 }
 
 test('canonical adjustments: numeric player ID cannot match an existing string ID through coercion', () => {
-  const input = savedRoom({ players: ['1', ...ids.slice(1)], scoreAdjustments: { '1': 1.25 } });
+  const input = savedRoom({ playerIds: ['1', ...ids.slice(1)], scoreAdjustments: { '1': 1.25 } });
   const before = structuredClone(input), result = deriveScores(ruleSet, freeze(input));
   assert.equal(person(result, '1').adjustment, 1.25);
   assert.equal(person(result, '1').finalScore, baseScores[0] + 1.25);
   const derivation = derive(ruleSet, input);
-  const game = { ...derivation.game, players: [{ id: 1 }, ...derivation.game.players.slice(1)] };
+  const numericFirst = [{ id: 1 }, ...derivation.game.players.slice(1)];
+  const game = { ...derivation.game, players: numericFirst };
   const original = structuredClone(game);
   assert.throws(() => runPipeline({ ruleSet, ...derivation, game: freeze(game) }), TypeError);
   assert.deepEqual(game, original);
@@ -152,7 +144,8 @@ test('canonical adjustments: unknown and ambiguous recipients are explicit error
     { name: 'TypeError', message: 'Unknown or ambiguous adjustment player' });
   assertUnchanged(unknown, before);
   const input = savedRoom({ scoreAdjustments: { A: 2 } }), derivation = derive(ruleSet, input);
-  const duplicate = { ...derivation.game, players: [{ id: 'A' }, { id: 'A' }, ...derivation.game.players.slice(2)] };
+  const duplicated = [{ id: 'A' }, { id: 'A' }, ...derivation.game.players.slice(2)];
+  const duplicate = { ...derivation.game, players: duplicated };
   assert.throws(() => runPipeline({ ruleSet, ...derivation, game: duplicate }), TypeError);
 });
 
@@ -184,7 +177,7 @@ test('canonical adjustments: finite base score and original J value cannot overf
   // A single canonical J map cannot hold duplicate adjustment rows. Exercise
   // the genuine total overflow boundary instead of reviving that retired shape.
   const input = savedRoom({ scoreAdjustments: { A: Number.MAX_VALUE } });
-  input.meta.baseScores[0] = Number.MAX_VALUE;
+  stored(input).baseScores[0] = Number.MAX_VALUE;
   const before = structuredClone(input);
   assert.throws(() => deriveScores(ruleSet, freeze(input)),
     { name: 'TypeError', message: 'Settlement total must be finite' });

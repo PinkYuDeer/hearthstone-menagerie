@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import mouse from '#server/engine/rules/animals/mouse.mjs';
 import flamingo from '#server/engine/rules/animals/flamingo.mjs';
@@ -128,11 +129,11 @@ const suite = describeAnimal(elephant, {
 for (const rank of roster.map((_, index) => index + 1))
   test(`elephant 庇护: actual rank ${rank} → only skill difference changes, actual place and base stay intact`, () => {
     const builder = native({ rank }), before = builder.persisted(), result = evaluate(builder), actual = playerResult(result);
-    const base = before.meta.baseScores[rank - 1];
-    const delta = rank < elephant.params.minRank ? 0 : before.meta.baseScores[rank - elephant.params.promote - 1] - base;
+    const base = stored(before).baseScores[rank - 1];
+    const delta = rank < elephant.params.minRank ? 0 : stored(before).baseScores[rank - elephant.params.promote - 1] - base;
     assert.equal(actual.rank, rank); assert.equal(actual.baseScore, base);
     assert.equal(actual.skillScore, delta); assert.equal(actual.skillDelta, delta); assert.equal(actual.finalScore, base + delta);
-    assert.deepEqual(builder.persisted().current.rankings, before.current.rankings);
+    assert.deepEqual(stored(builder.persisted()).live.rankings, stored(before).live.rankings);
     assert.deepEqual(result.needs, []);
   });
 
@@ -205,8 +206,8 @@ test('elephant 庇护: timing is cleared then factual timing restored → stable
   assert.equal(playerResult(restored).skillScore, 2);
   assert.equal(restored.effects[0].source.instanceId, initial.source.instanceId);
   assert.equal(restored.effects[0].key, initial.key);
-  assert.equal(builder.persisted().current.records.facts.entries.find(row => row.id === 'death:A').status, 'withdrawn');
-  assert.equal(builder.persisted().current.records.receipts.declarationReceipts.length, 0);
+  assert.equal(stored(builder.persisted()).facts.entries.find(row => row.id === 'death:A').status, 'withdrawn');
+  assert.equal(stored(builder.persisted()).receipts.declarationReceipts.length, 0);
 });
 
 test('elephant architecture §15.6: all eight contracts and nine interaction entries → real interceptor checks execute without pending', () => {

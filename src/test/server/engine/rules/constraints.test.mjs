@@ -1,6 +1,5 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, createConstraintCatalog, defineConstraint, evaluateConstraint, registryErrors,
@@ -88,14 +87,15 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
   const execution = { id: 'use', payload: { effectiveRound: 2 },
     collaboration: { verifiedCannotUpgradePlayerIds: ['p'] },
     replies: [{ id: 'reply', playerId: 'p', evidenceRevision: 1, attachments: ['attachment'] }] };
-  const room = { current: { records: { facts: createFactRecords(),
-    decisions: { ...createDecisionRecords(), declarationReviews: [review] } }, skills: [execution] } };
+  const capacityRoom = (declarationReview, skill, options = {}) => buildRoom({ ...options,
+    decisions: { declarationReviews: [declarationReview] }, live: { skills: [skill] } });
+  const room = capacityRoom(review, execution);
   const read = value => createRoomFacts(value).get('tavern.affordability', key);
   assert.equal(read(room).state, 'unknown');
   const assessment = { ...key, canUpgrade: false, acceptedCannotUpgrade: true, reviewedAt: 'reviewed',
     availableCoins: 0, upgradeCost: 6, boardMinionCount: 0, handMinionCount: 0,
     coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, shortfall: 6 };
-  const withAssessment = assessment => observationInputRoom({ ...room, id: 'capacity', meta: { ...room.meta, gameNumber: 1 } }, {
+  const withAssessment = assessment => observationInputRoom(capacityRoom(review, execution, { id: 'capacity', game: 1 }), {
     scope: { roomId: 'capacity', roomRound: 1, attemptId: null, gameUuid: null }, formal: { upgradeAssessments: [assessment] } });
   assert.equal(read(withAssessment(assessment)).state, 'known');
   assert.equal(read(withAssessment({ ...assessment, availableCoins: assessment.upgradeCost, shortfall: 0 }))
@@ -105,8 +105,7 @@ test('R1.5 capacity: legacy screenshot receipts cannot replace a physical assess
     { review: { ...review, evidenceRevision: 2 }, execution },
     { review, execution: { ...execution, collaboration: {} } },
     { review: { ...review, status: 'withdrawn' }, execution },
-  ]) assert.equal(read({ current: { records: { facts: createFactRecords(), decisions: { ...createDecisionRecords(),
-    declarationReviews: [replacement.review] } }, skills: [replacement.execution] } }).state, 'unknown');
+  ]) assert.equal(read(capacityRoom(replacement.review, replacement.execution)).state, 'unknown');
 });
 
 test('pangolin inverse: proven inability to play → exempt; open board/gift window → unknown', () => {
@@ -118,8 +117,8 @@ test('pangolin inverse: proven inability to play → exempt; open board/gift win
 
 test('lion catalog: natural elimination or aggregate completion flag → no actual adjudication proof', () => {
   assert.equal(verdict('elimination.adjudicate', known({ gameRound: 11 })), 'unknown');
-  const room = { current: { skills: [{ id: 'use',
-    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }], records: { decisions: { ...createDecisionRecords(), declarationReviews: [{ id: 'use', status: 'approved' }] },  facts: { ...createFactRecords(), eliminationRounds: { p: 11 } } }} };
+  const room = buildRoom({ live: { skills: [{ id: 'use',
+    executionConfirmed: true, collaboration: { playerIds: ['p'], completedAt: 'recorded' } }] }, decisions: { declarationReviews: [{ id: 'use', status: 'approved' }] }, facts: { eliminationRounds: { p: 11 } } });
   assert.equal(createRoomFacts(room).get('execution.confirmed', { requestId: 'use', playerId: 'p' }).state, 'unknown');
 });
 
@@ -136,22 +135,24 @@ test('lion execution: exact current judge receipt → confirmed; notification/hi
   const receipt = { id: 'judge-execution', key: row.key, digest: row.digest, generation: row.generation,
     useId: row.useId, instanceId: row.instanceId, kind: 'confirmExecution', actorId: judge.id, actorRole: judge.role,
     scope, audience: [...row.audience], at: 'recorded' };
-  const room = { id: scope.roomId, meta: { gameNumber: scope.roomRound }, roster: { judges: [judge] }, players: [{ id: 'p' }],
-    current: { obligations: recordObligationReceipt(initial, receipt), skills: [] } };
+  const playerIds = ['p'];
+  const room = buildRoom({ id: scope.roomId, game: scope.roomRound, judges: [judge], players: playerIds,
+    live: { obligations: recordObligationReceipt(initial, receipt), skills: [] } });
   const key = { requestId: row.useId, playerId: 'p', obligationKey: row.key, obligationDigest: row.digest,
     obligationGeneration: row.generation, instanceId: row.instanceId };
   assert.equal(createRoomFacts(room).get('execution.confirmed', key).value.confirmed, true);
   for (const changed of [{ ...receipt, actorRole: 'system', actorId: 'automatic' }, { ...receipt, kind: 'notify' },
     { ...receipt, actorRole: 'player' }, { ...receipt, audience: ['other'] }]) {
-    const next = structuredClone(room); next.current.obligations[row.key].receipts = [changed];
+    const next = structuredClone(room); stored(next).live.obligations[row.key].receipts = [changed];
     assert.equal(createRoomFacts(next).get('execution.confirmed', key).state, 'unknown');
   }
   const historical = structuredClone(room);
-  historical.current.obligations[row.key].receipts = [];
-  historical.current.obligations[row.key].history = [{ ...row, state: 'superseded', receipts: [receipt] }];
+  stored(historical).live.obligations[row.key].receipts = [];
+  stored(historical).live.obligations[row.key].history = [{ ...row, state: 'superseded', receipts: [receipt] }];
   assert.equal(createRoomFacts(historical).get('execution.confirmed', key).state, 'unknown');
-  const withdrawn = { ...room, current: { ...room.current, obligations: reconcileObligations([], room.current.obligations) } };
-  assert.equal(withdrawn.current.obligations[row.key].state, 'withdrawn');
+  const withdrawn = structuredClone(room);
+  stored(withdrawn).live.obligations = reconcileObligations([], stored(room).live.obligations);
+  assert.equal(stored(withdrawn).live.obligations[row.key].state, 'withdrawn');
   assert.equal(createRoomFacts(withdrawn).get('execution.confirmed', key).state, 'unknown');
   assert.equal(createRoomFacts(room).get('execution.confirmed', { ...key, requestId: 'other' }).state, 'unknown');
 });

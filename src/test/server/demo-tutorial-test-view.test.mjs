@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture } from '#test/server/support/demo-tutorials.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 test('test view navigates forward/back, changes drawn animals and keeps the postgame page', () => {
   const f = fixture();
@@ -18,7 +19,7 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   f.action({ type: 'demo_observer_view', playerId: 'judge' });
 
   const { entry } = f, { controller } = entry, id = f.id, token = f.token;
-  while (f.raw().players.length < 8) controller.fillSeat(id, token);
+  while (stored(f.raw()).players.length < 8) controller.fillSeat(id, token);
   controller.act(id, token, { type: 'draw' });
   f.clock.now += 20_000;
   controller.invalidated(id);
@@ -39,9 +40,9 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   let finishPlan = null;
   for (let step = 0; step < 900; step++) {
     const room = f.raw();
-    if (room.meta.phase === 'finished') break;
+    if (stored(room).phase === 'finished') break;
     const plan = controller.plan(room, token) ?? controller.judgePlan(room, token) ?? controller.stagePlan(room, token);
-    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.meta.phase} (${controller.waiting(room)})`);
+    assert.ok(plan, `no demo plan at ${stored(room).game}:${stored(room).phase} (${controller.waiting(room)})`);
     if (plan.payload.type === 'finish_game') { finishPlan = plan; break; }
     controller.applyPlan(id, token, plan, room);
   }
@@ -50,7 +51,7 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   entry.observer.prepare();
   assert.equal(entry.observer.pendingPlan?.payload?.type, 'finish_game');
   f.action({ type: 'demo_observer_step', direction: 1 });
-  assert.equal(f.raw().meta.phase, 'postgame', 'the test view keeps the postgame page instead of empty settlement');
+  assert.equal(stored(f.raw()).phase, 'postgame', 'the test view keeps the postgame page instead of empty settlement');
 });
 
 test('observer labels read the explicitly selected animal lesson and keep generic command labels', () => {

@@ -4,6 +4,7 @@ import { RULE_SET, runPipeline, bindExecutionPenalty, reviewExecutionPenalty,
   assessExecutionPenalties, derive } from '#server/engine/rules/index.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Production declaration/fact handlers author inputs; penalty-generation checks remain pure.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -24,8 +25,8 @@ function legacyWithdrawn(builder, penalties, recordedObligations, penaltyReviews
   // During-play declarations cannot be withdrawn through withdraw_skill. This is
   // explicit old-storage corruption for the reader/retirement guard, not a command.
   const room = structuredClone(builder.productRoom());
-  room.current.records.declarations.uses.find(use => use.id === 'use:A').withdrawal = { active: true, at: 'old-storage' };
-  room.current.records.decisions.declarationReviews.find(use => use.id === 'use:A').status = 'rejected';
+  stored(room).declarations.uses.find(use => use.id === 'use:A').withdrawal = { active: true, at: 'old-storage' };
+  stored(room).decisions.declarationReviews.find(use => use.id === 'use:A').status = 'rejected';
   const input = derive(RULE_SET, room);
   return runPipeline({ ruleSet: RULE_SET, ...input,
     records: { ...input.records, decisions: { ...input.records.decisions, executionPenaltyReviews: penaltyReviews } },

@@ -12,11 +12,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, accountRoundSkillImpact, attributedEffects, emptySkillImpact } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 // Historical attribution moved from engine/skill-impact.mjs.
 // Source: beta-new-engine-20261107 stage 08 cutover missing interface.
 const players = [{ id: 'p1' }, { id: 'p2' }];
-const room = () => ({ id: 'room', players, roster: { formerPlayers: [] } });
+const room = () => buildRoom({ id: 'room', players, formerPlayers: [] });
 const request = submittedUse({ id: 's1', playerId: 'p1', animalKey: 'skunk' });
 const savedUses = round => declarationUses({ current: round });
 const results = () => [
@@ -85,16 +86,16 @@ function turtleArchive(origin = 'copy') {
     .copy('god', 'C', { id: 'turtle-grant', status: 'approved' });
   builder.declare('B', { targetId: 'A' }, { id: 'weasel-origin', status: 'approved' });
   const input = copy(builder.productRoom());
-  const current = input.current;
+  const view = stored(input);
   const god = origin === 'symbiosis' || origin === 'god-copy';
-  if (origin !== 'native') current.records.decisions.declarationReviews.push({ id: 'turtle-alias', status: 'approved',
+  if (origin !== 'native') view.decisions.declarationReviews.push({ id: 'turtle-alias', status: 'approved',
     abilityRef: { playerId: 'A', ownerId: god ? 'archived-god' : 'A', actorType: god ? 'god' : 'player',
       animalKey: origin === 'symbiosis' ? 'turtle' : 'parrot' } });
   const trace = [{ playerId: 'A', sourceId: 'B', requestId: 'weasel-origin', delta: 0, attemptedDelta: -1, turtleAdjusted: true }];
-  const archived = { ...current, number: 2, skillTrace: trace,
+  const archived = { ...view.live, number: 2, skillTrace: trace,
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
-    ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedAnimalKey: current.records.draft.godAnimalKey } } : {}) };
-  return { room: { id: input.id, players: input.players, ...(input.roster?.god ? { roster: { god: input.roster.god } } : {}) }, round: archived };
+    ...(god ? { godResult: { playerId: 'archived-god', boundPlayerId: 'A', borrowedAnimalKey: view.draft.godAnimalKey } } : {}) };
+  return { room: buildRoom({ id: input.id, players: view.players, god: view.god }), round: archived };
 }
 const nativeRows = round => new Map(round.results.map(row => [row.playerId, row]));
 const impact = fixture => accountRoundSkillImpact(fixture.room, fixture.round, fixture.round.results[0]);
@@ -170,12 +171,12 @@ function windowArchive(origin = 'symbiosis', effectRound = 4) {
   if (origin === 'copy') b.copy('A', 'C', { id: 'copy-turtle', status: 'approved' });
   else b.god(origin === 'god-copy' ? 'parrot' : 'turtle', { bind: 'A', owner: 'saved-god' });
   if (origin === 'god-copy') b.copy('god', 'C', { id: 'copy-turtle', status: 'approved' });
-  const input = copy(b.productRoom()), round = { ...input.current, number: 1,
+  const input = copy(b.productRoom()), round = { ...stored(input).live, number: 1,
     skillTrace: [{ sourceId: 'B', playerId: 'A', actorType: 'player', delta: 0, attemptedDelta: -1, turtleAdjusted: true,
       ...(effectRound == null ? {} : { effectRound }) }],
     results: ids.map(playerId => ({ playerId, skillScore: 0, trace: [] })),
-    ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedAnimalKey: input.current.records.draft.godAnimalKey } }) };
-  return { room: { id: input.id, players: input.players }, round };
+    ...(origin === 'copy' ? {} : { godResult: { playerId: 'saved-god', boundPlayerId: 'A', borrowedAnimalKey: stored(input).draft.godAnimalKey } }) };
+  return { room: buildRoom({ id: input.id, players: stored(input).players }), round };
 }
 const protection = fixture => attributedEffects(fixture.room, fixture.round, nativeRows(fixture.round), { includeGod: true, strict: true });
 
@@ -319,7 +320,8 @@ test('historical unbound God: scoped archived manual terminal overrides later sc
 
 test('historical unbound God: selected inputs supply archived scope, manual terminal remains authoritative over automatic placement', () => {
   const fixture = earlyArchive(); delete fixture.round.records.observations.attempt;
-  fixture.room.current = { records: { observations: { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } }, decisions: createDecisionRecords(),  facts: { ...createFactRecords(), entries: copy(fixture.round.records.facts.entries) } } };
+  stored(fixture.room).records.observations = { scope: { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } };
+  stored(fixture.room).facts.entries = copy(fixture.round.records.facts.entries);
   Object.defineProperty(fixture.room, 'observationInputs', { value: scopedBoundary(fixture.round.observationInputs,
     { ...scope, attemptId: 'LIVE', gameUuid: 'LIVE' }), enumerable: false });
   const before = copy(fixture);
@@ -358,8 +360,9 @@ test('historical unbound God: missing/conflicting/stale/incomplete scopes or ter
   ];
   for (const change of changes) {
     const fixture = earlyArchive(); change(fixture.round);
-    fixture.room.current = earlyArchive().round;
-    Object.defineProperty(fixture.room, 'observationInputs', { value: fixture.room.current.observationInputs, enumerable: false });
+    const liveRound = earlyArchive().round;
+    Object.assign(stored(fixture.room).live, liveRound);
+    Object.defineProperty(fixture.room, 'observationInputs', { value: liveRound.observationInputs, enumerable: false });
     const before = copy(fixture);
     assert.equal(godImpact(fixture), null);
     assert.deepEqual(fixture, before);

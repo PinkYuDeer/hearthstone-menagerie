@@ -7,6 +7,7 @@ import { compileSourceInputs, finalizeSourceInputs, assertSourceInputsClosure } 
 import { assertSourceInputsDocument, isSourceInputsDocument } from '#server/engine/room/records/source-input-validation.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { gameNameEvidence } from '#server/tournament/room-game-names.mjs';
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 
 const scope = { roomId: 'source-room', roomRound: 2, attemptId: 'original-attempt', gameUuid: 'original-game' };
 const raw = { kind: 'legacy_automatic', payload: { scope, field: 'combatReports', value: [{ id: 'original',
@@ -133,8 +134,8 @@ test('accepted board source leaves keep the actual fact reader distinctions, inc
       coordinates: { gameRound: 2 }, sourceState: { ...sourceState, status: 'accepted' },
       reference: { identity: {}, key: {}, evidenceRefs: [], commitment: { eventId: 'real-event', sealId: 'real-seal',
         cursor: 1, roomRev: 0, contextRevision: 0 } } };
-    return recruitBoardFact.read({ id: scope.roomId, meta: { gameNumber: scope.roomRound }, players: players.map(({ playerId }) => ({ id: playerId })),
-      current: { records: { observations: { scope } } }, observationInputs: { scope, diagnostics: [], sourceInputs: [accepted] } }, { gameRound: 2 }).state;
+    return recruitBoardFact.read(buildRoom({ id: scope.roomId, game: scope.roomRound, players: players.map(({ playerId }) => playerId),
+      observations: { scope }, extra: { observationInputs: { scope, diagnostics: [], sourceInputs: [accepted] } } }), { gameRound: 2 }).state;
   };
   const expected = ['known', 'unknown', 'unknown', 'conflict', 'unknown', 'conflict'];
   assert.deepEqual(variants.map(read), expected);
@@ -350,8 +351,8 @@ test('context game names retain original clear, partial and untrimmed measuremen
   assert.deepEqual(saved.payload.inputs, value.inputs); assert.deepEqual(value, before); assert.deepEqual(formal, rawBefore);
   assert.equal(Object.hasOwn(saved.payload.inputs[0].data, 'gameNames'), false);
   assert.equal(saved.payload.inputs[1].data.gameNames, null); assert.deepEqual(saved.payload.inputs[2].data.gameNames, {});
-  const retained = saved.payload.inputs[3].data.gameNames, room = { id: scope.roomId, meta: { gameNumber: scope.roomRound },
-    current: { records: { observations: { scope } } }, observationInputs: { scope, diagnostics: [], sourceInputs: [saved.payload.inputs[3]] } };
+  const retained = saved.payload.inputs[3].data.gameNames, room = buildRoom({ id: scope.roomId, game: scope.roomRound,
+    observations: { scope }, extra: { observationInputs: { scope, diagnostics: [], sourceInputs: [saved.payload.inputs[3]] } } });
   for (const playerId of ['absent', 'empty', 'nameOnly', 'evidenceOnly', 'blank', 'noEvidence']) assert.equal(gameNameEvidence(room, playerId), null);
   assert.deepEqual(gameNameEvidence(room, 'complete'), { gameName: '  original-name  ', evidenceFactId: 'original-evidence' });
   assert.equal(Object.hasOwn(retained.nameOnly, 'evidenceFactId'), false); assert.equal(Object.hasOwn(retained.evidenceOnly, 'gameName'), false);

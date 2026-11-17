@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-08T12:00:00.000Z';
 function setup(animal = 'deer', extra = {}) {
@@ -19,14 +20,14 @@ function setup(animal = 'deer', extra = {}) {
   }
   // A completed synthetic draft is restored through the real immutable boundary;
   // all subsequent declarations use public commands, not injected business state.
-  const saved = engine.serialize(), raw = saved.rooms[room.id]; raw.meta.phase = 'pregame';
+  const saved = engine.serialize(), raw = saved.rooms[room.id]; setStored(raw, 'phase', 'pregame');
   const keys = [animal, 'elephant', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog', 'bear'];
-  raw.players.forEach((player, index) => { raw.current.records.draft.picks[player.id] = keys[index]; player.number = index + 1; });
-  raw.current.records.draft.godAnimalKey = 'turtle'; raw.current.records.draft.godChosenAt = at;
+  stored(raw).players.forEach((player, index) => { stored(raw).draft.picks[player.id] = keys[index]; player.number = index + 1; });
+  stored(raw).draft.godAnimalKey = 'turtle'; stored(raw).draft.godChosenAt = at;
   engine.restore(saved);
   return { engine, judge, room, players, act, derives: () => derives, raw: () => engine.getPrivateRoom(room.id) };
 }
-const ids = f => f.raw().players.map(player => player.id);
+const ids = f => stored(f.raw()).players.map(player => player.id);
 
 test('legal player declaration is automatically approved exactly once without manual review, facts, or synthetic receipts', () => {
   const f = setup(), before = f.raw(), count = f.derives();
@@ -35,12 +36,12 @@ test('legal player declaration is automatically approved exactly once without ma
   const review = declarationReview(raw, use);
   assert.equal(review.status, 'approved'); assert.equal(review.reviewAuthority, 'system'); assert.equal(review.approvedAt, at); assert.equal(Object.hasOwn(review, 'autoAccepted'), false); assert.equal(use.payload.targetId, ids(f)[1]);
   assert.equal(review.judgeUpdates[0].kind, 'automatic_acceptance'); assert.equal(review.judgeUpdates[0].recordedBy.role, 'system');
-  assert.equal(f.derives() - count, 1); assert.deepEqual(raw.current.records.facts.entries, before.current.records.facts.entries);
-  assert.deepEqual(raw.current.records.receipts.notificationConfirmations, before.current.records.receipts.notificationConfirmations);
-  assert.deepEqual(raw.current.records.receipts.executionConfirmations, before.current.records.receipts.executionConfirmations);
+  assert.equal(f.derives() - count, 1); assert.deepEqual(stored(raw).facts.entries, stored(before).facts.entries);
+  assert.deepEqual(stored(raw).receipts.notificationConfirmations, stored(before).receipts.notificationConfirmations);
+  assert.deepEqual(stored(raw).receipts.executionConfirmations, stored(before).receipts.executionConfirmations);
   assert.equal(Object.hasOwn(use, 'targetIds'), false); assert.equal(Object.hasOwn(use, 'summary'), false);
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
-  assert.equal(f.raw().current.records.decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
+  assert.equal(stored(f.raw()).decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
   assert.equal(dto.current.skills[0].id, use.id);
   assert.equal(dto.current.skills[0].autoAccepted, true);
   assert.equal(Object.hasOwn(dto.current.skills[0], 'reviewAuthority'), false);
@@ -50,7 +51,7 @@ test('pending revision writes its first canonical approval time; later human sup
   let now = at;
   const f = setup('deer', { now: () => now });
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
-  const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.records.decisions.declarationReviews[0];
+  const saved = f.engine.serialize(), pending = stored(saved.rooms[f.room.id]).decisions.declarationReviews[0];
   pending.status = 'pending';
   delete pending.reviewAuthority; delete pending.approvedAt; delete pending.resolvedAt;
   f.engine.restore(saved);
@@ -85,7 +86,7 @@ test('public declaration DTO derives only the compatibility automatic flag and n
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
   for (const authority of ['human', 'system']) {
     const saved = f.engine.serialize();
-    saved.rooms[f.room.id].current.records.decisions.declarationReviews[0].reviewAuthority = authority;
+    stored(saved.rooms[f.room.id]).decisions.declarationReviews[0].reviewAuthority = authority;
     f.engine.restore(saved);
     const before = f.engine.serialize();
     for (const viewer of [null, f.players[0].token, f.players[1].token, f.judge.token]) {
@@ -111,16 +112,16 @@ test('passive requests, forged player/God ownership and browser resolve capabili
 
 test('God owner submits only chosen ability; prebinding declaration remains original until facts later bind it', () => {
   const f = setup(), state = f.engine.serialize();
-  state.rooms[f.room.id].current.records.draft.godAnimalKey = 'mouse'; f.engine.restore(state);
+  stored(state.rooms[f.room.id]).draft.godAnimalKey = 'mouse'; f.engine.restore(state);
   f.act(f.judge, 'request_god_skill', { payload: { targetId: ids(f)[2] } });
-  const use = declarationUses(f.raw())[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, f.raw().roster.god.id);
+  const use = declarationUses(f.raw())[0]; assert.equal(use.actorType, 'god'); assert.equal(use.ownerId, stored(f.raw()).god.id);
   assert.equal(use.playerId, null); assert.equal(use.beforeBinding, true); assert.equal(declarationReview(f.raw(), use).status, 'approved');
-  assert.equal(f.raw().current.god.boundPlayerId, null); assert.deepEqual(f.raw().current.records.facts.entries ?? [], []);
+  assert.equal(stored(f.raw()).binding.boundPlayerId, null); assert.deepEqual(stored(f.raw()).facts.entries ?? [], []);
 });
 
 test('copy approval grants an independent active use; withdrawing copy retires its dependent records but never synthesizes a passive', () => {
   const f = setup('parrot'), state = f.engine.serialize();
-  state.rooms[f.room.id].current.records.draft.picks[ids(f)[1]] = 'deer'; f.engine.restore(state);
+  stored(state.rooms[f.room.id]).draft.picks[ids(f)[1]] = 'deer'; f.engine.restore(state);
   f.act(f.players[0], 'request_skill', { payload: { mode: 'copy', targetId: ids(f)[1] } });
   const copy = declarationUses(f.raw())[0]; assert.equal(copy.kind, 'copy'); assert.equal(declarationReview(f.raw(), copy).status, 'approved');
   f.act(f.players[0], 'request_skill', { payload: { mode: 'use', copiedAnimalKey: 'deer', targetId: ids(f)[2] } });
@@ -177,7 +178,7 @@ test('unchanged resolve and automatic acceptance do not advance declaration vers
   const unchanged = declarationUses(f.raw())[0];
   assert.equal(unchanged.revision, original.revision); assert.equal(declarationReview(f.raw(), unchanged).evidenceRevision, originalReview.evidenceRevision);
   assert.deepEqual(declarationReview(f.raw(), unchanged).judgeUpdates.slice(0, originalReview.judgeUpdates.length), originalReview.judgeUpdates);
-  const saved = f.engine.serialize(), pending = saved.rooms[f.room.id].current.records.decisions.declarationReviews[0]; pending.status = 'pending';
+  const saved = f.engine.serialize(), pending = stored(saved.rooms[f.room.id]).decisions.declarationReviews[0]; pending.status = 'pending';
   f.engine.restore(saved);
   assert.equal(f.engine.acceptFormalDeclarations(f.room.id).actions.length, 1);
   const accepted = declarationUses(f.raw())[0];
@@ -193,26 +194,26 @@ test('start_game validates exact missing declarations and audits actual non-use 
   assert.deepEqual(f.engine.serialize(), before);
   const count = f.derives(), dto = f.act(f.judge, 'start_game', { skipPregamePlayerIds: [ids(f)[0]] });
   assert.equal(dto.phase, 'playing'); assert.equal(f.derives() - count, 2);
-  assert.deepEqual(f.raw().current.records.decisions.declarationReviews, []);
-  const audits = Object.values(f.raw().current.records.decisions.declarationWaivers); assert.equal(audits.length, 1);
+  assert.deepEqual(stored(f.raw()).decisions.declarationReviews, []);
+  const audits = Object.values(stored(f.raw()).decisions.declarationWaivers); assert.equal(audits.length, 1);
   assert.deepEqual(audits[0].playerIds, [ids(f)[0]]);
-  assert.ok(Object.values(f.raw().current.obligations).every(row => row.receipts.length === 0));
+  assert.ok(Object.values(stored(f.raw()).live.obligations).every(row => row.receipts.length === 0));
 });
 
 test('declaration skips never waive real notification acknowledgement obligations or fabricate passive requests', () => {
   const f = setup('pangolin'), before = f.engine.serialize();
-  const acknowledgement = Object.values(f.raw().current.obligations).filter(row => row.kind === 'acknowledge'
+  const acknowledgement = Object.values(stored(f.raw()).live.obligations).filter(row => row.kind === 'acknowledge'
     && row.blocks.includes('pregame->playing') && row.state === 'open');
   assert.ok(acknowledgement.length > 0, 'the real passive rule generated pregame recipient work');
   assert.throws(() => f.act(f.judge, 'start_game', { skipPregamePlayerIds: [] }), { status: 409 });
-  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(f.raw().current.records.decisions.declarationReviews, []);
+  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(stored(f.raw()).decisions.declarationReviews, []);
 });
 
 test('pending input can be revalidated by private server method without a human approval prerequisite', () => {
   const f = setup();
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
   const saved = f.engine.serialize();
-  saved.rooms[f.room.id].current.records.decisions.declarationReviews[0].status = 'pending';
+  stored(saved.rooms[f.room.id]).decisions.declarationReviews[0].status = 'pending';
   f.engine.restore(saved);
   const result = f.engine.acceptFormalDeclarations(f.room.id);
   assert.equal(result.actions.length, 1); assert.deepEqual(result.waiting, []);
@@ -249,14 +250,14 @@ test('empty-schema declaration: only the empty payload is accepted; activate and
 });
 
 test('koi activation records one server lock and publishes the same roll without storing a dice copy in skills', () => {
-  const f = setup('koi'), saved = f.engine.serialize(); saved.rooms[f.room.id].meta.phase = 'postgame'; f.engine.restore(saved);
+  const f = setup('koi'), saved = f.engine.serialize(); setStored(saved.rooms[f.room.id], 'phase', 'postgame'); f.engine.restore(saved);
   const operationId = 'pregame-koi-operation-0001';
   f.act(f.players[0], 'request_skill', { payload: {}, operationId });
   const raw = f.raw(), own = f.engine.getRoom(f.room.id, f.players[0].token), anonymous = f.engine.getRoom(f.room.id);
-  const roll = raw.current.records.declarations.diceRolls[0];
+  const roll = stored(raw).declarations.diceRolls[0];
   assert.equal(roll.useId, declarationUses(raw)[0].id); assert.equal(roll.id, operationId);
   assert.deepEqual(roll.dice, [1, 1]);
-  assert.equal(raw.current.records.receipts.declarationReceipts.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
+  assert.equal(stored(raw).receipts.declarationReceipts.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
   assert.equal(declarationUses(raw)[0].koiRoll, undefined); assert.equal(declarationUses(raw)[0].payload.dice, undefined);
   assert.deepEqual(own.current.skills[0].koiRoll.dice, roll.dice);
   assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);

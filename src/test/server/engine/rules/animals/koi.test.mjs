@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -62,7 +63,7 @@ test('koi 好运来: every locked pair → signed exact half or double-maximum r
 
 test('koi 好运来: canonical room dice → read adapter supplies the operation-bound server lock for replay', () => {
   const saved = base().request('A', {}, { id: 'recorded-roll', stage: 'post' }).productRoom();
-  const roll = saved.current.records.declarations.diceRolls.find(row => row.useId === 'recorded-roll');
+  const roll = stored(saved).declarations.diceRolls.find(row => row.useId === 'recorded-roll');
   assert.equal(roll.authority, 'server'); assert.deepEqual(roll.dice, [6, 6]);
   const room = saved;
   const result = deriveScores(ruleSet, room);
@@ -74,7 +75,7 @@ test('koi 好运来: canonical room dice → read adapter supplies the operation
 test('koi 好运来: immutable saved server roll → deriveScores reads the recorded lock and replays exactly', () => {
   // The accepted production request records the lock; score reads must not draw or mutate it.
   const saved = base().request('A', {}, { id: 'saved-roll', stage: 'post' }).productRoom();
-  const roll = saved.current.records.declarations.diceRolls.find(row => row.useId === 'saved-roll');
+  const roll = stored(saved).declarations.diceRolls.find(row => row.useId === 'saved-roll');
   assert.equal(roll.authority, 'server'); assert.deepEqual(roll.dice, [6, 6]);
   const room = saved;
   const before = structuredClone(room), first = deriveScores(ruleSet, room), replay = deriveScores(ruleSet, room);
@@ -95,7 +96,7 @@ for (const source of ['native', 'copy', 'god']) {
     assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 11, `koi/${source} final score`);
     const use = declarationUses(s.input).find(row => row.id === 'use:koi');
-    assert.deepEqual(s.input.current.records.declarations.diceRolls.find(row => row.useId === use.id).dice, [6, 6]);
+    assert.deepEqual(stored(s.input).declarations.diceRolls.find(row => row.useId === use.id).dice, [6, 6]);
     assert.throws(() => s.request(source === 'god' ? 'god' : 'A', source === 'copy' ? { mode: 'use' } : {},
       { id: 'use:koi-again', stage: 'post' }), { status: 409 });
   });

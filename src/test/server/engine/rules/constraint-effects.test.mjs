@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline, recordObligationReceipt } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Module setups declare skills and facts through their production command handlers.
 // Only explicitly named legacy-reader guards corrupt detached old input copies.
@@ -120,7 +121,7 @@ test('goshawk armor: missing fact or corrupt legacy partial map → explicit nee
   s.record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   // Old malformed storage is a read-protection case, not a legal command fixture.
   const input = s.build(RULE_SET), room = structuredClone(input.room);
-  room.current.records.facts.entries.find(row => row.kind === 'armor.initial').value = partial;
+  stored(room).facts.entries.find(row => row.kind === 'armor.initial').value = partial;
   const result = runPipeline({ ...input, room, facts: createProductionFacts(room) });
   assert.ok(result.needs.some(need => need.query.kind === 'goshawk.armor'));
   assert.equal(effects(result, 'goshawk').length, 0);

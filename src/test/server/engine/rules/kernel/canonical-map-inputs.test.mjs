@@ -8,12 +8,7 @@ import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 
 const prototypeIds = ['__proto__', 'constructor', 'toString', 'hasOwnProperty',
   'valueOf', 'toLocaleString', 'isPrototypeOf', 'propertyIsEnumerable'];
@@ -33,19 +28,15 @@ const rules = createRuleSet([chooser, deer, copier]);
 const confirmation = () => ({ animalKey: 'elephant', actorType: 'player', options: ['deer'],
   chosenAnimalKey: 'deer', status: 'confirmed' });
 function room(ids, picks = {}, abilitySelections = {}) {
-  return { id: 'canonical-maps', games: [], meta: { phase: 'pregame', gameNumber: 1,  settings: {} },
-    players: ids.map(id => ({ id })), current: { records: {
-      draft: { ...createDraftRecords(), picks, abilitySelections }, declarations: createDeclarationRecords(),
-      facts: createFactRecords(), decisions: createDecisionRecords(), receipts: createReceiptRecords(),
-      observations: createObservationRecords(),
-    }, god: {} } };
+  return buildRoom({ id: 'canonical-maps', phase: 'pregame', settings: {}, players: ids,
+    draft: { picks, abilitySelections } });
 }
 const ownMap = entries => Object.fromEntries(entries);
 
 for (const id of prototypeIds) {
   test(`empty ordinary draft maps: ${id} does not create a choice, selection or grant`, () => {
     const input = room([id]), before = structuredClone(input);
-    assert.equal(Object.getPrototypeOf(input.current.records.draft.picks), Object.prototype);
+    assert.equal(Object.getPrototypeOf(stored(input).draft.picks), Object.prototype);
     assert.equal(draftPick(input, id), undefined);
     assert.equal(selectionRecord(input, id), null);
     assert.equal(resolveSelectedAbility(input, { playerId: id }, rules), null);
@@ -60,8 +51,8 @@ for (const id of prototypeIds) {
   test(`own ordinary draft key: ${id} retains its real choice through immutable()`, () => {
     const input = room([id], ownMap([[id, 'deer']])), before = structuredClone(input);
     const view = immutable(input);
-    assert.equal(Object.hasOwn(view.current.records.draft.picks, id), true);
-    assert.equal(Object.getPrototypeOf(view.current.records.draft.picks), Object.prototype);
+    assert.equal(Object.hasOwn(stored(view).draft.picks, id), true);
+    assert.equal(Object.getPrototypeOf(stored(view).draft.picks), Object.prototype);
     assert.equal(draftPick(view, id), 'deer');
     assert.equal(resolveSelectedAbility(view, { playerId: id }, rules), 'deer');
     const grants = deriveGrants(view, rules);
@@ -71,7 +62,7 @@ for (const id of prototypeIds) {
     assert.equal(grants[0].selectedAnimalKey, 'deer');
     assert.equal(validateDeclaration(rules, view, { playerId: id, payload: {} }).animalKey, 'deer');
     assert.deepEqual(input, before);
-    assert.equal(Object.isFrozen(input.current.records.draft.picks), false);
+    assert.equal(Object.isFrozen(stored(input).draft.picks), false);
   });
 
   test(`ability selection: ${id} requires an own confirmation, with no synthetic use`, () => {
@@ -90,8 +81,8 @@ for (const id of prototypeIds) {
     assert.equal(resolveSelectedAbility(view, { playerId: id }, rules), 'deer');
     assert.equal(deriveGrants(view, rules)[0].animalKey, 'deer');
     assert.equal(validateDeclaration(rules, view, { playerId: id, payload: {} }).selectedAnimalKey, 'elephant');
-    assert.deepEqual(confirmed.current.records.declarations.uses, []);
-    assert.deepEqual(confirmed.current.records.decisions.declarationReviews, []);
+    assert.deepEqual(stored(confirmed).declarations.uses, []);
+    assert.deepEqual(stored(confirmed).decisions.declarationReviews, []);
     assert.deepEqual(confirmed, snapshot);
   });
 
@@ -145,21 +136,21 @@ test('own missing/null/empty values are not defaulted or borrowed from the proto
 });
 
 test('draft -> pregame requires eight own choices even when all player names are prototype keys', () => {
-  const input = room(prototypeIds); input.meta.phase = 'pick';
+  const input = room(prototypeIds); setStored(input, 'phase', 'pick');
   const before = structuredClone(input), state = { obligationState: {} };
   const blocked = canAdvance(input, state, 'draft', 'pregame');
   assert.equal(blocked.ok, false);
   assert.deepEqual(blocked.blockers.map(row => row.code), ['roster']);
   assert.deepEqual(input, before);
   const partial = room(prototypeIds, ownMap(prototypeIds.slice(0, -1).map(id => [id, 'deer'])));
-  partial.meta.phase = 'pick';
+  setStored(partial, 'phase', 'pick');
   assert.equal(canAdvance(partial, state, 'draft', 'pregame').ok, false);
   const complete = room(prototypeIds, ownMap(prototypeIds.map(id => [id, 'deer'])));
-  complete.meta.phase = 'pick';
+  setStored(complete, 'phase', 'pick');
   const snapshot = structuredClone(complete);
   assert.equal(canAdvance(immutable(complete), state, 'draft', 'pregame').ok, true);
   assert.deepEqual(complete, snapshot);
-  complete.current.records.draft.picks.constructor = null;
+  stored(complete).draft.picks.constructor = null;
   assert.equal(canAdvance(complete, state, 'draft', 'pregame').ok, false);
 });
 

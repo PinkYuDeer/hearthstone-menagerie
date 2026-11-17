@@ -1,5 +1,3 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +10,7 @@ import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootst
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-06T12:00:00.000Z';
@@ -33,14 +32,14 @@ function history(origin = 'copy') {
   if (origin === 'god-copy') b.copy('god', 'C', { id: 'saved-copy', status: 'approved' });
   const authored = copy(b.productRoom()), god = origin === 'symbiosis' || origin === 'god-copy';
   const trace = [{ playerId: 'A', sourceId: 'B', delta: 0, attemptedDelta: -1, turtleAdjusted: true, actorType: 'player', effectRound: 9 }];
-  const round = { ...authored.current, number: 1, confirmedAt: at,
+  const round = { ...stored(authored).live, number: 1, confirmedAt: at,
     results: ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: bases[index], skillScore: 0,
       adjustment: 0, penaltyScore: 0, finalScore: bases[index], trace: playerId === 'A' ? copy(trace) : [] })),
-    skillTrace: trace, records: { ...authored.current.records, decisions: { ...authored.current.records.decisions,
+    skillTrace: trace, records: { ...stored(authored).records, decisions: { ...stored(authored).decisions,
       referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }] } },
-    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: authored.current.records.draft.godAnimalKey,
+    ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: stored(authored).draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
-  const room = { id: authored.id, meta: { phase: 'settlement', title: 'synthetic history', gameNumber: 2 }, players: ids.map(id => ({ id, name: playerName(id) })), roster: { god: { id: 'god-seat', name: 'God#1234' } }, games: [round] };
+  const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round] });
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }
 const archivedRoom = engine => Object.values(engine.rooms)[0];
@@ -73,7 +72,7 @@ test('consumer account/animal stats: native/copy/symbiosis ownership stays separ
 
 test('consumer stats: bad copy target or pregrant God protection stays unknown without losing recorded score samples', () => {
   for (const origin of ['copy', 'symbiosis', 'god-copy']) {
-    const engine = history(origin), room = archivedRoom(engine), round = room.games[0];
+    const engine = history(origin), room = archivedRoom(engine), round = stored(room).games[0];
     if (origin === 'copy') round.records.declarations.uses.find(use => use.id === 'saved-copy').payload.targetId = 'D';
     else round.skillTrace[0].effectRound = 8;
     const before = copy(room), account = accountStats(engine, playerName('A'));
@@ -88,14 +87,14 @@ test('consumer stats: bad copy target or pregrant God protection stays unknown w
 });
 
 test('consumer unbound God: archived scoped manual early terminal → known zero; conflicting proof → unknown, never live-derived score', () => {
-  const engine = history('symbiosis'), room = archivedRoom(engine), round = room.games[0];
+  const engine = history('symbiosis'), room = archivedRoom(engine), round = stored(room).games[0];
   round.skillTrace = []; round.results[0].trace = [];
   round.god.boundPlayerId = null; round.godResult.boundPlayerId = null; round.godResult.trace = [];
   round.records.facts.eliminationRounds = { B: 10 };
   round.records.observations = { scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, attempt: { id: 'saved-attempt' } };
   round.records.facts.entries = [{ id: 'saved-terminal', kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 5 }, status: 'accepted',
     scope: { roomId: room.id, roomRound: 1, attemptId: 'saved-attempt', gameUuid: null }, history: [] }];
-  room.current = { records: { decisions: createDecisionRecords(), facts: createFactRecords(), observations: { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } } } };
+  stored(room).records.observations = { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, attempt: { id: 'LIVE' } };
   room.observationInputs = { scope: { roomId: room.id, roomRound: 1, attemptId: 'LIVE', gameUuid: 'LIVE' }, formal: { roomRound: 1, gameUuid: 'LIVE' } };
   const before = copy(room), known = accountStats(engine, 'God#1234');
   assert.equal(known.roleSummaries.god.skillImpact.samples, 1);
@@ -106,7 +105,7 @@ test('consumer unbound God: archived scoped manual early terminal → known zero
 });
 
 test('consumer unknown role/history: invalid IDs preserve boundary results, missing versions stay unversioned', () => {
-  const engine = history('native'), room = archivedRoom(engine), round = room.games[0];
+  const engine = history('native'), room = archivedRoom(engine), round = stored(room).games[0];
   delete round.records.draft.rulesVersion;
   assert.equal(animalStats(engine, 'turtle').unversioned.selections, 1);
   for (const value of [0, 1, 'unknown', 'god']) assert.throws(() => animalStats(engine, value), RangeError);

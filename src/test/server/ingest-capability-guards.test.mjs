@@ -6,6 +6,7 @@ import { INGEST_CAPABILITY_COMMANDS } from '#server/engine/room/authority.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Retired 2026-11-10 by user ruling: one sealed upload is one reconcile_rules command and one derivation.
 const RETIRED_INGEST_KINDS = ['facts', 'pangolin', 'tavern_upgrade', 'opening', 'settlement', 'coin_cap', 'hawk', 'lion', 'combat'];
@@ -31,5 +32,5 @@ test('G26 采集只有 companion 与 reconcile 两种能力；已删除的分领
   // The same sealed upload through the remaining entry is admitted with exactly one derivation.
   assert.deepEqual(engine.reconcileRules('room', snapshot), { changed: true });
   assert.equal(calls - restored, 1);
-  assert.equal(engine.storedRoom('room').current.records.observations.admissions.at(-1).kind, 'reconcile');
+  assert.equal(stored(engine.storedRoom('room')).observations.admissions.at(-1).kind, 'reconcile');
 });

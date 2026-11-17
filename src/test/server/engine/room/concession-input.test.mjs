@@ -7,6 +7,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createGameplayAchievementReader } from '#server/achievements/gameplay-achievements.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 test('concession registered input: judge-only bool correction survives real archive and remains achievement-scoped', () => {
   // Keep the real Rooster registration and scoring, omitting unrelated Ren work
@@ -14,8 +15,8 @@ test('concession registered input: judge-only bool correction survives real arch
   const definition = { ...rooster, execution: undefined, coverageRequests: undefined,
     emit(activation, ctx) { const result = rooster.emit(activation, ctx); return { effects: result.effects, needs: [] }; } };
   const ruleSet = createRuleSet([definition], { facts: FACT_DEFINITIONS });
-  const input = room({ phase: 'settlement' }); input.meta.plannedGames = 1;
-  input.current.records.draft.picks = { H: 'rooster' };
+  const input = room({ phase: 'settlement' }); setStored(input, 'plannedGames', 1);
+  stored(input).draft.picks = { H: 'rooster' };
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `rank:${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   physicalFact(input, 'eliminationRound', { playerId: 'H' }, { gameRound: 10 });
@@ -31,16 +32,16 @@ test('concession registered input: judge-only bool correction survives real arch
   assert.throws(() => action({ participant: { kind: 'player', id: 'A' } }), { status: 403 });
   assert.deepEqual(engine.serialize(), before);
   action(); action({ payload: { conceded: false } });
-  const rows = engine.getPrivateRoom('room').current.records.facts.abilityInputs;
+  const rows = stored(engine.getPrivateRoom('room')).facts.abilityInputs;
   assert.equal(rows.length, 2); assert.equal(rows[1].supersedesId, rows[0].id);
   assert.equal(rows[0].payload.conceded, true); assert.equal(rows[1].payload.conceded, false);
   engine.action('room', 'judge', { type: 'confirm_settlement', revision: engine.roomRevision('room') });
-  const finished = engine.getPrivateRoom('room'); assert.equal(finished.meta.phase, 'finished');
-  assert.equal(finished.games[0].records.facts.abilityInputs.length, 2);
+  const finished = engine.getPrivateRoom('room'); assert.equal(stored(finished).phase, 'finished');
+  assert.equal(stored(finished).games[0].records.facts.abilityInputs.length, 2);
   const reader = createGameplayAchievementReader({ animals: [rooster] });
   assert.deepEqual(reader.events(finished).filter(row => row.id === 'eight_sided_dust').map(row => row.name), ['H']);
-  const conceded = structuredClone(finished); conceded.games[0].records.facts.abilityInputs.pop();
+  const conceded = structuredClone(finished); stored(conceded).games[0].records.facts.abilityInputs.pop();
   assert.deepEqual(reader.events(conceded).filter(row => row.id === 'eight_sided_dust'), []);
   const restored = new RoomEngine(engine.serialize(), options);
-  assert.equal(restored.getPrivateRoom('room').games[0].records.facts.abilityInputs.length, 2);
+  assert.equal(stored(restored.getPrivateRoom('room')).games[0].records.facts.abilityInputs.length, 2);
 });

@@ -1,9 +1,6 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
@@ -30,12 +27,13 @@ function savedAnchor(animalKey, review = {}, execution = null) {
   return { declaration: null, review: { id: 'use', status: 'approved', reviewAuthority: 'human',
     abilityRef: { playerId: 'player', ownerId: 'player', actorType: 'player', animalKey }, ...review }, execution: execution ? { id: review.id ?? 'use', ...execution } : null };
 }
-function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, automatic = {}, ...current } = {}) {
-  return observationInputRoom({ id: 'room', meta: { gameNumber: 1 }, players: ['player', 'target', 'other'].map(id => ({ id })),
-    current: { records: { decisions: { ...createDecisionRecords(), ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, draft: { ...createDraftRecords({ rulesVersion: '1013' }), picks, abilitySelections },
-      declarations: { ...createDeclarationRecords(), uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
-      facts: { ...createFactRecords(), ...factInputs }, receipts: { ...createReceiptRecords(), declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) } },
-      ...(submissions.some(row => row.cache) ? { skills: submissions.flatMap(row => row.cache ? [row.cache] : []) } : {}), ...current } }, { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
+const playerIds = ['player', 'target', 'other'];
+function savedRoom(submissions = [], { picks = {}, abilitySelections = {}, diceRolls = [], factInputs = {}, decisionInputs = {}, automatic = {}, binding, ...live } = {}) {
+  return observationInputRoom(buildRoom({ id: 'room', game: 1, players: playerIds,
+    decisions: { ...decisionInputs, declarationReviews: submissions.map(row => row.review) }, rulesVersion: '1013', draft: { picks, abilitySelections },
+    declarations: { uses: submissions.flatMap(row => row.declaration ? [row.declaration] : []), diceRolls },
+    facts: factInputs, receipts: { declarationReceipts: submissions.flatMap(row => row.execution ? [row.execution] : []) }, binding,
+    live: { ...(submissions.some(row => row.cache) ? { skills: submissions.flatMap(row => row.cache ? [row.cache] : []) } : {}), ...live } }), { scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null }, automatic });
 }
 function freeze(value) {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -47,7 +45,7 @@ function freeze(value) {
 
 test('checklist 1.6: empty persisted leaves → no declarations, links or invented adjudications', () => {
   const room = savedRoom(), result = derive(RULE_SET, room);
-  assert.deepEqual(result.records, room.current.records);
+  assert.deepEqual(result.records, stored(room).records);
   assert.deepEqual(result.links, { links: [], abilityReferences: [], diagnostics: [] });
   assert.deepEqual(result.records.decisions.declarationReviews, []);
 });
@@ -133,7 +131,7 @@ test('panda/checklist 1.6: explicit empty human ruling remains original J and or
   assert.deepEqual(result.records.declarations.uses, []);
   assert.deepEqual(result.observations.registrations[0].input.overrides, []);
   assert.deepEqual(result.observations.registrations[0].input.simultaneousPlayerIds, ['target']);
-  assert.deepEqual(declarationReview(room, 'use'), before.current.records.decisions.declarationReviews[0]);
+  assert.deepEqual(declarationReview(room, 'use'), stored(before).decisions.declarationReviews[0]);
   assert.deepEqual(result.records.decisions.declarationReviews[0].judgeUpdates, request.review.judgeUpdates);
   assert.deepEqual(room, before);
 });
@@ -153,7 +151,7 @@ test('parrot/checklist 1.6: withdrawn copied use and later grant → historical 
 
 test('symbiosis/checklist 1.6: before-binding declaration retains God ownership and unknown subject', () => {
   const use = savedUse('mouse', { actorType: 'god', ownerId: 'god', playerId: null, beforeBinding: true, payload: { targetId: 'target' } });
-  const { use: original, identity } = derive(RULE_SET, savedRoom([use], { god: { boundPlayerId: null } })).links.links[0];
+  const { use: original, identity } = derive(RULE_SET, savedRoom([use], { binding: { boundPlayerId: null } })).links.links[0];
   assert.equal(identity.ownerId, 'god');
   assert.equal(identity.subjectId, null);
   assert.equal(identity.instanceId, instanceIdFor('symbiosis', 'god', 'mouse'));
@@ -204,8 +202,8 @@ test('rabbit/checklist 1.6: original receipts retain actor ownership, never synt
     judgeNotificationConfirmation: { confirmedAt: at, confirmedBy: { role: 'player', playerId: 'player' }, missingPlayerIds: ['other'] } } },
   { collaboration: { acknowledgedPlayerIds: ['player', 'missing'], completedPlayerIds: ['target', 'missing'], acknowledgedAt: at, completedAt: at, receiptWindow: { state: 'active' } } });
   const room = savedRoom([use]), before = structuredClone(room), result = derive(RULE_SET, room), receipt = declarationReceipt(room, 'use');
-  assert.deepEqual(result.records.receipts.declarationReceipts, before.current.records.receipts.declarationReceipts);
-  assert.deepEqual(receipt, before.current.records.receipts.declarationReceipts[0]);
+  assert.deepEqual(result.records.receipts.declarationReceipts, stored(before).receipts.declarationReceipts);
+  assert.deepEqual(receipt, stored(before).receipts.declarationReceipts[0]);
   assert.deepEqual(receipt.collaboration.acknowledgements.map(row => [row.playerId, row.automatic]), [['player', true], ['target', undefined]]);
   assert.equal(receipt.collaboration.completions[0].completedBy.role, 'judge');
   assert.equal(receipt.collaboration.judgeNotificationConfirmation.confirmedBy.role, 'player');
@@ -222,7 +220,7 @@ test('rabbit/checklist 1.6: retired collaboration and original evidence revision
   assert.deepEqual(review.judgeUpdates, use.review.judgeUpdates);
   assert.deepEqual(result.records.decisions.declarationReviews[0], review);
   assert.deepEqual(result.records.receipts.declarationReceipts[0], receipt);
-  assert.deepEqual(receipt.replies, before.current.records.receipts.declarationReceipts[0].replies);
+  assert.deepEqual(receipt.replies, stored(before).receipts.declarationReceipts[0].replies);
   assert.equal(receipt.replies[0].evidenceRevision, 1);
   assert.equal(Object.hasOwn(receipt, 'collaboration'), false);
   assert.deepEqual(room, before);
@@ -261,7 +259,7 @@ test('checklist 1.6: human rulings and companion conclusions stay readable in th
   });
   const source = room.observationInputs.sourceInputs.find(row => row.kind === 'execution-assessment');
   assert.deepEqual(source.origin, typed.payload.inputs[0].origin);
-  const before = structuredClone(room), result = derive(RULE_SET, room), original = before.current.records.decisions;
+  const before = structuredClone(room), result = derive(RULE_SET, room), original = stored(before).decisions;
   assert.deepEqual(result.records.decisions, original);
   assert.deepEqual(decisionRecords(room).ruleHistory, original.ruleHistory);
   assert.deepEqual(decisionRecords(room).observationReviews, original.observationReviews);
@@ -271,7 +269,7 @@ test('checklist 1.6: human rulings and companion conclusions stay readable in th
   assert.equal(rows[0].decision, decisionRecords(room).observationReviews.formalExecutionEvidence[0]);
   assert.equal(rows[1].source, source);
   assert.deepEqual(sourceValue(room, { source: sourceReference, path: ['payload', 'value'] }), automatic);
-  assert.ok(room.current.records.observations.sources.some(reference => reference.documentHash === sourceReference.documentHash));
+  assert.ok(stored(room).observations.sources.some(reference => reference.documentHash === sourceReference.documentHash));
   assert.deepEqual(typed.payload.owner, { kind: 'conversion' });
   assert.deepEqual(typed.payload.legacySources, [sourceReference]);
   assert.deepEqual(typed.payload.originals, [sourceReference]);
@@ -287,7 +285,7 @@ test('checklist 1.6: frozen originals → deterministic detached immutable canon
   const before = structuredClone(room), result = derive(RULE_SET, room);
   assert.deepEqual(derive(RULE_SET, room).records, result.records);
   assert.deepEqual(derive(RULE_SET, room).links, result.links);
-  assert.notEqual(result.records, room.current.records);
+  assert.notEqual(result.records, stored(room).records);
   assert.throws(() => result.links.links[0].use.payload.targetIds.push('new'), TypeError);
   assert.throws(() => { result.records.decisions.executionPenaltyReviews[0].reviews[0].active = true; }, TypeError);
   assert.deepEqual(room, before);
@@ -303,7 +301,7 @@ test('selection identity: confirmed direct form is native; copied use retains ex
   const animals = localSelectionAnimals(), ruleSet = { ...RULE_SET, animals };
   const native = savedUse('elephant', { playerId: 'A', payload: { targetId: 'C' } }, { status: 'approved', reviewAuthority: 'human' });
   const room = savedRoom([native], { picks: { A: 'elephant' }, abilitySelections: { A: selectedRecord('deer') } });
-  room.players = ['A', 'B', 'C'].map(id => ({ id }));
+  setStored(room, 'players', ['A', 'B', 'C'].map(id => ({ id })));
   const before = structuredClone(room), direct = derive(ruleSet, room).links.links[0].identity;
   assert.equal(direct.animalKey, 'deer');
   assert.equal(direct.origin, 'native');
@@ -313,7 +311,7 @@ test('selection identity: confirmed direct form is native; copied use retains ex
   const grant = savedUse('elephant', { id: 'selected-copy', playerId: 'A', kind: 'copy', payload: { targetId: 'B', copiedAnimalKey: 'deer' } }, { status: 'approved', reviewAuthority: 'human' });
   const copied = savedUse('elephant', { id: 'selected-use', playerId: 'A', sourceUseId: 'selected-copy', payload: { targetId: 'C' } }, { status: 'approved', reviewAuthority: 'human' });
   const copyRoom = savedRoom([grant, copied], { picks: { A: 'elephant', B: 'elephant' }, abilitySelections: { A: selectedRecord('parrot'), B: selectedRecord('deer') } });
-  copyRoom.players = ['A', 'B', 'C'].map(id => ({ id }));
+  setStored(copyRoom, 'players', ['A', 'B', 'C'].map(id => ({ id })));
   const result = derive(ruleSet, copyRoom).links.links;
   assert.deepEqual(result[0].use.payload, { targetId: 'B', copiedAnimalKey: 'deer' });
   assert.equal(result[1].identity.animalKey, 'deer');
@@ -325,17 +323,17 @@ test('selection identity: confirmed direct form is native; copied use retains ex
 test('selection identity: pending or missing explicit form stays unresolved without registry fallback or dropping raw S', () => {
   const animals = localSelectionAnimals();
   const input = savedRoom([savedUse('elephant', { playerId: 'A', payload: { targetId: 'C' } })], { picks: { A: 'elephant' }, abilitySelections: { A: { ...selectedRecord('deer'), status: 'pending' } } });
-  input.players = ['A', 'B', 'C'].map(id => ({ id }));
+  setStored(input, 'players', ['A', 'B', 'C'].map(id => ({ id })));
   const rejected = (value, definitions) => {
     const result = derive({ ...RULE_SET, animals: definitions }, value);
     assert.equal(result.links.links.length, 1);
-    assert.deepEqual(result.links.links[0].use, value.current.records.declarations.uses[0]);
+    assert.deepEqual(result.links.links[0].use, stored(value).declarations.uses[0]);
     assert.equal(result.links.links[0].identity, null);
     assert.deepEqual(result.links.abilityReferences, []);
     assert.deepEqual(result.links.diagnostics, [{ code: 'invalid_use_identity', useId: 'use' }]);
   };
   rejected(input, animals);
-  input.current.records.draft.abilitySelections.A.status = 'confirmed';
+  stored(input).draft.abilitySelections.A.status = 'confirmed';
   rejected(input, [animals[0]]);
   rejected(savedRoom([savedUse('mouse')]), []);
 });
@@ -346,7 +344,7 @@ test('registered ability input: original F audit retains source and supersession
     projection: { yesCount: 100 }, token: 'original-audit-field' };
   const room = freeze(savedRoom([], { factInputs: { abilityInputs: [first, { ...first, id: 'second', payload: { vote: true }, supersedesId: 'first' }] } }));
   const entries = derive(RULE_SET, room).records.facts.abilityInputs;
-  assert.deepEqual(entries, room.current.records.facts.abilityInputs);
+  assert.deepEqual(entries, stored(room).facts.abilityInputs);
   assert.equal(entries.length, 2);
   assert.equal(entries[1].supersedesId, entries[0].id);
   assert.equal(entries[0].payload.vote, false);
@@ -355,5 +353,5 @@ test('registered ability input: original F audit retains source and supersession
   assert.equal(entries[0].instanceId, 'native:player:mouse');
   assert.equal(entries[0].actor.role, 'judge');
   assert.throws(() => { entries[0].payload.vote = true; }, TypeError);
-  assert.equal(room.current.records.facts.abilityInputs[0].payload.vote, false);
+  assert.equal(stored(room).facts.abilityInputs[0].payload.vote, false);
 });

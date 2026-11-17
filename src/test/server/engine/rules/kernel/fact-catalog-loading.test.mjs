@@ -7,6 +7,7 @@ import { factDefinitions } from '#server/engine/rules/fact-definitions.mjs';
 const catalogUrl = import.meta.resolve('#server/engine/rules/facts/catalog.mjs');
 const definitionsUrl = import.meta.resolve('#server/engine/rules/fact-definitions.mjs');
 const automaticUrl = import.meta.resolve('#server/engine/rules/automatic-observations.mjs');
+const roomBuilderUrl = import.meta.resolve('#test/server/support/room-builder.mjs');
 const originalKinds = ['placement.final', 'eliminationRound', 'kill', 'damage', 'battle.result', 'opponent.actual',
   'board.recruitStart', 'armor.initial', 'armor.terminal', 'survival.killable', 'tribe.count', 'tavern.upgrade',
   'tavern.affordability', 'minion.play', 'darkGift.count', 'board.minionCount', 'game.terminal', 'kill.coverage',
@@ -78,13 +79,14 @@ for (const [first, second] of [[automaticUrl, catalogUrl], [catalogUrl, automati
         assert.equal((await import(fact.sourceModule)).default, fact);
       }
       assert.deepEqual([...animals], []);
-      const room = { id: 'empty-catalog', meta: { gameNumber: 1 }, players: [], current: {} };
+      const { buildRoom } = await import(process.argv[6]);
+      const room = buildRoom({ id: 'empty-catalog' });
       const snapshot = { digest: 'empty', contextRevision: 0, sourceWatermarks: {}, sources: [] };
       const pool = extractAutomaticFactPool(room, snapshot);
       assert.deepEqual(pool, { scope: { roomId: 'empty-catalog', roomRound: 1, attemptId: null, gameUuid: null },
         snapshotDigest: 'empty', contextRevision: 0, sourceWatermarks: {}, facts: [] });
       process.stdout.write(JSON.stringify({ kinds: FACT_DEFINITIONS.map(fact => fact.kind), animals: [...animals] }));
-    `, [first, second, definitionsUrl, catalogUrl, automaticUrl]);
+    `, [first, second, definitionsUrl, catalogUrl, automaticUrl, roomBuilderUrl]);
     assert.deepEqual(result, { kinds: originalKinds, animals: [] });
   });
 }

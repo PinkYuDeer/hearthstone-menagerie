@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { projectIngestCompanionContext } from '#server/ingest/integration/ingest-companion-state.mjs';
@@ -30,14 +31,14 @@ function fixture() {
     return definition ? { version: '1013', animal: { ...definition.catalog } } : null;
   } };
   function view(index, overrides = {}) {
-    const room = engine.storedRoom(created.id);
+    const room = stored(engine.storedRoom(created.id));
     const person = room.players.find(player => player.seat === index + 1);
     const account = { id: `companion-account-${index}`, name: players[index].name };
     return projectIngestCompanionContext({ rooms: engine.roomStates(), account, catalog,
       resolution: { webState: { state: 'in_room', roomId: room.id, playerId: person.id } }, ...overrides });
   }
   return { engine, act, players, definitions, view,
-    id: index => engine.storedRoom(created.id).players.find(player => player.seat === index + 1).id,
+    id: index => stored(engine.storedRoom(created.id)).players.find(player => player.seat === index + 1).id,
     room: () => engine.storedRoom(created.id) };
 }
 

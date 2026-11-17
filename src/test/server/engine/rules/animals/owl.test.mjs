@@ -1,3 +1,4 @@
+import { stored, setStored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -50,13 +51,13 @@ const evaluate = (builder, opponents = []) => runPipeline(builder.build(rulesFor
 const effects = result => result.effects.filter(row => row.source.animalKey === 'owl');
 function companionObservations(builder, observations) {
   const room = structuredClone(builder.productRoom()); let sequence = 0;
-  room.players = room.players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' }));
+  setStored(room, 'players', stored(room).players.map((player, index) => ({ ...player, seat: index + 1, membership: 'active' })));
   const engine = new RoomEngine({ rooms: { [room.id]: room } }, {
     ruleSet: rulesFor([bear, turtle, skunk, parrot]), id: () => `owl-companion-${++sequence}`, now: () => builder.at,
   });
   engine.reconcileRules(room.id, createRuleSnapshot({ context: { roomId: room.id,
-    roomRound: room.meta.gameNumber, revision: room.meta.revision, gameUuid: 'owl-observed-game',
-    players: room.players }, sources: [] }));
+    roomRound: stored(room).game, revision: stored(room).revision, gameUuid: 'owl-observed-game',
+    players: stored(room).players }, sources: [] }));
   for (const observation of observations) engine.applyCompanionAction(room.id, observation);
   return engine.getPrivateRoom(room.id);
 }
@@ -118,7 +119,7 @@ test('owl 梦呓: twilight audit plus a known non-triggering battle → every ze
   const before = builder.persisted(), result = evaluate(builder);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(effects(result), []); assert.deepEqual(result.settlement.trace, []);
   assert.deepEqual(builder.persisted(), before);
-  assert.ok(before.current.records.facts.entries.some(row => row.id === 'twilight-audit' && row.status === 'accepted'));
+  assert.ok(stored(before).facts.entries.some(row => row.id === 'twilight-audit' && row.status === 'accepted'));
 });
 
 test('owl 梦呓: nonzero and known zero battles coexist → zero provenance stays until the entire use is zero', () => {
@@ -210,7 +211,7 @@ test('owl 梦呓: custom fractional amounts → full precision and declaration b
 
 test('owl judge facts: invalid battle and terminal corrections leave stored evidence untouched', () => {
   const builder = native(), before = builder.persisted();
-  const record = before.current.records.facts.entries.find(row => row.id === `battle:${boundary + 1}`);
+  const record = stored(before).facts.entries.find(row => row.id === `battle:${boundary + 1}`);
   assert.throws(() => builder.revise(record.id, record.key, { ...record.value, outcome: 'broken' }), /请核对/);
   assert.throws(() => builder.revise('terminal', { kind: 'rules' }, { gameRound: null }), /请核对/);
   assert.deepEqual(builder.persisted(), before);

@@ -6,6 +6,7 @@ import { temporaryRoot } from '#server/paths.mjs';
 import { classify, createResolver, guardFiles, importClosure, importSpecifiers, listTestFiles, parseTap, repositoryRoot, runFiles,
   summarize } from '#scripts/dev/test-timing.mjs';
 import { roomScores } from '#scripts/dev/test-score-hook.mjs';
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 
 async function scratch(t) {
   const root = join(temporaryRoot, 'tmp', 'test-timing-tool');
@@ -62,11 +63,11 @@ test('test timing: every file runs in its own process; a failing file is reporte
 });
 
 test('test score record: generated player ids become seats, god and unknown ids keep first-appearance names, rows sort by player', () => {
-  const room = { meta: { phase: 'settlement', gameNumber: 2 }, players: [{ id: 'p-9f', seat: 2 }, { id: 'p-1a', seat: 1 }],
-    roster: { formerPlayers: [{ id: 'p-old', seat: 3 }] },
+  const room = buildRoom({ phase: 'settlement', game: 2, players: [{ id: 'p-9f', seat: 2 }, { id: 'p-1a', seat: 1 }],
+    formerPlayers: [{ id: 'p-old', seat: 3 }],
     games: [{ results: [{ playerId: 'p-9f', rank: 1, finalScore: 9, note: 'ignored', trace: [] }, { playerId: 'p-1a', rank: 2, finalScore: 7 }],
       godResult: { playerId: 'god-x', rank: 8, finalScore: 1 } }],
-    current: { skillResults: [{ playerId: 'p-old', finalScore: 3 }, { playerId: 'stranger', finalScore: 0 }] }, totals: { 'p-1a': 7, 'p-9f': 9 } };
+    live: { skillResults: [{ playerId: 'p-old', finalScore: 3 }, { playerId: 'stranger', finalScore: 0 }] }, extra: { totals: { 'p-1a': 7, 'p-9f': 9 } } });
   assert.deepEqual(roomScores(room), { phase: 'settlement', roundNumber: 2,
     rounds: [{ results: [{ player: 'seat1', rank: 2, finalScore: 7 }, { player: 'seat2', rank: 1, finalScore: 9 }], god: { player: 'god1', rank: 8, finalScore: 1 } }],
     current: [{ player: 'other2', finalScore: 0 }, { player: 'seat3', finalScore: 3 }], totals: { seat1: 7, seat2: 9 } });

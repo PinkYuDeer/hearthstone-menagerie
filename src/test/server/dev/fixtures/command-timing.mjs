@@ -1,12 +1,8 @@
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 /** Explicit synthetic inputs for the opt-in developer command probe.
  * This fixture never reads a real room, starts a service or measures elapsed time. */
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 
 export const COMMAND_TIMING_ANIMALS = Object.freeze(['elephant', 'pufferfish', 'rooster', 'skunk']);
 export const COMMAND_TIMING_AT = '2026-11-07T12:00:00.000Z';
@@ -16,7 +12,7 @@ const TOKEN = COMMAND_TIMING_TOKEN;
 const IDS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
 function fact(room, id, kind, key, value) {
-  return { id, kind, key, value, scope: { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null },
+  return { id, kind, key, value, scope: { roomId: stored(room).id, roomRound: stored(room).game, attemptId: null },
     status: 'accepted', authority: 'human', version: 1, createdAt: AT, history: [] };
 }
 function use(id, playerId, animalKey, payload = {}, extra = {}) {
@@ -30,50 +26,48 @@ export function commandTimingSpecimen(animalKey, rulesVersion) {
     id === 'A' ? mainDeath : 20 - index]));
   if (animalKey === 'rooster') deaths.H = 10;
   const filler = ['mouse', 'deer', 'weasel', 'monkey', 'viper', 'flamingo', 'owl'];
-  const room = { id: `timing-${animalKey}`,
-    roster: { creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {},
-      judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }] },
-    meta: { phase: 'settlement', gameNumber: 2,  revision: 0, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
-      plannedGames: 3, baseScores: [9, 7, 6, 5, 4, 3, 2, 1], settings: { orderBasis: 'total' }, discardedAttempts: [] },
+  const room = buildRoom({ id: `timing-${animalKey}`,
+    creator: { name: 'Synthetic Judge', sessionToken: TOKEN }, formerPlayers: [], seatHistory: {}, offlineDepartures: {},
+    judges: [{ id: 'J', name: 'Synthetic Judge', joinedAt: AT }],
+    phase: 'settlement', game: 2, title: `Synthetic ${animalKey} baseline`, joinCode: 'ABCDEF', createdAt: AT,
+    plannedGames: 3, settings: { orderBasis: 'total' }, discardedAttempts: [],
     players: IDS.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1,
       sessionToken: `synthetic-player-${id}`, membership: 'active', connected: true, number: index + 1 })),
-    games: [],
-    totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [],
-    current: { records: { receipts: createReceiptRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion }), picks: { A: animalKey,
-        ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } } , facts: { ...createFactRecords(), physicalPlacements: [...rankings], eliminationRounds: deaths, entries: [] }},
-      draftTurnId: null, lockedPickIds: [...IDS],
-      banOrder: [], pickOrder: [...IDS],  rankings,
-
-      god: { boundPlayerId: null, effectStartRound: 1 },
+    extra: { totals: Object.fromEntries(IDS.map(id => [id, 0])), winnerIds: [] },
+    rulesVersion, draft: { picks: { A: animalKey, ...Object.fromEntries(IDS.slice(1).map((id, index) => [id, filler[index]])) } },
+    facts: { physicalPlacements: [...rankings], eliminationRounds: deaths, entries: [] },
+    binding: { boundPlayerId: null, effectStartRound: 1 },
+    live: { draftTurnId: null, lockedPickIds: [...IDS], banOrder: [], pickOrder: [...IDS], rankings,
       combatEvents: [], combatReports: [], battleReports: [], damageReports: [],
       postgameCombatChecks: [], achievementReports: [], notices: [], skillResults: [], skillTrace: [], godResult: null,
-       settlementFacts: [] } };
+      settlementFacts: [] } });
+  const { declarations, decisions, facts } = stored(room);
   // Native passives use their real draft grant; an armor report may retain a residual request anchor.
-  if (animalKey === 'skunk') room.current.records.declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
+  if (animalKey === 'skunk') declarations.uses.push(use(`main-${animalKey}`, 'A', animalKey,
     { targetId: 'A' }, { submittedPhase: 'pre' }));
-  room.current.records.decisions.declarationReviews.push({ id: `main-${animalKey}`, status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [],
+  decisions.declarationReviews.push({ id: `main-${animalKey}`, status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [],
     ...(animalKey === 'skunk' ? {} : { abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey } }) });
-  room.current.records.declarations.uses.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
-  room.current.records.decisions.declarationReviews.push({ id: 'deer-source', status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [] });
-  room.current.records.facts.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
+  declarations.uses.push(use('deer-source', 'C', 'deer', { targetId: 'A' }));
+  decisions.declarationReviews.push({ id: 'deer-source', status: 'approved', reviewAuthority: 'human', approvedAt: AT, resolvedAt: AT, judgeUpdates: [] });
+  facts.combatEvents.push({ id: 'synthetic-kill', killerId: 'B', victimId: 'A',
     gameRound: mainDeath, lethal: true, damage: 5, createdAt: AT });
-  if (animalKey === 'rooster') room.current.records.facts.combatEvents = [{ id: 'synthetic-rooster-kill',
+  if (animalKey === 'rooster') facts.combatEvents = [{ id: 'synthetic-rooster-kill',
     killerId: 'A', victimId: 'H', gameRound: 10, lethal: true, damage: 12, createdAt: AT }];
-  room.current.records.facts.entries = [fact(room, 'clock', 'game.clock', {}, { gameRound: 20, phase: 'complete' }),
+  facts.entries = [fact(room, 'clock', 'game.clock', {}, { gameRound: 20, phase: 'complete' }),
     ...rankings.map((playerId, index) => fact(room, `placement-${playerId}`, 'placement.final', { playerId }, { rank: index + 1 })),
     ...Object.entries(deaths).map(([playerId, gameRound]) => fact(room, `death-${playerId}`, 'eliminationRound', { playerId }, { gameRound })),
     fact(room, 'terminal', 'game.terminal', { kind: 'rules' }, { gameRound: 20 })];
   if (animalKey === 'pufferfish') {
-    room.current.records.facts.entries.push(fact(room, 'next-recruit-board', 'board.recruitStart', { gameRound: 9 }, {
+    facts.entries.push(fact(room, 'next-recruit-board', 'board.recruitStart', { gameRound: 9 }, {
       players: [...IDS.slice(1), 'A'].map((playerId, index) => ({ playerId, place: index + 1, health: playerId === 'A' ? 0 : 30 - index })) }));
   }
   if (animalKey === 'rooster') {
-    room.current.records.facts.entries.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
-    room.current.records.facts.battleClaims.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
+    facts.entries.push(fact(room, 'terminal-armor', 'armor.terminal', { playerId: 'A', gameRound: 20 }, { armor: 3 }));
+    facts.battleClaims.push({ id: 'rooster-armor-report', skillRequestId: 'main-rooster', playerId: 'A', ownerId: 'A',
       actorType: 'player', animalKey: 'rooster', metric: 'armored_win', gameRound: 20, armor: 3, createdAt: AT });
-    room.current.records.decisions.reportReviews.battleClaims.push({ id: 'rooster-armor-report', status: 'approved', resolvedAt: AT });
+    decisions.reportReviews.battleClaims.push({ id: 'rooster-armor-report', status: 'approved', resolvedAt: AT });
   }
-  for (const event of room.current.records.facts.combatEvents) if (event.lethal)
+  for (const event of facts.combatEvents) if (event.lethal)
     assert.equal(deaths[event.victimId], event.gameRound, 'physical death register must agree with lethal combat');
   const deathOrder = rankings.slice(1).map(id => deaths[id]);
   for (let index = 1; index < deathOrder.length; index++)

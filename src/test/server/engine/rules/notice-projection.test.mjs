@@ -4,6 +4,7 @@ import { RULE_SET, deriveScores, runPipeline, projectSkillNotices } from '#serve
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Production declarations and fact handlers author the module inputs; DTO projection stays pure.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -29,16 +30,16 @@ test('fox generic actions: recruit opponent supplies a private preview; actual p
   const key = { playerId: s.id(0), gameRound: 4 };
   s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), ghost: false },
     operationId: 'fox-next-preview-fact' });
-  let result = deriveScores(RULE_SET, s.privateRoom());
-  let notice = projectSkillNotices(s.privateRoom(), result, { isJudge: true }).find(row => row.requestId === use.id);
+  let result = deriveScores(RULE_SET, s.stored().room);
+  let notice = projectSkillNotices(s.stored().room, result, { isJudge: true }).find(row => row.requestId === use.id);
   assert.deepEqual(notice.targetIds, [s.id(1)]);
   assert.equal(notice.awaitingActualOpponent, true);
   assert.equal(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id), false);
-  assert.equal(projectSkillNotices(s.privateRoom(), result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
+  assert.equal(projectSkillNotices(s.stored().room, result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
   s.act('record_rule_fact', { kind: 'opponent.actual', key, value: { opponentId: s.id(1), ghost: false },
     operationId: 'fox-actual-preview-fact' });
-  result = deriveScores(RULE_SET, s.privateRoom());
-  notice = projectSkillNotices(s.privateRoom(), result, { isJudge: true }).find(row => row.requestId === use.id);
+  result = deriveScores(RULE_SET, s.stored().room);
+  notice = projectSkillNotices(s.stored().room, result, { isJudge: true }).find(row => row.requestId === use.id);
   assert.equal(notice.awaitingActualOpponent, undefined);
   assert.ok(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id));
 });
@@ -55,8 +56,8 @@ for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
     if (animalKey === 'goshawk') s.request('A', {}, { stage: 'pre' })
       .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 9, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
     if (animalKey === 'fox') s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
-    if (animalKey === 'lion') s.record('board.recruitStart', { gameRound: 11 }, {
-      players: [...ids.filter(id => id !== 'D'), 'D'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
+    const board = [...ids.filter(id => id !== 'D'), 'D'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 }));
+    if (animalKey === 'lion') s.record('board.recruitStart', { gameRound: 11 }, { players: board });
     const input = s.build(RULE_SET);
     const derived = { ...input, ...runPipeline(input) };
     if (animalKey === 'fox') assert.equal(projectSkillNotices(input.room, derived, { isJudge: true })
@@ -105,12 +106,12 @@ test('God notice: first-game opening window is already closed → inactive notic
   const g = publicCombatGame({ picks: { 0: 'bear' }, godAnimal: 'pangolin' });
   g.start(); g.bind();
   const room = g.room(), d = deriveScores(RULE_SET, room), notices = projectSkillNotices(room, d, { isJudge: true });
-  const use = Object.values(room.current.ruleProjection?.executionStates ?? {})
+  const use = Object.values(stored(room).live.ruleProjection?.executionStates ?? {})
     .find(row => row.animalKey === 'pangolin' && row.origin === 'symbiosis');
   assert.ok(use);
   const notice = notices.find(row => row.requestId === use.useId);
   assert.equal(notice.ineffective, true); assert.equal(notice.effectStatus, 'ineffective');
-  assert.ok(projectSkillNotices(room, d, { godId: room.roster.god.id }).some(row => row.requestId === use.useId));
+  assert.ok(projectSkillNotices(room, d, { godId: stored(room).god.id }).some(row => row.requestId === use.useId));
   assert.equal(projectSkillNotices(room, d, { playerId: g.subject }).some(row => row.requestId === use.useId), false);
   assert.deepEqual(projectSkillNotices(room, d), []);
 });
@@ -126,9 +127,10 @@ test('pufferfish notice: confirmed real death before ranking entry → pending b
   assert.deepEqual(blast.targetIds, []);
   assert.deepEqual(blast.survivingPlayerIds, []);
   assert.equal(derived.blasts.length, 0); assert.equal(JSON.stringify(room), before);
+  const board = [...g.ids.slice(1), g.ids[0]].map((playerId, index) => ({ playerId, place: index + 1,
+    health: playerId === g.ids[0] ? 0 : 20 }));
   g.action(g.judge, 'record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 11 },
-    value: { players: [...g.ids.slice(1), g.ids[0]].map((playerId, index) => ({ playerId, place: index + 1,
-      health: playerId === g.ids[0] ? 0 : 20 })) }, operationId: 'puffer-notice-next-board' });
+    value: { players: board }, operationId: 'puffer-notice-next-board' });
   const recorded = projectSkillNotices(g.room(), deriveScores(RULE_SET, g.room()), { isJudge: true });
   assert.equal(recorded.find(row => row.sourceId === g.ids[0]).awaitingRankings, false);
   g.action(g.judge, 'remove_combat', { eventId });
@@ -138,7 +140,7 @@ test('pufferfish notice: confirmed real death before ranking entry → pending b
 
 test('rabbit notice: actual declaration → receipt window and private viewer field contract', () => {
   const s = sourceScenario('rabbit', 'native'); s.start();
-  const use = declare(s, { gameRound: 3, effectiveRound: 4 }), room = s.privateRoom();
+  const use = declare(s, { gameRound: 3, effectiveRound: 4 }), room = s.stored().room;
   const derived = deriveScores(RULE_SET, room), judge = projectSkillNotices(room, derived, { isJudge: true });
   const notice = judge.find(row => row.requestId === use.id);
   assert.equal(notice.receiptWindow.firstRound, use.payload.gameRound);

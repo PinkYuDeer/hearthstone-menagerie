@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import assert from 'node:assert/strict';
 import { DemoRooms } from '#server/tournament/demo-rooms.mjs';
 
@@ -40,13 +41,13 @@ export function fixture({ seed = 29, accountId = null } = {}) {
 export function fastForward(f, { stopBefore = null } = {}) {
   const { entry, clock } = f, { engine, controller } = entry, id = entry.roomId, token = entry.session.token;
   const raw = f.raw, act = f.controllerAct;
-  while (raw().players.length < 8) controller.fillSeat(id, token);
+  while (stored(raw()).players.length < 8) controller.fillSeat(id, token);
   act('draw');
   clock.now += 20_000;
   if (entry.mode === 'player' && entry.viewerPlayerId) {
     const room = raw(), viewer = entry.viewerPlayerId, bot = controller.state(id).bots.get(viewer);
     assert.ok(bot, 'the visitor seat owns a real player session');
-    engine.action(id, bot, { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[viewer], revision: room.meta.revision });
+    engine.action(id, bot, { type: 'confirm_draw_animal', expectedAnimalKey: stored(room).draft.picks[viewer], revision: stored(room).revision });
     controller.invalidated(id);
   }
   for (let guard = 0; guard < 8; guard++) {
@@ -58,10 +59,10 @@ export function fastForward(f, { stopBefore = null } = {}) {
   let visitedPostgame = false;
   for (let step = 0; step < 900; step++) {
     const room = raw();
-    if (room.meta.phase === 'finished') return { visitedPostgame, steps: step, finished: true };
-    if (room.meta.phase === 'postgame') visitedPostgame = true;
+    if (stored(room).phase === 'finished') return { visitedPostgame, steps: step, finished: true };
+    if (stored(room).phase === 'postgame') visitedPostgame = true;
     const plan = controller.plan(room, token) ?? controller.judgePlan(room, token) ?? controller.stagePlan(room, token);
-    assert.ok(plan, `no demo plan at ${room.meta.gameNumber}:${room.meta.phase} (${controller.waiting(room)})`);
+    assert.ok(plan, `no demo plan at ${stored(room).game}:${stored(room).phase} (${controller.waiting(room)})`);
     if (stopBefore && plan.payload.type === stopBefore) return { plan, room, visitedPostgame, finished: false };
     controller.applyPlan(id, token, plan, room);
   }

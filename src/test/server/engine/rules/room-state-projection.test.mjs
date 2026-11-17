@@ -9,22 +9,23 @@ import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Pure DTO projection over declarations and facts authored by production commands.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
 function room(matchRound = 2) {
   const builder = scenario({ id: 'room-states', matchRound, at, ruleSet: RULE_SET }).players(ids);
-  builder.input.players.forEach((player, index) => { player.seat = index + 1; });
+  stored(builder.input).players.forEach((player, index) => { player.seat = index + 1; });
   return builder.clone({ judges: [{ id: 'judge' }] }).input;
 }
 function author(value) {
   const builder = scenario({ at, ruleSet: RULE_SET }); builder.input = value; return builder;
 }
 const fact = (value, kind, key, data) => author(value).record(kind, key, data,
-  { id: 'fact:' + (value.current.records.facts.entries?.length ?? 0) });
+  { id: 'fact:' + (stored(value).facts.entries?.length ?? 0) });
 const revise = (value, data) => {
-  const row = value.current.records.facts.entries[0]; author(value).revise(row.id, row.key, data);
+  const row = stored(value).facts.entries[0]; author(value).revise(row.id, row.key, data);
 };
 const derive = value => deriveScores(RULE_SET, value);
 const read = value => projectRoomStates(value, derive(value));
@@ -42,8 +43,8 @@ function applyPatch(value, patch) {
 }
 function terminalConflict(value) {
   author(value).rankings(ids);
-  const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: value.meta.gameNumber,
-    revision: value.meta.revision, gameUuid: 'projection-game', players: value.players }, sources: [] });
+  const snapshot = createRuleSnapshot({ context: { roomId: value.id, roomRound: stored(value).game,
+    revision: stored(value).revision, gameUuid: 'projection-game', players: stored(value).players }, sources: [] });
   const repository = createObservationRepository(), view = repository.begin();
   applyPatch(value, acceptIngestSnapshot(value, snapshot, { at, id: () => 'seal', observationSources: view }).patch);
   for (const gameRound of [11, 12]) applyPatch(value, acceptCompanionObservation(value,
@@ -53,7 +54,7 @@ function terminalConflict(value) {
 }
 
 test('04房间投影：无相关记录时输出已知空集合，不读取旧公开cache', () => {
-  const value = room(); Object.assign(value.current, { timingRequiredPlayerIds: ['old'], timingMissingPlayerIds: ['old'],
+  const value = room(); Object.assign(stored(value).live, { timingRequiredPlayerIds: ['old'], timingMissingPlayerIds: ['old'],
     duckBindings: [{ playerIds: ['old', 'other'] }], skillTargetImmunity: [{ playerId: 'old', fromRound: 1 }] });
   const result = read(value);
   assert.deepEqual(result.timingRequiredPlayerIds, []);
@@ -79,7 +80,7 @@ test('04房间投影：真实早终局免God绑定，公开旧免除flag不能�
   const value = room(1);
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   assert.equal(read(value).god.bindingNotRequired, true);
-  value.current.god.bindingNotRequired = true;
+  stored(value).binding.bindingNotRequired = true;
   revise(value, { gameRound: 9 });
   assert.equal(read(value).god.bindingNotRequired, false);
 });
@@ -111,7 +112,7 @@ test('04房间投影：原生与复制熊按各自grant来源给真实窗口，�
   const result = read(value);
   assert.equal(result.skillTargetImmunityState, 'known');
   assert.deepEqual(result.skillTargetImmunity.map(row => [row.playerId, row.fromRound, row.origin]), [['A', 1, 'native'], ['B', 1, 'copy']]);
-  assert.equal(value.current.records.decisions.declarationReviews.length, 1);
+  assert.equal(stored(value).decisions.declarationReviews.length, 1);
 });
 
 test('04房间投影：God熊早物理终局不生效，晚终局窗口起点9且保God归属', () => {
@@ -124,7 +125,7 @@ test('04房间投影：God熊早物理终局不生效，晚终局窗口起点9�
 });
 
 test('04房间投影：God熊未绑定真实缺证不伪空已知，读旧derivation不被后续事实改变', () => {
-  const value = firstGod(); delete value.current.god.boundPlayerId;
+  const value = firstGod(); delete stored(value).binding.boundPlayerId;
   let result = read(value);
   assert.equal(result.skillTargetImmunityState, 'unknown');
   const d = derive(value);

@@ -1,16 +1,13 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runCommand } from '#server/engine/room/command.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { setup, command, room, sessions, physicalFact, ids } from '#test/server/engine/room/support/fixture.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const status = expected => error => error.status === expected;
 test('unregistered business command is 400, not a legacy fallback; public container has no retired query methods', () => {
@@ -55,29 +52,29 @@ test('operation replay returns original result without derive/write; actor, cont
   assert.deepEqual(replay, original); assert.equal(writes, 1); assert.equal(f.calls.length, 1);
   assert.throws(() => f.act('op', { operationId, note: 'two' }), status(409));
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'player-A'), status(403));
-  const state = f.engine.serialize(); state.rooms.room.roster.judges.push({ id: 'J2', name: 'OtherJudge' }); f.engine.restore(state);
+  const state = f.engine.serialize(); stored(state.rooms.room).judges.push({ id: 'J2', name: 'OtherJudge' }); f.engine.restore(state);
   assert.throws(() => f.act('op', { operationId, note: 'one' }, 'judge2'), status(409));
-  const changed = f.engine.serialize(); changed.rooms.room.current.records.observations.attempt = { id: 'new-game' }; f.engine.restore(changed);
+  const changed = f.engine.serialize(); stored(changed.rooms.room).observations.attempt = { id: 'new-game' }; f.engine.restore(changed);
   assert.throws(() => f.act('op', { operationId, note: 'one' }), status(409));
   assert.equal(writes, 1);
 });
 test('validate reads last projection only; ordinary command derives real RULE_SET exactly once', () => {
   let previous;
   const c = command('observe', { validate: (r, p, ctx) => {
-    previous = ctx.projection; assert.equal(ctx.projection, r.current.ruleProjection);
-    assert.throws(() => { r.current.records.decisions.scoreNotes.A = 'steal'; }, TypeError);
+    previous = ctx.projection; assert.equal(ctx.projection, stored(r).live.ruleProjection);
+    assert.throws(() => { stored(r).decisions.scoreNotes.A = 'steal'; }, TypeError);
     assert.throws(() => { p.note = 'steal'; }, TypeError);
   } });
-  const f = setup([c]); const expected = f.engine.getPrivateRoom('room').current.ruleProjection;
+  const f = setup([c]); const expected = stored(f.engine.getPrivateRoom('room')).live.ruleProjection;
   f.act(); assert.deepEqual(previous, expected); assert.equal(f.calls.length, 1);
-  assert.equal(f.engine.getPrivateRoom('room').current.records.decisions.scoreNotes.A, 'true record');
+  assert.equal(stored(f.engine.getPrivateRoom('room')).decisions.scoreNotes.A, 'true record');
 });
 for (const next of [null, 'playing', 'postgame']) test(`advance returning ${next}: real derive count is ${next === 'postgame' ? 2 : 1}`, () => {
   const f = setup([command('phase', { advance: (r, p, ctx) => {
-    assert.ok(ctx.derivation.terminal); assert.throws(() => { r.meta.phase = 'finished'; }, TypeError); return next;
+    assert.ok(ctx.derivation.terminal); assert.throws(() => { setStored(r, 'phase', 'finished'); }, TypeError); return next;
   } })]);
   f.act(); assert.equal(f.calls.length, next === 'postgame' ? 2 : 1);
-  assert.equal(f.engine.getPrivateRoom('room').meta.phase, next ?? 'playing');
+  assert.equal(stored(f.engine.getPrivateRoom('room')).phase, next ?? 'playing');
 });
 for (const stage of ['validate', 'write', 'derive', 'advance', 'project', 'return']) test(`original error and whole state survive ${stage} failure`, () => {
   const error = new Error(`failure-${stage}`), c = command('fail');
@@ -102,13 +99,13 @@ test('only the settlement, overtime and next-game commands may append one frozen
   assert.throws(() => setup([command('bad', { appendArchives: false, recordPaths: ['games'] })]), TypeError);
   const grow = (type, path, row) => command(type, { appendArchives: true, recordPaths: [path],
     write: room => ({ patch: { [path]: [...path.split('.').reduce((source, key) => source[key], room), row] } }) });
-  const settled = setup([grow('confirm_settlement', 'games', { number: 2, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()}, results: [] })]);
-  settled.act(); assert.equal(settled.engine.getPrivateRoom('room').games.length, 1);
-  const restarted = setup([grow('restart_beta_game', 'meta.discardedAttempts', { attemptId: 'attempt-2', current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()} } })]);
-  restarted.act(); assert.equal(restarted.engine.getPrivateRoom('room').meta.discardedAttempts.at(-1).attemptId, 'attempt-2');
-  const frozen = room(); frozen.games.push({ number: 1, records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: createFactRecords()}, results: [] });
+  const settled = setup([grow('confirm_settlement', 'games', { number: 2, records: stored(buildRoom()).records, results: [] })]);
+  settled.act(); assert.equal(stored(settled.engine.getPrivateRoom('room')).games.length, 1);
+  const restarted = setup([grow('restart_beta_game', 'meta.discardedAttempts', { attemptId: 'attempt-2', current: stored(buildRoom()).live })]);
+  restarted.act(); assert.equal(stored(restarted.engine.getPrivateRoom('room')).discardedAttempts.at(-1).attemptId, 'attempt-2');
+  const frozen = room(); stored(frozen).games.push({ number: 1, records: stored(buildRoom()).records, results: [] });
   const rewrite = command('confirm_settlement', { appendArchives: true, recordPaths: ['games'],
-    write: room => ({ patch: { games: [{ number: 9 }, ...room.games] } }) });
+    write: room => ({ patch: { games: [{ number: 9 }, ...stored(room).games] } }) });
   assert.throws(() => setup([rewrite], {}, frozen).act(), TypeError);
 });
 test('only add_overtime may reopen a finished room, and only back into the draft', () => {
@@ -119,13 +116,13 @@ test('only add_overtime may reopen a finished room, and only back into the draft
   const reopen = command('add_overtime', { allowFinished: true, reopenFinished: true,
     write: () => ({}), advance: () => 'ban' });
   const f = setup([reopen], {}, finished);
-  f.act(); assert.equal(f.engine.getPrivateRoom('room').meta.phase, 'ban');
+  f.act(); assert.equal(stored(f.engine.getPrivateRoom('room')).phase, 'ban');
 });
 test('record deletion rejects obsolete roots and registered observation leaves without bypassing locked dice records', () => {
-  const locked = room(); locked.current.records.draft.picks.A = 'koi';
-  locked.current.records.declarations.uses = [submittedUse({ id: 'lock_operation_0001', playerId: 'A', animalKey: 'koi' })];
-  locked.current.records.decisions.declarationReviews = [{ id: 'lock_operation_0001', status: 'approved', reviewAuthority: 'human' }];
-  locked.current.records.declarations.diceRolls = [{ useId: 'lock_operation_0001', dice: [1, 2], authority: 'recorded' }];
+  const locked = room(); stored(locked).draft.picks.A = 'koi';
+  stored(locked).declarations.uses = [submittedUse({ id: 'lock_operation_0001', playerId: 'A', animalKey: 'koi' })];
+  stored(locked).decisions.declarationReviews = [{ id: 'lock_operation_0001', status: 'approved', reviewAuthority: 'human' }];
+  stored(locked).declarations.diceRolls = [{ useId: 'lock_operation_0001', dice: [1, 2], authority: 'recorded' }];
   const removeLocks = command('bad', { recordPaths: ['current.records.declarations.diceRolls'],
     write: () => ({ patch: { 'current.records.declarations.diceRolls': undefined } }) });
   const f = setup([removeLocks], {}, locked), before = f.engine.serialize();
@@ -143,12 +140,12 @@ test('write cannot smuggle projected skill leaves or mutate archives through its
   const f = setup([command('bad', { recordPaths: ['current.records.receipts.declarationReceipts'], write: () => ({ patch: {
     'current.records.receipts.declarationReceipts': [{ id: 'fake', executionConfirmed: true }] } }) })]);
   assert.throws(() => f.act(), TypeError);
-  const archive = setup([command('bad', { write: r => { r.games.push({ results: [] }); return {}; } })]);
+  const archive = setup([command('bad', { write: r => { stored(r).games.push({ results: [] }); return {}; } })]);
   assert.throws(() => archive.act(), TypeError);
 });
 test('projection is readonly and can return only projected fields; a malicious projector cannot change records', () => {
   let armed = false;
-  for (const attack of [r => { r.current.records.decisions.scoreNotes.A = 'forged'; return {}; }, () => ({ 'current.records.facts.physicalPlacements': ids })]) {
+  for (const attack of [r => { stored(r).decisions.scoreNotes.A = 'forged'; return {}; }, () => ({ 'current.records.facts.physicalPlacements': ids })]) {
     const f = setup([command()], { project: (r, d) => armed ? attack(r, d) : projectRoom(r, d) });
     const before = f.engine.serialize(); armed = true;
     assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before); armed = false;
@@ -156,50 +153,52 @@ test('projection is readonly and can return only projected fields; a malicious p
 });
 test('public queries return detached values and execute no derives; restore exactly one per active room and zero per archive', () => {
   const a = room(), b = room(); b.id = 'second'; const frozen = room({ phase: 'finished' }); frozen.id = 'archive';
-  frozen.current.rankings = ['old']; frozen.current.pufferfishEndedRound = 4;
-  frozen.games = [{ number: 1, confirmedAt: '2026-11-07T12:10:00.000Z', records: structuredClone(frozen.current.records),
-    rankings: ['A'], results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }];
-  const frozenInputs = { ...frozen, current: { records: frozen.current.records } };
+  stored(frozen).live.rankings = ['old']; stored(frozen).live.pufferfishEndedRound = 4;
+  setStored(frozen, 'games', [{ number: 1, confirmedAt: '2026-11-07T12:10:00.000Z', records: structuredClone(stored(frozen).records),
+    rankings: ['A'], results: [{ playerId: 'A', finalScore: 7 }], pufferfishEndedRound: 4 }]);
+  // A finished room persists only its records on the current game; every projected field is dropped.
+  const frozenInputs = structuredClone(frozen), frozenLive = stored(frozenInputs).live;
+  for (const key of Object.keys(frozenLive)) if (frozenLive[key] !== stored(frozenInputs).records) delete frozenLive[key];
   let count = 0;
   const state = { sessions: sessions(), rooms: { room: a, second: b, archive: frozen } }, before = structuredClone(state);
   const engine = new RoomEngine(state, { derive: (set, r) => { count++; return deriveScores(set, r); } });
   assert.equal(count, 2); assert.deepEqual(state, before);
   assert.deepEqual(engine.serialize().rooms.archive, frozenInputs);
   count = 0;
-  assert.deepEqual(engine.getPrivateRoom('archive').current.skillResults, frozen.games[0].results);
-  assert.equal(engine.getPrivateRoom('archive').current.pufferfishEndedRound, undefined);
-  const snapshot = engine.serialize(); snapshot.rooms.room.current.records.decisions.scoreNotes.A = 'not committed';
-  engine.getPrivateRoom('room').current.records.decisions.scoreNotes.A = 'not committed';
+  assert.deepEqual(stored(engine.getPrivateRoom('archive')).live.skillResults, stored(frozen).games[0].results);
+  assert.equal(stored(engine.getPrivateRoom('archive')).live.pufferfishEndedRound, undefined);
+  const snapshot = engine.serialize(); stored(snapshot.rooms.room).decisions.scoreNotes.A = 'not committed';
+  stored(engine.getPrivateRoom('room')).decisions.scoreNotes.A = 'not committed';
   engine.getRoom('room', 'judge').current.notes.A = 'not committed';
   engine.session('judge').name = 'not committed';
-  assert.equal(engine.serialize().rooms.room.current.records.decisions.scoreNotes.A, undefined); assert.equal(engine.session('judge').name, 'Judge');
+  assert.equal(stored(engine.serialize().rooms.room).decisions.scoreNotes.A, undefined); assert.equal(engine.session('judge').name, 'Judge');
   assert.equal(count, 0);
   const serialized = engine.serialize(); engine.restore(serialized); assert.equal(count, 2);
   assert.deepEqual(engine.serialize().rooms.archive, frozenInputs);
 });
 test('real facts + physicalRankings produce scores/notice/preparation without reading old output caches', () => {
-  const input = room({ cat: true }); input.current.records.facts.physicalPlacements = [...ids];
+  const input = room({ cat: true }); stored(input).facts.physicalPlacements = [...ids];
   for (const [index, id] of ids.entries()) physicalFact(input, 'placement.final', { playerId: id }, { rank: index + 1 }, `place-${id}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   for (const key of ['rankings', 'skillResults', 'notices', 'pufferfishEndedRound', 'legacyTerminalState'])
-    Object.defineProperty(input.current, key, { enumerable: true, get() { throw new Error(`read cache ${key}`); } });
+    Object.defineProperty(stored(input).live, key, { enumerable: true, get() { throw new Error(`read cache ${key}`); } });
   const f = setup([command()], {}, input); f.act();
   const privateRoom = f.engine.getPrivateRoom('room');
-  assert.deepEqual(privateRoom.current.rankings, ids);
-  assert.equal(privateRoom.current.skillResults.length, 8);
-  assert.ok(privateRoom.current.notices.some(row => row.requestId === 'cat-use'));
-  assert.ok(privateRoom.current.preparation); assert.equal(f.calls.length, 1);
-  assert.deepEqual(privateRoom.current.records.facts.physicalPlacements, ids);
+  assert.deepEqual(stored(privateRoom).live.rankings, ids);
+  assert.equal(stored(privateRoom).live.skillResults.length, 8);
+  assert.ok(stored(privateRoom).live.notices.some(row => row.requestId === 'cat-use'));
+  assert.ok(stored(privateRoom).live.preparation); assert.equal(f.calls.length, 1);
+  assert.deepEqual(stored(privateRoom).facts.physicalPlacements, ids);
 });
 test('judge/player/observer DTO never exposes raw obligations, private facts, tokens or other player coin caps', () => {
-  const input = room({ cat: true }); input.current.records.facts.achievementClaims = [{ playerId: 'A', coinCap: 99 }];
-  input.roster = { ...input.roster, creator: { name: 'Judge', sessionToken: 'judge' } };
+  const input = room({ cat: true }); stored(input).facts.achievementClaims = [{ playerId: 'A', coinCap: 99 }];
+  setStored(input, 'creator', { name: 'Judge', sessionToken: 'judge' });
   const f = setup([command()], {}, input); f.act();
-  assert.equal(f.engine.storedRoom('room').roster.creator.sessionToken, 'judge');
+  assert.equal(stored(f.engine.storedRoom('room')).creator.sessionToken, 'judge');
   for (const token of ['judge', 'player-A', 'player-B', null]) {
     const dto = f.engine.getRoom('room', token);
     assert.equal(dto.current.obligationRecords, undefined); assert.equal(dto.current.obligations, undefined);
-    assert.equal(dto.current.ruleProjection, undefined); assert.deepEqual(dto.current.ruleFacts, token === 'judge' ? input.current.records.facts.entries : []);
+    assert.equal(dto.current.ruleProjection, undefined); assert.deepEqual(dto.current.ruleFacts, token === 'judge' ? stored(input).facts.entries : []);
     assert.equal(dto.roster, undefined); assert.equal(dto.judgeSessionToken, undefined);
     assert.equal(dto.players.some(row => row.sessionToken), false);
     assert.deepEqual(dto.current.achievementReports, token === 'judge' || token === 'player-A' ? [{ playerId: 'A', coinCap: 99, visibility: 'full' }] : []);
@@ -207,17 +206,17 @@ test('judge/player/observer DTO never exposes raw obligations, private facts, to
 });
 test('runCommand public entry has the same transaction contract as RoomEngine.action', () => {
   const f = setup([command()]); runCommand(f.engine, 'room', 'judge', { type: 'record_note', revision: 0 });
-  assert.equal(f.calls.length, 1); assert.equal(f.engine.getPrivateRoom('room').meta.revision, 1);
+  assert.equal(f.calls.length, 1); assert.equal(stored(f.engine.getPrivateRoom('room')).revision, 1);
 });
 
 test('restoring tampered stored obligation definitions is rejected atomically and never silently used', () => {
   const edit = command('edit_obligation_round', { recordPaths: ['current.records.declarations.uses'],
-    write: (before, payload) => ({ patch: { 'current.records.declarations.uses': before.current.records.declarations.uses.map(use => ({ ...use,
+    write: (before, payload) => ({ patch: { 'current.records.declarations.uses': stored(before).declarations.uses.map(use => ({ ...use,
       payload: { ...use.payload, gameRound: payload.round - 1, effectiveRound: payload.round } })) } }) });
   const f = setup([edit], {}, room({ cat: true }));
   f.act('edit_obligation_round', { round: 3 });
   const saved = f.engine.serialize();
-  const storedDefinition = state => Object.values(state.rooms.room.current.records.receipts.obligations)[0]
+  const storedDefinition = state => Object.values(stored(state.rooms.room).receipts.obligations)[0]
     .history.filter(row => row.kind === 'defined').at(-1).definition;
   const authentic = storedDefinition(saved).digest;
   const tampered = mutate => { const state = structuredClone(saved); mutate(storedDefinition(state)); return state; };
@@ -236,7 +235,7 @@ test('restoring tampered stored obligation definitions is rejected atomically an
   assert.deepEqual(storedDefinition({ rooms: { room: live } }), storedDefinition(saved));
   f.act('edit_obligation_round', { round: 4 });
   assert.equal(f.calls.length, 2);
-  const history = Object.values(f.engine.getPrivateRoom('room').current.records.receipts.obligations)[0].history;
+  const history = Object.values(stored(f.engine.getPrivateRoom('room')).receipts.obligations)[0].history;
   assert.ok(history.some(row => row.kind === 'defined' && row.definition.digest === authentic));
   assert.equal(JSON.stringify(f.engine.serialize()).includes('ffffffff'), false);
 });

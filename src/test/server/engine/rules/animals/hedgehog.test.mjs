@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -110,13 +111,13 @@ test('hedgehog production fact command: actual attacker death correction exclude
   const builder = base().pick('A', 'hedgehog')
     .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 7, damage: 10, lethal: false })
     .command('set_elimination_round', { playerId: 'B', gameRound: 5 });
-  const before = builder.persisted(), event = before.current.records.facts.combatEvents[0], ended = deriveScores(ruleSet, builder.productRoom());
+  const before = builder.persisted(), event = stored(before).facts.combatEvents[0], ended = deriveScores(ruleSet, builder.productRoom());
   assert.equal(delta(ended, 'B'), 0); assert.ok(ended.needs.some(row => row.query.op === 'coverage'));
   assert.deepEqual(builder.persisted(), before);
   builder.command('set_elimination_round', { playerId: 'B', gameRound: 7 });
   assert.equal(delta(deriveScores(ruleSet, builder.productRoom()), 'B'), hedgehog.params.penalty);
-  assert.deepEqual(builder.persisted().current.records.facts.combatEvents[0], event);
-  assert.equal(builder.persisted().current.records.decisions.ruleHistory.length, 2);
+  assert.deepEqual(stored(builder.persisted()).facts.combatEvents[0], event);
+  assert.equal(stored(builder.persisted()).decisions.ruleHistory.length, 2);
 });
 
 // 原公共来源表三种来源归位，保留标题、物理事实与实际分数断言。

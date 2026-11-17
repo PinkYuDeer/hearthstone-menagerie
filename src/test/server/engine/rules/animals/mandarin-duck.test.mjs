@@ -1,3 +1,4 @@
+import { stored, setStored } from '#test/server/support/room-builder.mjs';
 import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -59,7 +60,7 @@ const entry = (baseline, expected, opponents = []) => ({ status: 'enabled', base
 // Fractional arithmetic is authored in the original per-player J map before
 // derivation; it certifies the kernel's exact sharing, not command validation.
 const arithmeticInput = (builder, rules, adjustments) => {
-  Object.assign(builder.input.current.records.decisions.scoreAdjustments, adjustments);
+  Object.assign(stored(builder.input).decisions.scoreAdjustments, adjustments);
   return builder.build(rules);
 };
 
@@ -92,7 +93,7 @@ test('鸳鸯图鉴: copied connected group → one exact mean including skill an
     constraints: CONSTRAINT_DEFINITIONS.filter(row => ['tavern.mustUpgrade', 'tavern.noUpgrade'].includes(row.rule)) });
   authorAutomaticField(builder.input, 'formalExecutionPenalties', [{ playerId: 'A', active: true,
     requirement: 'upgrade_tavern', delta: -3, sourceRequestIds: ['execution'] }],
-  { roomId: builder.input.id, roomRound: builder.input.meta.gameNumber, attemptId: null, gameUuid: null }, builder.observationRepository);
+  { roomId: builder.input.id, roomRound: stored(builder.input).game, attemptId: null, gameUuid: null }, builder.observationRepository);
   const input = arithmeticInput(builder, penaltyRules, { A: 0.1, C: -0.3 });
   const average = (9.1 + 7 + 5.7) / 3, result = runPipeline(input);
   finals(result, { A: average - 3, B: average, C: average });
@@ -114,7 +115,7 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
   const builder = base({ ruleSet: rulesFor([mouse, weasel, panda]) }).request('A', { targetId: 'C' }, { stage: 'pre' })
     .pick('C', 'mouse').request('C', { targetId: 'B' }, { stage: 'pre' })
     .pick('D', 'weasel').request('D', { targetId: 'C' }, { stage: 'post' }).pick('H', 'panda');
-  builder.input.meta.phase = 'settlement';
+  setStored(builder.input, 'phase', 'settlement');
   builder.command('adjust', { playerId: 'A', value: 2, note: 'judge correction' });
   const rules = rulesFor([mouse, weasel, panda]);
   const input = arithmeticInput(builder, rules, { C: -0.5 });
@@ -122,7 +123,7 @@ test('鸳鸯图鉴: mouse, theft, panda and judge corrections → completed ordi
   finals(result, { A: 7.25, C: 7.25 });
   assert.equal(result.settlement.results.find(row => row.playerId === 'A').baseScore, 9);
   assert.equal(result.settlement.results.find(row => row.playerId === 'C').baseScore, 6);
-  builder.input.current.records.declarations.uses.reverse();
+  stored(builder.input).declarations.uses.reverse();
   assert.deepEqual(runPipeline(builder.build(rules)).settlement, result.settlement);
 });
 

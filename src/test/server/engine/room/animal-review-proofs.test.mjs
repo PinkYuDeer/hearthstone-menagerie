@@ -11,6 +11,7 @@ import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgame-decisions.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { room, setup, physicalFact, ids, at, command } from '#test/server/engine/room/support/fixture.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const own = (value, key) => Object.hasOwn(value, key);
 const clone = structuredClone;
@@ -31,7 +32,7 @@ test('definition dispatch and single-update reducers never inspect the previous 
 });
 
 const conversionOptions = { label: 'proof.current', sectionKind: 'current', roomRound: 1,
-  room: { id: 'proof-room', players: ids.map(id => ({ id })), meta: { phase: 'postgame', gameNumber: 1 },  } };
+  room: buildRoom({ id: 'proof-room', players: ids, phase: 'postgame' }) };
 function legacySection(animal, payload, updates) {
   return { picks: { A: 'parrot', B: animal }, skills: [
     { id: 'old-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy', createdAt: '2026-11-01T00:00:00Z',
@@ -251,21 +252,21 @@ for (const origin of ['declaration', 'registration']) {
 const commands = [...PREGAME_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_DECISION_COMMANDS];
 const raw = f => f.engine.getPrivateRoom('room');
 function assertPublicProofBoundary(f, requestId, actionDto = null) {
-  const before = f.engine.serialize(), stored = declarationReview(raw(f), requestId);
-  const bytes = JSON.stringify(stored.judgeUpdates);
+  const before = f.engine.serialize(), storedReview = declarationReview(raw(f), requestId);
+  const bytes = JSON.stringify(storedReview.judgeUpdates);
   for (const dto of [actionDto, f.engine.getRoom('room', 'player-A'), f.engine.getRoom('room', 'judge')].filter(Boolean)) {
     const shown = dto.current.skills.find(row => row.id === requestId);
     assert.ok(shown, 'the existing declaration DTO must remain visible');
     for (const key of ['pandaRulingProof', 'viperTargetProof', 'reviewAuthority']) assert.equal(own(shown, key), false, key);
-    assert.equal(shown.autoAccepted, stored.reviewAuthority === 'system');
-    assert.equal(shown.status, stored.status);
+    assert.equal(shown.autoAccepted, storedReview.reviewAuthority === 'system');
+    assert.equal(shown.status, storedReview.status);
     assert.equal(JSON.stringify(shown.judgeUpdates), bytes);
   }
   assert.deepEqual(f.engine.serialize(), before);
 }
 
 test('real Viper pregame revision/resolve/withdraw and later playing confirmation preserve proof, audit and DTO', () => {
-  const input = room({ phase: 'pregame' }); input.current.records.draft.picks.A = 'viper';
+  const input = room({ phase: 'pregame' }); stored(input).draft.picks.A = 'viper';
   const f = setup(commands, {}, input);
   f.act('request_skill', { payload: { gameRound: 6, targetRank: 2 } }, 'player-A');
   const use = declarationUses(raw(f))[0], original = declarationReview(raw(f), use.id);
@@ -296,7 +297,7 @@ test('real Viper pregame revision/resolve/withdraw and later playing confirmatio
   assertPublicProofBoundary(f, use.id, dto);
   // Branch from the actual approved record into a saved playing carrier. The
   // confirmation command has never been legal in pregame, nor withdrawal in playing.
-  const playing = clone(beforeWithdrawal); playing.rooms.room.meta.phase = 'playing'; f.engine.restore(playing);
+  const playing = clone(beforeWithdrawal); setStored(playing.rooms.room, 'phase', 'playing'); f.engine.restore(playing);
   review = declarationReview(raw(f), use.id);
   auditBytes = JSON.stringify(review.judgeUpdates); auditLength = review.judgeUpdates.length;
   dto = f.act('confirm_viper_target', { requestId: use.id, payload: { targetId: 'B' } });
@@ -311,9 +312,9 @@ test('real Viper pregame revision/resolve/withdraw and later playing confirmatio
 });
 
 function pandaInput(anchor) {
-  const input = room({ phase: 'postgame' }); input.current.records.draft.picks.A = 'panda';
-  input.current.records.facts.physicalPlacements = [...ids]; physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  if (anchor) input.current.records.decisions.declarationReviews.push({ id: 'original-passive-anchor', status: 'approved',
+  const input = room({ phase: 'postgame' }); stored(input).draft.picks.A = 'panda';
+  stored(input).facts.physicalPlacements = [...ids]; physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
+  if (anchor) stored(input).decisions.declarationReviews.push({ id: 'original-passive-anchor', status: 'approved',
     reviewAuthority: 'human', approvedAt: at, resolvedAt: at,
     abilityRef: { animalKey: 'panda', playerId: 'A', ownerId: 'A', actorType: 'player' },
     judgeUpdates: [{ id: 'original-passive-audit', kind: 'original_human_note', payload: { original: null } }] });
@@ -334,15 +335,15 @@ test('real Panda adjudication updates its original J anchor, including explicit 
   assert.deepEqual(review.payload, { overrides: [], simultaneousPlayerIds: [] });
   assert.deepEqual(review.pandaRulingProof, { recordId: review.judgeUpdates.at(-1).id });
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, count)), auditBytes);
-  assert.deepEqual(declarationUses(raw(f)), []); assert.equal(raw(f).current.records.decisions.declarationReviews.length, 1);
+  assert.deepEqual(declarationUses(raw(f)), []); assert.equal(stored(raw(f)).decisions.declarationReviews.length, 1);
   assertPublicProofBoundary(f, before.id, emptyDto);
 });
 
 test('native Panda without an existing J anchor records actual rule history only, never synthetic J or S', () => {
   const f = setup(commands, {}, pandaInput(false));
   f.act('adjudicate_panda', { playerId: 'A', payload: { overrides: [], simultaneousPlayerIds: [] } });
-  assert.deepEqual(declarationUses(raw(f)), []); assert.deepEqual(raw(f).current.records.decisions.declarationReviews, []);
-  const history = raw(f).current.records.decisions.ruleHistory;
+  assert.deepEqual(declarationUses(raw(f)), []); assert.deepEqual(stored(raw(f)).decisions.declarationReviews, []);
+  const history = stored(raw(f)).decisions.ruleHistory;
   assert.equal(history.length, 1); assert.equal(history[0].kind, 'panda_adjudication');
   assert.deepEqual(history[0].overrides, []); assert.deepEqual(history[0].simultaneousPlayerIds, []);
   const before = f.engine.serialize();
@@ -354,7 +355,7 @@ test('native Panda without an existing J anchor records actual rule history only
 test('review record boundary accepts only owned extensions and hides future internal fields by default', () => {
   const edit = command('edit_review', { recordPaths: ['current.records.decisions.declarationReviews'],
     write(previous, payload) { return { patch: { 'current.records.decisions.declarationReviews':
-      previous.current.records.decisions.declarationReviews.map(review => ({ ...review, ...payload.fields })) } }; } });
+      stored(previous).decisions.declarationReviews.map(review => ({ ...review, ...payload.fields })) } }; } });
   const f = setup([edit], {}, pandaInput(true));
   f.act('edit_review', { fields: { pandaRulingProof: { recordId: 'actual-ruling' } } });
   assert.deepEqual(declarationReview(raw(f), 'original-passive-anchor').pandaRulingProof, { recordId: 'actual-ruling' });
@@ -376,10 +377,10 @@ test('review record boundary accepts only owned extensions and hides future inte
 
 test('revising a copy retains its withdrawn dependent proof without granting that proof to the new animal', () => {
   const input = room({ phase: 'pregame' });
-  input.current.records.draft.picks = { A: 'parrot', B: 'viper', C: 'cat', D: 'rabbit' };
+  stored(input).draft.picks = { A: 'parrot', B: 'viper', C: 'cat', D: 'rabbit' };
   const edit = command('edit_old_proof', { recordPaths: ['current.records.decisions.declarationReviews'],
     write(previous, payload) { return { patch: { 'current.records.decisions.declarationReviews':
-      previous.current.records.decisions.declarationReviews.map(review => review.id === payload.requestId
+      stored(previous).decisions.declarationReviews.map(review => review.id === payload.requestId
         ? { ...review, viperTargetProof: { explicitTargetHistory: true } } : review) } }; } });
   const f = setup([...PREGAME_COMMANDS, edit], {}, input);
   f.act('request_skill', { payload: { mode: 'copy', targetId: 'B' } }, 'player-A');

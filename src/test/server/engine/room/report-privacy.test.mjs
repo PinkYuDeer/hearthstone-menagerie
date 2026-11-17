@@ -6,6 +6,7 @@ import { submittedUse, setDeclarations } from '#test/server/support/declaration-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup as setupRoom, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const viewers = ['judge', 'player-A', 'player-B', 'player-C', null];
 const secret = { state: 'active', authority: 'human', logicalKey: 'internal-source', evidenceRefs: [{ private: true }] };
@@ -25,13 +26,13 @@ function setup(commands, options, fixture) {
 function inputFor(phase = 'playing') {
   const observationRepository = createObservationRepository();
   const input = room({ phase });
-  const scope = { roomId: input.id, roomRound: input.meta.gameNumber, attemptId: null, gameUuid: null };
-  const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); input.roster.god = { id: 'GOD', name: 'Judge' };
-  input.current.records.draft.godAnimalKey = 'peacock';
-  input.current.records.decisions.godBinding = {
+  const scope = { roomId: input.id, roomRound: stored(input).game, attemptId: null, gameUuid: null };
+  const setReports = (...args) => setReportCases(...args, { observationRepository, scope }); setStored(input, 'god', { id: 'GOD', name: 'Judge' });
+  stored(input).draft.godAnimalKey = 'peacock';
+  stored(input).decisions.godBinding = {
     playerId: 'A', gameRound: 8, alivePlayerIds: ids, actor: 'J', at };
-  input.current.records.draft.picks = { B: 'peacock', C: 'hedgehog' };
-  input.current.records.facts.physicalPlacements = [...ids];
+  stored(input).draft.picks = { B: 'peacock', C: 'hedgehog' };
+  stored(input).facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(input, 'placement.final', { playerId }, { rank: index + 1 }, `place-${playerId}`);
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   const god = use('god-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }, true);
@@ -92,12 +93,12 @@ function inputFor(phase = 'playing') {
   // This human provenance was never an automatic coverage fact. Keep the raw
   // source in the existing battle source document, independently of F/J coverage.
   const coverageProvenance = { id: 'raw-check', ...provenance() };
-  const originalFacts = structuredClone(input.current.records.facts), originalDecisions = structuredClone(input.current.records.decisions);
+  const originalFacts = structuredClone(stored(input).facts), originalDecisions = structuredClone(stored(input).decisions);
   appendReportCase(input, 'battleClaims', { observation: coverageProvenance }, { scope, observationRepository });
-  assert.deepEqual(input.current.records.facts, originalFacts);
-  assert.deepEqual(input.current.records.decisions, originalDecisions);
+  assert.deepEqual(stored(input).facts, originalFacts);
+  assert.deepEqual(stored(input).decisions, originalDecisions);
   assert.deepEqual(input.observationInputs.sourceInputs.filter(row => ['battle-report', 'combat-claim', 'combat-event', 'damage-report'].includes(row.kind)), []);
-  assert.deepEqual(observationRepository.resolve(input.current.records.observations.sources.find(reference => {
+  assert.deepEqual(observationRepository.resolve(stored(input).observations.sources.find(reference => {
     const document = observationRepository.resolve(reference);
     return document.kind === 'legacy_automatic' && document.payload.field === 'battleReports';
   })).payload.value.at(-1), coverageProvenance);
@@ -118,12 +119,12 @@ function assertSourcesRemoved(section) {
 for (const phase of ['pregame', 'playing', 'postgame']) test(`report privacy ${phase}: God peacock reports cannot bypass hidden skill; real own reports remain visible`, () => {
   const f = setup([command()], {}, inputFor(phase)), before = f.engine.serialize();
   const full = f.engine.getPrivateRoom('room');
-  assert.ok(full.current.skillTrace.some(row => row.animalKey === 'peacock' && row.actorType === 'god'), 'real God peacock scored');
-  assert.equal(full.current.records.facts.battleClaims.length, 5);
+  assert.ok(stored(full).live.skillTrace.some(row => row.animalKey === 'peacock' && row.actorType === 'god'), 'real God peacock scored');
+  assert.equal(stored(full).facts.battleClaims.length, 5);
   for (const token of viewers) {
     const dto = f.engine.getRoom('room', token), judge = token === 'judge';
     const owner = token?.slice('player-'.length);
-    assert.deepEqual(dto.current.battleReports.map(row => row.id), judge ? full.current.records.facts.battleClaims.map(row => row.id)
+    assert.deepEqual(dto.current.battleReports.map(row => row.id), judge ? stored(full).facts.battleClaims.map(row => row.id)
       : owner === 'B' ? ['own-battle'] : []);
     assert.deepEqual(dto.current.combatReports.map(row => row.id), judge ? ['claim-A', 'claim-B']
       : owner === 'A' ? ['claim-A'] : owner === 'B' ? ['claim-B'] : []);
@@ -134,7 +135,7 @@ for (const phase of ['pregame', 'playing', 'postgame']) test(`report privacy ${p
       assert.equal(find(dto.current.damageReports, 'god-damage').playerId, undefined);
       assert.equal(find(dto.current.damageReports, 'god-damage').entries, undefined);
       assert.deepEqual(find(dto.current.damageReports, 'own-damage').manualRevisionHistory, owner === 'C'
-        ? full.current.records.decisions.reportReviews.damageClaims[0].manualRevisionHistory : undefined);
+        ? stored(full).decisions.reportReviews.damageClaims[0].manualRevisionHistory : undefined);
       assert.deepEqual(dto.current.combatEvents.map(row => row.id), owner === 'C' ? ['direct-event', 'event-own-damage'] : ['direct-event']);
       for (const row of dto.current.combatEvents) assert.deepEqual(Object.keys(row).sort(),
         ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt'].sort());
@@ -156,8 +157,8 @@ for (const phase of ['pregame', 'playing', 'postgame', 'settlement']) test(`skil
 });
 test('real delivered notification grants collaborators only their own uploaded evidence, not judge evidenceForIds attachments', () => {
   const input = room({ cat: true, phase: 'playing' });
-  const cat = { id: input.current.records.declarations.uses[0].id, replies: [] };
-  input.current.records.receipts.declarationReceipts.push(cat);
+  const cat = { id: stored(input).declarations.uses[0].id, replies: [] };
+  stored(input).receipts.declarationReceipts.push(cat);
   cat.replies = ['B', 'C', null].map(playerId => ({ id: `${playerId ?? 'judge'}-proof`, playerId,
     role: playerId ? 'player' : 'judge', note: 'private proof', evidenceRevision: 0, evidenceForIds: ['B'],
     attachments: [{ id: `${playerId ?? 'judge'}-image`, requestId: cat.id,
@@ -194,13 +195,13 @@ test('settlement reveals real reports, not private revisions or all unconfirmed 
 });
 test('confirmed archive exposes referenced evidence and basic battle history without mutating saved records or exposing private source metadata', () => {
   const f = setup([command()], {}, inputFor('settlement')), saved = f.engine.serialize();
-  const section = saved.rooms.room.current;
-  saved.rooms.room.games = [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }];
-  saved.rooms.room.meta.phase = 'finished';
-  saved.rooms.room.current.records.receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
+  const section = stored(saved.rooms.room).live;
+  setStored(saved.rooms.room, 'games', [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }]);
+  setStored(saved.rooms.room, 'phase', 'finished');
+  stored(saved.rooms.room).receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
     note: 'temporary-private-note', attachments: [{ id: 'temporary-image', requestId: 'god-use',
       uploadedBy: { role: 'player', playerId: 'A' } }] });
-  const frozen = structuredClone(saved.rooms.room.games); f.engine.restore(saved); f.calls.length = 0;
+  const frozen = structuredClone(stored(saved.rooms.room).games); f.engine.restore(saved); f.calls.length = 0;
   const before = f.engine.serialize();
   for (const token of viewers) {
     const dto = f.engine.getRoom('room', token);
@@ -212,15 +213,15 @@ test('confirmed archive exposes referenced evidence and basic battle history wit
       if (token !== 'judge') for (const row of section.combatEvents) assert.equal(row.reportId, undefined);
     }
   }
-  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(before.rooms.room.games, frozen); assert.equal(f.calls.length, 0);
+  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(stored(before.rooms.room).games, frozen); assert.equal(f.calls.length, 0);
 });
 
 test('combat audit policy permits exact retention but rejects additions, changes and removals in both directions', () => {
   const input = room(), path = 'current.records.decisions.reportReviews';
-  input.current.records.decisions.reportReviews.combatEvents = [{ id: 'original', status: 'pending',
+  stored(input).decisions.reportReviews.combatEvents = [{ id: 'original', status: 'pending',
     ingestPufferfishManualTrigger: false, ingestPufferfishTrigger: { originalHash: 'same' }, ingestPufferfish: null }];
   const edit = command('edit_reviews', { recordPaths: [path], write(previous, payload) {
-    const reviews = structuredClone(previous.current.records.decisions.reportReviews), row = reviews.combatEvents[0];
+    const reviews = structuredClone(stored(previous).decisions.reportReviews), row = reviews.combatEvents[0];
     if (payload.change === 'value') row.ingestPufferfishManualTrigger = true;
     else if (payload.change === 'leaf') delete row.ingestPufferfishTrigger;
     else if (payload.change === 'row') reviews.combatEvents = [];
@@ -229,10 +230,10 @@ test('combat audit policy permits exact retention but rejects additions, changes
     return { patch: { [path]: reviews } };
   } });
   const f = setup([edit], { ruleSet: scoringRuleSet(pufferfish) }, input),
-    original = JSON.stringify(input.current.records.decisions.reportReviews.combatEvents[0]);
+    original = JSON.stringify(stored(input).decisions.reportReviews.combatEvents[0]);
   f.act('edit_reviews');
-  const stored = f.engine.getPrivateRoom('room').current.records.decisions.reportReviews.combatEvents[0];
-  assert.equal(JSON.stringify({ ...stored, status: 'pending' }), original);
+  const review = stored(f.engine.getPrivateRoom('room')).decisions.reportReviews.combatEvents[0];
+  assert.equal(JSON.stringify({ ...review, status: 'pending' }), original);
   for (const change of ['value', 'leaf', 'row', 'add']) {
     const before = f.engine.serialize();
     assert.throws(() => f.act('edit_reviews', { change }), /signature audit is read-only/);

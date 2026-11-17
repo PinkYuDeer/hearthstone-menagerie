@@ -72,7 +72,7 @@ test('附件加载：缺失metadata不触发延迟engine能力；非法记录拒
 test('附件存储：公开动作产生申请后校验提交者，落盘重载与resolver绑定原申请和上传归属', async t => {
   const f = await fixture(t);
   const { s, skill, attachments } = f;
-  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
+  assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
   assert.equal(attachments.uploadContext(s.room.id, s.players[0].token, skill.id).uploadedBy.playerId, s.id(0));
   assert.equal(attachments.uploadContext(s.room.id, s.judge.token, skill.id).uploadedBy.role, 'judge');
   assert.throws(() => attachments.uploadContext(s.room.id, s.players[2].token, skill.id), { status: 403 });
@@ -80,7 +80,7 @@ test('附件存储：公开动作产生申请后校验提交者，落盘重载�
   assert.throws(() => attachments.uploadContext(s.room.id, s.players[0].token, randomUUID()), { status: 404 });
   const before = s.engine.serialize();
   const uploaded = await f.upload();
-  assert.equal(s.privateRoom().current.records.receipts.declarationReceipts.some(row => row.id === skill.id), false);
+  assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
   assert.equal(uploaded.requestId, skill.id);
   assert.equal(uploaded.uploadedBy.playerId, s.id(0));
   assert.equal(uploaded.createdAt, undefined);

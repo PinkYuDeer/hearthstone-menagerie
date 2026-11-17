@@ -1,7 +1,7 @@
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, FACT_DEFINITIONS, deriveScores, whole, until } from '#server/engine/rules/index.mjs';
@@ -29,7 +29,7 @@ const kill = (builder, victimId, alivePlayerIds) => builder.record('kill', { vic
 // Historical accepted ingest rows are the reader's input, not an alternate manual write path.
 function savedIngestKill(builder, victimId, alivePlayerIds, coverageThrough = undefined) {
   const room = builder.input;
-  const scope = { roomId: room.id, roomRound: room.meta.gameNumber, attemptId: null, gameUuid: null };
+  const scope = { roomId: room.id, roomRound: stored(room).game, attemptId: null, gameUuid: null };
   appendReportCase(room, 'combatEvents', { observation: { id: `kill:${victimId}`, killerId: 'A', victimId, gameRound: 7,
     lethal: true, ...(alivePlayerIds ? { alivePlayerIds } : {}), ingestEvidenceVersion: 2, authority: 'ingest_auto',
     ...(coverageThrough === undefined ? {} : { ingestKillCoverageThroughRound: coverageThrough }) } },
@@ -44,7 +44,7 @@ const first = (builder, mode = 'get') => {
 const setup = () => { const g = publicCombatGame({ picks: { 0: 'rooster' } }); g.start(); g.rankings(); return g; };
 // A passive grant has no fabricated skills[] row; its projected instance root is
 // the real request identity (table B: skills[].automatic deleted, projection kept).
-const passive = g => Object.values(g.room().current.ruleProjection?.executionStates ?? {})
+const passive = g => Object.values(stored(g.room()).live.ruleProjection?.executionStates ?? {})
   .find(row => row.animalKey === 'rooster' && row.origin === 'native');
 const bound = g => createRoomFacts(g.room()).restrict(rooster.uses,
   { requestId: passive(g).useId, subjectId: g.ids[0], grantWindow: whole() });
@@ -101,7 +101,7 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   const put = (index, alivePlayerIds) => g.action(g.judge, 'record_combat',
     { killerId: a, victimId: g.ids[index], gameRound: 7, lethal: true, alivePlayerIds });
   put(7, [a, b]); put(6, [a, c]);
-  const ids = g.room().current.records.facts.combatEvents.map(row => row.id).sort();
+  const ids = stored(g.room()).facts.combatEvents.map(row => row.id).sort();
   assert.equal(bound(g).get('kill.first', { playerId: a }).state, 'conflict');
   const conflicted = deriveScores(productRules, g.room());
   assert.deepEqual(scores(conflicted, 'ren'), []);
@@ -112,10 +112,10 @@ test('kill.first public correction: Ren scores resume for actual survivors while
   assert.deepEqual(corrected.map(row => row.recipient).sort(), [a, b].sort());
   assert.ok(corrected.every(row => row.delta === rooster.params.renReward && row.source.origin === 'native'
     && row.source.subjectId === a));
-  assert.deepEqual(g.room(), before); assert.deepEqual(g.room().current.records.facts.combatEvents.map(row => row.id).sort(), ids);
+  assert.deepEqual(g.room(), before); assert.deepEqual(stored(g.room()).facts.combatEvents.map(row => row.id).sort(), ids);
   g.action(g.actors[0], 'record_combat', { killerId: a,
     victimId: g.ids[5], gameRound: 6, lethal: true });
-  const report = g.room().current.records.decisions.reportReviews.combatClaims.at(-1);
+  const report = stored(g.room()).decisions.reportReviews.combatClaims.at(-1);
   const pending = bound(g).get('kill.first', { playerId: a }); assert.equal(pending.state, 'unknown');
   assert.ok(pending.refs.some(ref => ref.identity.reportId === report.id));
   assert.deepEqual(scores(deriveScores(productRules, g.room()), 'ren'), []);
@@ -145,7 +145,7 @@ test('bound courage public scoring: native report stays isolated from its parrot
   const record = (actor, gameRound) => {
     g.action(actor, 'record_skill_battle', { playerId: g.ids[0], metric: 'courage', gameRound,
       opponentId: g.ids[1], selfHealth: 10, opponentHealth: 20, damage: 10 });
-    return g.room().current.records.facts.battleClaims.at(-1).id;
+    return stored(g.room()).facts.battleClaims.at(-1).id;
   };
   const known = record(g.judge, 10), pending = [8, 9].map(round => record(g.actors[0], round));
   const read = () => deriveScores(productRules, g.room());
@@ -170,15 +170,15 @@ test('bound courage public scoring: native report stays isolated from its parrot
 });
 
 test('round armor: recorded round remains readable independently of endpoint and request identity', () => {
-  const room = { id: 'armor-boundary', meta: { gameNumber: 2 }, players: players.map(id => ({ id })), current: {
-    records: { decisions: { ...createDecisionRecords(), reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', status: 'approved' }] } }, facts: { ...createFactRecords(), eliminationRounds: { B: 20 }, battleClaims: [
-      { id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1 }] } },
-    rankings: players } };
+  const room = buildRoom({ id: 'armor-boundary', game: 2, players,
+    decisions: { reportReviews: { ...createDecisionRecords().reportReviews, battleClaims: [{ id: 'armor', status: 'approved' }] } }, facts: { eliminationRounds: { B: 20 }, battleClaims: [
+      { id: 'armor', skillRequestId: 'own', playerId: 'A', metric: 'armored_win', gameRound: 18, armor: 1 }] },
+    live: { rankings: players } });
   const read = () => createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'own' })
     .get('armor.terminal', { playerId: 'A' });
   assert.equal(read().state, 'known');
   assert.equal(read().value.gameRound, 18);
-  room.current.records.facts.eliminationRounds.B = 18;
+  stored(room).facts.eliminationRounds.B = 18;
   const restored = read(); assert.equal(restored.state, 'known'); assert.equal(restored.value.gameRound, 18);
   assert.ok(restored.refs.some(ref => ref.identity.reportId === 'armor'));
   const foreign = createRoomFacts(room).restrict(rooster.uses, { subjectId: 'A', requestId: 'other' });

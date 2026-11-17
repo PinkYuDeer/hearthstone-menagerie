@@ -1,3 +1,4 @@
+import { stored as storedView } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
@@ -91,13 +92,13 @@ test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'courage', opponentId: s.id(3), gameRound: 12,
     selfHealth: 40, opponentHealth: 30, damage: 5 });
   s.act('finish_game');
-  const privateRoom = () => s.engine.getPrivateRoom(s.room.id);
+  const stored = () => storedView(s.engine.getPrivateRoom(s.room.id));
   const fact = record(s, 'armor.terminal', { playerId: s.id(0), gameRound: 20 }, { armor: 1 }, 'terminal-armor');
   // The legacy postgame registration is still required until the later gate group.
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 1 });
   // The combat attestation is signed against the final fact set, after all
   // settlement facts and the armor battle have been registered.
-  for (const check of privateRoom().current.ruleProjection?.postgameChecks ?? []) {
+  for (const check of stored().live.ruleProjection?.postgameChecks ?? []) {
     if (check.animalKey !== 'rooster' || check.hasTrigger === undefined) continue;
     s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: !check.hasTrigger });
   }
@@ -117,7 +118,7 @@ test('G16/G24 terminal armor withdrawal removes Wu and blocks every archive path
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 1 });
   // Renewed facts invalidate the earlier attestation fingerprint; sign again
   // against the restored fact set (an already-current receipt is a no-op).
-  for (const check of privateRoom().current.ruleProjection?.postgameChecks ?? []) {
+  for (const check of stored().live.ruleProjection?.postgameChecks ?? []) {
     if (check.animalKey !== 'rooster' || check.hasTrigger === undefined) continue;
     try { s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: !check.hasTrigger }); }
     catch (error) { if (error.status !== 409) throw error; }
@@ -143,9 +144,9 @@ function correctedPlacements(s) {
   assert.equal(expected.find(row => row.playerId === s.id(3)).finalScore, 9);
   const rankings = expected.toSorted((a, b) => a.rank - b.rank).map(row => row.playerId);
   assert.deepEqual(s.room.current.rankings, rankings);
-  assert.deepEqual(s.engine.getPrivateRoom(s.room.id).current.records.facts.physicalPlacements, physical, 'derived display cannot overwrite physical standings');
+  assert.deepEqual(storedView(s.engine.getPrivateRoom(s.room.id)).facts.physicalPlacements, physical, 'derived display cannot overwrite physical standings');
   const pendingReload = createTestEngine(s.engine.serialize()), pendingRoom = pendingReload.getRoom(s.room.id);
-  assert.deepEqual(pendingReload.getPrivateRoom(s.room.id).current.records.facts.physicalPlacements, physical);
+  assert.deepEqual(storedView(pendingReload.getPrivateRoom(s.room.id)).facts.physicalPlacements, physical);
   assert.deepEqual(pendingRoom.current.rankings, rankings);
   assert.deepEqual(pendingReload.results(pendingRoom), expected);
   const previous = structuredClone(s.room.rounds);
@@ -159,14 +160,14 @@ function frozenResults(s, snapshot) {
   assert.deepEqual(archive.results, snapshot.expected);
   assert.deepEqual(archive.godResult, snapshot.god);
   const stored = s.engine.getPrivateRoom(s.room.id);
-  assert.deepEqual(stored.games.at(-1).records.facts.physicalPlacements, snapshot.physical);
+  assert.deepEqual(storedView(stored).games.at(-1).records.facts.physicalPlacements, snapshot.physical);
   assert.deepEqual(s.engine.results(stored), snapshot.expected);
   assert.deepEqual(s.engine.godResult(stored), snapshot.god);
   const before = structuredClone(archive);
   const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
   assert.deepEqual(room.rounds.at(-1), before);
   const restored = loaded.getPrivateRoom(s.room.id);
-  assert.deepEqual(restored.games.at(-1).records.facts.physicalPlacements, snapshot.physical);
+  assert.deepEqual(storedView(restored).games.at(-1).records.facts.physicalPlacements, snapshot.physical);
   assert.deepEqual(room.current.rankings, snapshot.rankings);
   assert.deepEqual(loaded.results(restored), snapshot.expected);
   assert.deepEqual(loaded.godResult(restored), snapshot.god);

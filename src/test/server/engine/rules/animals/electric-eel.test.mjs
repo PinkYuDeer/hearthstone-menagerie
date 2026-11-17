@@ -1,3 +1,4 @@
+import { stored, setStored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -25,8 +26,11 @@ const fixture = (others = [], matchRound = 2) => {
   const rules = rulesFor(...others), s = scenario({ ruleSet: rules, matchRound }).players()
     .rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']).pick('A', 'electric-eel');
   let clockId = null, clockNumber = 0, recorded = {};
-  const room = () => ({ ...structuredClone(s.clone({ judges: [{ id: 'judge' }] }).productRoom()),
-    current: { ...structuredClone(s.productRoom().current), obligations: recorded } });
+  const room = () => {
+    const snapshot = structuredClone(s.clone({ judges: [{ id: 'judge' }] }).productRoom());
+    stored(snapshot).live.obligations = recorded;
+    return snapshot;
+  };
   const clock = (gameRound, phase = 'combat', state = 'known') => {
     if (state === 'unknown') { if (clockId) s.withdraw(clockId); clockId = null; return; }
     const value = { gameRound, phase };
@@ -37,13 +41,13 @@ const fixture = (others = [], matchRound = 2) => {
     const snapshot = room(), input = derive(rules, snapshot);
     return runPipeline({ ruleSet: rules, ...input, recordedObligations: recorded });
   };
-  const request = (actor, payload, { id = `use-${s.input.current.records.declarations.uses.length}`, stage = 'during', excludeUseId } = {}) => {
+  const request = (actor, payload, { id = `use-${stored(s.input).declarations.uses.length}`, stage = 'during', excludeUseId } = {}) => {
     const snapshot = room(), god = actor === 'god', input = derive(rules, snapshot);
     const sourceUseId = input.instances.find(instance => instance.state === 'active'
-      && instance.owner === (god ? snapshot.roster.god.id : actor) && instance.sourceUseId != null)?.sourceUseId;
+      && instance.owner === (god ? stored(snapshot).god.id : actor) && instance.sourceUseId != null)?.sourceUseId;
     const envelope = { id, kind: 'use', payload, ...(sourceUseId == null ? {} : { sourceUseId }),
-      ...(god ? { actorType: 'god', ownerId: snapshot.roster.god.id, animalKey: snapshot.current.records.draft.godAnimalKey }
-        : { playerId: actor, animalKey: snapshot.current.records.draft.picks[actor] }) };
+      ...(god ? { actorType: 'god', ownerId: stored(snapshot).god.id, animalKey: stored(snapshot).draft.godAnimalKey }
+        : { playerId: actor, animalKey: stored(snapshot).draft.picks[actor] }) };
     const validated = validateDeclaration(rules, snapshot, envelope, { stage, excludeUseId,
       clock: input.facts.get('game.clock', {}), suppression: evaluate().suppression });
     // The correction-only branch is explicitly a pure validator contract, not an accepted write.
@@ -211,15 +215,15 @@ test('electric-eel confirmed interruption keeps the spent charge and does not le
   const withdraw = PREGAME_COMMANDS.find(row => row.type === 'withdraw_skill');
   assert.throws(() => withdraw.validate(f.room(), { requestId: 'spent-cat' }, {}), { status: 409 });
   const snapshot = f.room();
-  snapshot.players = snapshot.players.map((player, index) => ({ ...player, active: true, seat: index + 1 }));
+  setStored(snapshot, 'players', stored(snapshot).players.map((player, index) => ({ ...player, active: true, seat: index + 1 })));
   let auditId = 0;
   const engine = new RoomEngine({ rooms: { [snapshot.id]: snapshot }, sessions: {
     judge: { id: 'judge', name: 'judge', role: 'judge', token: 'judge' },
   } }, { ruleSet: f.rules, now: () => f.s.at, id: () => `eel-interruption-audit:${++auditId}` });
   engine.action(snapshot.id, 'judge', { type: 'confirm_ability_interruptions', useIds: ['spent-cat'],
     revision: engine.roomRevision(snapshot.id), operationId: 'eel-confirm-interruption-001' });
-  f.s.input.current.records.decisions = structuredClone(engine.storedRoom(snapshot.id).current.records.decisions);
-  f.s.input.current.records.receipts = structuredClone(engine.storedRoom(snapshot.id).current.records.receipts);
+  stored(f.s.input).records.decisions = structuredClone(stored(engine.storedRoom(snapshot.id)).decisions);
+  stored(f.s.input).records.receipts = structuredClone(stored(engine.storedRoom(snapshot.id)).receipts);
   f.clock(6); f.request('B', { gameRound: 6 }, { id: 'second-cat' });
   f.clock(7); assert.throws(() => f.request('B', { gameRound: 7 }, { id: 'third-cat' }), { status: 409 });
 });

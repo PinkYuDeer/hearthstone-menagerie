@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { resolveDeclarationIdentity, declarationIdentity, linkDeclarations,
   abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { RULE_SET } from '#server/engine/rules/index.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
@@ -21,15 +16,9 @@ const use = (id, animalKey = 'mouse', fields = {}) => ({ id, animalKey, playerId
 const copy = (id, animalKey = 'mouse', fields = {}) => use(id, 'parrot', { kind: 'copy',
   payload: { copiedAnimalKey: animalKey, targetId: 'B' }, ...fields });
 const review = (id, fields = {}) => ({ id, status: 'approved', approvedAt: at, reviewAuthority: 'human', ...fields });
-const room = (uses = [], reviews = uses.map(row => review(row.id)), draft = {}) => ({
-  id: 'links', meta: { gameNumber: 1,  baseScores: [9, 7] }, players: ['A', 'B'].map(id => ({ id })), roster: { god: { id: 'G' } }, games: [],
-  current: { god: { boundPlayerId: 'B' }, records: {
-    draft: { ...createDraftRecords(), picks: { A: 'mouse' }, ...draft },
-    declarations: { ...createDeclarationRecords(), uses },
-    decisions: { ...createDecisionRecords(), declarationReviews: reviews }, receipts: createReceiptRecords(),
-    facts: createFactRecords(), observations: createObservationRecords(),
-  } },
-});
+const room = (uses = [], reviews = uses.map(row => review(row.id)), draft = {}) => buildRoom({
+  id: 'links', baseScores: [9, 7], players: ['A', 'B'], god: { id: 'G' }, binding: { boundPlayerId: 'B' },
+  draft: { picks: { A: 'mouse' }, ...draft }, declarations: { uses }, decisions: { declarationReviews: reviews } });
 const freeze = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
@@ -82,12 +71,12 @@ test('explicit old copy FK survives reordered S/J and cannot be revived by a new
     assert.equal(activation.review, derived.records.decisions.declarationReviews.find(row => row.id === currentUse.id));
     assert.equal(activation.identity.grantUseId, current.id);
     assert.equal(runtime.activations.every(row => row.source.legacyRequestId === row.use.id), true);
-    input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
+    stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     const reordered = linkDeclarations(input, instances);
     assert.deepEqual(byId(reordered, oldUse.id).identity, byId(linked, oldUse.id).identity);
     assert.deepEqual(prepareAnimalRuntime({ ...derive(RULE_SET, input), instances: derived.instances,
       constraints: RULE_SET.constraints }).activations, runtime.activations);
-    input.current.records.declarations.uses.reverse(); input.current.records.decisions.declarationReviews.reverse();
+    stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     assert.deepEqual(input, before);
   }
 });
@@ -173,9 +162,9 @@ test('explicit definition sets flow through selected, copied and unresolved anim
   const derived = derive({ ...RULE_SET, animals }, input);
   assert.deepEqual(byId(derived.links, original.id).identity, byId(linked, original.id).identity);
   assert.equal(resolveDeclarationIdentity(input, original, { animals: [selected, provider] }).identity, null);
-  input.current.records.draft.abilitySelections.A.status = 'pending';
+  stored(input).draft.abilitySelections.A.status = 'pending';
   assert.equal(resolveDeclarationIdentity(input, original, options).identity, null);
-  input.current.records.draft.abilitySelections.A.status = 'confirmed';
+  stored(input).draft.abilitySelections.A.status = 'confirmed';
   assert.deepEqual(input, before);
 });
 
@@ -210,7 +199,7 @@ test('passive J anchors remain references with unchanged 0/1/many diagnostics an
     assert.equal(activation.source.legacyRequestId, count === 1 ? reviews[0].id : null);
     assert.equal((activation.source.useId ?? activation.source.legacyRequestId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
     assert.equal(runtime.projectPlacement().diagnostics.some(row => row.code === 'ambiguous_passive_alias'), count > 1);
-    assert.deepEqual(input.current.records.declarations.uses, []); assert.deepEqual(input, before);
+    assert.deepEqual(stored(input).declarations.uses, []); assert.deepEqual(input, before);
     if (count === 1) {
       const missing = linkDeclarations(input, []);
       assert.deepEqual(missing.diagnostics, [{ code: 'missing_ability_reference', useId: reviews[0].id }]);

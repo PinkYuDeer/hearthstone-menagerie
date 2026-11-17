@@ -1,10 +1,11 @@
+import { stored as storedView } from '#test/server/support/room-builder.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { extractRound } from '#server/ingest/service/extractors.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
-/** Canonical room record. Public views intentionally hide raw evidence pools. */
-export const privateRoom = s => s.privateRoom?.() ?? s.engine.getPrivateRoom(s.room.id);
-export const roomFacts = s => createRoomFacts(privateRoom(s));
+/** Canonical room record, read by name. Public views intentionally hide raw evidence pools. */
+export const storedOf = s => s.stored?.() ?? storedView(s.engine.getPrivateRoom(s.room.id));
+export const roomFacts = s => createRoomFacts(storedOf(s).room);
 
 /** Single new-layer evidence entry. On a room scenario `reconcileRules` is the live
  * sealed entry; on an extraction scenario (support/extraction.mjs) the same
@@ -38,9 +39,9 @@ function nextThroughSeq(s, sourceIndex, content, floor = null) {
 // Authentic aggregator inputs go through the production mapper and fixed seal.
 // Tests never inject an accepted fact or an animal-specific room registration.
 export function opponentFactSnapshot(s, { revision, throughSeq = null, captures = [{}] } = {}) {
-  const room = privateRoom(s), accountId = 'facts-owner-account';
-  const context = { roomId: room.id, roomRound: room.meta.gameNumber, gameUuid: 'facts-public-game', revision: revision === undefined ? room.meta.revision : revision,
-    attemptId: room.current.records.observations.attempt?.id ?? null,
+  const room = storedOf(s), accountId = 'facts-owner-account';
+  const context = { roomId: room.id, roomRound: room.game, gameUuid: 'facts-public-game', revision: revision === undefined ? room.revision : revision,
+    attemptId: room.observations.attempt?.id ?? null,
     players: room.players.map((player, index) => ({ ...player, accountId: index === 0 ? accountId : `facts-account-${index}` })),
     bindings: Object.fromEntries(captures.map((_, index) => [`facts-capture-${index}`,
       Object.fromEntries(room.players.map((player, index) => [index + 1, player.id]))])) };

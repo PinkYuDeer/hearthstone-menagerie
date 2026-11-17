@@ -5,6 +5,7 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { createRoomTransactions, persistFullState } from '#server/http/room-store.mjs';
 import { createTestBotRuntime } from '#server/http/test-bot-runtime.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 function controlledTimer(t) {
   const timers = [], cleared = [];
@@ -49,8 +50,8 @@ function fixture(t, { playing = false } = {}) {
       return unit.transaction(id, operation, committed, settings);
     },
     publish(updated) {
-      assert.equal(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(updated.id).state).meta.revision,
-        engine.storedRoom(updated.id).meta.revision);
+      assert.equal(stored(JSON.parse(db.prepare('SELECT state FROM rooms WHERE id=?').get(updated.id).state)).revision,
+        stored(engine.storedRoom(updated.id)).revision);
       published.push(updated);
     } };
   return { engine, roomId: room.id, options, calls, published, db,

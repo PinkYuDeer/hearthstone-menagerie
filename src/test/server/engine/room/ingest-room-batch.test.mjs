@@ -1,9 +1,6 @@
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { planIngestRoomAdmission, ingestRoomEventRound } from '#server/ingest/integration/ingest-room-batch.mjs';
 
 const digest = 'a'.repeat(64);
@@ -13,7 +10,8 @@ const event = (eventId, { roomId = 'room', roomRound = 2, contextRevision = 10, 
   eventId, roomId, roomRound, cursor, roomRev: 1, contextRevision, sealId: `seal-${eventId}`, key: key(roomId, roomRound) });
 const snapshot = gameUuid => ({ digest, gameUuid, roomRound: 2 });
 const prepared = (eventId, value) => new Map([[eventId, { snapshot: value }]]);
-const room = (formal = null) => ({ id: 'room', meta: { gameNumber: 2,  revision: 10 }, players: [], current: { records: { observations: { ...createObservationRecords(), scope: formal ? { roomId: 'room', roomRound: formal.roomRound, attemptId: null, gameUuid: formal.gameUuid } : null }, decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() } } });
+const room = (formal = null) => buildRoom({ id: 'room', game: 2, revision: 10,
+  observations: { scope: formal ? { roomId: 'room', roomRound: formal.roomRound, attemptId: null, gameUuid: formal.gameUuid } : null } });
 
 test('a stale room-round batch is skipped without cursor writes, derivations or errors', () => {
   const value = room(), stale = event('evt-stale', { roomRound: 1 }), before = JSON.stringify(value);
@@ -22,7 +20,7 @@ test('a stale room-round batch is skipped without cursor writes, derivations or 
   assert.deepEqual(plan.admitted, []);
   assert.equal(plan.skipped[0].reason, 'stale_room_round');
   assert.equal(JSON.stringify(value), before);
-  assert.equal(value.current.ingestEvidence, undefined);
+  assert.equal(stored(value).live.ingestEvidence, undefined);
   assert.equal(ingestRoomEventRound(stale), 1);
 });
 
@@ -34,7 +32,7 @@ test("an already-bound game UUID is never cleared by another game's batch", () =
   assert.deepEqual(plan.admitted, []);
   assert.equal(plan.skipped[0].reason, 'other_game_uuid');
   assert.equal(JSON.stringify(bound), before);
-  assert.equal(bound.current.records.observations.scope.gameUuid, 'bound-game');
+  assert.equal(stored(bound).observations.scope.gameUuid, 'bound-game');
   // The same bound game still admits the next sealed batch.
   const same = planIngestRoomAdmission({ room: bound, events: [other],
     snapshot: snapshot('bound-game'), prepared: prepared('evt-other', snapshot('bound-game')) });

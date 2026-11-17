@@ -10,12 +10,13 @@ import { deriveExecutionObligations, completedReflectionRewards } from '#server/
 import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { applyReflection, reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Authored rule-module setups use production declaration/fact commands and real
 // readers; the public test below additionally drives the room through deriveScores.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Persisted records behind the redacted public DTO.
-const raw = s => s.engine.getPrivateRoom(s.room.id);
+const raw = s => s.stored().room;
 function base(animal = 'cat', matchRound = 2) {
   const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
   [animal, 'bear', 'skunk', 'turtle', 'parrot', 'monkey', 'weasel', 'deer']
@@ -25,8 +26,8 @@ function base(animal = 'cat', matchRound = 2) {
 // Keep authored production records behind the real canonical derive entry, not the retired score-input adapter.
 function pipelineInput(s, { mechanical = false, notificationConfirmations = [], evidence = null, evidenceRevision = 0 } = {}) {
   const room = structuredClone(s.persisted());
-  room.current.records.receipts.notificationConfirmations = notificationConfirmations;
-  if (evidence != null) for (const review of room.current.records.decisions.declarationReviews) {
+  stored(room).receipts.notificationConfirmations = notificationConfirmations;
+  if (evidence != null) for (const review of stored(room).decisions.declarationReviews) {
     review.evidenceRequired = evidence; review.evidenceRevision = evidenceRevision;
   }
   const input = derive(RULE_SET, resolvedObservationRoom(room, s.observationRepository));
@@ -153,7 +154,7 @@ test('public native pregame request auto-accepted → derived declaration work c
   assert.equal(first.obligationState[review.key].state, 'completed');
   assert.ok(review.blocks.includes('pregame->playing'));
   assert.deepEqual(raw(s), before);
-  assert.deepEqual(raw(s).current.obligations, before.current.obligations);
+  assert.deepEqual(s.stored().live.obligations, stored(before).live.obligations);
 });
 
 function informed(first, originalRecipient, actor = { role: 'player', id: 'A', playerId: 'A' }) {

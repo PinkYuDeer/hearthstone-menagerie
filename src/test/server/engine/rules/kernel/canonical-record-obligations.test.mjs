@@ -4,6 +4,7 @@ import { deriveRecordObligations, reconcileObligations } from '#server/engine/ru
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 const phases = ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'pregame->playing', 'settlement->committed'];
 const scope = { roomId: 'room', roomRound: 2, attemptId: null, gameUuid: null };
@@ -29,13 +30,13 @@ function fixture({ review = { id: 'use-1', status: 'approved', reviewAuthority: 
   judgeNote: 'original note' }, use = {}, facts = {}, reportReviews = {}, sourceInputs = [] } = {}) {
   const declaration = { id: 'use-1', animalKey: 'owl', playerId: 'p1', ownerId: 'p1', actorType: 'player',
     kind: 'use', payload: { gameRound: 3 }, revision: 2, submittedPhase: 'during', withdrawal: { active: false }, ...use };
-  const records = { draft: {}, declarations: { uses: [declaration], diceRolls: [] }, facts,
-    decisions: { declarationReviews: review ? [review] : [], reportReviews }, receipts: {}, observations: {} };
-  const room = { id: 'room', meta: { gameNumber: 2 }, current: { records, god: {} },
-    observationInputs: { scope, diagnostics: [], sourceInputs, resolveSourceValue(pointer) {
+  const room = buildRoom({ id: 'room', game: 2, declarations: { uses: [declaration], diceRolls: [] }, facts,
+    decisions: { declarationReviews: review ? [review] : [], reportReviews },
+    extra: { observationInputs: { scope, diagnostics: [], sourceInputs, resolveSourceValue(pointer) {
       assert.deepEqual(pointer.source, originalReference);
       return pointer.path.reduce((value, key) => value[key], originalSource);
-    } } };
+    } } } });
+  const records = stored(room).records;
   const identity = { useId: declaration.id, instanceId: 'native:p1:owl', animalKey: 'owl', selectedAnimalKey: 'owl',
     origin: 'native', actorType: 'player', ownerId: 'p1', subjectId: 'p1', grantUseId: null };
   const links = { links: [{ use: declaration, review, identity }], abilityReferences: [], diagnostics: [] };

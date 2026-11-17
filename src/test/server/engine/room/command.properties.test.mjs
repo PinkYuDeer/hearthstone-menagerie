@@ -5,6 +5,7 @@ import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { seeded } from '#test/server/support/demo-views.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-16T12:00:00.000Z';
 const drawOperationId = 'property-room-draw-operation';
@@ -43,22 +44,22 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
       act(player, { type: 'join', seat: index + 1 });
       return player;
     });
-    for (const player of engine.storedRoom(id).players) controller.state(id).bots.set(player.id, player.sessionToken);
+    for (const player of stored(engine.storedRoom(id)).players) controller.state(id).bots.set(player.id, player.sessionToken);
 
     for (const [index, rejection] of rejections.entries()) {
       const room = engine.storedRoom(id), before = engine.checkpoint(), counts = live.counts();
       const stale = rejection === 'stale';
       assert.throws(() => act(stale ? judge : players[index], { type: 'rename_room', title: 'Must not commit',
-        revision: room.meta.revision - Number(stale) }), { status: stale ? 409 : 403 });
+        revision: stored(room).revision - Number(stale) }), { status: stale ? 409 : 403 });
       assert.deepEqual(engine.checkpoint(), before);
       assert.deepEqual(live.counts(), counts);
 
       const plan = controller.plan(room, judge.token) ?? controller.judgePlan(room, judge.token)
         ?? controller.stagePlan(room, judge.token);
-      assert.ok(plan, `missing opening plan at step ${index + 1}, ${room.meta.phase}`);
+      assert.ok(plan, `missing opening plan at step ${index + 1}, ${stored(room).phase}`);
       if (index === 0) {
         assert.equal(plan.payload.type, 'draw');
-        const payload = { ...plan.payload, operationId: drawOperationId, revision: room.meta.revision };
+        const payload = { ...plan.payload, operationId: drawOperationId, revision: stored(room).revision };
         const response = engine.action(id, plan.token, payload), committed = engine.checkpoint(), after = live.counts();
         assert.equal(response.phase, 'draw');
         assert.ok(after.draws > counts.draws, 'the first draw actually consumes random choices');
@@ -67,7 +68,7 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
         assert.deepEqual(live.counts(), after, 'same-operation replay performs no derivation, random draw or ID allocation');
         controller.invalidated(id);
       } else controller.applyPlan(id, judge.token, plan, room);
-      assert.equal(engine.roomRevision(id), room.meta.revision + 1, `step ${index + 1}: ${plan.payload.type}`);
+      assert.equal(engine.roomRevision(id), stored(room).revision + 1, `step ${index + 1}: ${plan.payload.type}`);
     }
 
     const saved = persistentInputs(engine), cold = deterministic(seed);

@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing-execution.mjs';
 import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
@@ -49,30 +50,30 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
     const derivation = deriveScores(rules, room);
     const obligationState = allocateObligationGenerations(room, derivation.obligations, scope, at, ctx.id);
     const projected = projectRoom(room, { ...derivation, obligationState });
-    room.current.obligations = projected['current.obligations'];
-    room.current.ruleProjection = projected['current.ruleProjection'];
-    assert.ok(Object.values(room.current.obligations).some(row => row.kind === 'confirmExecution'
+    stored(room).live.obligations = projected['current.obligations'];
+    stored(room).live.ruleProjection = projected['current.ruleProjection'];
+    assert.ok(Object.values(stored(room).live.obligations).some(row => row.kind === 'confirmExecution'
       && row.useId === 'archive-lion'), 'the real lion declaration and board publish their execution instruction');
     const notify = PLAYING_EXECUTION_COMMANDS.find(command => command.type === 'notify_skill');
     const notification = { type: notify.type, requestId: 'archive-lion' };
     notify.validate(room, notification, ctx);
     for (const delivery of notify.write(room, notification, ctx).deliveries) {
-      const row = room.current.obligations[delivery.key];
-      room.current.obligations = recordObligationReceipt(room.current.obligations, { ...delivery,
+      const row = stored(room).live.obligations[delivery.key];
+      stored(room).live.obligations = recordObligationReceipt(stored(room).live.obligations, { ...delivery,
         id: ctx.id(), at, actorId: 'notification-dispatcher', actorRole: 'system', source: notify.type,
         useId: row.useId, instanceId: row.instanceId, scope, audience: row.audience });
     }
     const complete = PLAYING_EXECUTION_COMMANDS.find(command => command.type === 'complete_skill_collaboration');
     const execution = { type: complete.type, requestId: 'archive-lion', playerId: targetId };
     complete.validate(room, execution, ctx);
-    room.current.records.receipts.executionConfirmations = complete.write(room, execution, ctx)
+    stored(room).receipts.executionConfirmations = complete.write(room, execution, ctx)
       .patch['current.records.receipts.executionConfirmations'];
-    delete room.current.obligations; delete room.current.ruleProjection; room.current.confirmedAt = at;
+    delete stored(room).live.obligations; delete stored(room).live.ruleProjection; stored(room).live.confirmedAt = at;
     return room;
   }
-  const snapshot = snapshotFor('A'), declaration = snapshot.current.records.declarations.uses[0];
+  const snapshot = snapshotFor('A'), declaration = stored(snapshot).declarations.uses[0];
   const instance = { instanceId: 'native:A:lion', subject: 'A', origin: 'native' };
-  const review = snapshot.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
+  const review = stored(snapshot).decisions.declarationReviews.find(row => row.id === declaration.id);
   const context = { snapshot, results, declaration, instance, review, result: { playerId: 'A', rank: 2 }, data: {},
     fromRound: 9, finalRound: 15, ownerName: 'ArchiveLion', helpers: { readers: { archivedExecutionConfirmed,
       runtimeSkillEffect: () => ({ targetIds: ['A'], effectRound: 11 }),
@@ -94,7 +95,7 @@ test('lion归档成就：实际自裁有窗口与死亡时点证明；决赛需�
     ...duel.helpers.readers, eliminationRoundFor: (_snapshot, id) => id === 'B' ? 11 : 12,
   } } }), []);
   const oldSnapshot = structuredClone(duel.snapshot);
-  Object.defineProperty(oldSnapshot.current.records.facts, 'entries', { enumerable: true,
+  Object.defineProperty(stored(oldSnapshot).facts, 'entries', { enumerable: true,
     get() { assert.fail('old frozen selection must not invent a current board'); } });
   const oldDuel = { ...duel, snapshot: oldSnapshot, review: { ...review, lionSelection: 'frozen-old-selection' } };
   assert.deepEqual(lion.achievements.forUse(oldDuel), [{ name: 'ArchiveLion', id: 'king_of_forest' }]);

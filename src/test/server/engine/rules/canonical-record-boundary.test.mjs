@@ -1,10 +1,5 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
-import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
@@ -23,12 +18,10 @@ import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-reco
 import { qualifyCoverageReviews, postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const physical = () => ({ id: 'physical', meta: { phase: 'playing', gameNumber: 1 }, players: roster.map(id => ({ id })), current: { records: { decisions: createDecisionRecords(),
-    declarations: createDeclarationRecords(), draft: createDraftRecords({ rulesVersion: '1013' }),
-    facts: { ...createFactRecords(), physicalPlacements: roster, eliminationRounds: { B: 12 } },
-    receipts: createReceiptRecords(), observations: createObservationRecords() } },
-  observationInputs: { scope: { roomId: 'physical', roomRound: 1, attemptId: null, gameUuid: null },
-    diagnostics: [], penalties: [], registrations: [], sourceInputs: [], selectedSnapshotAdmission: null } });
+const physical = () => buildRoom({ id: 'physical', phase: 'playing', game: 1, players: roster, rulesVersion: '1013',
+    facts: { physicalPlacements: roster, eliminationRounds: { B: 12 } },
+  extra: { observationInputs: { scope: { roomId: 'physical', roomRound: 1, attemptId: null, gameUuid: null },
+    diagnostics: [], penalties: [], registrations: [], sourceInputs: [], selectedSnapshotAdmission: null } } });
 
 // These are explicitly authored current source inputs, not a legacy-body parser.
 // Compilation is the write boundary; the reader only dereferences exact raw proof.
@@ -68,7 +61,7 @@ test('fact facade requires canonical coordinates and never exposes legacy timing
 
 test('restored incomplete accepted initial armor is a conflict, never an authoritative partial opening frame', () => {
   const room = physical();
-  room.current.records.facts.entries.push({ id: 'incomplete', kind: 'armor.initial', status: 'accepted', version: 1,
+  stored(room).facts.entries.push({ id: 'incomplete', kind: 'armor.initial', status: 'accepted', version: 1,
     scope: { roomId: room.id, roomRound: 1, attemptId: null }, key: {}, value: { initialArmorByPlayer: { A: 5 } } });
   const before = copyRoom(room), row = createRoomFacts(room).get('armor.initial', { playerId: 'A' });
   assert.equal(row.state, 'conflict'); assert.equal(row.reason, 'manual_fact_invalid');
@@ -85,9 +78,9 @@ for (const [animal, kind, value] of [
   assert.throws(() => builder.record(kind, { playerId: 'A', gameRound: 10 }, value), /请核对/);
   // Restored legacy source corruption is a defensive reader boundary, not a legal room write.
   const room = structuredClone(builder.productRoom());
-  if (kind === 'damage') room.current.damageReports = [{ id: 'legacy', playerId: 'A', gameRound: 10,
+  if (kind === 'damage') stored(room).live.damageReports = [{ id: 'legacy', playerId: 'A', gameRound: 10,
     status: 'approved', ...value }];
-  else room.current.battleReports = [{ id: 'legacy', playerId: 'A', gameRound: 10, metric: 'survival',
+  else stored(room).live.battleReports = [{ id: 'legacy', playerId: 'A', gameRound: 10, metric: 'survival',
     status: 'approved', ...value }];
   const input = { ruleSet: rules, ...derive(rules, room) };
   const result = runPipeline(input);
@@ -98,13 +91,13 @@ for (const [animal, kind, value] of [
 test('coverage fingerprint follows physical inputs and ignores derived score/old puffer caches', () => {
   const room = physical(), dependencies = { requestId: 'use', factKinds: ['kill'] };
   const baseline = coverageFingerprint(room, dependencies), changed = copyRoom(room);
-  changed.current.rankings = roster.toReversed(); changed.current.pufferfishAutomaticEliminations = { B: 2 };
-  changed.current.skillResults = [{ playerId: 'A', totalScore: 999 }];
+  stored(changed).live.rankings = roster.toReversed(); stored(changed).live.pufferfishAutomaticEliminations = { B: 2 };
+  stored(changed).live.skillResults = [{ playerId: 'A', totalScore: 999 }];
   assert.equal(coverageFingerprint(changed, dependencies), baseline);
-  changed.current.records.facts.physicalPlacements = roster.toReversed();
+  stored(changed).facts.physicalPlacements = roster.toReversed();
   assert.notEqual(coverageFingerprint(changed, dependencies), baseline);
   for (const author of [
-    input => { input.current.records.facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
+    input => { stored(input).facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
       placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: null } } }; },
     input => {
       const original = { kind: 'direct_companion', payload: { scope: observationScope(input),
@@ -152,29 +145,29 @@ test('coverage fingerprint: resealing unchanged observations with an unrelated f
 });
 
 function spider(room, noTrigger) {
-  room.roster = { ...room.roster, judges: [{ id: 'J', name: 'Judge' }] };
-  room.current.records.draft.picks.A = 'spider';
+  setStored(room, 'judges', [{ id: 'J', name: 'Judge' }]);
+  stored(room).draft.picks.A = 'spider';
   setDeclarations(room, { uses: [submittedUse({ id: 'spider-use', animalKey: 'spider', playerId: 'A', kind: 'use', payload: { targetId: 'B' } })], reviews: [{ id: 'spider-use', status: 'approved', reviewAuthority: 'human' }] });
   const fingerprint = coverageFingerprint(room, postgameReviewDependencies('spider-use'));
-  room.current.records.facts.coverageClaims = [{ id: 'check', skillRequestId: 'spider-use', playerId: 'A', noTrigger, fingerprint,
+  stored(room).facts.coverageClaims = [{ id: 'check', skillRequestId: 'spider-use', playerId: 'A', noTrigger, fingerprint,
     submittedBy: { role: 'judge', id: 'J', name: 'Judge' },
     coverageBaseline: { checkId: 'check', requestId: 'spider-use',
       scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null }, fingerprint } }];
-  room.current.records.decisions.reportReviews.coverageClaims = [{ id: 'check', status: 'approved',
+  stored(room).decisions.reportReviews.coverageClaims = [{ id: 'check', status: 'approved',
     resolvedBy: { role: 'judge', id: 'J', name: 'Judge' } }];
 }
 
 test('human postgame attestation requires a current grant and exact physical fingerprint, not a saved legacy approval', () => {
   const room = physical(); spider(room, true);
   assert.equal(reviews(room).length, 1);
-  const before = copyRoom(room); room.current.records.facts.physicalPlacements = roster.toReversed();
+  const before = copyRoom(room); stored(room).facts.physicalPlacements = roster.toReversed();
   assert.deepEqual(reviews(room), []);
   assert.deepEqual(reviews(before).map(row => row.checkId), ['check']);
 });
 
 test('physical authority correction changing the actual killer invalidates the old human attestation even when noTrigger stays false', () => {
   const room = physical();
-  room.current.records.facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
+  stored(room).facts.settlementOwnership = { scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null },
     placements: {}, slots: {}, eliminations: { B: { authority: 'human', value: 12 } } };
   const events = [
     { id: 'death-old', killerId: 'D', victimId: 'B', gameRound: 10, lethal: true,
@@ -200,7 +193,7 @@ test('physical authority correction changing the actual killer invalidates the o
   const before = copyRoom(room);
   assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-current']);
   assert.equal(reviews(room).length, 1);
-  delete room.current.records.facts.settlementOwnership.eliminations.B;
+  delete stored(room).facts.settlementOwnership.eliminations.B;
   publish(true);
   assert.deepEqual(createRoomFacts(room).observe('kill').value.map(row => row.id), ['death-old']);
   assert.deepEqual(reviews(room), []);

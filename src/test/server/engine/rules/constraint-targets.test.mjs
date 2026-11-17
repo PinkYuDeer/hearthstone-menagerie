@@ -12,6 +12,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
 import { gameContext } from '#server/engine/rules/kernel/game-context.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Stage04 table B: pure persisted-input boundary. The actual animal resolver
 // consumes physical facts; old target bindings cannot become a second authority.
@@ -21,8 +22,8 @@ function room(animalKey, gameRound) {
   for (const id of ids) s.pick(id, id === 'A' ? animalKey : 'elephant');
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   const value = structuredClone(s.productRoom());
-  value.current.skills = [{ id: value.current.records.declarations.uses[0].id, payload: {} }]; // Explicit obsolete binding input under test, never S.
-  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: null } });
+  stored(value).live.skills = [{ id: stored(value).declarations.uses[0].id, payload: {} }]; // Explicit obsolete binding input under test, never S.
+  return observationInputRoom(value, { scope: { roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null } });
 }
 function resolve(value, definition) {
   const derived = derive(RULE_SET, value);
@@ -60,17 +61,17 @@ function observeBoard(value) {
 const noLionTarget = (value, result = resolve(value, lion)) => {
   assert.equal(result.state, 'need');
   assert.equal(result.needs[0].query.kind, 'lion.board');
-  assert.deepEqual(result.needs[0].query.key, { requestId: value.current.skills[0].id, gameRound: 11 });
+  assert.deepEqual(result.needs[0].query.key, { requestId: stored(value).live.skills[0].id, gameRound: 11 });
   assert.equal(result.value, undefined);
   return result;
 };
 
 test('lion/stage04: physical next-recruit board → last living target, never cached target or final placement', () => {
-  const value = room('lion', 10), use = value.current.skills[0];
+  const value = room('lion', 10), use = stored(value).live.skills[0];
   noLionTarget(value);
   observeBoard(value);
   use.payload.targetId = 'H'; use.effectStatus = 'ineffective'; use.lionTargetState = 'conflict';
-  value.current.rankings = [...ids].reverse();
+  stored(value).live.rankings = [...ids].reverse();
   const before = structuredClone(value), result = resolve(value, lion);
   assert.equal(result.state, 'bound');
   assert.equal(result.value.targetId, 'G');
@@ -86,9 +87,9 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     const boundary = value.observationInputs, resolveSourceValue = boundary.resolveSourceValue;
     // Keep the selected input and proof closure intact; change only its persisted room coordinates.
     if (field === 'roomId') value.id = 'other';
-    else if (field === 'roomRound') value.meta.gameNumber = 99;
-    else value.current.records.observations.scope = { ...value.current.records.observations.scope, [field]: 'other' };
-    value.current.skills[0].payload.targetId = 'H';
+    else if (field === 'roomRound') setStored(value, 'game', 99);
+    else stored(value).observations.scope = { ...stored(value).observations.scope, [field]: 'other' };
+    stored(value).live.skills[0].payload.targetId = 'H';
     const facts = createRoomFacts(value, { catalog: RULE_SET.facts });
     const context = createAnimalContext({ definition: lion, activation, facts, instances: derived.instances,
       records: derived.records, links: derived.links, game: gameContext(value, { facts, mechanical: derived.game.mechanical }) });
@@ -102,10 +103,10 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
 
 for (const invalid of ['withdrawn', 'round', 'target', 'duplicatePlace', 'conflict', 'missingBoard'])
   test(`lion/stage04: ${invalid} physical board → no legacy binding or payload fallback`, () => {
-    const value = room('lion', 10), use = value.current.skills[0];
+    const value = room('lion', 10), use = stored(value).live.skills[0];
     const record = { id: 'manual-board', kind: 'board.recruitStart', key: { gameRound: 11 },
       value: { players: players() }, status: 'accepted', version: 1, scope: lionScope(value) };
-    value.current.records.facts.entries = [record];
+    stored(value).facts.entries = [record];
     use.payload.targetId = 'H'; use.lionTargetId = 'G'; use.lionTargetState = 'bound';
     if (invalid === 'withdrawn') record.status = 'withdrawn';
     if (invalid === 'round') record.key.gameRound = 12;
@@ -114,30 +115,30 @@ for (const invalid of ['withdrawn', 'round', 'target', 'duplicatePlace', 'confli
     if (invalid === 'conflict') {
       const other = structuredClone(record); other.id = 'conflicting-board';
       [other.value.players[5].place, other.value.players[6].place] = [7, 6];
-      value.current.records.facts.entries.push(other);
+      stored(value).facts.entries.push(other);
     }
-    if (invalid === 'missingBoard') value.current.records.facts.entries = [];
+    if (invalid === 'missingBoard') stored(value).facts.entries = [];
     const result = noLionTarget(value);
     assert.equal(result.needs[0].state, ['target', 'duplicatePlace', 'conflict'].includes(invalid) ? 'conflict' : 'unknown');
   });
 
 test('fox/stage04: actual opponent and physical clock → current target/window; stale binding caches never suspend facts', () => {
-  const value = room('fox', 1), use = value.current.skills[0], scope = lionScope(value);
+  const value = room('fox', 1), use = stored(value).live.skills[0], scope = lionScope(value);
   use.payload.targetId = 'H';
   assert.equal(resolve(value, fox).state, 'need');
-  value.current.records.facts.entries = [{ id: 'actual', kind: 'opponent.actual', key: { playerId: 'A', gameRound: 2 },
+  stored(value).facts.entries = [{ id: 'actual', kind: 'opponent.actual', key: { playerId: 'A', gameRound: 2 },
     value: { opponentId: 'D', ghost: false }, status: 'accepted', version: 1, scope }];
   assert.equal(resolve(value, fox).value.targetId, 'D');
   use.foxWindow = { closedAt: 'old' }; use.ingestFoxSuspended = true; use.ingestFoxManualTarget = true;
   assert.equal(resolve(value, fox).value.closed, false);
-  value.current.records.facts.entries.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+  stored(value).facts.entries.push({ id: 'clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     status: 'accepted', version: 1, scope });
   const result = resolve(value, fox);
   assert.equal(result.state, 'bound'); assert.equal(result.value.targetId, 'D'); assert.equal(result.value.closed, true);
   assert.deepEqual(result.value.refs.filter(ref => ref.kind === 'opponent.actual').map(ref => ref.identity),
     [{ factId: 'actual', version: 1 }]);
-  value.current.records.facts.entries[0].value.ghost = true;
+  stored(value).facts.entries[0].value.ghost = true;
   assert.equal(resolve(value, fox).state, 'notApplicable');
-  value.current.records.facts.entries[0].status = 'withdrawn';
+  stored(value).facts.entries[0].status = 'withdrawn';
   assert.equal(resolve(value, fox).state, 'need');
 });

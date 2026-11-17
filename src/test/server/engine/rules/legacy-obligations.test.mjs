@@ -6,6 +6,7 @@ import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 // Production commands/readers build the normal instruction. Only the detached
 // legacy ledgers below are authored storage inputs for the one-time adapter;
@@ -17,13 +18,13 @@ function fixture() {
     .request('C', { targetId: 'D' }, { stage: 'pre' })
     .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
   const room = cloneObservationRoom(s.build(RULE_SET).room);
-  const declaration = room.current.records.declarations.uses.find(row => row.id === 'use:A');
-  const review = room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id);
+  const declaration = stored(room).declarations.uses.find(row => row.id === 'use:A');
+  const review = stored(room).decisions.declarationReviews.find(row => row.id === declaration.id);
   review.evidenceRequired = true; review.evidenceRevision = 1;
   const run = recordedObligations => runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, room), recordedObligations });
   const result = run();
   const request = { ...declaration, ...review };
-  room.current.skills = [...(room.current.skills ?? []).filter(row => row.id !== request.id), request];
+  stored(room).live.skills = [...(stored(room).live.skills ?? []).filter(row => row.id !== request.id), request];
   // This detached old-ledger decoder intentionally receives an authored legacy timing field.
   request.payload = { gameRound: 1, effectiveRound: 2 };
   request.evidenceRequired = true; request.evidenceRevision = 1;
@@ -174,9 +175,9 @@ test('§7 legacy field-wide reflection has no per-player digest → preserve aud
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'E' }, { stage: 'pre' });
   const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom());
-  const declaration = room.current.records.declarations.uses[0];
-  const request = { ...declaration, ...room.current.records.decisions.declarationReviews.find(row => row.id === declaration.id) };
-  room.current.skills = [...(room.current.skills ?? []).filter(row => row.id !== request.id), request];
+  const declaration = stored(room).declarations.uses[0];
+  const request = { ...declaration, ...stored(room).decisions.declarationReviews.find(row => row.id === declaration.id) };
+  stored(room).live.skills = [...(stored(room).live.skills ?? []).filter(row => row.id !== request.id), request];
   // This old signature is identical whether C previously protected D or E;
   // neither the aggregate target set nor the reflector ID identifies the swap.
   request.runtimeEffectSignature = JSON.stringify({ targetIds: ids, reflectionRequestIds: ['use:C'],

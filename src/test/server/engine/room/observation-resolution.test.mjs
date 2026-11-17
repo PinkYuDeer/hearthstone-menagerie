@@ -13,12 +13,13 @@ import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { room, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
 function freshRoom({ bound = false } = {}) {
   const value = room();
-  value.current.records.observations = createObservationRecords();
-  if (bound) value.current.records.observations.scope = {
-    roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: 'ingest-game',
+  stored(value).records.observations = createObservationRecords();
+  if (bound) stored(value).observations.scope = {
+    roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: 'ingest-game',
   };
   return value;
 }
@@ -36,7 +37,7 @@ function admit(input, repo, writer, payload, id = 'resolution-admission') {
   assert.equal(result.changed, true);
   applyPatch(input, result.patch);
   view.commit();
-  return input.current.records.observations.admissions.at(-1).document;
+  return stored(input).observations.admissions.at(-1).document;
 }
 
 function sealedFixture() {
@@ -52,12 +53,19 @@ function directFixture(payload = { type: 'set_elimination_round', playerId: 'A',
 }
 
 const resolvedRooms = new WeakMap();
+/** The room with `section` as its current game (in place); used to read an archived or earlier section as current. */
+function withCurrent(value, section) {
+  const live = stored(value).live;
+  for (const key of Object.keys(live)) delete live[key];
+  Object.assign(live, section);
+  return value;
+}
 function resolveSection(input, section, roomRound, repo) {
   const inputs = resolveObservationInputs(input, section, roomRound, repo);
-  resolvedRooms.set(inputs, { ...input, current: section, meta: { ...input.meta, gameNumber: roomRound }, observationInputs: inputs });
+  resolvedRooms.set(inputs, Object.assign(withCurrent(setStored(structuredClone(input), 'game', roomRound), section), { observationInputs: inputs }));
   return inputs;
 }
-const resolve = (input, repo) => resolveSection(input, input.current, input.meta.gameNumber, repo);
+const resolve = (input, repo) => resolveSection(input, stored(input).live, stored(input).game, repo);
 const codes = inputs => inputs.diagnostics.map(row => row.code);
 const pool = inputs => automaticFactPool(resolvedRooms.get(inputs));
 const measurements = inputs => inputs.sourceInputs?.filter(row => row.kind === 'physical-measurement') ?? [];
@@ -78,7 +86,7 @@ function replaceSource(input, repo, reference, change) {
   change(document.payload);
   const view = repo.begin(), replacement = view.stage(document);
   view.commit();
-  const records = input.current.records.observations;
+  const records = stored(input).observations;
   records.sources = records.sources.map(row => row.documentHash === reference.documentHash ? replacement : row);
   for (const admission of records.admissions) if (admission.document.documentHash === reference.documentHash)
     admission.document = replacement;
@@ -90,24 +98,24 @@ test('observation resolution: real admission is readable inside its private sour
   const input = freshRoom(), repo = createObservationRepository(), snapshot = sealedBoard(input), view = repo.begin();
   const result = acceptIngestSnapshot(input, snapshot, { at, id: () => 'private-seal', observationSources: view });
   applyPatch(input, result.patch);
-  const reference = input.current.records.observations.sources[0];
+  const reference = stored(input).observations.sources[0];
   assert.equal(repo.resolve(reference), null);
   assert.deepEqual(resolve(input, view).snapshot, snapshot);
   assert.deepEqual(codes(resolve(input, view)), []);
   const missing = resolve(input, repo);
   invalidBoundary(missing, reference, 'observation_document_missing');
   assert.deepEqual(missing.diagnostics.filter(row => row.code === 'observation_document_missing'),
-    input.current.records.observations.sources.map(reference => ({ code: 'observation_document_missing', reference })));
+    stored(input).observations.sources.map(reference => ({ code: 'observation_document_missing', reference })));
   view.commit();
   assert.deepEqual(resolve(input, repo).snapshot, snapshot);
 });
 
 test('observation resolution: an exact admitted seal retains its own inputs after a newer seal commits', () => {
-  const { input, repo, snapshot, reference } = sealedFixture(), first = structuredClone(input.current);
+  const { input, repo, snapshot, reference } = sealedFixture(), first = structuredClone(stored(input).live);
   const newer = sealedBoard(input, [...ids].reverse(), 2);
   const nextReference = admit(input, repo, acceptIngestSnapshot, newer, 'resolution-newer-seal');
   assert.notEqual(reference.documentHash, nextReference.documentHash);
-  const previous = resolveSection(input, first, input.meta.gameNumber, repo), current = resolve(input, repo);
+  const previous = resolveSection(input, first, stored(input).game, repo), current = resolve(input, repo);
   assert.deepEqual(previous.snapshot, snapshot);
   assert.deepEqual(current.snapshot, newer);
   assert.equal(pool(previous).snapshotDigest, snapshot.digest);
@@ -121,7 +129,7 @@ test('observation resolution: two histories with the same scope cannot borrow ea
   const first = freshRoom({ bound: true }), second = freshRoom({ bound: true }), repo = createObservationRepository();
   admit(first, repo, acceptCompanionObservation, { type: 'set_elimination_round', playerId: 'A', gameRound: 4 }, 'history-first');
   admit(second, repo, acceptCompanionObservation, { type: 'set_elimination_round', playerId: 'A', gameRound: 6 }, 'history-second');
-  assert.deepEqual(first.current.records.observations.scope, second.current.records.observations.scope);
+  assert.deepEqual(stored(first).observations.scope, stored(second).observations.scope);
   assert.deepEqual(death(resolve(first, repo)).value, { gameRound: 4 });
   assert.deepEqual(death(resolve(second, repo)).value, { gameRound: 6 });
   assert.equal(measurements(resolve(first, repo)).length, 1);
@@ -132,10 +140,10 @@ test('observation resolution: two histories with the same scope cannot borrow ea
 
 test('observation resolution: a selected archive reads its own references and an empty current round borrows nothing', () => {
   const { input, repo, snapshot } = sealedFixture();
-  input.games = [{ number: 1, records: structuredClone(input.current.records) }];
-  input.meta.gameNumber = 2;
-  input.current.records.observations = createObservationRecords();
-  const historical = resolveSection(input, input.games[0], 1, repo), current = resolve(input, repo);
+  setStored(input, 'games', [{ number: 1, records: structuredClone(stored(input).records) }]);
+  setStored(input, 'game', 2);
+  stored(input).records.observations = createObservationRecords();
+  const historical = resolveSection(input, stored(input).games[0], 1, repo), current = resolve(input, repo);
   assert.deepEqual(historical.snapshot, snapshot);
   assert.deepEqual(historical.diagnostics, []);
   assert.equal(current.snapshot, null);
@@ -152,14 +160,14 @@ test('observation resolution: inherited seats never invalidate the archived seal
   assert.equal(pool(live).facts.some(row => row.kind === 'board.recruitStart' && row.state === 'known'), true);
   assert.deepEqual(death(live).value, { gameRound: 4 });
   assert.deepEqual(live.diagnostics, []);
-  const round = { ...structuredClone(input.current), number: input.meta.gameNumber };
-  const leaving = input.players.find(row => row.id === 'A');
-  input.roster = { ...input.roster, formerPlayers: [{ ...leaving, seat: null, lastSeat: leaving.seat, membership: 'left' }] };
-  input.players = input.players.map(row => row === leaving ? { id: 'replacement-A', name: 'Replacement',
-    seat: leaving.seat, membership: 'active', inheritedFromPlayerId: leaving.id } : row);
-  input.games = [round];
-  input.meta.gameNumber++;
-  input.current = freshRoom().current;
+  const round = { ...structuredClone(stored(input).live), number: stored(input).game };
+  const leaving = stored(input).players.find(row => row.id === 'A');
+  setStored(input, 'formerPlayers', [{ ...leaving, seat: null, lastSeat: leaving.seat, membership: 'left' }]);
+  setStored(input, 'players', stored(input).players.map(row => row === leaving ? { id: 'replacement-A', name: 'Replacement',
+    seat: leaving.seat, membership: 'active', inheritedFromPlayerId: leaving.id } : row));
+  setStored(input, 'games', [round]);
+  setStored(input, 'game', stored(input).game + 1);
+  withCurrent(input, stored(freshRoom()).live);
   const historical = resolveSection(input, round, round.number, repo);
   assert.deepEqual(historical, live);
   assert.equal(pool(resolve(input, repo)), null);
@@ -168,7 +176,7 @@ test('observation resolution: inherited seats never invalidate the archived seal
 for (const [kind, fixture] of [['sealed', sealedFixture], ['direct', directFixture]]) {
   test(`observation resolution: a ${kind} source without its admission cannot become an input`, () => {
     const { input, repo, reference } = fixture();
-    input.current.records.observations.admissions = [];
+    stored(input).observations.admissions = [];
     const result = resolve(input, repo);
     assert.equal(result.snapshot, null);
     invalidBoundary(result, reference);
@@ -177,10 +185,10 @@ for (const [kind, fixture] of [['sealed', sealedFixture], ['direct', directFixtu
   test(`observation resolution: original ${kind} source scope must match every selected coordinate`, () => {
     const original = fixture();
     for (const [field, value] of [['roomId', 'another-room'], ['roomRound', 2], ['attemptId', 'another-attempt'], ['gameUuid', 'another-game']]) {
-      const input = structuredClone(original.input), records = input.current.records.observations;
+      const input = structuredClone(original.input), records = stored(input).observations;
       records.scope[field] = value;
       if (field === 'roomId') input.id = value;
-      if (field === 'roomRound') input.meta.gameNumber = value;
+      if (field === 'roomRound') setStored(input, 'game', value);
       const result = resolve(input, original.repo);
       assert.equal(result.snapshot, null, field);
       invalidBoundary(result, original.reference);
@@ -190,11 +198,11 @@ for (const [kind, fixture] of [['sealed', sealedFixture], ['direct', directFixtu
 
 test('observation resolution: sealed admission digest, revision, identity, time and bound seats remain mandatory', () => {
   const original = sealedFixture();
-  const players = structuredClone(original.input.current.records.observations.admissions[0].players);
+  const players = structuredClone(stored(original.input).observations.admissions[0].players);
   for (const [field, value] of [['digest', '0'.repeat(64)], ['contextRevision', 1], ['id', ''], ['at', ''],
     ['players', []], ['players', players.map(row => row.id === 'A' ? { ...row, id: 'replacement-A' } : row)]]) {
     const input = structuredClone(original.input);
-    input.current.records.observations.admissions[0][field] = value;
+    stored(input).observations.admissions[0][field] = value;
     const result = resolve(input, original.repo);
     assert.equal(result.snapshot, null, field);
     invalidBoundary(result, original.reference);
@@ -205,14 +213,14 @@ test('observation resolution: direct admission id, time, type and source must eq
   const original = directFixture();
   for (const [field, value] of [['id', 'different-id'], ['at', '2026-11-08T12:10:00.000Z'], ['type', 'rank'], ['source', 'judge']]) {
     const input = structuredClone(original.input);
-    input.current.records.observations.admissions[0][field] = value;
+    stored(input).observations.admissions[0][field] = value;
     invalidBoundary(resolve(input, original.repo), original.reference);
   }
 });
 
 test('observation resolution: a changed attempt rejects the earlier attempt instead of reusing its scope', () => {
   const { input, repo } = sealedFixture();
-  input.current.records.observations.attempt = { id: 'replacement-attempt', startedAt: at };
+  stored(input).observations.attempt = { id: 'replacement-attempt', startedAt: at };
   const result = resolve(input, repo);
   assert.equal(result.snapshot, null);
   assert.equal(pool(result), null);
@@ -246,8 +254,8 @@ test('observation resolution: a real no-trigger direct history survives even tho
   assert.deepEqual(document.payload.observations, []);
   assert.deepEqual(document.payload.history.raw, payload);
   assert.deepEqual(document.payload.history.observations, []);
-  assert.equal(document.payload.history.id, input.current.records.observations.admissions[0].id);
-  assert.equal(document.payload.history.at, input.current.records.observations.admissions[0].at);
+  assert.equal(document.payload.history.id, stored(input).observations.admissions[0].id);
+  assert.equal(document.payload.history.at, stored(input).observations.admissions[0].at);
   assert.equal(result.snapshot, null);
   assert.equal(pool(result), null);
   assert.deepEqual(measurements(result), []);
@@ -275,17 +283,17 @@ test('observation resolution: a missing repository document reports its exact re
   assert.equal(result.snapshot, null);
   invalidBoundary(result, reference, 'observation_document_missing');
   assert.deepEqual(result.diagnostics.filter(row => row.code === 'observation_document_missing'),
-    input.current.records.observations.sources.map(reference => ({ code: 'observation_document_missing', reference })));
+    stored(input).observations.sources.map(reference => ({ code: 'observation_document_missing', reference })));
   assert.equal(JSON.stringify(input), before);
 });
 
-for (const [name, stored] of [['changed JSON', '{"kind":"sealed_snapshot","payload":{}}'], ['malformed JSON', '{']]) {
+for (const [name, corrupt] of [['changed JSON', '{"kind":"sealed_snapshot","payload":{}}'], ['malformed JSON', '{']]) {
   test(`observation resolution: corrupt durable ${name} is diagnosed rather than accepted or thrown`, t => {
     const db = new DatabaseSync(':memory:'); t.after(() => db.close());
     const input = freshRoom(), repo = createObservationRepository({ db }), snapshot = sealedBoard(input);
     const reference = admit(input, repo, acceptIngestSnapshot, snapshot, 'durable-seal');
-    repo.persistReferences(input.current.records.observations.sources);
-    db.prepare('UPDATE room_observation_sources SET payload_json=? WHERE document_hash=?').run(stored, reference.documentHash);
+    repo.persistReferences(stored(input).observations.sources);
+    db.prepare('UPDATE room_observation_sources SET payload_json=? WHERE document_hash=?').run(corrupt, reference.documentHash);
     const result = resolve(input, createObservationRepository({ db }));
     assert.equal(result.snapshot, null);
     invalidBoundary(result, reference, 'observation_document_invalid');
@@ -319,11 +327,11 @@ test('observation resolution: direct history, measurements and source references
 function originalSource(input, repo, kind, payload) {
   const view = repo.begin(), reference = view.stage({ kind, payload });
   view.commit();
-  input.current.records.observations.sources.push(reference);
+  stored(input).observations.sources.push(reference);
   return reference;
 }
 function authoredSources(input, repo, allowUnboundGame = false) {
-  const records = input.current.records.observations;
+  const records = stored(input).observations;
   const sources = records.sources.filter(reference => reference.kind !== 'source_inputs'
     || repo.resolve(reference)?.payload.owner.kind !== 'conversion');
   const view = repo.begin(), document = decodeLegacySourceSet({ scope: records.scope, sources,
@@ -334,7 +342,7 @@ function authoredSources(input, repo, allowUnboundGame = false) {
 
 test('observation resolution: legacy evidence requires both the hashed carrier coordinates and the embedded coordinates', () => {
   const input = freshRoom({ bound: true }), repo = createObservationRepository();
-  const scope = input.current.records.observations.scope, field = 'ingestSettlementLedger';
+  const scope = stored(input).observations.scope, field = 'ingestSettlementLedger';
   const value = { scope, automaticPlacements: ['A'], proof: { scope }, acceptedFacts: { eliminations: {
     B: { scope, status: 'accepted', value: 4 },
   } } };
@@ -345,13 +353,13 @@ test('observation resolution: legacy evidence requires both the hashed carrier c
   const before = JSON.stringify(input);
   assert.throws(() => authoredSources(input, repo), /invalid_legacy_accepted_authority/);
   assert.equal(JSON.stringify(input), before);
-  assert.deepEqual(input.current.records.observations.sources, [reference]);
+  assert.deepEqual(stored(input).observations.sources, [reference]);
   invalidBoundary(resolve(input, repo));
   for (const [key, change] of Object.entries({ roomId: 'wrong-room', roomRound: 3, attemptId: 'wrong-attempt', gameUuid: 'wrong-game' })) {
-    const switched = structuredClone(input), records = switched.current.records.observations;
+    const switched = structuredClone(input), records = stored(switched).observations;
     records.scope[key] = change;
     if (key === 'roomId') switched.id = change;
-    if (key === 'roomRound') switched.meta.gameNumber = change;
+    if (key === 'roomRound') setStored(switched, 'game', change);
     assert.deepEqual(records.sources, [reference]);
     invalidBoundary(resolve(switched, repo));
     assert.deepEqual(parseLegacyObservationDocument(repo.resolve(reference), records.scope).diagnostics,
@@ -362,30 +370,30 @@ test('observation resolution: legacy evidence requires both the hashed carrier c
       else if (nested === 'proof') changedValue.proof.scope = altered;
       else changedValue.acceptedFacts.eliminations.B.scope = altered;
       const injected = structuredClone(input);
-      injected.current.records.observations.sources = [];
+      stored(injected).observations.sources = [];
       const replacement = originalSource(injected, repo, 'legacy_automatic', { scope, field, value: changedValue });
       const before = JSON.stringify(injected);
       assert.deepEqual(parseLegacyObservationDocument(repo.resolve(replacement), scope).diagnostics,
         [{ code: 'observation_document_invalid' }], `${nested}.${key}`);
       assert.throws(() => authoredSources(injected, repo), /invalid_legacy_source_field/);
       assert.equal(JSON.stringify(injected), before);
-      assert.deepEqual(injected.current.records.observations.sources, [replacement]);
+      assert.deepEqual(stored(injected).observations.sources, [replacement]);
       invalidBoundary(resolve(injected, repo));
     }
   }
   const unscoped = structuredClone(input);
-  unscoped.current.records.observations.sources = [];
+  stored(unscoped).observations.sources = [];
   const old = originalSource(unscoped, repo, 'legacy_automatic', { field, value });
   const unscopedBefore = JSON.stringify(unscoped);
   assert.deepEqual(parseLegacyObservationDocument(repo.resolve(old), scope).diagnostics, [{ code: 'observation_document_invalid' }]);
   assert.throws(() => authoredSources(unscoped, repo), /invalid_legacy_source_field/);
   assert.equal(JSON.stringify(unscoped), unscopedBefore);
-  assert.deepEqual(unscoped.current.records.observations.sources, [old]);
+  assert.deepEqual(stored(unscoped).observations.sources, [old]);
   invalidBoundary(resolve(unscoped, repo));
 });
 
 test('observation resolution: unbound history may follow the same attempt only with a verified selected seal', () => {
-  const { input, repo } = sealedFixture(), records = input.current.records.observations;
+  const { input, repo } = sealedFixture(), records = stored(input).observations;
   const scope = { ...records.scope, gameUuid: null }, field = 'ingestSettlementLedger';
   const reference = originalSource(input, repo, 'legacy_automatic', { scope, field, value: { scope, automaticPlacements: ['A'] } });
   const canonical = compileRegistrationInputDocument(reference, repo.resolve(reference));
@@ -405,7 +413,7 @@ test('observation resolution: unbound history may follow the same attempt only w
 });
 
 test('observation resolution: engine reads receive resolved inputs while serialization retains only O references', () => {
-  const { input, repo, snapshot } = sealedFixture(), original = structuredClone(input.current.records.observations);
+  const { input, repo, snapshot } = sealedFixture(), original = structuredClone(stored(input).observations);
   const derived = [], projected = [];
   const engine = new RoomEngine({ rooms: { [input.id]: input } }, { observationRepository: repo, commands: [], now: () => at,
     derive(_set, value) { derived.push(value.observationInputs); return { obligations: [] }; },
@@ -417,14 +425,14 @@ test('observation resolution: engine reads receive resolved inputs while seriali
   assert.deepEqual(privateRoom.observationInputs.snapshot, snapshot);
   assert.throws(() => { privateRoom.observationInputs.snapshot.sources[0].accountId = 'detached-read'; }, { name: 'TypeError' });
   assert.deepEqual(privateRoom.observationInputs.snapshot, snapshot);
-  const serialized = engine.serialize(), stored = serialized.rooms[input.id];
+  const serialized = engine.serialize(), saved = serialized.rooms[input.id];
   assert.equal(JSON.stringify(serialized), before);
-  assert.deepEqual(stored.current.records.observations, original);
-  assert.equal(Object.hasOwn(stored, 'observationInputs'), false);
-  assert.equal(Object.hasOwn(stored.current, 'observationInputs'), false);
-  assert.equal(Object.hasOwn(stored.current, 'ingestEvidence'), false);
-  assert.equal(Object.hasOwn(stored.current, 'ingestFactPool'), false);
-  assert.deepEqual(Object.keys(stored.current.records.observations.watermarks.snapshot).sort(), ['documentHash', 'kind']);
+  assert.deepEqual(stored(saved).observations, original);
+  assert.equal(Object.hasOwn(saved, 'observationInputs'), false);
+  assert.equal(Object.hasOwn(stored(saved).live, 'observationInputs'), false);
+  assert.equal(Object.hasOwn(stored(saved).live, 'ingestEvidence'), false);
+  assert.equal(Object.hasOwn(stored(saved).live, 'ingestFactPool'), false);
+  assert.deepEqual(Object.keys(stored(saved).observations.watermarks.snapshot).sort(), ['documentHash', 'kind']);
   const restored = new RoomEngine(serialized, { observationRepository: repo, commands: [], now: () => at,
     derive: () => ({ obligations: [] }), project: (_value, result) => ({ 'current.obligations': result.obligationState }) });
   assert.deepEqual(restored.getPrivateRoom(input.id).observationInputs.snapshot, snapshot);

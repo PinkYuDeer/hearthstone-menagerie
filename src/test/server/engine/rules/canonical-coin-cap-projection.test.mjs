@@ -6,9 +6,7 @@ import { coinCapEvidencePatch, projectCoinCapStates } from '#server/ingest/integ
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { frozenInPlace } from '#server/engine/rules/shared/immutable.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
@@ -23,9 +21,8 @@ const firstAt = '2026-11-15T13:00:00.000Z', secondAt = '2026-11-15T14:00:00.000Z
 const players = () => Array.from({ length: 8 }, (_, index) => ({ id: `p${index}`, seat: index + 1,
   name: `Frozen player ${index}`, membership: 'active', accountId: `account-${index}` }));
 function room() {
-  const observations = createObservationRecords(); observations.scope = scope;
-  return { id: scope.roomId, meta: { phase: 'playing', gameNumber: 1,  revision: 0 }, players: players(), games: [],
-    current: { records: { facts: createFactRecords(), decisions: createDecisionRecords(), observations } } };
+  return buildRoom({ id: scope.roomId, phase: 'playing', game: 1, revision: 0, players: players(), games: [],
+    observations: { scope } });
 }
 function snapshot(values = [25], { final = true, sourceId = 'coin-source', eventPrefix = 'coin-event', independentValue, roomId = scope.roomId, roomPlayers = players() } = {}) {
   const capture = (id, caps) => {
@@ -78,7 +75,7 @@ function boundaryRoom(events = [], seeds = []) {
       metadata: { createdAt: event.at, updatedAt: event.at }, missing: [], data: {} });
     admitted.push({ snapshot: event.snapshot, admission });
   }
-  input.current.records.observations.admissions = admitted.map(row => row.admission);
+  stored(input).observations.admissions = admitted.map(row => row.admission);
   const boundary = { scope, diagnostics: [], sourceInputs: inputs, snapshot: events.at(-1)?.snapshot ?? null,
     selectedSnapshotAdmission: admitted.at(-1)?.admission ?? null, admittedSnapshotAdmissions: admitted,
     resolveSourceValue(pointer) {
@@ -109,7 +106,7 @@ test('two actual coin-cap admissions replay the original id, generation, time, f
   const { input, boundary } = boundaryRoom([{ snapshot: first, at: firstAt }, { snapshot: second, at: secondAt }]);
   frozenInPlace(boundary);
   assert.equal(projectCoinCapStates(input).find(row => row.playerId === 'p0').coinCap, 30);
-  input.players[0].name = 'Later live name'; input.players[0].accountId = 'later-wrong-account';
+  stored(input).players[0].name = 'Later live name'; stored(input).players[0].accountId = 'later-wrong-account';
   const before = JSON.stringify(input), [report] = automaticCoinCapReports(input);
   assert.equal(report.id, 'real-report'); assert.equal(report.playerId, 'p0'); assert.equal(report.playerName, 'Frozen player 0');
   assert.equal(report.coinCap, 30); assert.equal(report.status, 'approved'); assert.equal(report.revision, 2);
@@ -152,10 +149,10 @@ test('achievement carriers retain original neutral source and separate live proj
   assert.equal(factInput(record).coinCap, 25); assert.equal(factReviewState(record), 'approved');
   assert.equal(factReportMetadata(record).createdAt, firstAt);
   assert.deepEqual(coinCapReportSignatureMaterial(input, record), coinCapReportSignatureMaterial(input, 'real-report'));
-  input.current.records.decisions.reportReviews.achievementClaims.push({ id: 'real-report', status: 'rejected' });
+  stored(input).decisions.reportReviews.achievementClaims.push({ id: 'real-report', status: 'rejected' });
   assert.equal(factReviewState(factRecordRows(input, 'achievementClaims')[0]), 'rejected');
   const claim = { id: 'real-report', playerId: 'p0', coinCap: 99, revision: 4, submittedBy: { name: 'Human' } };
-  input.current.records.facts.achievementClaims.push(claim);
+  stored(input).facts.achievementClaims.push(claim);
   const [human] = factRecordRows(input, 'achievementClaims');
   assert.strictEqual(factInput(human), claim); assert.strictEqual(factReportMetadata(human), claim);
   assert.equal(factProjection(human).coinCap, 25); assert.equal(automaticCoinCapReports(input)[0].coinCap, 25);
@@ -198,7 +195,7 @@ test('coin-cap command patch uses actual replay for same-proof idempotence and s
   admitted[1].admission.coinCapUpdates = patch['current.records.observations.admissions'][1].coinCapUpdates;
   const same = coinCapEvidencePatch(input, next, { at: secondAt, id: () => { throw new Error('Same proof must not allocate'); } }).patch;
   assert.deepEqual(same['current.records.observations.admissions'][1].coinCapUpdates, admitted[1].admission.coinCapUpdates);
-  input.current.records.observations.watermarks.coinCap = patch['current.records.observations.watermarks'].coinCap;
+  stored(input).observations.watermarks.coinCap = patch['current.records.observations.watermarks'].coinCap;
   assert.deepEqual(coinCapEvidencePatch(input, next, { at: secondAt, id: () => { throw new Error('Exact replay'); } }), { patch: {} });
 });
 
@@ -206,15 +203,15 @@ test('human ownership prevents new automatic event writes while automatic eviden
   const first = snapshot(), next = snapshot([25, 30]);
   const { input } = boundaryRoom([{ snapshot: first, at: firstAt }, { snapshot: next, at: secondAt, updates: [] }]);
   const claim = { id: 'human-owned', playerId: 'p0', coinCap: 99, revision: 1 };
-  input.current.records.facts.achievementClaims.push(claim);
+  stored(input).facts.achievementClaims.push(claim);
   const result = coinCapEvidencePatch(input, next, { at: secondAt, id: () => { throw new Error('Human owns report'); } });
   assert.deepEqual(result.patch['current.records.observations.admissions'][1].coinCapUpdates, []);
-  assert.strictEqual(input.current.records.facts.achievementClaims[0], claim);
+  assert.strictEqual(stored(input).facts.achievementClaims[0], claim);
   assert.equal(automaticCoinCapReports(input)[0].coinCap, 25);
 });
 
 test('missing observations have no automatic reports, but invalid canonical boundaries and unclosed seeds fail', () => {
-  const absent = room(); absent.current.records.facts.achievementClaims.push({ playerId: 'p0', coinCap: 999 });
+  const absent = room(); stored(absent).facts.achievementClaims.push({ playerId: 'p0', coinCap: 999 });
   assert.deepEqual(automaticCoinCapReports(absent), []);
   const { input, boundary } = boundaryRoom();
   assert.deepEqual(automaticCoinCapReports(input), []);
@@ -227,8 +224,8 @@ test('missing observations have no automatic reports, but invalid canonical boun
 
 test('F triggerEvidence signature patch has the single finite exact-normalized restoration path', () => {
   const input = room(), evidence = { manual: true, trigger: { alivePlayerIds: ['p0'] }, marker: null };
-  input.current.records.facts.combatEvents = [{ id: 'human-event', triggerEvidence: evidence }];
-  input.current.records.facts.signatureOriginals = [{ path: ['combatEvents', 0, 'triggerEvidence'],
+  stored(input).facts.combatEvents = [{ id: 'human-event', triggerEvidence: evidence }];
+  stored(input).facts.signatureOriginals = [{ path: ['combatEvents', 0, 'triggerEvidence'],
     original: { present: false }, normalized: { present: true, value: structuredClone(evidence) } }];
   assert.equal(Object.hasOwn(factSignatureMaterial(input).combatEvents[0], 'triggerEvidence'), false);
   evidence.marker = false;
@@ -243,19 +240,19 @@ test('actual RoomEngine empty lobby renders public DTO, but a known source or wa
   assert.equal(created.phase, 'lobby');
   assert.deepEqual(automaticCoinCapReports(engine.getPrivateRoom(created.id)), []);
   const output = engine.getRoom(created.id, judge.token);
-  assert.deepEqual(output.current.achievementReports, []);
+  assert.deepEqual(stored(output).live.achievementReports, []);
   assert.equal(JSON.stringify(output).includes('observationInputs'), false);
   const repository = createObservationRepository();
-  const corrupt = room(); corrupt.current.records.observations.scope = null;
-  corrupt.current.records.observations.sources.push({ kind: 'legacy_automatic', documentHash: 'a'.repeat(64) });
-  Object.defineProperty(corrupt, 'observationInputs', { value: resolveObservationInputs(corrupt, corrupt.current, 1, repository) });
+  const corrupt = room(); stored(corrupt).observations.scope = null;
+  stored(corrupt).observations.sources.push({ kind: 'legacy_automatic', documentHash: 'a'.repeat(64) });
+  Object.defineProperty(corrupt, 'observationInputs', { value: resolveObservationInputs(corrupt, stored(corrupt).live, 1, repository) });
   assert.throws(() => automaticCoinCapReports(corrupt), /Invalid canonical coin-cap boundary/);
-  const watermarked = room(); watermarked.current.records.observations.scope = null;
-  watermarked.current.records.observations.watermarks.digest = 'b'.repeat(64);
-  watermarked.current.records.observations.attempt = { id: 'new-attempt-with-stale-watermark', startedAt: secondAt };
-  Object.defineProperty(watermarked, 'observationInputs', { value: resolveObservationInputs(watermarked, watermarked.current, 1, repository) });
+  const watermarked = room(); stored(watermarked).observations.scope = null;
+  stored(watermarked).observations.watermarks.digest = 'b'.repeat(64);
+  stored(watermarked).observations.attempt = { id: 'new-attempt-with-stale-watermark', startedAt: secondAt };
+  Object.defineProperty(watermarked, 'observationInputs', { value: resolveObservationInputs(watermarked, stored(watermarked).live, 1, repository) });
   assert.throws(() => automaticCoinCapReports(watermarked), /Invalid canonical coin-cap boundary/);
-  const missingBoundary = room(); missingBoundary.current.records.observations.sources.push({ kind: 'legacy_automatic', documentHash: 'c'.repeat(64) });
+  const missingBoundary = room(); stored(missingBoundary).observations.sources.push({ kind: 'legacy_automatic', documentHash: 'c'.repeat(64) });
   assert.throws(() => automaticCoinCapReports(missingBoundary), /Invalid canonical coin-cap boundary/);
 });
 
@@ -273,11 +270,11 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
   };
   for (const [index, values] of [[25], [25, 30]].entries()) {
     const seal = snapshot(values, { roomId: input.id,
-      roomPlayers: input.players.map((player, playerIndex) => ({ ...player, accountId: `account-${playerIndex}` })) });
+      roomPlayers: stored(input).players.map((player, playerIndex) => ({ ...player, accountId: `account-${playerIndex}` })) });
     const transaction = repository.begin(), at = index ? secondAt : firstAt;
     apply(acceptIngestSnapshot(input, seal, { at, id: () => `private-coin-admission-${index}`, observationSources: transaction }).patch);
     Object.defineProperty(input, 'observationInputs', { configurable: true,
-      value: resolveObservationInputs(input, input.current, input.meta.gameNumber, transaction) });
+      value: resolveObservationInputs(input, stored(input).live, stored(input).game, transaction) });
     apply(coinCapEvidencePatch(input, seal, { at, id: () => 'private-real-coin-report' }).patch);
     apply(finalizeSnapshotSourceInputs(input, transaction)); transaction.commit();
   }
@@ -291,7 +288,7 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
   const original = boundary.sourceInputs.filter(value => value.kind === 'snapshot').at(-1);
   const closed = sourceValue(privateRoom, original.origin);
   assert.deepEqual(closed, original.data); assert.strictEqual(sourceValue(privateRoom, original.origin), closed);
-  privateRoom.meta.title = 'Local clone title'; privateRoom.players[0].name = 'Local clone player';
+  setStored(privateRoom, 'title', 'Local clone title'); stored(privateRoom).players[0].name = 'Local clone player';
   assert.deepEqual(engine.serialize(), before); assert.strictEqual(privateRoom.observationInputs, boundary);
   assert.equal(JSON.stringify(privateRoom).includes('resolveSourceValue'), false);
   assert.equal(JSON.stringify(privateRoom).includes('admittedSnapshotAdmissions'), false);
@@ -299,14 +296,14 @@ test('actual private-room clone preserves closed coin-cap and automatic-pool RAM
 
 test('actual restart_beta_game starts an empty observation attempt that remains readable privately and publicly', () => {
   const input = engineRoom(), animals = ['mouse', 'deer', 'weasel', 'cat', 'rabbit', 'fox', 'peacock', 'viper'];
-  input.current.records.draft.picks = Object.fromEntries(input.players.map((player, index) => [player.id, animals[index]]));
-  input.meta.testRoom = { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
+  stored(input).draft.picks = Object.fromEntries(stored(input).players.map((player, index) => [player.id, animals[index]]));
+  setStored(input, 'testRoom', { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 });
   let id = 0;
   const engine = new RoomEngine({ rooms: { [input.id]: input }, sessions: sessions() }, {
     betaTestRoomsEnabled: true, now: () => secondAt, id: () => `restart-empty-coin-${++id}` });
-  engine.action(input.id, 'judge', { type: 'restart_beta_game', revision: input.meta.revision });
-  const after = engine.getPrivateRoom(input.id), records = after.current.records.observations;
-  assert.equal(after.meta.phase, 'pregame'); assert.equal(typeof records.attempt.id, 'string');
+  engine.action(input.id, 'judge', { type: 'restart_beta_game', revision: stored(input).revision });
+  const after = engine.getPrivateRoom(input.id), records = stored(after).observations;
+  assert.equal(stored(after).phase, 'pregame'); assert.equal(typeof records.attempt.id, 'string');
   assert.equal(records.attempt.startedAt, secondAt); assert.equal(records.scope, null);
   assert.deepEqual(records.sources, []); assert.deepEqual(records.admissions, []); assert.deepEqual(records.watermarks, {});
   assert.deepEqual(automaticCoinCapReports(after), []);

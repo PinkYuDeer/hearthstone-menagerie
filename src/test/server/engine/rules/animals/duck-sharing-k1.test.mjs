@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
@@ -64,7 +65,7 @@ test('K1: decimal inputs are added separately as exact fractions before sharing'
   // carry the independent inputs: never pre-add .1 + .2 before exact reduction.
   // Keep reflected target X unchanged; S and Y are in this same component.
   for (const adjustments of [{ S: 0.1, Y: 0.2 }, { Y: 0.2, S: 0.1 }]) {
-    builder.input.current.records.decisions.scoreAdjustments = adjustments;
+    stored(builder.input).decisions.scoreAdjustments = adjustments;
     // m=51/10; total=153/10-22/10-11/20=251/20.
     expect(builder, { S: 251 / 60, X: 251 / 60, Y: 251 / 60 });
   }
@@ -75,7 +76,7 @@ test('K1: a subnormal adjustment does not erase a normal score during rational c
   // Keep both raw J numbers on members of one sharing component. Pre-adding
   // would erase 1e-309, so certify both insertion orders without that shortcut.
   for (const adjustments of [{ S: 0.1, X: 1e-309 }, { X: 1e-309, S: 0.1 }]) {
-    builder.input.current.records.decisions.scoreAdjustments = adjustments;
+    stored(builder.input).decisions.scoreAdjustments = adjustments;
     expect(builder, { S: 0.05, X: 0.05 });
   }
 });

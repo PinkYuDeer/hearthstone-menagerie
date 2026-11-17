@@ -7,6 +7,7 @@ import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs'
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { fixture as sourceFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const rules = loadRuleSet();
 const commandDefinitions = INGEST_COMMANDS.filter(command => command.type === 'confirm_viper_target');
@@ -16,7 +17,7 @@ const fixture = (key, source, options = {}) => sourceFixture(key, source, { ...o
 // validator and generic judge facts through the production fact ledger, scored by
 // the production catalog. No scenarioFacts, custom fact readers or legacy evidence.
 const derive = s => deriveScores(rules, s.productRoom());
-const ledger = s => s.input.current.records.facts.entries;
+const ledger = s => stored(s.input).facts.entries;
 let operation = 0;
 const record = (s, kind, key, value) => s.record(kind, key, value, { id: `generic-fact-${++operation}` });
 const closed = (s, metric, playerId = 'A', noTrigger = false) => record(s, 'kill.coverage',
@@ -25,8 +26,8 @@ const closed = (s, metric, playerId = 'A', noTrigger = false) => record(s, 'kill
 test('R1.5 lion: generic living leaderboard alone selects the last survivor', () => {
   const s = fixture('lion');
   s.request('A', { gameRound: 10 }, { id: 'lion-use', stage: 'during' });
-  record(s, 'board.recruitStart', { gameRound: 11 },
-    { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) });
+  const board = ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 }));
+  record(s, 'board.recruitStart', { gameRound: 11 }, { players: board });
   const derived = derive(s);
   const own = row => row.source?.animalKey === 'lion' && row.source.subjectId === 'A';
   assert.deepEqual(derived.needs.filter(row => row.key.startsWith(encodeURIComponent('lion-use') + ':')), []);
@@ -35,7 +36,7 @@ test('R1.5 lion: generic living leaderboard alone selects the last survivor', ()
   assert.equal(effects[0].recipient, 'H');
   assert.equal(effects[0].round, 11);
   assert.ok(effects[0].refs.some(ref => ref.kind === 'board.recruitStart' && ref.source === 'human'));
-  assert.equal(s.input.current.records.receipts.declarationReceipts.some(row => row.lionTargetId != null), false);
+  assert.equal(stored(s.input).receipts.declarationReceipts.some(row => row.lionTargetId != null), false);
   const row = ledger(s).at(-1), players = row.value.players.map(player => ({ ...player,
     place: player.place === 8 ? 7 : player.place === 7 ? 8 : player.place }));
   s.revise(row.id, row.key, { players });
@@ -109,9 +110,9 @@ function physicalFacts(s, key) {
       { opponentId: 'D', selfHealth: 10, opponentHealth: 20, damage: 10 });
     closed(s, 'courage'); closed(s, 'kills', 'A', true);
   }
-  if (key === 'pufferfish') record(s, 'board.recruitStart', { gameRound: 13 }, {
-    players: [...order.filter(seat => seat !== 0), 0].map((seat, index) => ({ playerId: ids[seat],
-      place: index + 1, health: seat === 0 ? 0 : 30 })) });
+  const board = [...order.filter(seat => seat !== 0), 0].map((seat, index) => ({ playerId: ids[seat],
+    place: index + 1, health: seat === 0 ? 0 : 30 }));
+  if (key === 'pufferfish') record(s, 'board.recruitStart', { gameRound: 13 }, { players: board });
   // Every shared placement used by the oracle must come from the generic ledger.
   for (const playerId of ids) {
     const placement = createRoomFacts(s.productRoom()).get('placement.final', { playerId });
@@ -197,7 +198,7 @@ for (const { key } of scenarioAnimals.filter(animal => animal.key !== 'lion'))
     if (key === 'monkey') assert.equal(own.filter(row => row.kind === 'score' && row.delta === 1).length, 8);
     if (key === 'peacock') assert.equal(sum('D'), 3);
     if (key === 'owl') assert.equal(sum('D'), 0.5);
-    if (key === 'koi') assert.deepEqual(s.input.current.records.declarations.diceRolls.find(row => row.useId === request).dice, [6, 6]);
+    if (key === 'koi') assert.deepEqual(stored(s.input).declarations.diceRolls.find(row => row.useId === request).dice, [6, 6]);
     if (restriction[key]) assert.ok(own.some(row => row.kind === 'constraint' && row.rule === restriction[key]));
     if (key === 'goshawk') {
       const factId = ledger(s).find(row => row.kind === 'armor.initial').id;
@@ -228,6 +229,6 @@ for (const { key } of scenarioAnimals.filter(animal => animal.key !== 'lion'))
       .map(row => row.instanceId)].filter(Boolean).map(encodeURIComponent);
     assert.deepEqual(derived.needs.filter(row => roots.some(root => row.key.startsWith(root + ':'))), []);
     // Every observation came through the judge fact ledger; none from the kit's own fact adapter.
-    assert.equal(Object.hasOwn(s.input.current, 'scenarioFacts'), false);
+    assert.equal(Object.hasOwn(stored(s.input).live, 'scenarioFacts'), false);
     correction(s, key);
   });

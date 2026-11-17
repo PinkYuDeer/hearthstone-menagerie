@@ -8,26 +8,27 @@ import { createGameplayAchievementReader, gameplayAchievementEvents } from '#ser
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 const original = JSON.parse(await readFile(new URL('./fixtures/gameplay-achievements.json', import.meta.url), 'utf8'));
 const commonIds = new Set(['golden_miner', 'million_pounds', 'being_targeted', 'hello_npc']);
 const own = (id, order) => ({ id, title: `Title ${id}`, description: `Description ${id}`, order });
 const readers = {
-  godSkillEffectState: snapshot => snapshot.current.probeState ?? {},
-  deriveGrants: snapshot => snapshot.current.probeInstances,
+  godSkillEffectState: snapshot => stored(snapshot).live.probeState ?? {},
+  deriveGrants: snapshot => stored(snapshot).live.probeInstances,
   finishedGameRoundFor: () => 20,
 };
 const result = (extra = {}) => ({ playerId: 'A', rank: 1, baseScore: 9, finalScore: 9, skillScore: 0, trace: [], ...extra });
 const use = (extra = {}) => submittedUse({ id: 'use', playerId: 'A', animalKey: 'probe', ...extra });
 const grant = (extra = {}) => ({ instanceId: 'native:A:probe', animalKey: 'probe', selectedAnimalKey: 'probe',
   owner: 'A', subject: 'A', origin: 'native', state: 'active', grantWindow: { from: 1, until: 100, rounds: null, boundaries: null }, ...extra });
-function archivedRoom(rounds = [{}], { meta = {}, ...extra } = {}) {
-  return { id: 'achievement-dispatch-probe', meta: { phase: 'playing', plannedGames: rounds.length, ...meta },
+function archivedRoom(rounds = [{}], options = {}) {
+  return buildRoom({ id: 'achievement-dispatch-probe', plannedGames: rounds.length,
     players: [{ id: 'A', name: ' Player#1 ' }], games: rounds.map(({ declarations = [use()], reviews, ...round }, index) => ({ number: index + 1,
       confirmedAt: `2026-11-${String(10 + index).padStart(2, '0')}T00:00:00.000Z`,
       records: { decisions: { ...createDecisionRecords(), declarationReviews: reviews ?? declarations.map(row => ({ id: row.id, status: 'approved', reviewAuthority: 'human' })) }, draft: { ...createDraftRecords(), picks: { A: 'probe' } },
         declarations: { ...createDeclarationRecords(), uses: declarations }, facts: createFactRecords() },
-      results: [result()],       probeInstances: [grant()], ...round })), ...extra };
+      results: [result()],       probeInstances: [grant()], ...round })), ...options });
 }
 
 test('achievement metadata: original 21 public objects and key order are unchanged, order is private assembly data', () => {
@@ -94,8 +95,8 @@ test('achievement use context: eligibility remains frozen, archived God owner an
       assert.equal(ctx.animalKey, 'probe');
       assert.equal(ctx.finalRound, 20);
       assert.equal(ctx.fromRound, 9);
-      assert.equal(ctx.snapshot.meta.gameNumber, ctx.round.number);
-      assert.equal(ctx.snapshot.current, ctx.round);
+      assert.equal(stored(ctx.snapshot).game, ctx.round.number);
+      assert.equal(stored(ctx.snapshot).live, ctx.round);
       assert.ok(Array.isArray(ctx.helpers.combatEvents));
       assert.equal(ctx.helpers.rawTrace(ctx.result), ctx.round.skillTrace);
       assert.deepEqual(ctx.trace, ctx.helpers.skillTrace(ctx.result, ctx, 'probe'));
@@ -109,11 +110,11 @@ test('achievement use context: eligibility remains frozen, archived God owner an
     god: { boundPlayerId: 'A', effectStartRound: 9 },
     godResult: { playerId: 'old-god', boundPlayerId: 'A', borrowedAnimalKey: 'probe', judgeName: ' OldJudge#1 ' },
     skillTrace: [{ playerId: 'A', sourceId: 'A', requestId: 'use', animalKey: 'probe', actorType: 'god', ownerId: 'old-god', delta: 1 }],
-  }], { roster: { god: { id: 'later-god', name: 'LaterJudge#1' } } });
+  }], { god: { id: 'later-god', name: 'LaterJudge#1' } });
   const before = structuredClone(input);
   assert.equal(reader.events(input)[0].name, 'OldJudge#1');
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].snapshot.roster.god.id, 'old-god');
+  assert.equal(stored(seen[0].snapshot).god.id, 'old-god');
   assert.equal(seen[0].activeUses[0].declaration, input.games[0].records.declarations.uses[0]);
   assert.deepEqual(input, before);
   seen.length = 0;
@@ -130,7 +131,7 @@ test('achievement boundaries: demo/tutorial/beta and unconfirmed games are suppr
     forUse() { uses++; return [{ name: 'Player#1', id: 'probe-award' }]; },
   } }], readers });
   for (const flag of [
-    { meta: { testMode: { demo: true } } }, { meta: { testMode: { tutorial: true } } }, { meta: { testRoom: { enabled: true } } },
+    { testMode: { demo: true } }, { testMode: { tutorial: true } }, { testRoom: { enabled: true } },
   ]) {
     assert.deepEqual(reader.events(archivedRoom([{}], flag)), []);
   }
@@ -171,7 +172,7 @@ test('generic achievements: approved coin caps keep thresholds; complete zero-le
   ]);
   assert.deepEqual(reader.events(input).map(event => event.id), ['golden_miner', 'million_pounds']);
   const zero = archivedRoom([{ declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] },
-    { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { meta: { phase: 'finished' } });
+    { declarations: [], probeInstances: [], results: [result({ rank: 8, finalScore: -1 })] }], { phase: 'finished' });
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted', 'hello_npc']);
   zero.games[0].results[0].trace = [{ playerId: 'A', delta: 1 }, { playerId: 'A', delta: -1 }];
   assert.deepEqual(reader.events(zero).map(event => event.id), ['being_targeted']);

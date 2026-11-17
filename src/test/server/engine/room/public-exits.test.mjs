@@ -2,15 +2,12 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { setup, room, command, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
+import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 const actors = ['judge', 'player-A', 'player-B', 'player-C', 'player-D', null];
 const phases = ['pregame', 'playing', 'postgame', 'settlement'];
@@ -44,21 +41,22 @@ function formalInput() {
     ingest: { sources: ['private-source'] } };
 }
 function input(phase, observationRepository) {
-  const value = room({ phase }); value.roster.god = { id: 'GOD', name: 'Judge' };
-  value.current.records.draft.godAnimalKey = 'peacock'; value.current.records.draft.godChosenAt = at;
-  value.current.records.decisions.godBinding = { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' };
-  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: value.meta.gameNumber, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
-  value.roster = { ...value.roster, formerPlayers: [{ id: 'OLD', name: 'Former',
-    gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }] };
-  value.current.records.draft.picks = { A: 'peacock', E: 'cat' };
+  const value = room({ phase }); setStored(value, 'god', { id: 'GOD', name: 'Judge' });
+  stored(value).draft.godAnimalKey = 'peacock'; stored(value).draft.godChosenAt = at;
+  stored(value).decisions.godBinding = { playerId: 'C', gameRound: 8, alivePlayerIds: ids, actor: 'J', at, operationId: 'private-bind-operation' };
+  Object.assign(value, observationInputRoom(value, { scope: { roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: 'private-game-id' }, formal: formalInput() }, observationRepository));
+  setStored(value, 'formerPlayers', [{ id: 'OLD', name: 'Former',
+    gameNameDisplay: { mode: 'game', gameName: 'Old game', evidenceFactId: 'former-choice' } }]);
+  stored(value).draft.picks = { A: 'peacock', E: 'cat' };
   const declarations = [skill('own-use', 'peacock', 'A', { gameRounds: [10, 12, 14], tribes: ['野兽'] }),
     skill('god-use', 'peacock', 'C', { gameRounds: [10, 12, 14], tribes: ['机械'] }, true),
     skill('cat-use', 'cat', 'E', { gameRound: 1, effectiveRound: 2 })];
   setDeclarations(value, { uses: declarations.map(row => row.declaration), reviews: declarations.map(row => row.review), executions: declarations.map(row => row.execution) });
-  value.current.records.facts.physicalPlacements = [...ids];
+  stored(value).facts.physicalPlacements = [...ids];
   for (const [index, playerId] of ids.entries()) physicalFact(value, 'placement.final', { playerId }, { rank: index + 1 }, `place:${playerId}`);
   physicalFact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  value.meta.discardedAttempts = [{ attemptId: 'old', current: { records: { decisions: { ...createDecisionRecords(), earlyEndDecision: structuredClone(end) }, declarations: createDeclarationRecords(), draft: createDraftRecords(), facts: createFactRecords() } } }];
+  const attempt = stored(buildRoom({ decisions: { earlyEndDecision: structuredClone(end) } })).live;
+  setStored(value, 'discardedAttempts', [{ attemptId: 'old', current: attempt }]);
   return value;
 }
 function fixture(phase = 'playing') {
@@ -66,15 +64,15 @@ function fixture(phase = 'playing') {
   const write = command('record_public_exit_inputs', { recordPaths: ['current.records.decisions.earlyEndDecision', 'current.records.decisions.earlyEndHistory',
     'current.records.decisions.earlyEndGeneration', 'current.records.observations.sources', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
     'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: (previous, _payload, ctx) => {
-    const skills = structuredClone(previous.current.records.receipts.declarationReceipts), own = byId(skills, 'own-use');
-    const reviews = structuredClone(previous.current.records.decisions.declarationReviews);
+    const skills = structuredClone(stored(previous).receipts.declarationReceipts), own = byId(skills, 'own-use');
+    const reviews = structuredClone(stored(previous).decisions.declarationReviews);
     byId(reviews, 'own-use').judgeUpdates = [structuredClone(ownUpdate)];
     byId(skills, 'cat-use').replies = ['B', 'D', null].map(playerId => ({ id: `cat-reply:${playerId ?? 'judge'}`, playerId,
       role: playerId ? 'player' : 'judge', note: `cat-note:${playerId}`, createdAt: at, evidenceRevision: 0, evidenceForIds: ['B'],
       attachments: [{ id: `cat-shot:${playerId ?? 'judge'}`, requestId: 'cat-use', uploadedBy: { role: playerId ? 'player' : 'judge', playerId } }] }));
     own.replies = ['A', 'B'].map(playerId => ({ id: `reply:${playerId}`, playerId, role: 'player', note: `private-note:${playerId}`, createdAt: at,
       attachments: [{ id: `shot:${playerId}`, requestId: own.id, url: `/attachments/${playerId}`, uploadedBy: { role: 'player', playerId } }] }));
-    const facts = structuredClone(previous.current.records.facts.entries);
+    const facts = structuredClone(stored(previous).facts.entries);
     facts.push({ id: 'manual-clock', kind: 'game.clock', key: {}, value: { gameRound: 10, phase: 'recruit' },
       status: 'accepted', authority: 'human', scope: factScope, version: 1, createdAt: at, history: [{ note: 'manual history' }] });
     const settlement = { id: 'supplement', schema: 1, source: 'player_supplement', roundNumber: 1, rulesVersion: '1013',
@@ -87,28 +85,28 @@ function fixture(phase = 'playing') {
       review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'current approved', factVersion: 2 },
       history: [{ id: 'supplement-history-1', status: 'rejected',
         review: { actor: { role: 'judge', name: 'Judge', playerId: null }, at, note: 'old private review', factVersion: 1 } }] };
-    const scope = previous.current.records.observations.scope;
+    const scope = stored(previous).observations.scope;
     const earlyObservation = ctx.observationSources.stage({ kind: 'legacy_automatic', payload: { scope, field: 'earlyGameEndObservations', value: { scope, knownRound: 20, sourceId: 'private-observation' } } });
-    const originals = [...previous.current.records.observations.sources.filter(reference => reference.kind !== 'source_inputs'
+    const originals = [...stored(previous).observations.sources.filter(reference => reference.kind !== 'source_inputs'
       || ctx.observationSources.resolve(reference).payload.owner.kind !== 'conversion'), earlyObservation];
     const sourceInputs = ctx.observationSources.stage(decodeLegacySourceSet({ scope, sources: originals,
       resolve: reference => ctx.observationSources.resolve(reference) }));
     return { patch: { 'current.records.decisions.earlyEndDecision': structuredClone(end), 'current.records.decisions.earlyEndHistory': [{ ...end, note: 'old manual decision' }],
       'current.records.decisions.earlyEndGeneration': 2, 'current.records.observations.sources': [...originals, sourceInputs],
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
-      'current.records.decisions.reportReviews': { ...previous.current.records.decisions.reportReviews, settlementClaims: [settlementReview] },
+      'current.records.decisions.reportReviews': { ...stored(previous).decisions.reportReviews, settlementClaims: [settlementReview] },
       'current.records.receipts.declarationReceipts': skills, 'current.records.decisions.declarationReviews': reviews,
-      'current.records.decisions.scoreNotes': { A: 'canonical note' }, players: previous.players.map(player => player.id === 'A' ? { ...player,
+      'current.records.decisions.scoreNotes': { A: 'canonical note' }, players: stored(previous).players.map(player => player.id === 'A' ? { ...player,
         gameNameDisplay: { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } } : player) } };
   } });
   const deliver = command('deliver_public_exit', { authority: ['capability:delivery'], recordPaths: [], receipts: true,
-    write: previous => ({ receipts: Object.values(previous.current.obligations).filter(row => row.useId === 'cat-use'
+    write: previous => ({ receipts: Object.values(stored(previous).live.obligations).filter(row => row.useId === 'cat-use'
       && row.kind === 'notify' && row.audience.includes('B')).map(({ key, digest, generation, kind }) => ({ key, digest, generation, kind })) }) });
   const f = setup([write, deliver], { capabilities: { delivery }, observationRepository }, input(phase, observationRepository));
   f.act('record_public_exit_inputs', { operationId: 'public-exit-record-operation' });
   f.act('deliver_public_exit', {}, null, delivery); f.calls.length = 0;
   const state = f.engine.roomState('room');
-  assert.ok(Object.values(state.current.obligations).some(row => row.useId === 'cat-use' && row.kind === 'notify'
+  assert.ok(Object.values(stored(state).live.obligations).some(row => row.useId === 'cat-use' && row.kind === 'notify'
     && row.state === 'completed' && row.audience.includes('B')), 'the collaborator has a genuine delivered canonical notification');
   return f;
 }
@@ -128,7 +126,7 @@ for (const phase of phases) for (const token of ['player-D', null])
 for (const token of ['player-D', null])
   test(`ROOM3 direct confirmed/${token ?? 'anonymous'}: a real archived reference does not disclose the judge input`, () => {
     const f = fixture('settlement'), saved = f.engine.checkpoint();
-    saved.rooms.room.games.push({ ...structuredClone(saved.rooms.room.current), number: 1, confirmedAt: at });
+    stored(saved.rooms.room).games.push({ ...structuredClone(stored(saved.rooms.room).live), number: 1, confirmedAt: at });
     f.engine.restore(saved); f.calls.length = 0;
     const before = f.engine.serialize(), dto = f.engine.getRoom('room', token);
     for (const section of [dto.current, dto.rounds[0]]) {
@@ -142,9 +140,9 @@ for (const phase of phases) {
     const f = fixture(phase);
     immutableQueries(f, (dto, token, raw) => {
       if (token === 'judge') {
-        assert.deepEqual(dto.current.manualEarlyGameEnd, raw.current.records.decisions.earlyEndDecision);
-        assert.deepEqual(dto.current.manualEarlyGameEndHistory, raw.current.records.decisions.earlyEndHistory);
-        assert.deepEqual(dto.current.ruleFacts, raw.current.records.facts.entries);
+        assert.deepEqual(dto.current.manualEarlyGameEnd, stored(raw).decisions.earlyEndDecision);
+        assert.deepEqual(dto.current.manualEarlyGameEndHistory, stored(raw).decisions.earlyEndHistory);
+        assert.deepEqual(dto.current.ruleFacts, stored(raw).facts.entries);
         assert.deepEqual(dto.ruleFactForms.map(row => row.kind), FACT_DEFINITIONS.filter(row => row.manual).map(row => row.kind));
       } else {
         assert.equal(dto.current.manualEarlyGameEnd, undefined); assert.equal(dto.current.manualEarlyGameEndHistory, undefined);
@@ -159,11 +157,11 @@ for (const phase of phases) {
     const f = fixture(phase);
     immutableQueries(f, (dto, token, raw) => {
       const own = token === 'judge' || token === 'player-A', revealed = phase === 'settlement';
-      if (own) { assert.deepEqual(dto.current.settlementFacts[0].history, [{ ...raw.current.records.facts.settlementClaims[0].history[0],
-        ...raw.current.records.decisions.reportReviews.settlementClaims[0].history[0] }]); assert.equal(dto.current.settlementFacts[0].visibility, 'full'); }
+      if (own) { assert.deepEqual(dto.current.settlementFacts[0].history, [{ ...stored(raw).facts.settlementClaims[0].history[0],
+        ...stored(raw).decisions.reportReviews.settlementClaims[0].history[0] }]); assert.equal(dto.current.settlementFacts[0].visibility, 'full'); }
       else if (revealed) {
         const fact = dto.current.settlementFacts[0]; assert.equal(fact.visibility, 'confirmed'); assert.equal(fact.history, undefined);
-        assert.deepEqual(fact.fact, raw.current.records.facts.settlementClaims[0].fact); assert.deepEqual(fact.review, raw.current.records.decisions.reportReviews.settlementClaims[0].review);
+        assert.deepEqual(fact.fact, stored(raw).facts.settlementClaims[0].fact); assert.deepEqual(fact.review, stored(raw).decisions.reportReviews.settlementClaims[0].review);
       } else assert.deepEqual(dto.current.settlementFacts, []);
     });
   });
@@ -206,8 +204,8 @@ for (const phase of phases)
         : token === 'player-B' ? ['cat-reply:B'] : []);
       if (token === 'player-B') assert.deepEqual(use.replies[0].attachments.map(attachment => attachment.id), ['cat-shot:B']);
       // Old pregamePreparation computes declaration readiness, not the kernel gate.
-      assert.equal(dto.current.postgamePreparation.settlementReady, raw.current.postgamePreparation.settlementReady);
-      assert.equal(dto.current.postgamePreparation.armorReady, raw.current.postgamePreparation.armorReady);
+      assert.equal(dto.current.postgamePreparation.settlementReady, stored(raw).live.postgamePreparation.settlementReady);
+      assert.equal(dto.current.postgamePreparation.armorReady, stored(raw).live.postgamePreparation.armorReady);
     });
   });
 
@@ -243,9 +241,9 @@ test('public exits live page selection preview: owner selected metadata stays us
   const rosterStatus = formalInput().rosterStatus, observationRepository = f.engine.options.observationRepository;
   rosterStatus.players.find(row => row.playerId === 'A').heroCardId = 'HERO_A';
   assert.equal(originalPreview.players.find(row => row.playerId === 'A').selected[0].cardId, rosterStatus.players.find(row => row.playerId === 'A').heroCardId);
-  const scope = saved.rooms.room.current.records.observations.scope;
+  const scope = stored(saved.rooms.room).observations.scope;
   const sourceView = observationRepository.begin(), selectedHero = sourceView.stage({ kind: 'legacy_unique_formal', payload: { scope, field: 'rosterStatus', value: rosterStatus } });
-  const originals = saved.rooms.room.current.records.observations.sources.filter(reference => {
+  const originals = stored(saved.rooms.room).observations.sources.filter(reference => {
     const document = sourceView.resolve(reference);
     return !(document.kind === 'legacy_unique_formal' && document.payload.field === 'rosterStatus')
       && !(document.kind === 'source_inputs' && document.payload.owner.kind === 'conversion');
@@ -253,7 +251,7 @@ test('public exits live page selection preview: owner selected metadata stays us
   const sourceInputs = sourceView.stage(decodeLegacySourceSet({ scope, sources: originals,
     resolve: reference => sourceView.resolve(reference) }));
   sourceView.commit();
-  saved.rooms.room.current.records.observations.sources = [...originals, sourceInputs];
+  stored(saved.rooms.room).observations.sources = [...originals, sourceInputs];
   f.engine.restore(saved); f.calls.length = 0;
   const view = createRoomView({ storedRoom: id => f.engine.storedRoom(id), session: token => f.engine.session(token),
     isJudge: (_room, actor) => actor.role === 'judge', getRoom: (id, token) => f.engine.getRoom(id, token), getPrivateRoom: id => f.engine.getPrivateRoom(id),
@@ -268,36 +266,36 @@ test('public exits live page selection preview: owner selected metadata stays us
 });
 
 test('public exits confirmed archives: manual/fact/supplement/binding permissions still apply and raw archive/current/attempt never change', () => {
-  const f = fixture('settlement'), saved = f.engine.checkpoint(), current = saved.rooms.room.current;
-  saved.rooms.room.games.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults) });
+  const f = fixture('settlement'), saved = f.engine.checkpoint(), current = stored(saved.rooms.room).live;
+  stored(saved.rooms.room).games.push({ ...structuredClone(current), number: 1, confirmedAt: at, results: structuredClone(current.skillResults) });
   f.engine.restore(saved); f.calls.length = 0;
   immutableQueries(f, (dto, token, raw) => {
     for (const section of [dto.current, dto.rounds[0]]) {
       assert.deepEqual(section.manualEarlyGameEnd, token === 'judge' ? end : undefined);
-      assert.deepEqual(section.manualEarlyGameEndHistory, token === 'judge' ? raw.current.records.decisions.earlyEndHistory : undefined);
-      assert.deepEqual(section.ruleFacts, token === 'judge' ? raw.current.records.facts.entries : []);
+      assert.deepEqual(section.manualEarlyGameEndHistory, token === 'judge' ? stored(raw).decisions.earlyEndHistory : undefined);
+      assert.deepEqual(section.ruleFacts, token === 'judge' ? stored(raw).facts.entries : []);
       assert.equal(section.god.manualBinding?.operationId, token === 'judge' ? 'private-bind-operation' : undefined);
       const fact = section.settlementFacts[0];
       assert.equal(fact.history?.[0].fact.note, token === 'judge' || token === 'player-A' ? 'private-old-rejected' : undefined);
     }
     assert.equal(dto.rounds[0].formalCompanion.gameUuid, undefined);
     assert.deepEqual(dto.rounds[0].formalCompanion.gameClock, { gameRound: 10, phase: 'recruit' });
-    assert.deepEqual(dto.rounds[0].results, raw.games[0].results);
+    assert.deepEqual(dto.rounds[0].results, stored(raw).games[0].results);
   });
 });
 
 test('public exits frozen unknown schema defense: public root/current/companion children are bounded, private stored values remain intact', () => {
   const f = fixture('settlement'), saved = f.engine.checkpoint(), room = saved.rooms.room;
-  const current = room.current;
-  room.meta.phase = 'finished';
-  room.games = [{ number: 1, confirmedAt: at, records: structuredClone(current.records),
+  const current = stored(room).live;
+  setStored(room, 'phase', 'finished');
+  setStored(room, 'games', [{ number: 1, confirmedAt: at, records: structuredClone(stored(room).records),
     rankings: structuredClone(current.rankings), results: structuredClone(current.skillResults),
-    skillTrace: structuredClone(current.skillTrace), god: structuredClone(current.god), godResult: structuredClone(current.godResult) }];
-  saved.rooms.room.unknownPrivate = { secret: 'root' }; saved.rooms.room.current.unknownPrivate = { secret: 'current' };
+    skillTrace: structuredClone(current.skillTrace), god: structuredClone(stored(room).binding), godResult: structuredClone(current.godResult) }]);
+  saved.rooms.room.unknownPrivate = { secret: 'root' }; stored(saved.rooms.room).live.unknownPrivate = { secret: 'current' };
   saved.rooms.room.formalCompanion = { unknownPrivate: { secret: 'formal' } };
-  saved.rooms.room.current.skills = [{ id: 'own-use', ingestHawkSuspended: 'private-old-marker' }];
-  saved.rooms.room.current.skills[0].lionExecutionHistory = [{ at, reason: 'old audit', evidenceDigest: 'lion audit', unknownPrivate: 'not selected' }];
-  saved.rooms.room.current.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];
+  stored(saved.rooms.room).live.skills = [{ id: 'own-use', ingestHawkSuspended: 'private-old-marker' }];
+  stored(saved.rooms.room).live.skills[0].lionExecutionHistory = [{ at, reason: 'old audit', evidenceDigest: 'lion audit', unknownPrivate: 'not selected' }];
+  stored(saved.rooms.room).live.skills[0].formalTargetConflicts = [{ digest: 'private-target' }];
   f.engine.restore(saved); f.calls.length = 0;
   immutableQueries(f, (dto, token) => {
     // A finished room rebuilds from canonical records, not old root/current metadata.

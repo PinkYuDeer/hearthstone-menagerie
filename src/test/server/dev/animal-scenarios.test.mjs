@@ -1,5 +1,6 @@
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
+import { stored } from '#test/server/support/room-builder.mjs';
 import assert from 'node:assert/strict';
 import { COMMAND_TIMING_ANIMALS, COMMAND_TIMING_AT, COMMAND_TIMING_TOKEN,
   commandTimingSpecimen } from '#test/server/dev/fixtures/command-timing.mjs';
@@ -21,33 +22,34 @@ test('显式命令夹具保持四个原样本的名次、死亡与专属观察�
   const samples = COMMAND_TIMING_ANIMALS.map(key => commandTimingSpecimen(key, 'fixture-rules'));
   for (const [index, sample] of samples.entries()) {
     const key = COMMAND_TIMING_ANIMALS[index];
-    assert.equal(sample.id, `timing-${key}`);
-    assert.equal(sample.meta.phase, 'settlement');
-    assert.equal(sample.meta.createdAt, COMMAND_TIMING_AT);
-    assert.equal(sample.roster.creator.sessionToken, COMMAND_TIMING_TOKEN);
-    assert.equal(sample.current.records.draft.rulesVersion, 'fixture-rules');
-    assert.equal(sample.current.records.draft.picks.A, key);
+    const room = stored(sample);
+    assert.equal(room.id, `timing-${key}`);
+    assert.equal(room.phase, 'settlement');
+    assert.equal(room.createdAt, COMMAND_TIMING_AT);
+    assert.equal(room.creator.sessionToken, COMMAND_TIMING_TOKEN);
+    assert.equal(room.draft.rulesVersion, 'fixture-rules');
+    assert.equal(room.draft.picks.A, key);
     assert.deepEqual(declarationUses(sample).find(row => row.id === 'deer-source').payload, { targetId: 'A' });
     assert.equal(declarationUses(sample).find(row => row.id === 'deer-source').animalKey, 'deer');
     const before = structuredClone(sample);
     const another = commandTimingSpecimen(key, 'fixture-rules');
     assert.deepEqual(another, before);
-    another.current.records.decisions.scoreNotes.A = 'isolated mutation';
+    stored(another).decisions.scoreNotes.A = 'isolated mutation';
     assert.deepEqual(sample, before);
   }
-  assert.deepEqual(samples[0].current.records.facts.physicalPlacements, ['B', 'C', 'D', 'E', 'F', 'A', 'G', 'H']);
-  assert.equal(samples[0].current.records.facts.eliminationRounds.A, 16);
-  assert.deepEqual(samples[0].current.records.facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'A').value, { gameRound: 16 });
-  assert.deepEqual(samples[1].current.records.facts.physicalPlacements, ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A']);
-  assert.equal(samples[1].current.records.facts.eliminationRounds.A, 8);
-  const board = samples[1].current.records.facts.entries.find(fact => fact.kind === 'board.recruitStart');
+  assert.deepEqual(stored(samples[0]).facts.physicalPlacements, ['B', 'C', 'D', 'E', 'F', 'A', 'G', 'H']);
+  assert.equal(stored(samples[0]).facts.eliminationRounds.A, 16);
+  assert.deepEqual(stored(samples[0]).facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === 'A').value, { gameRound: 16 });
+  assert.deepEqual(stored(samples[1]).facts.physicalPlacements, ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A']);
+  assert.equal(stored(samples[1]).facts.eliminationRounds.A, 8);
+  const board = stored(samples[1]).facts.entries.find(fact => fact.kind === 'board.recruitStart');
   assert.equal(board.key.gameRound, 9);
   assert.deepEqual(board.value.players.map(player => player.playerId), ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'A']);
   assert.equal(board.value.players.at(-1).health, 0);
-  assert.deepEqual(samples[2].current.records.facts.physicalPlacements, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
-  assert.equal(samples[2].current.records.facts.eliminationRounds.H, 10);
-  assert.equal(samples[2].current.records.facts.battleClaims[0].metric, 'armored_win');
-  assert.equal(samples[2].current.records.facts.battleClaims[0].armor, 3);
+  assert.deepEqual(stored(samples[2]).facts.physicalPlacements, ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
+  assert.equal(stored(samples[2]).facts.eliminationRounds.H, 10);
+  assert.equal(stored(samples[2]).facts.battleClaims[0].metric, 'armored_win');
+  assert.equal(stored(samples[2]).facts.battleClaims[0].armor, 3);
   assert.deepEqual(declarationUses(samples[3]).find(row => row.id === 'main-skunk').payload, { targetId: 'A' });
   assert.equal(declarationUses(samples[3]).find(row => row.id === 'main-skunk').submittedPhase, 'pre');
 });

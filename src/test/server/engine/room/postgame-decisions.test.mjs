@@ -9,17 +9,18 @@ import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { room, setup, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const commandSet = POSTGAME_DECISION_COMMANDS;
 const init = (input = room({ phase: 'postgame' }), options = {}) => setup(commandSet, options, input);
 const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
 function earlyRoom() {
-  const input = room(); input.current.records.observations.scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
-  input.current.records.draft.godAnimalKey = 'bear'; input.current.records.facts.physicalPlacements = [...ids];
-  input.current.records.facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
+  const input = room(); stored(input).observations.scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
+  stored(input).draft.godAnimalKey = 'bear'; stored(input).facts.physicalPlacements = [...ids];
+  stored(input).facts.eliminationRounds = Object.fromEntries(ids.slice(1).map(id => [id, 6]));
   const scope = { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: 'early-game' };
-  input.current.records.facts.settlementOwnership = { scope,
+  stored(input).facts.settlementOwnership = { scope,
     placements: Object.fromEntries(ids.map((id, index) => [id, { authority: 'human', value: index + 1 }])),
     slots: Object.fromEntries(ids.map((id, index) => [index + 1, { authority: 'human', value: id }])),
     eliminations: Object.fromEntries(ids.slice(1).map(id => [id, { authority: 'human', value: 6 }])) };
@@ -27,9 +28,9 @@ function earlyRoom() {
 }
 function pandaRoom(withUse = false) {
   const input = room({ phase: 'postgame' });
-  input.current.records.draft.picks.A = 'panda'; input.current.records.facts.physicalPlacements = [...ids];
+  stored(input).draft.picks.A = 'panda'; stored(input).facts.physicalPlacements = [...ids];
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
-  if (withUse) input.current.records.decisions.declarationReviews.push({ id: 'actual-panda-use', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
+  if (withUse) stored(input).decisions.declarationReviews.push({ id: 'actual-panda-use', status: 'approved', reviewAuthority: 'human', approvedAt: at, resolvedAt: at, abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'panda' } });
   return input;
 }
 function submitted(f) {
@@ -39,20 +40,20 @@ function submitted(f) {
 }
 
 test('early end is a separate exact-candidate human decision with scope and append-only withdrawal history', () => {
-  const f = init(earlyRoom()), candidate = raw(f).current.earlyGameEndConfirmation, calls = f.calls.length;
+  const f = init(earlyRoom()), candidate = stored(raw(f)).live.earlyGameEndConfirmation, calls = f.calls.length;
   assert.ok(candidate);
   f.act('review_early_game_end', { decision: 'confirm', gameRound: candidate.gameRound, evidenceDigest: candidate.evidenceDigest,
     confirmedComplete: true, note: 'verified all eight physical outcomes' });
-  assert.equal(f.calls.length - calls, 1); assert.equal(raw(f).current.records.decisions.earlyEndDecision.decision, 'confirm');
-  assert.equal(raw(f).current.records.decisions.earlyEndDecision.reviewedAt, at); assert.equal(raw(f).current.records.decisions.earlyEndDecision.reviewedBy.id, 'J');
-  assert.equal(raw(f).current.records.decisions.earlyEndDecision.scope.gameUuid, 'early-game');
-  const latest = raw(f).current.earlyGameEndConfirmation;
+  assert.equal(f.calls.length - calls, 1); assert.equal(stored(raw(f)).decisions.earlyEndDecision.decision, 'confirm');
+  assert.equal(stored(raw(f)).decisions.earlyEndDecision.reviewedAt, at); assert.equal(stored(raw(f)).decisions.earlyEndDecision.reviewedBy.id, 'J');
+  assert.equal(stored(raw(f)).decisions.earlyEndDecision.scope.gameUuid, 'early-game');
+  const latest = stored(raw(f)).live.earlyGameEndConfirmation;
   f.act('review_early_game_end', { decision: 'withdraw', gameRound: latest.gameRound, evidenceDigest: latest.evidenceDigest, note: 'recheck actual end' });
-  assert.deepEqual(raw(f).current.records.decisions.earlyEndHistory.map(row => row.decision), ['confirm', 'withdraw']);
+  assert.deepEqual(stored(raw(f)).decisions.earlyEndHistory.map(row => row.decision), ['confirm', 'withdraw']);
 });
 
 test('early end cannot be guessed from incomplete declarations, wrong digest, or an unconfirmed boolean', () => {
-  const f = init(earlyRoom()), candidate = raw(f).current.earlyGameEndConfirmation, before = snapshot(f);
+  const f = init(earlyRoom()), candidate = stored(raw(f)).live.earlyGameEndConfirmation, before = snapshot(f);
   assert.throws(() => f.act('review_early_game_end', { decision: 'confirm', gameRound: candidate.gameRound,
     evidenceDigest: 'a'.repeat(64), confirmedComplete: true }), { status: 409 });
   assert.throws(() => f.act('review_early_game_end', { decision: 'confirm', gameRound: candidate.gameRound,
@@ -63,24 +64,24 @@ test('early end cannot be guessed from incomplete declarations, wrong digest, or
 });
 
 test('passive panda adjudication records a real grant-bound human ruling without manufacturing a use and changes the existing rule result', () => {
-  const f = init(pandaRoom()), prior = raw(f).current.skillResults.find(row => row.playerId === 'B').skillDelta;
+  const f = init(pandaRoom()), prior = stored(raw(f)).live.skillResults.find(row => row.playerId === 'B').skillDelta;
   assert.equal(prior, 1);
   f.act('adjudicate_panda', { playerId: 'A', payload: { overrides: [{ playerId: 'B', delta: -1, reason: 'earlier actual elimination' }],
     simultaneousPlayerIds: ['C'] }, note: 'physical timing ruling' });
-  assert.deepEqual(raw(f).current.records.decisions.declarationReviews, []);
-  const ruling = raw(f).current.records.decisions.ruleHistory[0];
+  assert.deepEqual(stored(raw(f)).decisions.declarationReviews, []);
+  const ruling = stored(raw(f)).decisions.ruleHistory[0];
   assert.equal(ruling.kind, 'panda_adjudication'); assert.equal(ruling.instanceId, 'native:A:panda'); assert.equal(ruling.actor.id, 'J');
-  assert.equal(raw(f).current.skillResults.find(row => row.playerId === 'B').skillDelta, -1);
-  assert.equal(raw(f).current.skillResults.find(row => row.playerId === 'C').skillDelta, 0);
+  assert.equal(stored(raw(f)).live.skillResults.find(row => row.playerId === 'B').skillDelta, -1);
+  assert.equal(stored(raw(f)).live.skillResults.find(row => row.playerId === 'C').skillDelta, 0);
 });
 
 test('real panda use keeps source/payload history; clearing an explicit ruling uses empty input arrays rather than a derived status', () => {
   const f = init(pandaRoom(true));
   f.act('adjudicate_panda', { requestId: 'actual-panda-use', payload: { overrides: [{ playerId: 'B', delta: 0 }], simultaneousPlayerIds: ['C'] } });
   f.act('adjudicate_panda', { requestId: 'actual-panda-use', payload: { overrides: [], simultaneousPlayerIds: [] } });
-  const use = raw(f).current.records.decisions.declarationReviews[0];
+  const use = stored(raw(f)).decisions.declarationReviews[0];
   assert.deepEqual(use.payload.overrides, []); assert.equal(use.status, 'approved'); assert.equal(use.executionConfirmed, undefined);
-  assert.equal(use.judgeUpdates.length, 2); assert.equal(raw(f).current.records.decisions.ruleHistory.length, 2);
+  assert.equal(use.judgeUpdates.length, 2); assert.equal(stored(raw(f)).decisions.ruleHistory.length, 2);
 });
 
 test('panda rejects a foreign source, self-score changes, duplicate recipients, and non-judge rulings atomically', () => {
@@ -96,8 +97,8 @@ test('settlement supplement retains authentic player submitter, injected identit
   assert.equal(fact.submitter.playerId, 'A'); assert.equal(fact.createdAt, at); assert.equal(fact.status, 'pending');
   assert.equal(fact.history[0].id.startsWith('server-event-'), true);
   f.act('review_settlement_fact', { factId: fact.id, version: 1, approved: true, note: 'verified exact observation', operationId: 'postgame-review-operation-0001' });
-  assert.equal(f.calls.length - calls, 1); assert.equal(raw(f).current.records.decisions.reportReviews.settlementClaims[0].status, 'approved');
-  assert.equal(raw(f).current.records.decisions.reportReviews.settlementClaims[0].review.actor.role, 'judge');
+  assert.equal(f.calls.length - calls, 1); assert.equal(stored(raw(f)).decisions.reportReviews.settlementClaims[0].status, 'approved');
+  assert.equal(stored(raw(f)).decisions.reportReviews.settlementClaims[0].review.actor.role, 'judge');
   f.act('revise_settlement_fact', { factId: fact.id, version: 2, fact: { ...fact.fact, value: 9 }, operationId: 'postgame-revise-operation-0001' }, 'player-A');
   f.act('withdraw_settlement_fact', { factId: fact.id, version: 3, note: 'withdraw wrong occurrence', operationId: 'postgame-withdraw-operation-01' }, 'player-A');
   const saved = f.engine.getRoom('room', 'judge').current.settlementFacts[0];
@@ -118,15 +119,15 @@ test('execution penalty review binds real judge decision to the exact current ob
   const input = room({ cat: true, phase: 'postgame' }), first = init(input), current = raw(first);
   const record = bindExecutionPenalty({ id: 'actual-penalty', playerId: 'B', gameRound: 2, requirement: 'do_not_upgrade_tavern',
     delta: -3, active: true, source: 'judge', sourceRequestIds: ['cat-use'],
-    scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null } }, current.current.obligations, RULE_SET.constraints);
+    scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null } }, stored(current).live.obligations, RULE_SET.constraints);
   const observationRepository = createObservationRepository();
   authorAutomaticField(input, 'formalExecutionPenalties', [structuredClone(record)], record.scope, observationRepository);
-  const f = init(input, { observationRepository }), before = raw(f).current.obligations;
+  const f = init(input, { observationRepository }), before = stored(raw(f)).live.obligations;
   f.act('review_formal_execution_penalty', { penaltyId: record.id, active: false, note: 'real resource exception', version: 1 });
-  const reviewed = raw(f).current.records.decisions.executionPenaltyReviews[0];
+  const reviewed = stored(raw(f)).decisions.executionPenaltyReviews[0];
   assert.equal(reviewed.active, false); assert.equal(reviewed.obligationReview.actorRole, 'judge'); assert.equal(reviewed.obligationReview.actorId, 'J');
   assert.equal(reviewed.obligationReview.sources[0].digest, record.obligationBindings[0].digest);
-  assert.deepEqual(raw(f).current.obligations, before);
+  assert.deepEqual(stored(raw(f)).live.obligations, before);
 });
 
 test('unbound legacy penalties and foreign scopes cannot be silently rebound during review', () => {
@@ -144,16 +145,16 @@ const manualCommands = [...POSTGAME_DECISION_COMMANDS, ...PLAYING_FACT_COMMANDS,
 const manual = (input, options = {}) => setup(manualCommands, options, input);
 function rabbitRoom() {
   const input = room({ phase: 'playing' });
-  input.current.records.draft.picks.A = 'rabbit';
-  input.current.records.declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
+  stored(input).draft.picks.A = 'rabbit';
+  stored(input).declarations.uses.push(submittedUse({ id: 'rabbit-use', playerId: 'A', animalKey: 'rabbit', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id: 'rabbit-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   return input;
 }
 function foxRoom() {
   const input = room({ phase: 'playing' });
-  input.current.records.draft.picks.A = 'fox';
-  input.current.records.declarations.uses.push(submittedUse({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'fox-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
+  stored(input).draft.picks.A = 'fox';
+  stored(input).declarations.uses.push(submittedUse({ id: 'fox-use', playerId: 'A', animalKey: 'fox', kind: 'use', payload: { gameRound: 1, effectiveRound: 2 }, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id: 'fox-use', status: 'approved', reviewAuthority: 'human', judgeUpdates: [] });
   return input;
 }
 function affordabilityFixture() {
@@ -168,20 +169,20 @@ function affordabilityFixture() {
     acceptedCannotUpgrade: true, note: '完整资源观测' });
   return f;
 }
-const activeUpgradePenalty = f => raw(f).current.ruleProjection.executionPenalties.filter(row =>
+const activeUpgradePenalty = f => stored(raw(f)).live.ruleProjection.executionPenalties.filter(row =>
   row.playerId === 'B' && row.requirement === 'upgrade_tavern' && row.active);
 
 test('review_formal_upgrade_affordability revises the current tavern.affordability rule fact and the same derivation reflects the new penalty', () => {
   const f = affordabilityFixture();
-  const before = raw(f).current.records.facts.entries.find(row => row.kind === 'tavern.affordability');
+  const before = stored(raw(f)).facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(before.value.exceptionAccepted, true); assert.equal(before.version, 1);
   assert.deepEqual(activeUpgradePenalty(f), []);
   f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     acceptedCannotUpgrade: false, note: '裁判确认应当升本', operationId: 'postgame-affordability-review-01' });
-  const saved = raw(f).current.records.facts.entries.find(row => row.kind === 'tavern.affordability');
+  const saved = stored(raw(f)).facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(saved.value.exceptionAccepted, false); assert.equal(saved.version, 2);
   assert.deepEqual(saved.history.map(row => row.value.exceptionAccepted), [true, false]);
-  const review = raw(f).current.records.decisions.ruleHistory.at(-1);
+  const review = stored(raw(f)).decisions.ruleHistory.at(-1);
   assert.equal(review.kind, 'upgrade_affordability_review'); assert.equal(review.acceptedCannotUpgrade, false);
   assert.equal(review.factId, saved.id);
   assert.equal(activeUpgradePenalty(f).length, 1); assert.equal(activeUpgradePenalty(f)[0].delta, -3);
@@ -207,26 +208,26 @@ test('the old execution-evidence review decision is expressed by a judge-recorde
   f.act('bind_formal_fox_opponent', { requestId: 'fox-use', targetId: 'B', gameRound: 2, source: 'manual' });
   f.act('record_rule_fact', { kind: 'board.minionCount', key: { playerId: 'B', gameRound: 2 },
     value: { count: 7, cannotPlay: false }, operationId: 'postgame-execution-board-01' });
-  assert.equal(raw(f).current.ruleProjection.executionStates['fox-use'].executionStatus, 'violation');
-  const [penalty] = raw(f).current.ruleProjection.executionPenalties.filter(row => row.playerId === 'B'
+  assert.equal(stored(raw(f)).live.ruleProjection.executionStates['fox-use'].executionStatus, 'violation');
+  const [penalty] = stored(raw(f)).live.ruleProjection.executionPenalties.filter(row => row.playerId === 'B'
     && row.requirement === 'maximum_six_minions' && row.active);
   assert.ok(penalty); assert.equal(penalty.delta, -3);
-  assert.deepEqual(raw(f).current.formalExecutionEvidence ?? [], []);
+  assert.deepEqual(stored(raw(f)).live.formalExecutionEvidence ?? [], []);
   const calls = f.calls.length;
   f.act('review_formal_execution_penalty', { penaltyId: penalty.id, active: false, note: '真实裁判复核撤销' });
-  assert.equal(raw(f).current.ruleProjection.executionPenalties.some(row => row.playerId === 'B'
+  assert.equal(stored(raw(f)).live.ruleProjection.executionPenalties.some(row => row.playerId === 'B'
     && row.requirement === 'maximum_six_minions' && row.active), false);
   assert.ok(f.calls.length > calls);
 });
 
 test('the old target-conflict confirmation is expressed by the authoritative target command in a manual-only room', () => {
   const input = room({ phase: 'playing' });
-  input.current.records.draft.picks.A = 'viper';
-  input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 3, targetRank: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: {}, judgeUpdates: [] });
+  stored(input).draft.picks.A = 'viper';
+  stored(input).declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', animalKey: 'viper', kind: 'use', payload: { gameRound: 3, targetRank: 2 }, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: {}, judgeUpdates: [] });
   const f = manual(input), calls = f.calls.length;
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
-  const saved = raw(f).current.records.decisions.declarationReviews.find(row => row.id === 'viper-use');
+  const saved = stored(raw(f)).decisions.declarationReviews.find(row => row.id === 'viper-use');
   assert.equal(saved.payload.targetId, 'B');
   assert.equal(saved.judgeUpdates.at(-1).kind, 'viper_target_confirmation');
   assert.equal(saved.judgeUpdates.at(-1).payload.targetId, 'B');

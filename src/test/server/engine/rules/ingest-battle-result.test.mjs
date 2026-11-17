@@ -40,6 +40,8 @@ test('R1.5 自动战果：未观察攻击、无战斗与不可靠平局不产生
 });
 
 test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开场默认对手存活', () => {
+  // Opening health rows (the combat event's own `players`) recorded after the result.
+  const lateOpening = [{ playerId: 1, health: 30, armor: 2 }, { playerId: 4, health: 30, armor: 0 }];
   for (const capture of [
     { actual: false, next: true, events: [result()] },
     { health: null, events: [result()] },
@@ -55,7 +57,7 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
     { events: [{ ...result(), seq: 2 }] },
     { actual: false, events: [result(), { seq: 6, section: 'combatOpenings', visibility: 'owner_private',
       value: { round: 4, localPlayerId: 1, opponentPlayerId: 4, quality: 'complete',
-        trigger: 'combat_setup_complete', players: [{ playerId: 1, health: 30, armor: 2 }, { playerId: 4, health: 30, armor: 0 }] } }] },
+        trigger: 'combat_setup_complete', players: lateOpening } }] },
   ]) {
     const s = setup(); apply(s, capture); assert.equal(fact(s).state, 'unknown');
   }

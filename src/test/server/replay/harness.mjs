@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 const clone = structuredClone;
 const START = Date.parse('2026-11-14T00:00:00.000Z');
@@ -24,9 +25,9 @@ export function settledOutcome(room) {
 
 /** Full dealt identities and confirmed forms from frozen draft records. */
 export function animalAssignments(room) {
-  return (room.games ?? []).map(round => ({ game: round.number,
+  return (stored(room).games ?? []).map(round => ({ game: round.number,
     players: round.results.map(({ playerId }) => ({ playerId, animalKey: round.records.draft.picks[playerId] })),
-    god: { ownerId: room.roster.god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
+    god: { ownerId: stored(room).god.id, animalKey: round.records.draft.godAnimalKey, boundPlayerId: round.god.boundPlayerId ?? null },
     confirmedForms: Object.entries(round.records.draft.abilitySelections).filter(([, row]) => row.status === 'confirmed')
       .map(([ownerId, row]) => ({ ownerId, actorType: row.actorType, animalKey: row.chosenAnimalKey })),
   }));

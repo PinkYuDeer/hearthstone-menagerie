@@ -8,13 +8,14 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { room, sessions, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 function fixture({ viper = false } = {}) {
   const input = room();
   if (viper) {
-    input.current.records.draft.picks.A = 'viper';
-    input.current.records.declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 }, submittedAt: at }));
-  input.current.records.decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: { }, approvedAt: at });
+    stored(input).draft.picks.A = 'viper';
+    stored(input).declarations.uses.push(submittedUse({ id: 'viper-use', playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'viper', kind: 'use', payload: { gameRound: 4, targetRank: 2 }, submittedAt: at }));
+  stored(input).decisions.declarationReviews.push({ id: 'viper-use', status: 'approved', reviewAuthority: 'human', payload: { }, approvedAt: at });
   }
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, {
@@ -40,7 +41,7 @@ test('private ingest entry: sealed observations → one derivation, exact replay
   assert.equal(f.calls() - before, 1);
   assert.equal(createRoomFacts(f.raw()).get('board.recruitStart', { gameRound: 4 }).state, 'known');
   assert.equal(selectedCompanionSnapshot(f.raw()).digest, snapshot.digest);
-  assert.equal(f.raw().current.records.observations.admissions.at(-1).kind, 'reconcile');
+  assert.equal(stored(f.raw()).observations.admissions.at(-1).kind, 'reconcile');
   const state = f.engine.serialize();
   assert.deepEqual(ingestFacts(f, snapshot), { changed: false });
   assert.deepEqual(f.engine.serialize(), state); assert.equal(f.calls() - before, 1);
@@ -64,7 +65,7 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
   const admitted = fixture(), sealed = boardSnapshot(admitted), before = admitted.calls();
   assert.deepEqual(ingestFacts(admitted, sealed), { changed: true });
   assert.equal(admitted.calls() - before, 1);
-  assert.deepEqual(admitted.raw().current.records.decisions.declarationReviews, []); assert.deepEqual(admitted.raw().current.records.receipts.executionConfirmations ?? [], []);
+  assert.deepEqual(stored(admitted.raw()).decisions.declarationReviews, []); assert.deepEqual(stored(admitted.raw()).receipts.executionConfirmations ?? [], []);
   assert.equal(selectedCompanionSnapshot(admitted.raw()).digest, sealed.digest);
   const f = fixture(), snapshot = boardSnapshot(f);
   unchanged(f, () => runIngestCommand(f.engine, 'room', { type: 'reconcile_rules', snapshot, verdict: 'satisfied' }, 'reconcile'), 400);
@@ -74,13 +75,13 @@ test('reconcile entry: the ingest capability only admits the fixed raw snapshot,
 
 test('manual physical facts survive new source evidence and direct companion observations retain source without rewriting human records', () => {
   const f = fixture(); f.act('rank', { rank: 4, playerId: 'B' });
-  const manual = structuredClone(f.raw().current.records.facts.settlementOwnership);
+  const manual = structuredClone(stored(f.raw()).facts.settlementOwnership);
   ingestFacts(f);
   f.engine.applyCompanionAction('room', { type: 'rank', playerId: 'B', rank: 2 });
   assert.equal(createRoomFacts(f.raw()).get('placement.final', { playerId: 'B' }).value, 4);
   for (const group of ['placements', 'slots', 'eliminations'])
-    assert.deepEqual(f.raw().current.records.facts.settlementOwnership[group], manual[group]);
-  assert.equal(f.raw().current.records.facts.physicalPlacements[3], 'B');
+    assert.deepEqual(stored(f.raw()).facts.settlementOwnership[group], manual[group]);
+  assert.equal(stored(f.raw()).facts.physicalPlacements[3], 'B');
   const count = f.calls(), state = f.engine.serialize();
   for (const token of ['judge', 'player-A', 'observer']) f.engine.getRoom('room', token);
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), state);
@@ -89,23 +90,23 @@ test('manual physical facts survive new source evidence and direct companion obs
 test('viper pending target: complete physical source board resolves transiently, human board and explicit clearing retain priority', () => {
   const f = fixture({ viper: true });
   ingestFacts(f);
-  assert.equal(f.raw().current.records.decisions.declarationReviews[0].payload.targetId, undefined);
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -2);
+  assert.equal(stored(f.raw()).decisions.declarationReviews[0].payload.targetId, undefined);
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'B').skillScore, -2);
   f.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 4 }, value: {
     players: ['A', 'C', 'B', 'D', 'E', 'F', 'G', 'H'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) },
   operationId: 'ingest-manual-board-priority-0001' });
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'C').skillScore, -2);
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, 0);
-  const saved = f.engine.serialize(); saved.rooms.room.current.records.decisions.declarationReviews[0].payload.targetId = null;
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'C').skillScore, -2);
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'B').skillScore, 0);
+  const saved = f.engine.serialize(); stored(saved.rooms.room).decisions.declarationReviews[0].payload.targetId = null;
   f.engine.restore(saved);
-  assert.equal(f.raw().current.ruleProjection.needs.some(row => row.kind === 'viper.target'), true);
+  assert.equal(stored(f.raw()).live.ruleProjection.needs.some(row => row.kind === 'viper.target'), true);
 });
 
 test('viper consistent board: judge confirmation counts normally, no mismatch marker appears', () => {
   const f = fixture({ viper: true }); ingestFacts(f);
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
   assert.deepEqual(f.engine.getRoom('room', 'judge').current.viperTargetConflicts, []);
-  const score = f.raw().current.skillResults.find(row => row.playerId === 'B'); assert.equal(score.skillScore, -2);
+  const score = stored(f.raw()).live.skillResults.find(row => row.playerId === 'B'); assert.equal(score.skillScore, -2);
 });
 
 test('viper conflicting board: judge B still loses two, source says rank-two A, only the judge sees the current mismatch', () => {
@@ -115,7 +116,7 @@ test('viper conflicting board: judge B still loses two, source says rank-two A, 
   const judge = f.engine.getRoom('room', 'judge'), [conflict] = judge.current.viperTargetConflicts;
   assert.equal(conflict.confirmedTargetId, 'B'); assert.equal(conflict.observedTargetId, 'A');
   assert.equal(conflict.state, 'mismatch'); assert.equal(conflict.gameRound, 4);
-  assert.equal(f.raw().current.skillResults.find(row => row.playerId === 'B').skillScore, -2);
+  assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'B').skillScore, -2);
   assert.equal(createRoomFacts(f.raw()).get('board.recruitStart', { gameRound: 4 }).value.players.find(row => row.place === 2).playerId, 'A');
   for (const token of ['player-A', 'player-B', 'observer', null]) {
     const view = f.engine.getRoom('room', token);

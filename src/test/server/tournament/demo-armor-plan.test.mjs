@@ -1,17 +1,14 @@
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
 // Stage 09 task 5 (auto seed 26): a passive grant such as a God-borrowed rooster has no
 // declaration, so its championship-armor report names the subject (and for the God the owner),
 // the same shape the animal-source fixtures record; a request id of null was rejected.
-const room = check => ({ id: 'room', meta: { phase: 'postgame', gameNumber: 2 }, players: [{ id: 'P5' }],
-  current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(), picks: { P5: 'elephant' }, godAnimalKey: 'rooster' } , facts: { ...createFactRecords(), eliminationRounds: {} }}, god: {},
-    battleReports: [], combatEvents: [],
+const room = check => buildRoom({ phase: 'postgame', game: 2, players: ['P5'],
+  draft: { picks: { P5: 'elephant' }, godAnimalKey: 'rooster' }, facts: { eliminationRounds: {} },
+  live: { battleReports: [], combatEvents: [],
     postgamePreparation: { combatReady: true, armorChecks: [{ required: true, status: 'waiting',
       animalKey: 'rooster', gameRound: 18, ...check }] } } });
 

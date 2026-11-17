@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fixture, entryLessons, fastForward } from '#test/server/support/demo-tutorials.mjs';
@@ -8,8 +9,8 @@ test('player tutorial entry and three-round graduation', () => {
   entryLessons(f, 'player');
   const result = fastForward(f);
   assert.equal(result.finished, true);
-  const finished = f.raw();
-  assert.equal(finished.meta.phase, 'finished');
+  const finished = stored(f.raw());
+  assert.equal(finished.phase, 'finished');
   assert.equal(finished.games.length, 3);
   assert.ok(finished.games.every(round => round.results.length === 8));
   assert.ok(result.visitedPostgame, 'the player tutorial still shows the postgame lesson');

@@ -1,12 +1,8 @@
-import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
-import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
-import { createFactRecords } from '#server/engine/room/records/facts.mjs';
-import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { readSnapshotClock, snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
@@ -16,9 +12,8 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], at = '2026-11-08T18:00:00.000Z';
 function room() {
-  return { id: 'clock-room', meta: { phase: 'playing', revision: 100, gameNumber: 1 }, games: [],
-    players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })),
-    current: { records: { observations: createObservationRecords(), decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: createDraftRecords() , facts: { ...createFactRecords(), entries: [] }}, god: {}} };
+  return buildRoom({ id: 'clock-room', revision: 100,
+    players: ids.map((id, index) => ({ id, name: `Synthetic ${id}`, seat: index + 1, accountId: `account-${id}` })) });
 }
 const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'recruit',
   payload: { boundary: 'round_start', quality: 'observed_partial', players: ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0 })) } });
@@ -37,8 +32,8 @@ function snapshot(input, captures) {
       seq: index + 1, evidence: { eventId: `${sourceId}-event-${index + 1}`, ...event.evidence } })));
     return { sourceId, accountId: `account-${ids[playerIndex]}`, summary: structuredClone(reducer.getSummary()) };
   });
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: input.meta.gameNumber, revision: input.meta.revision,
-    attemptId: input.current.records.observations.attempt?.id ?? null, gameUuid: 'clock-game', players: input.players,
+  return createRuleSnapshot({ context: { roomId: input.id, roomRound: stored(input).game, revision: stored(input).revision,
+    attemptId: stored(input).observations.attempt?.id ?? null, gameUuid: 'clock-game', players: stored(input).players,
     bindings: Object.fromEntries(sources.map(source => [source.sourceId, Object.fromEntries(ids.map((id, index) => [index + 1, id]))])) }, sources });
 }
 function apply(repository, input, patch) {
@@ -112,7 +107,7 @@ test('new no-clock seal clears stale automatic clock, preserves manual clock pri
   const input = room(), first = snapshot(input, [{ events: [recruit(4)] }]);
   let committed = apply(repository, input, admit(repository, input, first, { at, id: () => 'first-clock' }).patch);
   committed = applyClock(repository, committed, first);
-  committed.current.records.facts.entries.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
+  stored(committed).facts.entries.push({ id: 'human-clock', kind: 'game.clock', key: {}, value: { gameRound: 3, phase: 'recruit' },
     scope: { roomId: input.id, roomRound: 1, attemptId: null }, version: 1, status: 'accepted', authority: 'human', history: [], createdAt: at });
   assert.equal(createRoomFacts(committed).get('game.clock').value.gameRound, 3);
   const unavailable = snapshot(input, [{ events: [recruit(4), gap(4)] }]);

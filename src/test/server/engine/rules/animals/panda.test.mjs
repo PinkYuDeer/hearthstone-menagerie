@@ -1,3 +1,4 @@
+import { stored, withStored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
@@ -110,7 +111,8 @@ test('panda 图鉴: withdrawn ruling → old override is audit only and cannot m
     proof: { recordType: 'settlementRegistration', recordId: 'panda:panda-ruling' },
     input: { source: 'recorded-human', overrides: [{ playerId: 'D', delta: panda.params.reward }], simultaneousPlayerIds: [] } };
   const records = { ...input.records, decisions: { ...input.records.decisions, declarationReviews: [review] } };
-  const room = { ...input.room, current: { ...input.room.current, records } };
+  const room = withStored(input.room, {});
+  stored(room).live.records = records;
   const links = linkDeclarations(room, input.instances, { animals: ruleSet.animals });
   assert.equal(records.declarations.uses.length, 0);
   assert.equal(links.abilityReferences[0].useId, review.id);

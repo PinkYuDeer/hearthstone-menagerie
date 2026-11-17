@@ -1,7 +1,8 @@
+import { buildRoom, stored, withStored } from '#test/server/support/room-builder.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
-import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
+import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -43,7 +44,7 @@ function fixture({ native = 'chameleon' } = {}) {
   const options = { ruleSet: rules, derive: (_set, room) => deriveScores(rules, room),
     now: () => new Date(clock).toISOString(), randomInt, joinCodeRandomInt: max => max - 1,
     id: () => `chameleon-event-${++sequence}`, assignFirstRoundDraw(room) {
-      room.players.forEach((player, index) => { room.current.records.draft.picks[player.id] = index === 0 ? native : index === 1 ? 'parrot' : 'mouse'; });
+      stored(room).players.forEach((player, index) => { stored(room).draft.picks[player.id] = index === 0 ? native : index === 1 ? 'parrot' : 'mouse'; });
     }, commands: [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...createAbilitySelectionCommands({ animals })] };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ role: 'judge', name: 'FormJudge#1001' });
   const created = engine.createRoom(judge.token, { title: 'Actual chameleon', plannedRounds: 1 }), players = [];
@@ -53,13 +54,13 @@ function fixture({ native = 'chameleon' } = {}) {
     const player = engine.createSession({ role: 'player', name: `FormPlayer${seat}#1001` }); players.push(player); act('join', { seat }, player);
   }
   act('draw'); clock += 10_000; act('advance'); selecting = true;
-  const ownerId = raw().players.find(player => player.seat === 1).id;
+  const ownerId = stored(raw()).players.find(player => player.seat === 1).id;
   return { engine, judge, players, created, ownerId, act, raw, options, calls: () => calls };
 }
 const selectedScenario = (chosen = 'deer', matchRound = 2) => {
   const s = scenario({ ruleSet: rules, matchRound }).players().rankings(['B', 'C', 'D', 'E', 'F', 'G', 'A', 'H'])
     .pick('A', 'chameleon').record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'end' });
-  s.input.current.records.draft.abilitySelections = { A: confirmed(chosen) }; return s;
+  stored(s.input).draft.abilitySelections = { A: confirmed(chosen) }; return s;
 };
 
 test('chameleon catalog: unchanged original id34/1107, exact licensed original photo and private generic registrations', () => {
@@ -73,8 +74,8 @@ test('chameleon catalog: unchanged original id34/1107, exact licensed original p
 });
 
 test('chameleon pool: three distinct released forms exclude only self, ignoring BAN and already-selected animals', () => {
-  const pool = [chameleon, deer, mouse, bear], room = { current: { records: { decisions: createDecisionRecords(),  declarations: createDeclarationRecords(), draft: { ...createDraftRecords(),
-    bans: { judge: ['deer', 'bear'] }, picks: { B: 'mouse' } } } } };
+  const pool = [chameleon, deer, mouse, bear], room = buildRoom({ draft: {
+    bans: { judge: ['deer', 'bear'] }, picks: { B: 'mouse' } } });
   assert.deepEqual(drawSelectionOptions(chameleon, pool, () => 0, room), ['deer', 'mouse', 'bear'].toSorted((a, b) =>
     pool.find(row => row.key === a).catalog.id - pool.find(row => row.key === b).catalog.id));
   assert.throws(() => drawSelectionOptions(chameleon, [chameleon, deer, mouse], () => 0, room), { status: 409 });
@@ -84,47 +85,47 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
   const f = fixture(), before = f.calls();
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
   assert.equal(f.calls() - before, 3);
-  const record = f.raw().current.records.draft.abilitySelections[f.ownerId];
+  const record = stored(f.raw()).draft.abilitySelections[f.ownerId];
   assert.deepEqual(record.options, ['deer', 'parrot', 'dog']);
-  const revision = f.raw().meta.revision, calls = f.calls();
+  const revision = stored(f.raw()).revision, calls = f.calls();
   f.act('prepare_animal_choice', { ownerId: f.ownerId }, f.players[0]);
-  assert.equal(f.raw().meta.revision, revision); assert.equal(f.calls(), calls);
+  assert.equal(stored(f.raw()).revision, revision); assert.equal(f.calls(), calls);
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'deer' }, f.players[1]), { status: 403 });
   assert.throws(() => f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: '' }, f.players[0]), { status: 409 });
   f.act('choose_animal_form', { ownerId: f.ownerId, animalKey: 'deer' }, f.players[0]);
   assert.equal(resolveSelectedAbility(f.raw(), { playerId: f.ownerId }, { animals }), null);
   assert.throws(() => f.act('confirm_animal_form', { ownerId: f.ownerId }, f.players[0]), { status: 403 });
   f.act('confirm_animal_form', { ownerId: f.ownerId });
-  assert.equal(f.raw().current.records.draft.picks[f.ownerId], 'chameleon');
-  assert.equal(f.raw().current.records.draft.abilitySelections[f.ownerId].history.length, 2);
+  assert.equal(stored(f.raw()).draft.picks[f.ownerId], 'chameleon');
+  assert.equal(stored(f.raw()).draft.abilitySelections[f.ownerId].history.length, 2);
   assert.equal(resolveSelectedAbility(f.raw(), { playerId: f.ownerId }, { animals }), 'deer');
-  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.raw().players[1].id }, undefined, rules).current.abilitySelections, {});
+  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: stored(f.raw()).players[1].id }, undefined, rules).current.abilitySelections, {});
   assert.ok(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections[f.ownerId]);
   assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[f.ownerId]);
   const restored = new RoomEngine(f.engine.serialize(), f.options).storedRoom(f.created.id);
-  assert.deepEqual(restored.current.records.draft.abilitySelections[f.ownerId], f.raw().current.records.draft.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom({ ...restored, meta: { ...restored.meta, phase: 'settlement' } }, undefined, undefined, rules).current.abilitySelections[f.ownerId]);
+  assert.deepEqual(stored(restored).draft.abilitySelections[f.ownerId], stored(f.raw()).draft.abilitySelections[f.ownerId]);
+  assert.ok(projectPublicRoom(withStored(restored, { phase: 'settlement' }), undefined, undefined, rules).current.abilitySelections[f.ownerId]);
 });
 
 test('chameleon actual first-game God choice: available unbound, judge only, host cannot see it, confirmed form keeps round9 window', () => {
   const f = fixture({ native: 'deer' }); f.act('choose_god_role', { animalKey: 'chameleon' });
-  const godId = f.raw().roster.god.id;
-  assert.equal(f.raw().current.god.boundPlayerId ?? null, null);
+  const godId = stored(f.raw()).god.id;
+  assert.equal(stored(f.raw()).binding.boundPlayerId ?? null, null);
   assert.throws(() => f.act('prepare_animal_choice', { ownerId: godId }, f.players[0]), { status: 403 });
   f.act('prepare_animal_choice', { ownerId: godId });
   f.act('confirm_animal_form', { ownerId: godId, animalKey: 'dog' });
   assert.equal(resolveSelectedAbility(f.raw(), { actorType: 'god', ownerId: godId }, { animals }), 'dog');
-  assert.equal(f.raw().current.records.draft.godAnimalKey, 'chameleon');
+  assert.equal(stored(f.raw()).draft.godAnimalKey, 'chameleon');
   assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections, {});
   assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[godId]);
 });
 
 test('chameleon selected mouse inherits bear immunity and actual skunk reflection, never reflecting the selection itself', () => {
   const immune = selectedScenario('parrot');
-  immune.input.current.records.draft.abilitySelections.A = { ...confirmed('mouse'), options: ['mouse', 'deer', 'dog'] };
+  stored(immune.input).draft.abilitySelections.A = { ...confirmed('mouse'), options: ['mouse', 'deer', 'dog'] };
   immune.pick('C', 'bear');
   assert.throws(() => immune.request('A', { targetId: 'C' }, { stage: 'pre' }), { status: 409 });
-  const s = selectedScenario('deer'); s.input.current.records.draft.abilitySelections.A = { ...confirmed('mouse'), options: ['mouse', 'deer', 'dog'] };
+  const s = selectedScenario('deer'); stored(s.input).draft.abilitySelections.A = { ...confirmed('mouse'), options: ['mouse', 'deer', 'dog'] };
   s.pick('D', 'skunk').request('D', { targetId: 'E' }, { id: 'reflect', stage: 'pre' })
     .request('A', { targetId: 'E' }, { id: 'swap', stage: 'pre' });
   const result = runPipeline(s.build(rules)), effect = result.effects.find(row => row.source.animalKey === 'mouse' && row.recipient === 'E');
@@ -140,7 +141,7 @@ test('chameleon native selected declaration: actual deer schema/limits and score
   const result = runPipeline(s.build(rules)), scores = result.effects.filter(row => row.kind === 'score' && row.source.animalKey === 'deer');
   assert.deepEqual(scores.map(row => [row.recipient, row.delta]), [['A', 7]]);
   assert.equal(scores[0].source.selectedAnimalKey, 'chameleon'); assert.equal(scores[0].source.origin, 'native');
-  assert.equal(s.input.current.records.draft.picks.A, 'chameleon'); assert.equal(declarationUses(s.input)[0].animalKey, 'chameleon');
+  assert.equal(stored(s.input).draft.picks.A, 'chameleon'); assert.equal(declarationUses(s.input)[0].animalKey, 'chameleon');
   assert.equal(result.effects.some(row => row.source.animalKey === 'chameleon'), false);
 });
 
@@ -153,8 +154,8 @@ test('chameleon actual parrot copies confirmed form directly, and neither donor 
   assert.throws(() => f.act('confirm_animal_form', { ownerId: f.ownerId, animalKey: 'dog' }), { status: 409 });
   const g = fixture(); g.act('prepare_animal_choice', { ownerId: g.ownerId }, g.players[0]);
   g.act('confirm_animal_form', { ownerId: g.ownerId, animalKey: 'parrot' });
-  g.act('request_skill', { kind: 'copy', payload: { targetId: g.raw().players[2].id } }, g.players[0]);
-  g.act('request_skill', { kind: 'use', payload: { targetId: g.raw().players[3].id } }, g.players[0]);
+  g.act('request_skill', { kind: 'copy', payload: { targetId: stored(g.raw()).players[2].id } }, g.players[0]);
+  g.act('request_skill', { kind: 'use', payload: { targetId: stored(g.raw()).players[3].id } }, g.players[0]);
   const uses = declarationUses(g.raw()).filter(row => row.playerId === g.ownerId);
   assert.equal(uses[1].payload.copiedAnimalKey, 'mouse'); assert.equal(uses[1].sourceUseId, uses[0].id);
   assert.equal(uses.every(row => row.animalKey === 'chameleon'), true);
@@ -162,7 +163,7 @@ test('chameleon actual parrot copies confirmed form directly, and neither donor 
 
 test('chameleon first-game God: may select before binding, confirmed passive form starts at round9 without native identity or extra score', () => {
   const s = selectedScenario('deer', 1).god('chameleon', { bind: 'C' });
-  s.input.current.records.draft.abilitySelections.god = confirmed('dog', 'god');
+  stored(s.input).draft.abilitySelections.god = confirmed('dog', 'god');
   s.request('A', { targetId: 'B' }, { stage: 'pre' });
   for (const gameRound of [8, 9]) s.record('survival.killable', { playerId: 'C', gameRound },
     { opponentId: 'D', killable: true, survived: true, hasIceBlock: false }, { id: `surv:${gameRound}` });
@@ -173,7 +174,7 @@ test('chameleon first-game God: may select before binding, confirmed passive for
   const scores = result.effects.filter(row => row.source.animalKey === 'dog' && row.kind === 'score');
   assert.deepEqual(scores.map(row => row.round), [9]); assert.equal(scores[0].source.origin, 'symbiosis');
   assert.equal(scores[0].source.ownerId, 'god'); assert.equal(scores[0].source.selectedAnimalKey, 'chameleon');
-  assert.equal(s.input.current.records.draft.godAnimalKey, 'chameleon');
+  assert.equal(stored(s.input).draft.godAnimalKey, 'chameleon');
 });
 
 test('chameleon rooster achievement: actual positive four virtues qualify only faux for native form and confirmed God form', () => {

@@ -1,6 +1,7 @@
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { ids, at } from '#test/server/engine/room/support/fixture.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 
 /** A sealed companion upload of the round-4 recruit board for the synthetic room, built the way a real upload is. */
 export function sealedBoard(current, order = ids, seq = 1) {
@@ -11,8 +12,8 @@ export function sealedBoard(current, order = ids, seq = 1) {
     phase: 'recruit', visibility: 'public', observedAt: at, evidence: { eventId: `physical-source-${index + 1}` },
     payload: { boundary: 'round_start', quality: 'observed_partial', players: order.map((playerId, place) => ({
       playerId: ids.indexOf(playerId) + 1, placement: place + 1, health: 30 })) } })));
-  return createRuleSnapshot({ context: { roomId: current.id, roomRound: current.meta.gameNumber, attemptId: null,
-    gameUuid: 'ingest-game', revision: current.meta.revision, players: current.players.map(player => ({ ...player,
+  return createRuleSnapshot({ context: { roomId: stored(current).id, roomRound: stored(current).game, attemptId: null,
+    gameUuid: 'ingest-game', revision: stored(current).revision, players: stored(current).players.map(player => ({ ...player,
       accountId: player.id === 'A' ? 'source-account' : `account-${player.id}` })),
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'source-account', summary: structuredClone(reducer.getSummary()) }] });
