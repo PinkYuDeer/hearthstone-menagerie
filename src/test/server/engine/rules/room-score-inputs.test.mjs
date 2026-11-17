@@ -13,7 +13,7 @@ import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-run
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
-import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
+import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/kernel/symbiosis-entry.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 

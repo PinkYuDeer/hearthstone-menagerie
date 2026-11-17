@@ -6,7 +6,7 @@ import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations
 import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archivedExecutionConfirmed } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { archivedExecutionConfirmed } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';

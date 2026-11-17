@@ -3,7 +3,7 @@ import { animalKeyOf, deriveScores, RULE_SET } from '#server/engine/rules/index.
 import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
-import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
 
 const clone = value => structuredClone(value);

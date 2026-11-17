@@ -29,6 +29,16 @@ test('tournament dependency is imported, re-exported or required → B6 rejects 
   ]) check(source, ['B6-tournament']);
 });
 
+test('kernel or animal imports the adapter layer → only the stage 05 ingest readers are allowed', () => {
+  for (const [source, expected, file] of [
+    ["import { x } from '#server/engine/rules/adapters/notice-projection.mjs';", ['kernel-adapter-import'], kernel],
+    ["import { x } from '../adapters/archived-effects.mjs';", ['kernel-adapter-import'], 'src/main/server/engine/rules/animals/example.mjs'],
+    ["import { x } from '#server/engine/rules/adapters/fact-readers/common.mjs';", [], kernel],
+    ["import { x } from '#server/engine/rules/adapters/manual-facts.mjs';", [], kernel],
+    ["import { x } from '#server/engine/rules/adapters/notice-projection.mjs';", [], 'src/main/server/engine/rules/shared/example.mjs'],
+  ]) check(source, expected, file);
+});
+
 test('a comment or string mentions a forbidden API → it does not create a dependency (§1.8)', () => {
   check("// Date.now(); Math.random();\nexport const note='import tournament.mjs';", []);
 });

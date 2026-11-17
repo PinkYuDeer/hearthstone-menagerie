@@ -50,7 +50,7 @@ export function deriveScores(ruleSet, room, options = {}) {
       settlement: immutable({ state: 'blocked', results: null, preview: [], trace: [] }) });
   }
   const derivation = derive(ruleSet, room, options);
-  const qualifiedCoverageReviews = qualifyCoverageReviews(room, derivation.links, derivation);
+  const qualifiedCoverageReviews = qualifyCoverageReviews(room, derivation.links, { ...derivation, animals: ruleSet.animals });
   const physicalConflicts = immutable(physicalResultConflicts(derivation.facts, derivation.game.players));
   const scores = runPipeline({ ruleSet, ...derivation, qualifiedCoverageReviews, recordedObligations: room.current?.obligations ?? {} });
   const facts = derivation.facts.withProjection({ placements: scores.placements,

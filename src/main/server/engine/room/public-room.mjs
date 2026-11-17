@@ -19,7 +19,7 @@ import { projectRoomDisplayNames, projectRoomGameNames } from '#server/tournamen
 import { activePlayer } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { standingStats } from '#server/engine/standings.mjs';
 import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
-import { coverageActive } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { coverageActive } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { projectCollaboration as obligationCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { factRecordRows, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';

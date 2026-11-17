@@ -14,7 +14,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import dog from '#server/engine/rules/animals/dog.mjs';
 import hedgehog from '#server/engine/rules/animals/hedgehog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
-import { coverageFingerprint } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { coverageFingerprint } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { qualifyCoverageReviews, postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -50,7 +50,7 @@ function copyRoom(room) {
   return { ...structuredClone(persisted), observationInputs: { ...structuredClone(boundary),
     ...(resolveSourceValue ? { resolveSourceValue } : {}) } };
 }
-const reviews = room => { const derived = derive(RULE_SET, room); return qualifyCoverageReviews(room, derived.links, derived); };
+const reviews = room => { const derived = derive(RULE_SET, room); return qualifyCoverageReviews(room, derived.links, { ...derived, animals: RULE_SET.animals }); };
 
 test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
   const room = physical(), before = copyRoom(room), facts = createRoomFacts(room);

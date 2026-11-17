@@ -2,7 +2,7 @@ import { applyProductionFact } from '#test/server/engine/rules/kit/production-fa
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/achievements/archived-effects.mjs';
 import { evaluateLionSurvivorBoard } from '#server/engine/rules/animals/lion.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';

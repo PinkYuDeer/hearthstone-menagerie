@@ -10,7 +10,7 @@ import peacock from '#server/engine/rules/animals/peacock.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 import { ids, order as sourceOrder } from '#test/server/engine/rules/support/source-fixture.mjs';
-import { finishedGameRoundFor } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { finishedGameRoundFor } from '#server/achievements/archived-effects.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { effectiveCombatEvents, combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';

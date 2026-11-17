@@ -35,8 +35,8 @@
       "#server/engine/rules/kernel/execution-obligations.mjs": [
         "./src/main/server/engine/rules/kernel/execution-obligations.mjs"
       ],
-      "#server/engine/rules/adapters/recorded-obligations.mjs": [
-        "./src/main/server/engine/rules/adapters/recorded-obligations.mjs"
+      "#server/engine/rules/kernel/recorded-obligations.mjs": [
+        "./src/main/server/engine/rules/kernel/recorded-obligations.mjs"
       ],
       "#server/engine/rules/adapters/collaboration-projection.mjs": [
         "./src/main/server/engine/rules/adapters/collaboration-projection.mjs"
@@ -100,7 +100,7 @@
     "src/main/server/engine/room/command.mjs",
     "src/main/server/engine/rules/kernel/obligations.mjs",
     "src/main/server/engine/rules/kernel/execution-obligations.mjs",
-    "src/main/server/engine/rules/adapters/recorded-obligations.mjs",
+    "src/main/server/engine/rules/kernel/recorded-obligations.mjs",
     "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
     "src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs",
     "src/main/server/engine/rules/shared/receipt-records.mjs",

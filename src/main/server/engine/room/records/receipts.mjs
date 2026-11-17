@@ -2,7 +2,7 @@
 /** @typedef {import('./receipt-record-types.js').ObligationDefinition} ObligationDefinition */
 import { isDeepStrictEqual } from 'node:util';
 import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
-import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 
 const copy = structuredClone;
 /** Empty receipts for a new game. Never fills missing leaves on a saved record. */

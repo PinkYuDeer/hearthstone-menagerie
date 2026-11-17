@@ -4,12 +4,12 @@ import { projectExecutionStates } from '#server/engine/rules/adapters/execution-
 import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
 import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 import { projectCombatCoverageCandidates } from '#server/engine/rules/adapters/coverage-requests.mjs';
-import { currentCoverageConfirmation } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { currentCoverageConfirmation } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
-import { coverageFingerprint, coverageScope } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { coverageFingerprint, coverageScope } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { reviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';

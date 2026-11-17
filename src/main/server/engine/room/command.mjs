@@ -16,7 +16,7 @@ import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutabl
 import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { allocateObligationGenerations, findCommandOperation } from '#server/engine/room/records/receipts.mjs';
-import { recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 import { authenticate, authorize, reject, INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, projectFinishedRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { publicRoom } from '#server/engine/room/public-room.mjs';

@@ -3,7 +3,7 @@
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { coverageFingerprint, coverageScope, coverageHash, coverageActive }
-  from '#server/engine/rules/adapters/coverage-records.mjs';
+  from '#server/engine/rules/kernel/coverage-records.mjs';
 import { postgameReviewDependencies } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 

@@ -3,7 +3,7 @@ import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { runtimeSkillEffect } from '#server/achievements/archived-effects.mjs';
 import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { loadAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';

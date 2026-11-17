@@ -417,3 +417,27 @@ Lead 冻结全部代码后全量 3147/3147（264 文件，136791.5126 ms），�
 转换工具一条管线：仍是阶段 10 形状的行先做阶段 10 那一步，再做记录转换，进行中的房间关闭为未完成；默认在临时副本上 dry-run，`--apply` 先快照、一个事务、再跑一遍为 0 改动且分数汇总相等才提交。
 beta 库 19 房、14 条解散历史共 33 行转换，保存的分数转换前后都是 207 条、合计 930.625；只改 rooms、account_match_history 和新建的观察原文表，其余 43 张表逐行不变；快照在 `data/backups/convert-rooms-latest/2026-11-17T15-31-04-647/`。
 转换后的库重推与修复基线逐字节相同，`scripts/dev/rules/stats-check.mjs` 算出的全部账户与动物统计与旧代码逐字节相同。阶段 08 用同样的命令：先 `--db <主站副本> --apply`，再 `rederive-check` 和 `stats-check` 与旧代码在同一副本上的输出比对。
+
+## 任务 7：适配层清点（2026-11-17）
+
+阶段 03 结束时 `engine/rules/adapters/` 只剩页面投影和采集两类；内核和动物导入 `adapters/` 由 `check-rules-boundaries.mjs` 的 `kernel-adapter-import` 拦住，例外只有 `fact-readers/` 和 `manual-facts.mjs`。
+
+| 文件 | 属于哪种 | 哪个阶段处理 | 行数 |
+| --- | --- | --- | --- |
+| `ability-input-projection.mjs` | 页面投影 | 阶段 04 任务 1 | 39 |
+| `collaboration-projection.mjs` | 页面投影 | 阶段 04 任务 1 | 105 |
+| `coverage-requests.mjs` | 页面投影 | 阶段 04 任务 1 | 49 |
+| `declaration-forms.mjs` | 页面投影 | 阶段 04 任务 1 | 35 |
+| `evidence-needs.mjs` | 页面投影 | 阶段 04 任务 1 | 54 |
+| `execution-state-projection.mjs` | 页面投影 | 阶段 04 任务 1 | 93 |
+| `god-binding.mjs` | 页面投影 | 阶段 04 任务 1 | 53 |
+| `notice-projection.mjs` | 页面投影 | 阶段 04 任务 1 | 185 |
+| `room-state-projection.mjs` | 页面投影 | 阶段 04 任务 1 | 70 |
+| `ingest-state-projection.mjs` | 页面投影（采集状态） | 阶段 04 任务 1，协议部分阶段 05 | 94 |
+| `fact-readers/`（7 个文件） | 采集 | 阶段 05 任务 4 | 591 |
+| `manual-facts.mjs` | 采集 | 阶段 05 任务 4 | 93 |
+| `ingest-observations.mjs` | 采集 | 阶段 05 | 67 |
+| `source-catalog.mjs` | 采集 | 阶段 05 | 19 |
+| `room/commands/ingest.mjs` 的 `confirm_viper_target` | 页面登记方式 | 阶段 04 任务 1 | — |
+
+本任务已处理：`symbiosis-entry`、`coverage-records`、`recorded-obligations` 搬入 `kernel/`；`archived-effects` 搬到 `achievements/`；`lion-evidence`、`ingest-facts` 删除；`skill-impact` 在任务 5 已搬入房间记录层。河豚归档读取仍读一局旧冻结字段 `pufferfishPreviousRankings`、`pufferfishAutomaticEliminations`，在河豚自己的文件里，属于动物专属的旧归档读取。

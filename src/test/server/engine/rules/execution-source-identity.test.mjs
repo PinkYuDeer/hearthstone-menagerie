@@ -4,7 +4,7 @@ import { deriveExecutionObligations } from '#server/engine/rules/kernel/executio
 import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { defineObligation, reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
-import { archivedExecutionConfirmed, recordedObligations } from '#server/engine/rules/adapters/recorded-obligations.mjs';
+import { archivedExecutionConfirmed, recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 // Pure instruction identity boundary: explicit constraint and reflection-layer

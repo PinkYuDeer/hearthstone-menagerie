@@ -31,6 +31,9 @@ const mutationTargets = node => node?.type === 'MemberExpression' ? [node]
 const canonicalModule = value => isBuiltin(value) ? `node:${value.replace(/^node:/, '')}` : value;
 const animalName = value => /(?:^(?:roles?|animals?)(?:ids?|keys?)?$|(?:role|animal)(?:ids?|keys?)$)/i.test(String(value).replaceAll('_', ''));
 const animalsDirectory = 'src/main/server/engine/rules/animals';
+/** Kernel and animals do not import the adapter layer. The only exceptions are the ingest readers
+ * that stage 05 task 4 replaces; nothing else may be added here. */
+const ADAPTER_EXCEPTIONS = Object.freeze(['src/main/server/engine/rules/adapters/fact-readers/', 'src/main/server/engine/rules/adapters/manual-facts.mjs']);
 const isDeclarationSource = file => /\.d\.(?:ts|mts)$/.test(file);
 const animalKeys = new Set(readdirSync(join(defaultRoot, animalsDirectory), { withFileTypes: true })
   .filter(entry => entry.isFile() && entry.name.endsWith('.mjs')).map(entry => entry.name.slice(0, -4)));
@@ -55,6 +58,7 @@ export const RULE_BOUNDARIES = Object.freeze({
   'B6-time': 'Read time from explicit inputs instead of the current clock.',
   'B6-random': 'Random decisions must be recorded by the caller and passed as inputs.',
   'B6-io': 'Kernel and animal modules cannot perform filesystem, network, database, process or timer I/O.',
+  'kernel-adapter-import': 'Kernel and animal modules cannot import rules/adapters/ outside the stage 05 ingest readers.',
   'B6-mutation': 'Kernel and animal functions cannot mutate their inputs or borrowed descendants.',
   'B6-dynamic-module': 'Use a literal module path so rule dependencies can be checked.',
   'B7-numeric-animal': 'Use animalKey; historical numeric animal mappings belong only in ruleset.mjs.',
@@ -341,6 +345,8 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
     const target = specifier.startsWith('#server/') ? `src/main/server/${specifier.slice(8)}` : specifier.startsWith('.') ? posix.normalize(posix.join(posix.dirname(file), slash(specifier))) : slash(specifier);
     if (/(?:^|\/)tournament\.[cm]?js(?:$|[?#])/.test(target)) add(node, 'B6-tournament');
     if (pure && ioModule(canonicalModule(specifier))) add(node, 'B6-io', specifier);
+    if (pure && /^src\/main\/server\/engine\/rules\/adapters\//.test(target) && !ADAPTER_EXCEPTIONS.some(prefix => target.startsWith(prefix)))
+      add(node, 'kernel-adapter-import', specifier);
   };
   walk(ast, (node, ancestors) => {
     const functionScope = [...ancestors].reverse().find(fnType);

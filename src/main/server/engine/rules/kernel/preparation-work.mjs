@@ -3,7 +3,7 @@
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { readPreparationChecks } from '#server/engine/rules/kernel/preparation-checks.mjs';
-import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/adapters/symbiosis-entry.mjs';
+import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/kernel/symbiosis-entry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { selectionHolders, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { declarationAvailable } from '#server/engine/rules/kernel/declarations.mjs';

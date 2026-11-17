@@ -12,7 +12,6 @@ import { reflectionLayerLedger } from '#server/engine/rules/interactions/reflect
 import { effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
-import { lionEvidenceDigest, lionScope, sameLionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
 
 function assertArchivedRound(room, reader) {
   if (!room?.current?.confirmedAt) throw new TypeError(`${reader} reads confirmed archive rounds only`);
@@ -79,8 +78,7 @@ function recordContext(options) {
     bearImmunityWindows: room => protectionWindows(room, options), deriveGrants: room => grantsFor(room, options),
     isArmorSkill: (room, request) => armorSkill(room, request, options),
     reflectionLayerLedger: (requests, targetId, room) => reflectionLayers(room, requests, targetId, options),
-    eliminationRoundFor, assertArchivedRound, loadAnimal: key => animalDefinitionFor(key, options),
-    sameLionScope, lionEvidenceDigest, lionScope };
+    eliminationRoundFor, assertArchivedRound, loadAnimal: key => animalDefinitionFor(key, options) };
 }
 
 export function finishedGameRoundFor(room, options = {}) {

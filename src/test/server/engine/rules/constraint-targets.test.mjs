@@ -3,7 +3,8 @@ import { compileSourceInputs } from '#server/engine/room/records/source-inputs.m
 import { contentHash } from '#server/ingest/service/store.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { derive, lionScope } from '#server/engine/rules/index.mjs';
+import { derive } from '#server/engine/rules/index.mjs';
+import { roomScope as lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import fox from '#server/engine/rules/animals/fox.mjs';

@@ -1,7 +1,7 @@
 /** Converts pure animal coverage facets to authenticated command candidates. */
 import { whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/engine/rules/kernel/coverage-records.mjs';
 
 function endpoint(room, facts, request) {
   const ids = (room.roster.players ?? []).map(row => row.id);

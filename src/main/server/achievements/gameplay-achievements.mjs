@@ -1,8 +1,8 @@
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
-import { archivedExecutionConfirmed } from '#server/engine/rules/adapters/recorded-obligations.mjs';
-import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { archivedExecutionConfirmed } from '#server/engine/rules/kernel/recorded-obligations.mjs';
+import { finishedGameRoundFor, godSkillEffectState, runtimeSkillEffect } from '#server/achievements/archived-effects.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';

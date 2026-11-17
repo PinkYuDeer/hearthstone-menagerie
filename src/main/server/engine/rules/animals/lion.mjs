@@ -1,6 +1,11 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { lionEvidenceDigest, lionScope } from '#server/engine/rules/adapters/lion-evidence.mjs';
+import { createHash } from 'node:crypto';
+import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
+import { roomScope as lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+
+/** Lion board evidence is bound to its exact canonical content. */
+const lionEvidenceDigest = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 狮子：第 10 回合起声明一次，下一回合招募开始按仍存活者的真实榜单末位确定裁决对象。
  * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
@@ -113,8 +118,7 @@ export const CURRENT_LION_SELECTION = 'last_survivor_at_recruit_start';
 export const lionSelectionFor = (_declaration, review) => review?.lionSelection ?? CURRENT_LION_SELECTION;
 
 /** A fixed eight-player round-start board, never a final-placement or latest-state fallback. */
-export function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, evidence = { lionEvidenceDigest, lionScope }) {
-  const { lionEvidenceDigest: digest, lionScope: scope } = evidence;
+export function evaluateLionSurvivorBoard({ room, gameRound, players } = {}) {
   if (!room || !Number.isSafeInteger(gameRound) || gameRound < 1 || gameRound > 100)
     return { state: 'conflict', reason: 'invalid_lion_effect_round' };
   const roster = (room.roster.players ?? []).map(player => player.id);
@@ -134,16 +138,16 @@ export function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, evi
   const living = normalized.filter(row => row.health > 0).sort((a, b) => a.place - b.place);
   if (!living.length) return { state: 'conflict', reason: 'lion_round_start_board_has_no_living_player' };
   const board = { gameRound, phase: 'recruit', boundary: 'round_start', players: normalized };
-  return { state: 'satisfied', board, boardDigest: digest({ scope: scope(room), board }),
+  return { state: 'satisfied', board, boardDigest: lionEvidenceDigest({ scope: lionScope(room), board }),
     targetId: living.at(-1).playerId, livingPlayerIds: living.map(row => row.playerId) };
 }
 
-export function currentLionBinding(room, request, evidence = { lionEvidenceDigest, lionScope }) {
+export function currentLionBinding(room, request) {
   if (lionSelectionFor(request, declarationReview(room, request)) !== CURRENT_LION_SELECTION) return null;
   const gameRound = Number(request.payload?.effectiveRound ?? Number(request.payload?.gameRound) + 1);
   const observed = createRoomFacts(room, { uses: ['board.recruitStart'] }).get('board.recruitStart', { gameRound });
   if (observed.state !== 'known') return null;
-  const proof = evaluateLionSurvivorBoard({ room, gameRound, players: observed.value.players }, evidence);
+  const proof = evaluateLionSurvivorBoard({ room, gameRound, players: observed.value.players });
   if (proof.state !== 'satisfied') return null;
   const { board, boardDigest, targetId } = proof;
   return { board, boardDigest, targetId };
@@ -174,7 +178,7 @@ function archivedPrepareEffect(room, request, ctx) {
   const effectRound = Number(data.effectiveRound ?? ctx.effectRound + 1);
   const selection = lionSelectionFor(request, declarationReview(room, request));
   const targetId = selection === CURRENT_LION_SELECTION
-    ? currentLionBinding(room, request, ctx)?.targetId ?? null : lionDeferredTarget(room, effectRound, ctx) ?? null;
+    ? currentLionBinding(room, request)?.targetId ?? null : lionDeferredTarget(room, effectRound, ctx) ?? null;
   if (targetId == null) return { ...base, ...state, originalTargetId: null, targetIds: [], effectRound,
     effectiveFromRound: effectRound, awaitingTarget: true, immune: false, ineffective: false,
     summary: selection === CURRENT_LION_SELECTION

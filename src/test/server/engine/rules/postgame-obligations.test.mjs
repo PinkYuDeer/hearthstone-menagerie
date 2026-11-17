@@ -109,7 +109,7 @@ test('postgame canonical qualification: current automatic check → no fabricate
   s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
   const real = raw(s), derivation = derive(RULE_SET, real);
-  assert.equal(qualifyCoverageReviews(real, derivation.links, derivation).length, 1);
+  assert.equal(qualifyCoverageReviews(real, derivation.links, { ...derivation, animals: RULE_SET.animals }).length, 1);
   // Canonical boundary inputs retain a reachable current fingerprint while
   // changing transport authority; no business outcome is constructed here.
   for (const source of [{ submittedBy: { role: 'system' } },
@@ -124,7 +124,7 @@ test('postgame canonical qualification: current automatic check → no fabricate
     }
     const before = structuredClone(automatic);
     const derived = derive(RULE_SET, automatic);
-    assert.deepEqual(qualifyCoverageReviews(automatic, derived.links, derived), []);
+    assert.deepEqual(qualifyCoverageReviews(automatic, derived.links, { ...derived, animals: RULE_SET.animals }), []);
     assert.deepEqual(automatic, before);
   }
 });

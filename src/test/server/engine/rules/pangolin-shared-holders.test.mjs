@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RULE_SET, runPipeline } from '#server/engine/rules/index.mjs';
-import { runtimeSkillEffect } from '#server/engine/rules/adapters/archived-effects.mjs';
+import { runtimeSkillEffect } from '#server/achievements/archived-effects.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';

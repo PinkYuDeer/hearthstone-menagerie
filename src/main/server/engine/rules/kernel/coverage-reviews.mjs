@@ -6,24 +6,24 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
-import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { whole } from '#server/engine/rules/kernel/windows.mjs';
-import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
 export const postgameReviewDependencies = useId => ({ requestId: useId, factKinds: ['kill'],
   definitionVersion: '1013', source: 'postgameCombatCheck' });
 const judge = (room, actor) => actor?.role === 'judge' && (room.roster?.judges ?? []).some(row => actor.id != null
   ? row.id === actor.id : row.name === actor.name);
-const reviewDefinition = key => {
-  const definition = loadAnimal(key);
-  return definition.registrations?.some(row => row.kind === 'review' && row.command === 'submit_postgame_combat_check')
+/** An animal outside the rule set has no review registration in it. */
+const reviewDefinition = (key, animals) => {
+  const definition = animals.find(row => row.key === key);
+  return definition?.registrations?.some(row => row.kind === 'review' && row.command === 'submit_postgame_combat_check')
     ? definition : null;
 };
-function sourcesFor(provenance, instances) {
-  const sources = provenance.filter(row => !row.relationState && reviewDefinition(row.animalKey));
+function sourcesFor(provenance, instances, animals) {
+  const sources = provenance.filter(row => !row.relationState && reviewDefinition(row.animalKey, animals));
   for (const instance of instances) {
-    const definition = reviewDefinition(instance.animalKey);
+    const definition = reviewDefinition(instance.animalKey, animals);
     if (definition && isPassiveAnimal(definition) && instance.state === 'active'
         && !sources.some(source => source.instanceId === instance.instanceId)) sources.push({ useId: null,
       instanceId: instance.instanceId, subjectId: instance.subject, ownerId: instance.owner, animalKey: instance.animalKey,
@@ -31,9 +31,9 @@ function sourcesFor(provenance, instances) {
   }
   return sources;
 }
-export function qualifyCoverageReviews(room, links, { facts = createRoomFacts(room), instances = deriveGrants(room) } = {}) {
+export function qualifyCoverageReviews(room, links, { animals, facts = createRoomFacts(room), instances = deriveGrants(room) }) {
   const provenance = [...links.links.map(link => link.identity).filter(Boolean), ...links.abilityReferences];
-  const decisions = [], sources = sourcesFor(provenance, instances);
+  const decisions = [], sources = sourcesFor(provenance, instances, animals);
   for (const record of factRecordRows(room, 'coverageClaims')) {
     const check = factInput(record), checkReview = factReview(record);
     if (!check.id || checkReview?.invalidatedAt || !['pending', 'approved'].includes(checkReview?.status)
@@ -47,7 +47,7 @@ export function qualifyCoverageReviews(room, links, { facts = createRoomFacts(ro
     const references = !use && review?.status === 'approved' && review.abilityRef ? abilityReferenceInputs(room, instances) : null;
     const anchor = references && !references.diagnostics.some(row => row.useId === source.useId)
       && references.rows.some(row => row.useId === source.useId && row.instanceId === source.instanceId);
-    const definition = reviewDefinition(source.animalKey);
+    const definition = reviewDefinition(source.animalKey, animals);
     if (!instance || !isPassiveAnimal(definition) && !use || source.useId != null && !use && !anchor
         || check.instanceId != null && check.instanceId !== source.instanceId
         || check.playerId !== source.subjectId || check.ownerId != null && check.ownerId !== source.ownerId

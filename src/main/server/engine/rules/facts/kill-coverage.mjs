@@ -7,7 +7,7 @@ import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { recordedCoverage } from '#server/engine/rules/adapters/coverage-records.mjs';
+import { recordedCoverage } from '#server/engine/rules/kernel/coverage-records.mjs';
 
 const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
   damage: 'recruitStart', kills: 'recruitStart' };
