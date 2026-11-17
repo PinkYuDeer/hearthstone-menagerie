@@ -1,0 +1,20 @@
+{
+  "registrations": [
+    {
+      "id": "execution:page-id-25:notify",
+      "kind": "execution",
+      "title": "投递场内指令",
+      "status": "waiting",
+      "subject": {
+        "useId": "page-id-25",
+        "animalKey": "fox"
+      },
+      "form": {
+        "type": "object",
+        "properties": {}
+      },
+      "command": null,
+      "blocking": "投递场内指令"
+    }
+  ]
+}

@@ -81,6 +81,8 @@ export interface AnimalDeclaration {
   schema?: Schema;
   validate?: RuleCallback;
   available?: RuleCallback;
+  /** Reject when this holder cannot declare now, before inspecting answers to the form. */
+  requireOpportunity?: RuleCallback;
 }
 export interface Registration {
   id: string;
@@ -94,6 +96,10 @@ export interface Registration {
   when?: { activationFromAfter?: number; subjectRank?: number };
   validate?: RuleCallback;
   authorize?: RuleCallback;
+  /** Which participant coordinates exist for this input; its authority still belongs to authorize. */
+  participants?: RuleCallback;
+  /** A form may narrow the declared input schema to the choices available in this game. */
+  form?: RuleCallback;
   basis?: RuleCallback;
   visibility?: Visibility;
 }

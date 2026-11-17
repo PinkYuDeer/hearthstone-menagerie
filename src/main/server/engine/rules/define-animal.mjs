@@ -142,9 +142,9 @@ function declarationErrors(declare, archetype, errors) {
   }
   if (own(declare, 'crossGame') && (!record(declare.crossGame) || typeof declare.crossGame.noRepeatTarget !== 'boolean')) errors.push('declare.crossGame.noRepeatTarget must be boolean');
   if (own(declare, 'validate') && typeof declare.validate !== 'function') errors.push('declare.validate must be a function');
-  if (own(declare, 'available') && (typeof declare.available !== 'function'
-    || Object.prototype.toString.call(declare.available) !== '[object Function]')) {
-    errors.push('declare.available must be a synchronous function');
+  for (const slot of ['available', 'requireOpportunity']) if (own(declare, slot) && (typeof declare[slot] !== 'function'
+    || Object.prototype.toString.call(declare[slot]) !== '[object Function]')) {
+    errors.push(`declare.${slot} must be a synchronous function`);
   }
   if (own(declare, 'schema')) schemaErrors(declare.schema, 'declare.schema', errors);
 }
@@ -185,7 +185,7 @@ function registrationErrors(registrations, errors) {
   }
   const ids = new Set();
   const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'schema', 'when',
-    'validate', 'authorize', 'basis', 'visibility'];
+    'validate', 'authorize', 'participants', 'form', 'basis', 'visibility'];
   for (const [index, registration] of registrations.entries()) {
     const path = `registrations[${index}]`;
     if (!record(registration)) {
@@ -211,7 +211,7 @@ function registrationErrors(registrations, errors) {
     if (own(registration, 'validate') && typeof registration.validate !== 'function') {
       errors.push(`${path}.validate must be a function`);
     }
-    for (const slot of ['authorize', 'basis']) if (own(registration, slot)) {
+    for (const slot of ['authorize', 'participants', 'form', 'basis']) if (own(registration, slot)) {
       if (typeof registration[slot] !== 'function'
         || Object.prototype.toString.call(registration[slot]) !== '[object Function]')
         errors.push(`${path}.${slot} must be a synchronous function`);

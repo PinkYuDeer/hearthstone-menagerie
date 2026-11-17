@@ -4,8 +4,10 @@ import { obligationExecutionMode, obligationEvidenceRevision, obligationExecutio
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** Authenticated execution events bind only the instruction last shown. No
  * collaboration diff, cached status, second derivation or fabricated personal ack. */
+import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { reject as fail } from '#server/engine/room/authority.mjs';
+import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
+import { RoomError, reject as fail } from '#server/engine/room/authority.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
@@ -50,14 +52,14 @@ function instruction(room, payload, kinds) {
   return { state, request, rows: supplied ? found.filter(row => supplied.some(binding => binding.key === row.key)) : found };
 }
 /** @param {DraftRoom} room */
-function delivered(room, row) {
+export function executionDelivered(room, row) {
   return Object.values(room.current.obligations ?? {}).some(notice => current(notice) && notice.kind === 'notify'
     && root(notice) === root(row) && notice.instanceId === row.instanceId && notice.slot === row.slot
     && notice.state === 'completed' && notice.receipts.some(receipt => receipt.actorRole === 'system' && receipt.kind === 'notify'));
 }
 /** @param {DraftRoom} room */
 function requireDelivered(room, found) {
-  if (found.some(row => !delivered(room, row))) fail('本次要求尚未真实投递，不能确认收到或执行', 409);
+  if (found.some(row => !executionDelivered(room, row))) fail('本次要求尚未真实投递，不能确认收到或执行', 409);
 }
 function receiptWindow(state) {
   if (state.receiptWindow?.kind === 'rabbit_upgrade' && state.receiptWindow.receiptRequired !== true)
@@ -88,6 +90,14 @@ function sameInstruction(event, row, ctx, room) {
     && Array.isArray(event.playerIds) && event.playerIds.length && new Set(event.playerIds).size === event.playerIds.length
     && event.playerIds.every(id => row.audience.includes(id)) && event.source === 'complete_skill_collaboration';
 }
+/** A partial judge attestation can satisfy one recipient before the entire obligation is complete.
+ * @param {DraftRoom} room */
+export function executionConfirmedFor(room, row, playerId) {
+  if (row.state === 'completed') return true;
+  const ctx = { scope: observationScope(room) };
+  return room.current.records.receipts.executionConfirmations.some(event => sameInstruction(event, row, ctx, room)
+    && event.playerIds?.includes(playerId));
+}
 /** @param {DraftRoom} room */
 function acknowledge(room, payload, ctx, complete = false) {
   fields(payload, ['playerId']);
@@ -108,18 +118,35 @@ function notify(room, payload) {
     fail('请先登记截图要求，再投递其对应的新指令', 409);
   return { patch: {}, deliveries: value.rows.filter(row => row.state !== 'completed').map(row => ({ ...ref(row), kind: 'notify' })) };
 }
+// The stored obligation key encodes the original target and sometimes a private passive identity.
+// Only exact screenshot bindings and private/ambiguous audience acknowledgements need a wire reference.
+export function executionReceiptRef(row) {
+  return createHash('sha256').update(JSON.stringify([row.key, row.digest, row.generation])).digest('hex');
+}
+/** @param {DraftRoom} room */
+function boundInput(room, payload, ctx) {
+  if (payload.receiptRef === undefined) return payload;
+  const { receiptRef, ...input } = payload;
+  const kind = input.type === 'reply_skill' ? 'evidence' : input.type === 'acknowledge_skill_collaboration' ? 'acknowledge' : null;
+  if (!kind || input.obligationBindings || typeof receiptRef !== 'string') fail('无效的执行回执引用');
+  const row = Object.values(room.current.obligations ?? {}).find(item => current(item) && item.kind === kind
+    && item.slot.startsWith('execution:') && (!input.requestId || root(item) === input.requestId)
+    && (ctx.actor.role === 'judge' || ctx.actor.role === 'player' && item.audience.includes(ctx.actor.playerId)
+      && item.visibility.includes(ctx.actor.playerId) && executionDelivered(room, item)) && executionReceiptRef(item) === receiptRef);
+  if (!row || kind === 'evidence' && input.requestId !== root(row)) fail('当前没有可提交的对应回执，请刷新后重试', 409);
+  return { ...input, requestId: root(row), obligationBindings: [ref(row)] };
+}
 function command(type, authority, operation, options = {}) {
   return { type, authority, phases, recordPaths: ['current.records.decisions.declarationReviews', 'current.records.receipts.declarationReceipts',
      'current.records.receipts.notificationConfirmations', 'current.records.receipts.executionConfirmations'],
     ...options,
 /** @param {DraftRoom} room */
-    validate(room, payload, ctx) { operation(room, payload, { ...ctx, id: () => 'validate-execution-event' }, true); },
+    validate(room, payload, ctx) { operation(room, boundInput(room, payload, ctx), { ...ctx, id: () => 'validate-execution-event' }, true); },
 /** @param {DraftRoom} room */
-    write(room, payload, ctx) { return operation(room, payload, ctx, false); } };
+    write(room, payload, ctx) { return operation(room, boundInput(room, payload, ctx), ctx, false); } };
 }
 /** @param {DraftRoom} room */
-function reply(room, payload, ctx, validating) {
-  fields(payload, ['note', 'attachments', 'evidenceForIds']);
+function replyAdmission(room, payload, ctx, screenshot) {
   const carrier = use(room, payload.requestId); if (!carrier) fail('当前自动被动实例没有技能回复载体', 409);
   const request = carrier.review, identity = carrier.identity;
   const execution = room.current.records.receipts.declarationReceipts.find(row => row.id === request.id);
@@ -128,16 +155,9 @@ function reply(room, payload, ctx, validating) {
   const selected = evidence.filter(row => row.audience.includes(ctx.actor.playerId));
   if (!isJudge && !own && !selected.length) fail('只有申请人、真实证据受众或本房裁判可以回复', 403);
   if ((execution?.replies ?? []).length >= 30) fail('每项技能最多保存30条回复', 409);
-  const text = payload.note ?? '';
-  if (typeof text !== 'string' || text.length > 1000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) fail('回复说明无效');
-  const ids = payload.attachments ?? [], evidenceForIds = payload.evidenceForIds ?? [];
-  if (!Array.isArray(ids) || ids.length > 4 || ids.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(ids).size !== ids.length) fail('每条回复最多4个不同有效截图ID');
-  if (!Array.isArray(evidenceForIds) || evidenceForIds.length > 8 || new Set(evidenceForIds).size !== evidenceForIds.length
-    || evidenceForIds.some(id => !room.roster.players.some(player => player.id === id))) fail('代交证据选手无效');
-  if (!isJudge && evidenceForIds.length) fail('只有裁判可以明确代交他人证据', 403);
-  if (!text.trim() && !ids.length || evidenceForIds.length && !ids.length) fail('请填写说明或上传截图');
-  let bindings = [], attachments = [];
-  if (ids.length) {
+  const evidenceForIds = payload.evidenceForIds ?? [];
+  let bindings = [];
+  if (screenshot) {
     receiptWindow(state);
     const value = instruction(room, payload, ['evidence']);
     if (!Array.isArray(payload.obligationBindings) || !payload.obligationBindings.length) fail('截图必须绑定当前真实义务', 409);
@@ -146,12 +166,27 @@ function reply(room, payload, ctx, validating) {
     requireDelivered(room, bindings);
     if (bindings.some(row => row.receiptRole !== 'evidence' || obligationEvidenceRevision(row.content) !== (request.evidenceRevision ?? 0))) fail('证据要求尚未形成有限有效义务', 409);
     if (typeof ctx.options.attachmentResolver !== 'function') fail('截图上传服务尚未就绪', 400);
-    if (!validating) {
-      attachments = ctx.options.attachmentResolver(room, ctx.session, request, ids);
-      if (!Array.isArray(attachments) || attachments.length !== ids.length || attachments.some((item, index) => item?.id !== ids[index]
-        || item.requestId !== request.id || !isJudge && item.uploadedBy?.playerId !== ctx.actor.playerId)) fail('截图附件归属无效', 403);
-    }
   } else if (payload.obligationBindings?.length) fail('没有截图不能完成证据义务');
+  return { request, execution, bindings, isJudge };
+}
+/** @param {DraftRoom} room */
+function reply(room, payload, ctx, validating) {
+  fields(payload, ['note', 'attachments', 'evidenceForIds']);
+  const text = payload.note ?? '';
+  if (typeof text !== 'string' || text.length > 1000 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) fail('回复说明无效');
+  const ids = payload.attachments ?? [], evidenceForIds = payload.evidenceForIds ?? [];
+  if (!Array.isArray(ids) || ids.length > 4 || ids.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(ids).size !== ids.length) fail('每条回复最多4个不同有效截图ID');
+  if (!Array.isArray(evidenceForIds) || evidenceForIds.length > 8 || new Set(evidenceForIds).size !== evidenceForIds.length
+    || evidenceForIds.some(id => !room.roster.players.some(player => player.id === id))) fail('代交证据选手无效');
+  if (ctx.actor.role !== 'judge' && evidenceForIds.length) fail('只有裁判可以明确代交他人证据', 403);
+  if (!text.trim() && !ids.length || evidenceForIds.length && !ids.length) fail('请填写说明或上传截图');
+  const { request, execution, bindings, isJudge } = replyAdmission(room, payload, ctx, ids.length > 0);
+  let attachments = [];
+  if (ids.length && !validating) {
+    attachments = ctx.options.attachmentResolver(room, ctx.session, request, ids);
+    if (!Array.isArray(attachments) || attachments.length !== ids.length || attachments.some((item, index) => item?.id !== ids[index]
+        || item.requestId !== request.id || !isJudge && item.uploadedBy?.playerId !== ctx.actor.playerId)) fail('截图附件归属无效', 403);
+  }
   if (validating) return { patch: {} };
   const item = { id: ctx.id(), actorId: ctx.actor.id, playerId: ctx.actor.playerId ?? null, name: ctx.session?.name ?? ctx.actor.name,
     role: ctx.actor.role, note: text.trim(), attachments: clone(attachments), evidenceForIds: clone(evidenceForIds),
@@ -216,3 +251,23 @@ export const PLAYING_EXECUTION_COMMANDS = [
   }),
   command('reply_skill', ['player', 'judge'], reply, { receipts: true }),
 ];
+
+// Query only the exact validator or the form's admission part. Never resolve an attachment,
+// write receipts, reserve an ID, or manufacture dummy client input while reading a page.
+const definitions = new Map(PLAYING_EXECUTION_COMMANDS.map(command => [command.type, command]));
+export function executionAllowed(room, viewer, options, type, payload) {
+  const ctx = { actor: viewer, options };
+  try {
+    const input = { ...payload, type };
+    if (type === 'reply_skill') replyAdmission(room, boundInput(room, input, ctx), ctx, !!payload.receiptRef);
+    else {
+      const entry = definitions.get(type);
+      if (!entry) return false;
+      entry.validate(room, input, ctx);
+    }
+    return true;
+  } catch (error) {
+    if (!(error instanceof RoomError) || error.status >= 500) throw error;
+    return false;
+  }
+}

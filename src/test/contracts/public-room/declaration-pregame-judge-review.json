@@ -1,0 +1,34 @@
+{
+  "registrations": [
+    {
+      "id": "declared:page-id-25:resolve_skill:false",
+      "kind": "review",
+      "title": "退回声明",
+      "status": "available",
+      "blocking": null,
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "deer",
+        "useId": "page-id-25"
+      },
+      "form": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "说明",
+            "maxLength": 500
+          }
+        }
+      },
+      "command": {
+        "type": "resolve_skill",
+        "payload": {
+          "requestId": "page-id-25",
+          "approved": false
+        }
+      }
+    }
+  ]
+}

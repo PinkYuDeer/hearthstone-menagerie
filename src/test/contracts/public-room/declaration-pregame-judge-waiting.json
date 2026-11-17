@@ -1,0 +1,21 @@
+{
+  "registrations": [
+    {
+      "id": "declare:wait:native:page-id-2:deer:pre",
+      "kind": "declaration",
+      "title": "等待声明或确认未发动",
+      "status": "waiting",
+      "form": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "command": null,
+      "blocking": "进入下一阶段前须完成声明或由裁判确认未发动",
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "deer"
+      }
+    }
+  ]
+}

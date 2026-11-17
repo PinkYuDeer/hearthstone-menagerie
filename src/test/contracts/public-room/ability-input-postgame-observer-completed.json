@@ -1,0 +1,22 @@
+{
+  "registrations": [
+    {
+      "kind": "fact-record",
+      "title": "酒馆清道夫 · 记名投票",
+      "status": "completed",
+      "values": {
+        "payload": {
+          "vote": true
+        }
+      },
+      "subject": {
+        "playerId": "A",
+        "participant": {
+          "kind": "player",
+          "id": "B"
+        }
+      },
+      "command": null
+    }
+  ]
+}

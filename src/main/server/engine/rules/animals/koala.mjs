@@ -103,10 +103,27 @@ function validateBoundary(payload, { use, room, fail }) {
 }
 /** @param {boolean} subjectAlive
  * @returns {import('../declaration-types.js').Schema} */
-const inputSchema = subjectAlive => ({ type: 'object', required: ['confirmed', 'subjectAlive', 'observedRound', 'boundary'],
-  additionalProperties: false, properties: { confirmed: { type: 'boolean', enum: [true] },
-    subjectAlive: { type: 'boolean', enum: [subjectAlive] }, observedRound: { type: 'integer', minimum: 1, maximum: 7 },
-    boundary: { type: 'string', enum: ['game_start', 'before_combat_3s'] } } });
+const inputSchema = subjectAlive => ({ type: 'object', title: subjectAlive ? '公布沉睡' : '取消沉睡',
+  required: ['confirmed', 'subjectAlive', 'observedRound', 'boundary'], additionalProperties: false, properties: {
+    confirmed: { type: 'boolean', enum: [true], title: '已核实真实公布时点' },
+    subjectAlive: { type: 'boolean', enum: [subjectAlive], title: '公布时技能主体仍存活' },
+    observedRound: { type: 'integer', minimum: 1, maximum: 7, title: '实际观察回合' },
+    boundary: { type: 'string', enum: ['game_start', 'before_combat_3s'], title: '实际观察时点' },
+  } });
+const announcementChoices = ({ room, instance, use }) => {
+  const open = Object.values(room.current.obligations ?? {}).some(row => row.instanceId === instance.instanceId
+    && row.useId === use.id && row.slot === 'announcement' && row.state === 'open'
+    && row.blocks.some(edge => edge.startsWith(`${room.meta.phase}->`)));
+  return [{ participant: null, alternatives: ['released', 'cancelled'], blocking: open ? '裁判须核实沉睡公布或取消（二选一）' : null }];
+};
+const announcementForm = (subjectAlive, { use }) => {
+  const schema = inputSchema(subjectAlive), expected = boundaryFor(use.payload.gameRound);
+  return { ...schema, properties: { ...schema.properties,
+    observedRound: { ...schema.properties?.observedRound, enum: [expected.observedRound] },
+    boundary: { ...schema.properties?.boundary, enum: [expected.boundary],
+      description: expected.boundary === 'game_start' ? '开局公布' : '上回合进入战斗前 3 秒公布' },
+  } };
+};
 
 // 登记与核对：两个互斥人工结果保留全部历史，最后有效记录决定是否已公布。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
@@ -116,9 +133,11 @@ const registrations = [
   { id: 'god-declare', kind: 'declaration', actors: ['judge'], phases: ['pregame'],
     command: 'request_god_skill', schema: declare.schema },
   { id: 'released', kind: 'execution', actors: ['judge'], phases: ['playing'], command: 'record_animal_input',
-    schema: inputSchema(true), visibility: 'judge', basis: announcementBasis, validate: validateBoundary },
+    schema: inputSchema(true), form: ctx => announcementForm(true, ctx), participants: announcementChoices,
+    visibility: 'judge', basis: announcementBasis, validate: validateBoundary },
   { id: 'cancelled', kind: 'execution', actors: ['judge'], phases: ['playing'], command: 'record_animal_input',
-    schema: inputSchema(false), visibility: 'judge', basis: announcementBasis, validate: validateBoundary },
+    schema: inputSchema(false), form: ctx => announcementForm(false, ctx), participants: announcementChoices,
+    visibility: 'judge', basis: announcementBasis, validate: validateBoundary },
 ];
 
 // 计分：只公布真实有效的场内要求，逐接收者处理豁免与禁止升级优先级。

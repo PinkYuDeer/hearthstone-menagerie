@@ -3,7 +3,7 @@ import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs'
  * 五票未齐不是零票；共生主体生效前已出局时整项无效，不要求投票。
  * 依据：主站 1107 图鉴与酒馆清道夫原规则；最后确认：2026-11-13。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
-import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
+import { score, note, need, effectKey } from '#server/engine/rules/kernel/effects.mjs';
 import { factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 
 // 图鉴：主站 1107 公开条目原文与照片署名逐字段保留，只改照片为动物键路径。
@@ -105,17 +105,26 @@ function eligibleVoters(room) {
   return [{ kind: 'god', id: room.roster?.god?.id ?? 'god' },
     ...rankings.slice(0, params.topVoters).map(id => ({ kind: 'player', id }))];
 }
+const ballotKey = voter => ({ registrationId: 'ballot', voterKind: voter.kind, voterId: voter.id });
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'declaration', kind: 'declaration', actors: ['owner'], phases: ['postgame'], command: 'request_skill' },
   { id: 'god-declaration', kind: 'declaration', actors: ['judge'], phases: ['postgame'], command: 'request_god_skill' },
   { id: 'ballot', kind: 'fact-record', actors: ['audience', 'judge'], phases: ['postgame', 'settlement'],
     command: 'record_animal_input', visibility: 'public',
-    schema: { type: 'object', required: ['vote'], additionalProperties: false, properties: { vote: { type: 'boolean' } } },
-    authorize(_data, { room, actor, instance, participant }) {
-      if (!eligibleVoters(room).some(voter => voter.kind === participant?.kind && voter.id === participant?.id)) return false;
+    schema: { type: 'object', title: '酒馆清道夫 · 记名投票', required: ['vote'], additionalProperties: false,
+      properties: { vote: { type: 'boolean', title: '本局阵容是否在推粪球？' } } },
+    participants({ room, instance, use }) {
       const death = eliminationValues(room)[instance.subject];
-      if (instance.grantWindow.from > 1 && Number.isSafeInteger(death) && death < instance.grantWindow.from) return false;
+      if (instance.grantWindow.from > 1 && Number.isSafeInteger(death) && death < instance.grantWindow.from) return [];
+      const needs = room.current.ruleProjection?.lifecycle?.needs ?? [];
+      return eligibleVoters(room).map(participant => {
+        const query = { kind: 'ability.input', op: 'get', key: ballotKey(participant) };
+        const key = effectKey({ instance, use }, 'need.ability.input', query);
+        return { participant, blocking: needs.some(row => row.key === key) ? '结算前需要这名投票人的记名票' : null };
+      });
+    },
+    authorize({ actor, participant }) {
       return actor.role === 'judge' || actor.role === 'player'
         && participant.kind === 'player' && actor.playerId === participant.id;
     },
@@ -173,7 +182,7 @@ function ballotFor(activation, ctx) {
   const missing = voters.filter(voter => typeof latest.get(JSON.stringify([voter.kind, voter.id]))?.payload?.vote !== 'boolean');
   if (voters.length !== ctx.params.voterCount || missing.length) return { needs: missing.map(voter =>
     need(activation, { state: 'unknown', source: 'record', reason: 'ballot_vote_missing' },
-      { kind: 'ability.input', key: { registrationId: 'ballot', voterKind: voter.kind, voterId: voter.id } })) };
+      { kind: 'ability.input', key: ballotKey(voter) })) };
   return { needs: [], yesCount: voters.filter(voter => latest.get(JSON.stringify([voter.kind, voter.id])).payload.vote).length,
     refs: [...placements.flatMap(row => row.outcome.refs ?? []), ...[...latest.values()].map(row => ({ kind: 'ability.input',
       identity: { recordId: row.id }, key: { useId: row.useId, registrationId: 'ballot', participant: row.participant },

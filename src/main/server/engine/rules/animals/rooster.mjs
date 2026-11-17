@@ -109,9 +109,8 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 const registrations = [
   { id: 'concession', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_animal_input', visibility: 'judge',
-    schema: { type: 'object', required: ['conceded'], additionalProperties: false,
+    schema: { type: 'object', title: '五德 · 核对投降出局', required: ['conceded'], additionalProperties: false,
       properties: { conceded: { type: 'boolean', title: '是否投降出局' } } },
-    authorize(_payload, { participant }) { return participant == null; },
   },
   { id: 'courage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_skill_battle', factKind: 'battle.courage', metric: 'courage',

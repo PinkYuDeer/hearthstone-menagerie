@@ -1,0 +1,47 @@
+{
+  "registrations": [
+    {
+      "id": "execution:69111a10654b37a0a784b098e53e214fc2415d3e3c8296fc7a3d5d4c696e6e58:upload",
+      "kind": "execution",
+      "title": "提交本人的执行截图",
+      "status": "required",
+      "subject": {
+        "useId": "00000000-0000-4000-8000-000000000025",
+        "playerId": "00000000-0000-4000-8000-000000000003"
+      },
+      "form": {
+        "type": "object",
+        "required": [
+          "attachments"
+        ],
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "title": "已上传的截图",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "widget": "attachments"
+          },
+          "note": {
+            "type": "string",
+            "title": "补充说明",
+            "maxLength": 1000
+          }
+        },
+        "description": "第4回合：场上最多 6 个随从"
+      },
+      "command": {
+        "type": "reply_skill",
+        "payload": {
+          "requestId": "00000000-0000-4000-8000-000000000025",
+          "receiptRef": "69111a10654b37a0a784b098e53e214fc2415d3e3c8296fc7a3d5d4c696e6e58"
+        }
+      },
+      "blocking": "提交本人的执行截图"
+    }
+  ]
+}

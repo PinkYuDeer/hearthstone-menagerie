@@ -1,0 +1,21 @@
+{
+  "registrations": [
+    {
+      "id": "execution:page-id-25:ack",
+      "kind": "execution",
+      "title": "确认本人已知晓",
+      "status": "completed",
+      "subject": {
+        "useId": "page-id-25",
+        "playerId": "page-id-3"
+      },
+      "form": {
+        "type": "object",
+        "properties": {},
+        "description": "第4回合：场上最多 6 个随从"
+      },
+      "command": null,
+      "blocking": null
+    }
+  ]
+}

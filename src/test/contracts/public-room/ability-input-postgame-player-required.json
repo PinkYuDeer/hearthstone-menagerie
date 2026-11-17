@@ -1,0 +1,52 @@
+{
+  "registrations": [
+    {
+      "id": "input:[0,\"ballot\",\"player\",\"B\"]",
+      "kind": "fact-record",
+      "title": "酒馆清道夫 · 记名投票",
+      "subject": {
+        "playerId": "A",
+        "participant": {
+          "kind": "player",
+          "id": "B"
+        }
+      },
+      "blocking": "结算前需要这名投票人的记名票",
+      "status": "required",
+      "command": {
+        "type": "record_animal_input",
+        "payload": {
+          "inputRef": 0,
+          "registrationId": "ballot",
+          "participant": {
+            "kind": "player",
+            "id": "B"
+          }
+        }
+      },
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "title": "酒馆清道夫 · 记名投票",
+            "required": [
+              "vote"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "vote": {
+                "type": "boolean",
+                "title": "本局阵容是否在推粪球？"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

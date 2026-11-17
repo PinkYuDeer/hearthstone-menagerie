@@ -1,0 +1,78 @@
+{
+  "registrations": [
+    {
+      "id": "input:[[\"native:A:koala\",\"ability-use\"],\"released\",null,null]",
+      "kind": "execution",
+      "title": "公布沉睡",
+      "subject": {
+        "playerId": "A",
+        "animalKey": "koala",
+        "useId": "ability-use"
+      },
+      "blocking": "裁判须核实沉睡公布或取消（二选一）",
+      "status": "available",
+      "command": {
+        "type": "record_animal_input",
+        "payload": {
+          "instanceId": "native:A:koala",
+          "registrationId": "released",
+          "useId": "ability-use",
+          "participant": null
+        }
+      },
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "title": "公布沉睡",
+            "required": [
+              "confirmed",
+              "subjectAlive",
+              "observedRound",
+              "boundary"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "confirmed": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "title": "已核实真实公布时点"
+              },
+              "subjectAlive": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ],
+                "title": "公布时技能主体仍存活"
+              },
+              "observedRound": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7,
+                "title": "实际观察回合",
+                "enum": [
+                  3
+                ]
+              },
+              "boundary": {
+                "type": "string",
+                "enum": [
+                  "before_combat_3s"
+                ],
+                "title": "实际观察时点",
+                "description": "上回合进入战斗前 3 秒公布"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import type { DecisionPhase } from '../records/decision-record-types.js';
 import type { DataObject, Schema, RegistrationKind } from '../../rules/declaration-types.js';
 
-export interface PageViewer { role: 'judge' | 'player' | 'observer'; id: string; playerId?: string }
+export interface PageViewer { role: 'judge' | 'player' | 'observer'; id: string; playerId?: string; name?: string }
 export interface PageCommand { type: string; payload: DataObject }
 export interface PhaseControl { next: DecisionPhase | null; command: PageCommand | null; blockers: string[] }
 export interface PageScore {
@@ -20,12 +20,13 @@ export interface PageDisplay {
 }
 export interface PageForm extends Schema {
   properties?: Record<string, PageForm>; items?: PageForm; additionalProperties?: boolean | PageForm;
-  choicesFrom?: 'participants'; optionLabels?: Record<string, string>;
+  widget?: 'attachments'; choicesFrom?: 'participants'; optionLabels?: Record<string, string>;
 }
 export interface PageRegistration {
   id: string; kind: RegistrationKind; title: string; status: 'required' | 'available' | 'waiting' | 'completed';
   form: PageForm; values?: DataObject; command: PageCommand | null;
-  subject: { playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string };
-  blocking: string | null;
+  subject: { playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string;
+    participant?: { kind: string; id: string } };
+  blocking: string | null; confirmation?: string;
 }
 export interface PublicRoomPage { display: PageDisplay; registrations: PageRegistration[]; control: PhaseControl }

@@ -54,17 +54,22 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'judg
       title: '麻痹生效回合', description: '只能是当前战斗的下一回合；留空自动采用下一回合。' },
     targetId: { type: 'string', minLength: 1, title: '麻痹目标', description: '指定一名其他选手，不能连续两回合指定同一人。' },
   } },
+  requireOpportunity({ clock, params, ownedUses }) {
+    if (clock?.state !== 'known') throw new DeclarationError('请先确认当前真实战斗时钟，再申报麻痹', 409, 'clock_required');
+    const current = clock.value.gameRound;
+    if (clock.value.phase !== 'combat' || current < params.minimumRound || current > params.maximumRound)
+      throw new DeclarationError('麻痹须在当前真实战斗回合申报', 409, 'combat_round_required');
+    if (ownedUses.some(use => (use.payload?.effectiveRound ?? use.payload?.gameRound + 1) === current + 1))
+      throw new DeclarationError('电鳗每回合只能发动一次麻痹', 409, 'same_round_use');
+  },
   validate(payload, ctx) {
     const gameRound = payload.gameRound, next = payload.effectiveRound ?? gameRound + 1;
     if (!Number.isSafeInteger(gameRound) || gameRound < ctx.params.minimumRound || gameRound > ctx.params.maximumRound
       || !Number.isSafeInteger(next) || next > ctx.params.maximumEffectiveRound || next !== gameRound + 1)
       throw new TypeError('麻痹只能在战斗阶段提前一回合申报');
-    if (ctx.clock?.state !== 'known') throw new DeclarationError('请先确认当前真实战斗时钟，再申报麻痹', 409, 'clock_required');
-    if (ctx.clock.value?.phase !== 'combat' || ctx.clock.value.gameRound !== gameRound)
+    if (ctx.clock.value.gameRound !== gameRound)
       throw new DeclarationError('麻痹须在当前真实战斗回合申报', 409, 'combat_round_required');
     const own = ctx.ownedUses ?? [];
-    if (own.some(use => (use.payload?.effectiveRound ?? use.payload?.gameRound + 1) === next))
-      throw new DeclarationError('电鳗每回合只能发动一次麻痹', 409, 'same_round_use');
     if (own.some(use => use.payload?.targetId === payload.targetId
       && Math.abs((use.payload?.effectiveRound ?? use.payload?.gameRound + 1) - next) === 1))
       throw new DeclarationError('电鳗不能连续两回合麻痹同一名玩家', 409, 'consecutive_target');

@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
+import { declarationEligibility, validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { approvedCopy, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { lastLifecycle, PhaseBlocked, gateMessages } from './phase-gates.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
@@ -34,15 +34,15 @@ function exactFields(payload, fields) {
 }
 /** @param {DeclarationRoom} room */
 function player(room, ctx) {
-  const own = room.roster.players.find(item => item.sessionToken === ctx.session?.token && (item.membership ?? 'active') === 'active');
-  if (ctx.session?.role !== 'player' || !own) fail('请先以选手身份加入本房间', 403);
+  const own = room.roster.players.find(item => item.id === ctx.actor.id && (item.membership ?? 'active') === 'active');
+  if (ctx.actor.role !== 'player' || !own) fail('请先以选手身份加入本房间', 403);
   return own;
 }
 function server(ctx, kind = 'declaration') { return ctx.actor.role === 'companion' && ctx.actor.capability === kind; }
 /** @param {DeclarationRoom} room */
 function godOwner(room, ctx) {
   if (server(ctx)) return;
-  if (ctx.session?.role !== 'judge' || ctx.session.name !== room.roster?.god?.name || ctx.actor.role !== 'judge')
+  if (ctx.actor.role !== 'judge' || (ctx.session?.name ?? ctx.actor.name) !== room.roster?.god?.name)
     fail('只有当前上帝本人可以提交自己的共生声明', 403);
 }
 /** @param {DeclarationRoom} room */
@@ -60,9 +60,12 @@ function source(room, payload, ctx, god) {
 }
 const ruleSetFor = ctx => ctx.ruleSet;
 /** @param {DeclarationRoom} room */
+function declarationContext(room, options = {}) {
+  return { clock: readGameClock(room), suppression: room.current.ruleProjection?.suppression, ...options };
+}
+/** @param {DeclarationRoom} room */
 function checked(room, envelope, ctx, options = {}) {
-  return validateDeclaration(ruleSetFor(ctx), room, envelope, {
-    clock: readGameClock(room), suppression: room.current.ruleProjection?.suppression, ...options });
+  return validateDeclaration(ruleSetFor(ctx), room, envelope, declarationContext(room, options));
 }
 const randomFor = (value, ctx) => value.kind === 'copy' ? null
   : ruleSetFor(ctx).animals.find(animal => animal.key === value.animalKey)?.random;
@@ -74,12 +77,16 @@ function randomHistory(room, ownerId, animalKey, ctx) {
   });
 }
 /** @param {DeclarationRoom} room */
+function requireUnusedRoll(room, value, ctx) {
+  if (randomHistory(room, value.ownerId, value.animalKey, ctx)) fail('本局该技能所有者已经生成锁骰，不能重新掷骰', 409);
+}
+/** @param {DeclarationRoom} room */
 function validateRandomRequest(room, payload, value, ctx) {
   if (!randomFor(value, ctx)) return;
   if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) {
     fail('随机技能发动须提供有效操作编号');
   }
-  if (randomHistory(room, value.ownerId, value.animalKey, ctx)) fail('本局该技能所有者已经生成锁骰，不能重新掷骰', 409);
+  requireUnusedRoll(room, value, ctx);
   if (room.current.records.declarations.diceRolls.some(row => row.id === payload.operationId)) fail('该操作编号已存在锁骰，不能关联其他声明', 409);
 }
 /** @param {DeclarationRoom} room */
@@ -92,6 +99,17 @@ function requireRandomLock(room, use, value, ctx) {
     || dice.some(die => !Number.isSafeInteger(die) || die < random.minimum || die > random.maximum)) {
     fail('随机声明缺少合法服务器锁骰，不能重验时补掷', 409);
   }
+}
+/** Read-side projection of the same submission guards, before there are any user-entered fields. No random roll or operation ID.
+ * @param {DeclarationRoom} room
+ * @param {DeclarationUse | null} [use] */
+export function declarationFormPolicy(room, actor, ruleSet, kind, use = null) {
+  const ctx = { actor, ruleSet };
+  const envelope = use ?? source(room, { kind }, ctx, actor.role === 'judge');
+  const { id } = declarationEligibility(ruleSet, room, envelope, declarationContext(room, { excludeUseId: use?.id }));
+  if (use) requireRandomLock(room, use, id, ctx);
+  else if (randomFor(id, ctx)) requireUnusedRoll(room, id, ctx);
+  return id;
 }
 /** @returns {value is import('../records/declaration-record-types.js').Die} */
 function isDie(value) { return Number.isSafeInteger(value) && value >= 1 && value <= 6; }
@@ -161,6 +179,20 @@ function owns(room, use, ctx, allowJudge = false) {
   if (use.actorType === 'god') { godOwner(room, ctx); if (use.ownerId !== room.roster?.god?.id) fail('共生声明所有者已变化', 403); }
   else if (player(room, ctx).id !== use.playerId) fail('只能更改自己的技能声明', 403);
 }
+/** Shared by mutation validators and their offered forms. actor is already authenticated for this room.
+ * @param {DeclarationRoom} room
+ * @param {boolean} [approved] */
+export function requireDeclarationChange(room, use, ctx, type, approved = undefined) {
+  if (type === 'withdraw_skill') requirePhase(room, ['pregame']);
+  owns(room, use, ctx, type !== 'withdraw_skill');
+  if (type === 'resolve_skill' && typeof approved !== 'boolean') fail('请明确接受或撤销声明');
+  if (!active(room, use)) {
+    if (type === 'withdraw_skill') fail('该声明已经撤回或失效', 409);
+    fail(type === 'revise_skill' ? '已撤回声明不能更正' : '已撤回声明不能重新处理', 409);
+  }
+  if (type === 'revise_skill' || approved) requireUninterrupted(room, use);
+  requireMutableSuppressionSource(room, use);
+}
 function withdraw(use, review, ctx, reason, sourceUseId = null) {
   const previousState = { payload: { ...clone(use.payload), ...clone(review.payload ?? {}) }, status: review.status,
     approvedAt: review.approvedAt ?? null, evidenceRevision: review.evidenceRevision ?? 0 };
@@ -181,7 +213,7 @@ function withdrawDependents(uses, reviews, copy, ctx, reason) {
   }
 }
 /** @param {DeclarationRoom} room */
-function missingDeclarations(room, obligations = room.current.obligations ?? {}) {
+export function missingDeclarations(room, obligations = room.current.obligations ?? {}) {
   return Object.values(obligations).flatMap(row => {
     const content = declarationPreparationContent(row.content);
     return ['open', 'completed'].includes(row.state) && row.state !== 'completed'
@@ -239,10 +271,8 @@ const request = god => command(god ? 'request_god_skill' : 'request_skill', god 
 
 export const PREGAME_COMMANDS = [request(false), request(true),
   command('withdraw_skill', ['player', 'judge', 'capability:declaration'], (room, payload, ctx) => {
-    exactFields(payload, ['requestId']); requirePhase(room, ['pregame']);
-    const use = findUse(room, payload.requestId); owns(room, use, ctx);
-    if (!active(room, use)) fail('该声明已经撤回或失效', 409);
-    requireMutableSuppressionSource(room, use);
+    exactFields(payload, ['requestId']);
+    requireDeclarationChange(room, findUse(room, payload.requestId), ctx, 'withdraw_skill');
   }, (room, payload, ctx) => {
     const uses = clone(declarationUses(room)), skills = clone(room.current.records.decisions.declarationReviews),
        use = findDeclaration(uses, payload.requestId);
@@ -256,9 +286,8 @@ export const PREGAME_COMMANDS = [request(false), request(true),
   }),
   command('revise_skill', ['player', 'judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'payload', 'version']); requirePhase(room);
-    const use = findUse(room, payload.requestId); owns(room, use, ctx, true);
-    if (!active(room, use)) fail('已撤回声明不能更正', 409);
-    requireUninterrupted(room, use); requireMutableSuppressionSource(room, use);
+    const use = findUse(room, payload.requestId);
+    requireDeclarationChange(room, use, ctx, 'revise_skill');
     if (!Number.isSafeInteger(payload.version) || payload.version !== (use.revision ?? 0)) fail('声明已更新，请刷新后重试', 409);
     requireRandomLock(room, use, checked(room, { ...use, payload: clone(object(payload.payload, '技能更正载荷')) }, ctx,
       { excludeUseId: use.id }), ctx);
@@ -285,11 +314,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
   }),
   command('resolve_skill', ['judge', 'capability:declaration'], (room, payload, ctx) => {
     exactFields(payload, ['requestId', 'approved', 'payload', 'note']); const use = findUse(room, payload.requestId);
-    owns(room, use, ctx, true);
-    if (typeof payload.approved !== 'boolean') fail('请明确接受或撤销声明');
-    if (!active(room, use)) fail('已撤回声明不能重新处理', 409);
-    if (payload.approved) requireUninterrupted(room, use);
-    requireMutableSuppressionSource(room, use);
+    requireDeclarationChange(room, use, ctx, 'resolve_skill', payload.approved);
     if (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.length > 500)) fail('说明须为500字以内文字');
     if (payload.approved) requireRandomLock(room, use, checked(room, { ...use, payload: payload.payload === undefined ? use.payload
       : { ...use.payload, ...object(payload.payload, '技能补充载荷') } }, ctx, { excludeUseId: use.id }), ctx);

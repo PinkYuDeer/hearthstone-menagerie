@@ -16,25 +16,31 @@ const fields = (payload, allowed) => {
   }
 };
 /** @param {DraftRoom} room */
+export function selectionRefusal(room, holder, actor) {
+  if (actor.role !== 'judge' && (!actor.playerId || holder.actorType === 'god' || actor.playerId !== holder.ownerId)) {
+    return { reason: '只能选择自己的能力形态', status: 403 };
+  }
+  if (holder.actorType === 'god') {
+    if (!(room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.meta?.phase)) && room.meta?.phase !== 'pregame') {
+      return { reason: '当前阶段不能选择能力形态', status: 409 };
+    }
+  } else {
+    if (room.meta?.phase !== 'pregame') return { reason: '当前阶段不能选择能力形态', status: 409 };
+    if (room.roster.players.length !== 8 || room.roster.players.some(player => draftPick(room, player.id) == null)) {
+      return { reason: '请先完成全部选手的动物选择', status: 409 };
+    }
+  }
+  return null;
+}
+/** @param {DraftRoom} room */
 function context(room, payload, ctx, supplied) {
   const animals = supplied ?? ctx.options.ruleSet?.animals ?? loadAllAnimals();
   const owned = ctx.actor.role === 'player' ? room.roster.players.find(player => player.id === ctx.actor.playerId) : null;
   const ownerId = payload.ownerId ?? owned?.id;
   const holder = selectionHolders(room, { animals }).find(item => item.ownerId === ownerId);
   if (!holder) reject('本局没有待选择的能力形态', 409);
-  if (ctx.actor.role !== 'judge' && (!owned || holder.actorType === 'god' || owned.id !== ownerId)) {
-    reject('只能选择自己的能力形态', 403);
-  }
-  if (holder.actorType === 'god') {
-    if (!(room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.meta?.phase)) && room.meta?.phase !== 'pregame') {
-      reject('当前阶段不能选择能力形态', 409);
-    }
-  } else {
-    if (room.meta?.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
-    if (room.roster.players.length !== 8 || room.roster.players.some(player => draftPick(room, player.id) == null)) {
-      reject('请先完成全部选手的动物选择', 409);
-    }
-  }
+  const refusal = selectionRefusal(room, holder, ctx.actor);
+  if (refusal) reject(refusal.reason, refusal.status);
   return { animals, holder, record: selectionRecord(room, ownerId),
     definition: animals.find(animal => animal.key === holder.selectedAnimalKey) };
 }

@@ -303,11 +303,10 @@ test('registration input contract retains synchronous authorize and basis callba
   let calls = 0;
   const hook = () => { calls++; throw new Error('must not execute during definition'); };
   const row = { id: 'input', kind: 'fact-record', actors: ['owner', 'judge'], phases: ['postgame'],
-    command: 'record_animal_input', authorize: hook, basis: hook, validate: data => ({ ...data, normalized: true }) };
+    command: 'record_animal_input', authorize: hook, participants: hook, form: hook, basis: hook, validate: data => ({ ...data, normalized: true }) };
   for (const visibility of ['public', 'owner_private', 'judge']) {
     const saved = defineAnimal(definition({ registrations: [{ ...row, visibility }] })).registrations[0];
-    assert.equal(saved.authorize, hook);
-    assert.equal(saved.basis, hook);
+    for (const key of ['authorize', 'participants', 'form', 'basis']) assert.equal(saved[key], hook);
     assert.equal(saved.validate, row.validate);
     assert.equal(saved.visibility, visibility);
   }

@@ -4,12 +4,11 @@ import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGrants, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal, validateSchemaValue } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
+import { declarationUses, declarationIsActive } from '#server/engine/rules/shared/declaration-records.mjs';
 
 const clone = structuredClone;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const active = (room, use) => declarationReview(room, use)?.status === 'approved' && !use.withdrawal.active;
 const same = (left, right) => canonicalText(left) === canonicalText(right);
 const safeKeys = value => {
   if (Array.isArray(value)) return value.map(safeKeys);
@@ -29,34 +28,88 @@ function actorRecord(actor) {
   return Object.fromEntries(['role', 'id', 'playerId', 'name'].filter(key => actor[key] !== undefined)
     .map(key => [key, actor[key]]));
 }
-/** @param {DraftRoom} room */
-function selectedSource(room, payload, ruleSet) {
-  const grants = deriveGrants(room, ruleSet).filter(instance => instance.instanceId === payload.instanceId
-    && instance.state === 'active' && instance.subject != null);
-  if (grants.length !== 1) reject('请选择当前有效且已绑定的能力来源', 409);
-  const instance = grants[0], definition = ruleSet.animals.find(animal => animal.key === instance.animalKey);
-  if (!definition || definition.status !== 'released') reject('当前能力未加载或未发布', 409);
-  if (instance.sourceUseId != null) {
-    const grants = declarationUses(room).filter(use => use.id === instance.sourceUseId && active(room, use));
-    if (grants.length !== 1) reject('能力授予记录不完整或已撤销', 409);
-  }
-  const uses = declarationUses(room).filter(use => active(room, use) && use.kind !== 'copy'
-    && (payload.useId == null || use.id === payload.useId)
-    && use.playerId === instance.subject
-    && (use.actorType === 'god' ? use.ownerId === instance.owner && instance.origin === 'symbiosis'
-      : use.playerId === instance.owner && instance.origin !== 'symbiosis')).filter(use => {
-    try { return animalForUse(room, use, ruleSet) === instance.animalKey; } catch { return false; }
+/** Each active instance can have several real uses; an unqualified command must still name an unambiguous one.
+ * @param {DraftRoom} room */
+function animalInputSources(room, ruleSet, instanceId = null) {
+  const uses = declarationUses(room).filter(use => declarationIsActive(room, use));
+  return deriveGrants(room, ruleSet).flatMap(instance => {
+    if (instance.state !== 'active' || !instance.subject || instanceId != null && instance.instanceId !== instanceId) return [];
+    const definition = ruleSet.animals.find(animal => animal.key === instance.animalKey);
+    if (definition?.status !== 'released' || !definition.registrations?.some(row => row.command === 'record_animal_input')) return [];
+    if (instance.sourceUseId != null && uses.filter(use => use.id === instance.sourceUseId).length !== 1) return [];
+    const matching = uses.filter(use => {
+      if (use.kind === 'copy' || use.playerId !== instance.subject) return false;
+      if (use.actorType === 'god' ? use.ownerId !== instance.owner || instance.origin !== 'symbiosis'
+        : use.playerId !== instance.owner || instance.origin === 'symbiosis') return false;
+      try { return animalForUse(room, use, ruleSet) === instance.animalKey; } catch { return false; }
+    });
+    return (matching.length || !isPassiveAnimal(definition) ? matching : [null]).map(use => ({ instance, definition, use }));
   });
-  if (uses.length > 1 || payload.useId != null && uses.length !== 1 || !isPassiveAnimal(definition) && uses.length !== 1)
-    reject('请选择唯一有效技能声明', 409);
-  return { instance, definition, use: uses[0] ?? null };
 }
+
+/** Prepare this read-only callback boundary once, not once per vote or form field. */
+function inputActorContext(room, viewer) {
+  const actor = viewer.role === 'observer' ? { role: 'observer' } : actorRecord(viewer);
+  const safeRoom = immutable(safeKeys(room));
+  return immutable({ room: safeRoom, actor, session: viewer.role === 'observer' ? null : actor,
+    players: safeRoom.roster.players, fail: reject });
+}
+
+function inputCoordinates(base, source, registration) {
+  const context = immutable({ ...base, instance: source.instance, use: source.use ? safeKeys(source.use) : null,
+    params: source.definition.params });
+  const choices = registration.participants?.(context) ?? [{ participant: null }];
+  return choices.map(choice => ({ ...choice, context: immutable({ ...context, participant: choice.participant }) }));
+}
+
+/** Authority concerns a person and a coordinate, never the as-yet-unfilled vote or form data. */
+function mayRecordInput(registration, context) {
+  const { room, actor, instance } = context;
+  const allowed = registration.actors.some(role => role === 'judge' ? actor.role === 'judge'
+    : role === 'owner' ? instance.origin === 'symbiosis' ? actor.role === 'judge' && actor.name === room.roster?.god?.name
+      : actor.role === 'player' && actor.playerId === instance.owner
+      : role === 'audience' && actor.role === 'player');
+  if (!allowed) return false;
+  if (actor.role === 'player' && registration.actors.includes('audience') && !registration.authorize
+      && actor.playerId !== instance.owner) return false;
+  return !registration.authorize || registration.authorize(context) === true;
+}
+
+/** Explicit source IDs cannot be guessed to probe secret grants before settlement, even by a real voter. */
+export function visibleInputSource(stage, instance, viewer) {
+  return stage === 'settlement' || viewer.role === 'judge' || instance.origin !== 'symbiosis'
+    && (viewer.role === 'player' && viewer.playerId === instance.owner
+      || instance.selectedAnimalKey === instance.animalKey || instance.origin === 'copy');
+}
+
+/** Group the exact coordinates once. References count only this viewer's writable coordinates,
+ * never private work someone else can do. The executor requires the revision that offered them. */
+export function* animalInputChoices(room, actor, ruleSet, instanceId = null) {
+  let base, nextRef = 0;
+  for (const source of animalInputSources(room, ruleSet, instanceId)) {
+    for (const registration of source.definition.registrations) {
+      if (registration.command !== 'record_animal_input' || !registration.phases.includes(room.meta.phase)) continue;
+      if (actor.role !== 'judge' && registration.visibility !== 'public' && !registration.actors.includes('audience')
+        && !(actor.role === 'player' && source.instance.origin !== 'symbiosis' && actor.playerId === source.instance.owner)) continue;
+      base ??= inputActorContext(room, actor);
+      const coordinates = inputCoordinates(base, source, registration).map(coordinate => ({ ...coordinate,
+        inputRef: mayRecordInput(registration, coordinate.context) ? nextRef++ : null }));
+      yield { source, registration, coordinates };
+    }
+  }
+}
+
 /** @param {DraftRoom} room */
 function prepare(room, payload, ctx) {
-  if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'instanceId', 'useId', 'registrationId',
+  if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', 'instanceId', 'useId', 'registrationId', 'inputRef',
     'participant', 'payload'].includes(key))) reject('能力输入包含无效字段');
-  if (typeof payload.instanceId !== 'string' || !payload.instanceId || typeof payload.registrationId !== 'string'
-      || !payload.registrationId || payload.useId != null && (typeof payload.useId !== 'string' || !payload.useId))
+  const referenced = Object.hasOwn(payload, 'inputRef');
+  const addressValid = referenced
+    ? Number.isSafeInteger(payload.inputRef) && payload.inputRef >= 0
+      && !Object.hasOwn(payload, 'instanceId') && !Object.hasOwn(payload, 'useId')
+    : typeof payload.instanceId === 'string' && payload.instanceId
+      && (payload.useId == null || typeof payload.useId === 'string' && payload.useId);
+  if (!addressValid || typeof payload.registrationId !== 'string' || !payload.registrationId)
     reject('请明确指定能力来源与登记项');
   if (!plain(payload.payload)) reject('能力输入须为对象');
   const participant = payload.participant ?? null;
@@ -64,23 +117,16 @@ function prepare(room, payload, ctx) {
       || typeof participant.id !== 'string' || !participant.id || typeof participant.kind !== 'string' || !participant.kind))
     reject('参与人坐标无效');
   const ruleSet = ctx.options.ruleSet ?? RULE_SET;
-  const { instance, definition, use } = selectedSource(room, payload, ruleSet);
-  const registration = definition.registrations?.find(row => row.id === payload.registrationId
-    && row.command === 'record_animal_input');
-  if (!registration || !registration.phases.includes(room.meta?.phase)) reject('当前阶段不支持该登记项', 409);
-  const actor = actorRecord(ctx.actor);
-  const allowed = registration.actors.some(role => role === 'judge' ? actor.role === 'judge'
-    : role === 'owner' ? instance.origin === 'symbiosis' ? actor.role === 'judge' && actor.name === room.roster?.god?.name
-      : actor.role === 'player' && actor.playerId === instance.owner
-      : role === 'audience' && actor.role === 'player');
-  if (!allowed) reject('没有权限登记本项能力输入', 403);
-  if (actor.role === 'player' && registration.actors.includes('audience') && !registration.authorize
-      && actor.playerId !== instance.owner) reject('受众输入必须声明明确权限', 403);
-  const context = immutable({ room: safeKeys(room), actor, session: ctx.session ? actorRecord(ctx.session) : null,
-    instance, use: use ? safeKeys(use) : null, participant: clone(participant), players: safeKeys(room.roster.players), params: definition.params,
-    fail: reject });
-  if (registration.authorize && registration.authorize(payload.payload, context) !== true)
-    reject('没有权限登记该参与人的输入', 403);
+  const groups = [...animalInputChoices(room, ctx.actor, ruleSet, payload.instanceId)].filter(group =>
+    group.registration.id === payload.registrationId && (payload.useId == null || group.source.use?.id === payload.useId)
+    && (referenced || visibleInputSource(room.meta.phase, group.source.instance, ctx.actor)));
+  const matches = groups.flatMap(group => group.coordinates.filter(row => same(row.participant, participant)
+    && row.inputRef !== null && (!referenced || row.inputRef === payload.inputRef)).map(row => ({ ...group, context: row.context })));
+  if (!groups.length) reject('请选择当前有效且已绑定的能力来源与登记项', 409);
+  if (!matches.length) reject('没有权限登记该参与人的输入', 403);
+  if (matches.length !== 1) reject('请选择唯一有效技能声明', 409);
+  const { source: { instance, use }, registration, context } = matches[0];
+  const actor = context.actor;
   if (registration.schema) validateSchemaValue(payload.payload, registration.schema);
   const normalized = registration.validate?.(payload.payload, context) ?? payload.payload;
   jsonValue(normalized, '能力输入');

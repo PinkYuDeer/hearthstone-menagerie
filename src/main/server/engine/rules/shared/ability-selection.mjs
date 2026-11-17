@@ -72,11 +72,15 @@ export function drawSelectionOptions(definition, animals, randomInt, room) {
 /** A proposal/copy is a real input even before judge approval. It cannot be
  * erased by changing form, and changing an unused form never refunds a use. */
 /** @param {DraftRoom} room */
-export function assertSelectionChangeAllowed(room, holder) {
-  const used = declarationUses(room).some(use =>
+export function canChangeSelection(room, holder) {
+  return !declarationUses(room).some(use =>
     ownSource(use, holder)
     || (declarationReview(room, use)?.status !== 'rejected' || declarationReview(room, use)?.interruption?.consumesCharge === true)
       && holder.actorType !== 'god' && use.kind === 'copy'
       && use.payload?.targetId === holder.ownerId);
-  if (used) throw Object.assign(new Error('已按当前形态提交技能声明或被复制，不能再更改'), { status: 409 });
+}
+
+/** @param {DraftRoom} room */
+export function assertSelectionChangeAllowed(room, holder) {
+  if (!canChangeSelection(room, holder)) throw Object.assign(new Error('已按当前形态提交技能声明或被复制，不能再更改'), { status: 409 });
 }

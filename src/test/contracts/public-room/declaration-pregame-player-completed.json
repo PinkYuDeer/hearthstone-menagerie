@@ -1,0 +1,48 @@
+{
+  "registrations": [
+    {
+      "id": "declared:page-id-25",
+      "kind": "declaration",
+      "title": "已发动：联动",
+      "status": "completed",
+      "blocking": null,
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "deer",
+        "useId": "page-id-25"
+      },
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "targetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "title": "联动目标",
+                "description": "选择另一名本房间选手，采用其初始名次积分。",
+                "placeholder": "请选择联动的选手",
+                "choicesFrom": "participants"
+              }
+            }
+          }
+        }
+      },
+      "values": {
+        "payload": {
+          "targetId": "page-id-3"
+        }
+      },
+      "command": null
+    }
+  ]
+}

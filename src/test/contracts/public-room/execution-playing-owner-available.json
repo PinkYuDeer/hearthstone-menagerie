@@ -1,0 +1,26 @@
+{
+  "registrations": [
+    {
+      "id": "execution:page-id-25:informed",
+      "kind": "execution",
+      "title": "确认相关选手均已知悉",
+      "status": "available",
+      "subject": {
+        "useId": "page-id-25",
+        "animalKey": "fox"
+      },
+      "form": {
+        "type": "object",
+        "properties": {}
+      },
+      "command": {
+        "type": "confirm_skill_notification",
+        "payload": {
+          "requestId": "page-id-25",
+          "allPlayersInformed": true
+        }
+      },
+      "blocking": "确认相关选手均已知悉"
+    }
+  ]
+}

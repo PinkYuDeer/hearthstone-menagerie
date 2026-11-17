@@ -1,5 +1,7 @@
+import { missingDeclarations } from '#server/engine/room/commands/pregame.mjs';
+import { missingPickConfirmations } from '#server/engine/room/commands/draft.mjs';
 import { mayAuthorize, phaseRefusal, RoomError } from '#server/engine/room/authority.mjs';
-import { afterArchive, finishTarget, lastLifecycle, PhaseBlocked } from '#server/engine/room/commands/phase-gates.mjs';
+import { afterArchive, finishTarget, lastLifecycle, missingPostgameDeclarations, PhaseBlocked } from '#server/engine/room/commands/phase-gates.mjs';
 
 /** @typedef {import('./public-page.js').PhaseControl} PhaseControl */
 /** @typedef {import('./public-page.js').PageViewer} PageViewer */
@@ -49,4 +51,31 @@ export function pagePhaseControl(room, viewer, options = {}, lookupCommand) {
     return { next, command: null, blockers: error instanceof PhaseBlocked ? error.blockers : [error.message] };
   }
   return { next, command: { type: step.type, payload: {} }, blockers: [] };
+}
+
+/** An explicit, named waiver is a separate judge action. Never turn the default Next button into an opt-out.
+ * @returns {import('./public-page.js').PageRegistration[]} */
+export function waiverRegistrations(room, viewer, control, lookupCommand, options) {
+  if (viewer.role !== 'judge' || control.command || !control.blockers.length) return [];
+  const stage = room.meta.phase;
+  if (!['pregame', 'pick', 'postgame'].includes(stage)) return [];
+  const type = forward[stage].type;
+  const key = { pick: 'skipPickReadyPlayerIds', pregame: 'skipPregamePlayerIds', postgame: 'skipPostgamePlayerIds' }[stage];
+  const missing = stage === 'pick' ? missingPickConfirmations(room) : (stage === 'pregame'
+    ? missingDeclarations(room) : missingPostgameDeclarations(lastLifecycle(room))).map(row => row.content.ownerId);
+  const ids = [...new Set(missing)];
+  if (!ids.length) return [];
+  const payload = { [key]: ids };
+  const command = lookupCommand(type);
+  if (!command || !mayAuthorize(command, viewer, payload) || phaseRefusal(command, stage)) return [];
+  try { command.validate(room, { type, ...payload }, { actor: viewer, options }); }
+  catch (error) {
+    if (error instanceof RoomError && error.status < 500) return [];
+    throw error;
+  }
+  const people = [...room.roster.players, room.roster.god].filter(Boolean);
+  const names = ids.map(id => people.find(person => person.id === id)?.name ?? id).join('、');
+  const title = stage === 'pick' ? '确认未就绪名单并继续' : '确认未发动名单并继续';
+  return [{ id: `waive:${stage}`, kind: 'review', title, status: 'available', form: { type: 'object', properties: {} },
+    subject: {}, blocking: null, command: { type, payload }, confirmation: `${title}：${names}。` }];
 }

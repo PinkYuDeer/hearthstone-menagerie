@@ -171,8 +171,7 @@ function checkPreviousTarget(room, id, targets, definitions) {
 /** Accept only trusted room-owned identity envelopes; the room command remains
  * responsible for authenticating who may submit/approve that identity. */
 /** @param {DeclarationRoom} room */
-export function validateDeclaration(ruleSet, room, declaration, options = {}) {
-  if (!plain(declaration) || !plain(declaration.payload ?? {})) fail('声明与载荷必须是对象');
+export function declarationEligibility(ruleSet, room, declaration, options = {}) {
   const id = identity(ruleSet, room, declaration), policy = id.definition.declare;
   if (isPassiveAnimal(id.definition)) fail('该动物自动生效，不接受人工技能申请', 409, 'passive_declaration');
   if (!policy) throw new TypeError('Animal declaration metadata is missing');
@@ -195,6 +194,16 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
       subjectId: id.subjectId, actorType: 'player', stage, kind: id.kind,
       declarationRound: options.clock.value.gameRound });
   }
+  const context = { params: id.definition.params, players: room.roster.players, room, stage,
+    subjectId: id.subjectId, ownerId: id.ownerId, clock: options.clock, ownedUses: immutable(previousUses) };
+  policy.requireOpportunity?.(context);
+  return { id, policy, stage, excludeUseId, context };
+}
+
+/** @param {DeclarationRoom} room */
+export function validateDeclaration(ruleSet, room, declaration, options = {}) {
+  if (!plain(declaration) || !plain(declaration.payload ?? {})) fail('声明与载荷必须是对象');
+  const { id, policy, stage, excludeUseId, context } = declarationEligibility(ruleSet, room, declaration, options);
   let payload = structuredClone(declaration.payload ?? {});
   // mode/copiedAnimalKey are current transport/grant coordinates, not animal input.
   if (Object.hasOwn(payload, 'mode') && payload.mode !== id.kind) fail('载荷声明类型不符');
@@ -208,9 +217,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   }
   schemaValue(payload, policy.schema);
   let normalized;
-  try { normalized = policy.validate?.(payload, { params: id.definition.params, players: room.roster.players,
-    room, stage, subjectId: id.subjectId, ownerId: id.ownerId, clock: options.clock,
-    ownedUses: immutable(previousUses) }); }
+  try { normalized = policy.validate?.(payload, context); }
   catch (error) { if (error instanceof DeclarationError) throw error; fail(error.message); }
   if (plain(normalized)) { payload = structuredClone(normalized); schemaValue(payload, policy.schema); }
   if (id.kind === 'copy') {

@@ -28,7 +28,7 @@
       ],
       "#server/engine/room/authority.mjs": ["./src/main/server/engine/room/authority.mjs"],
       "#server/engine/room/page/*": ["./src/main/server/engine/room/page/*"],
-      "#server/engine/room/commands/phase-gates.mjs": ["./src/main/server/engine/room/commands/phase-gates.mjs"],
+      "#server/engine/room/commands/*": ["./src/main/server/engine/room/commands/*"],
       "#server/engine/room/command.mjs": [
         "./src/main/server/engine/room/command.mjs"
       ],

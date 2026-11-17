@@ -1,0 +1,61 @@
+{
+  "registrations": [
+    {
+      "id": "declare:god-page-id-1:use",
+      "kind": "declaration",
+      "title": "共生发动：麻痹",
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "gameRound",
+              "targetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "gameRound": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 99,
+                "title": "当前战斗回合",
+                "description": "由真实时钟核对当前战斗回合，只能麻痹下一回合。"
+              },
+              "effectiveRound": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 100,
+                "title": "麻痹生效回合",
+                "description": "只能是当前战斗的下一回合；留空自动采用下一回合。"
+              },
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "title": "麻痹目标",
+                "description": "指定一名其他选手，不能连续两回合指定同一人。",
+                "choicesFrom": "participants"
+              }
+            }
+          }
+        }
+      },
+      "command": {
+        "type": "request_god_skill",
+        "payload": {
+          "kind": "use"
+        }
+      },
+      "subject": {
+        "playerId": "page-id-9",
+        "animalKey": "electric-eel"
+      }
+    }
+  ]
+}

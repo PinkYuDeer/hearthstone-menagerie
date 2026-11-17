@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { seeded } from '#test/server/support/demo-views.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { publicRoomSample } from '#test/server/support/public-room-contract.mjs';
+import { confirmEntryNotices } from '#test/server/support/room.mjs';
+import { publicRoomSample, contractRoom } from '#test/server/support/public-room-contract.mjs';
+
+// The bot supplies a player's answers, not the command coordinates. Those must come from the viewer's list.
+const listedInputs = new Set(['request_skill', 'request_god_skill', 'record_animal_input',
+  'prepare_animal_choice', 'choose_animal_form', 'confirm_animal_form']);
+function submittedForm(page, intent) {
+  const match = page.registrations.find(({ command }) => command?.type === intent.type
+    && Object.entries(command.payload).every(([key, value]) => !(key in intent) || isDeepStrictEqual(value, intent[key])));
+  assert.ok(match, `${page.display.stage}: missing ${intent.type} for ${page.display.viewingAs.role}`);
+  const fields = Object.keys(match.form.properties ?? {});
+  const answers = Object.fromEntries(fields.filter(key => key in intent).map(key => [key, intent[key]]));
+  return { ...match.command.payload, ...answers, type: match.command.type,
+    ...(intent.operationId && { operationId: intent.operationId }) };
+}
 
 // fillSeat() chooses a random BattleTag. Give the planner real, named sessions
 // instead, so even a name inside a visible score detail is deterministic.
@@ -38,6 +53,7 @@ function botRoom() {
       const room = bots.room(id, judge.token);
       const plan = bots.plan(room, judge.token) ?? bots.judgePlan(room, judge.token);
       if (!plan) return false;
+      if (listedInputs.has(plan.payload.type)) plan.payload = submittedForm(engine.getRoomPage(id, plan.token), plan.payload);
       bots.applyPlan(id, judge.token, plan, room);
       return true;
     },
@@ -116,4 +132,24 @@ test('public room page: real viewers, real submissions for every offered stage c
     }
   }
   assert.fail('bot room never reached finished');
+});
+
+
+test('未发动名单是裁判单独确认的动作，不能让普通下一步默认为跳过', () => {
+  const room = contractRoom();
+  room.act('draw');
+  room.act('advance');
+  room.act('choose_god_role', { animalKey: 'bear' });
+  confirmEntryNotices(room);
+  const id = room.room.id;
+  const page = room.engine.getRoomPage(id, room.judge.token);
+  assert.equal(page.control.command, null);
+  const waiver = page.registrations.find(row => row.command?.type === 'start_game');
+  const { type, payload } = waiver.command;
+  assert.ok(payload.skipPregamePlayerIds.length);
+  for (const playerId of payload.skipPregamePlayerIds) {
+    const { name } = page.display.participants.find(player => player.id === playerId);
+    assert.ok(waiver.confirmation.includes(name));
+  }
+  assert.equal(room.act(type, payload).phase, 'playing');
 });

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { lobby, unsaved } from './room.mjs';
 
-export function contractRoom(settings = {}) {
+export function contractRoom(settings = {}, engineOptions = {}) {
   let id = 0, token = 0;
   return unsaved(() => ({ id: () => `page-id-${++id}`, token: () => `test-session-${++token}`,
-    now: () => '2026-11-17T12:00:00Z', joinCodeRandomInt: () => 0 }), () => lobby(settings));
+    now: () => '2026-11-17T12:00:00Z', joinCodeRandomInt: () => 0, ...engineOptions }), () => lobby(settings));
 }
 
 export function publicRoomSample(name, value) {

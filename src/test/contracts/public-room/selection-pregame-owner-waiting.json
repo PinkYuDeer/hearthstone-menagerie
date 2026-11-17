@@ -1,0 +1,41 @@
+{
+  "registrations": [
+    {
+      "id": "form:page-id-2:choose-form",
+      "kind": "declaration",
+      "subject": {
+        "playerId": "page-id-2",
+        "animalKey": "chameleon"
+      },
+      "title": "已提议，等裁判确认",
+      "status": "waiting",
+      "blocking": "须确认GuardPlayer0#1001的能力形态",
+      "form": {
+        "type": "object",
+        "required": [
+          "animalKey"
+        ],
+        "properties": {
+          "animalKey": {
+            "type": "string",
+            "title": "候选能力",
+            "enum": [
+              "electric-eel",
+              "dung-beetle",
+              "koala"
+            ],
+            "optionLabels": {
+              "electric-eel": "电鳗",
+              "dung-beetle": "蜣螂",
+              "koala": "考拉"
+            }
+          }
+        }
+      },
+      "values": {
+        "animalKey": "electric-eel"
+      },
+      "command": null
+    }
+  ]
+}

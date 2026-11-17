@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { animalKeys } from '#test/server/support/animals.mjs';
+import { contractRoom, publicRoomSample } from '#test/server/support/public-room-contract.mjs';
+
+test('能力候选只给本人和裁判；选手提议后待确认，裁判按清单确认才算完成', () => {
+  const animal = 'chameleon';
+  const s = contractRoom({}, { allowedAnimalKeys: [animal, ...animalKeys.filter(key => key !== animal)] });
+  s.act('draw');
+  s.act('advance');
+  const owner = s.players[0], id = s.room.id;
+  const selections = token => s.engine.getRoomPage(id, token).registrations.filter(row => row.id.startsWith('form:'));
+  const step = (actor, type) => selections(actor.token).find(row => row.command?.type === type);
+  const send = (actor, row, fields = {}) => s.act(row.command.type, { ...row.command.payload, ...fields }, actor);
+  const prepare = step(owner, 'prepare_animal_choice');
+  assert.equal(prepare.status, 'required');
+  send(owner, prepare);
+  const choose = step(owner, 'choose_animal_form');
+  const animalKey = choose.form.properties.animalKey.enum[0];
+  send(owner, choose, { animalKey });
+  const pending = selections(owner.token).find(row => row.status === 'waiting');
+  assert.equal(pending.command, null);
+  assert.equal(pending.values.animalKey, animalKey);
+  publicRoomSample('selection-pregame-owner-waiting', { registrations: [pending] });
+  for (const token of [s.players[1].token, null]) assert.deepEqual(selections(token), []);
+  const confirm = step(s.judge, 'confirm_animal_form');
+  assert.deepEqual(confirm.values, { animalKey });
+  send(s.judge, confirm, confirm.values);
+  const [done] = selections(owner.token);
+  assert.equal(done.status, 'completed');
+  assert.equal(done.values.animalKey, animalKey);
+  assert.equal(done.command, null);
+});

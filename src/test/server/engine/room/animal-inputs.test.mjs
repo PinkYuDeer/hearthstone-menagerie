@@ -17,7 +17,9 @@ function fixture({ invalidUse = false } = {}) {
   const registration = { id: 'ballot', kind: 'fact-record', actors: ['audience', 'judge'], phases: ['settlement'],
     command: 'record_animal_input', visibility: 'public',
     schema: { type: 'object', required: ['vote'], additionalProperties: false, properties: { vote: { type: 'boolean' } } },
-    authorize(_data, context) {
+    participants: ({ room }) => [...stored(room).live.rankings.slice(0, 4).map(id => ({ participant: { kind: 'player', id } })),
+      { participant: { kind: 'god', id: 'G' } }],
+    authorize(context) {
       observedContexts.push(context);
       const allowed = context.participant?.kind === 'player' && stored(context.room).live.rankings.slice(0, 4).includes(context.participant.id)
         || context.participant?.kind === 'god' && context.participant.id === 'G';

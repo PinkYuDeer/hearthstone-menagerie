@@ -183,6 +183,9 @@ function pick(room, payload, ctx) {
   return { playerId, animalKey, holderId };
 }
 
+/** The confirmation dialog and advance validator must show and check the very same crowd. */
+export const missingPickConfirmations = room => crowdPickPlayers(room).filter(player => !crowdPickReady(room, player.id)).map(player => player.id);
+
 export const DRAFT_COMMANDS = [
   command('draw', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
   command('begin_ban', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
@@ -250,7 +253,7 @@ export const DRAFT_COMMANDS = [
       return;
     }
     if (!room.roster.players.every(player => room.current.records.draft.picks[player.id])) fail('请完成所有选角后继续', 409);
-    const waitingIds = crowdPickPlayers(room).filter(player => !crowdPickReady(room, player.id)).map(player => player.id);
+    const waitingIds = missingPickConfirmations(room);
     const skipped = payload.skipPickReadyPlayerIds;
     if (waitingIds.length || skipped !== undefined) {
       if (!Array.isArray(skipped) || new Set(skipped).size !== skipped.length || skipped.length !== waitingIds.length

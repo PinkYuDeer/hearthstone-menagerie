@@ -130,15 +130,17 @@ test('dung-beetle audit: latest changed vote wins; top-four swaps keep eligibili
 
 test('dung-beetle authority: current finalists self-vote while judges can record God and any finalist, never an ineligible identity', () => {
   const f = fixture();
-  const instance = { subject: 'A', grantWindow: { from: 1 } };
+  const instance = { instanceId: 'native:A:dung-beetle', subject: 'A', grantWindow: { from: 1 } };
+  const mayVote = ctx => registration.participants(ctx).some(row => row.participant.id === ctx.participant.id
+    && row.participant.kind === ctx.participant.kind) && registration.authorize(ctx);
   const context = { room: f.room, instance, actor: { role: 'player', playerId: 'A' }, participant: { kind: 'player', id: 'A' } };
-  assert.equal(registration.authorize({ vote: true }, context), true);
-  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'player', id: 'B' } }), false);
-  assert.equal(registration.authorize({ vote: true }, { ...context, participant: { kind: 'god', id: stored(f.room).god.id } }), false);
+  assert.equal(mayVote(context), true);
+  assert.equal(mayVote({ ...context, participant: { kind: 'player', id: 'B' } }), false);
+  assert.equal(mayVote({ ...context, participant: { kind: 'god', id: stored(f.room).god.id } }), false);
   const judge = { ...context, actor: { role: 'judge' } };
-  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'god', id: stored(f.room).god.id } }), true);
-  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'D' } }), true);
-  assert.equal(registration.authorize({ vote: false }, { ...judge, participant: { kind: 'player', id: 'H' } }), false);
+  assert.equal(mayVote({ ...judge, participant: { kind: 'god', id: stored(f.room).god.id } }), true);
+  assert.equal(mayVote({ ...judge, participant: { kind: 'player', id: 'D' } }), true);
+  assert.equal(mayVote({ ...judge, participant: { kind: 'player', id: 'H' } }), false);
   assert.equal(registration.visibility, 'public');
   assert.deepEqual(registration.basis(context), { voterKind: 'player', voterId: 'A' });
 });
