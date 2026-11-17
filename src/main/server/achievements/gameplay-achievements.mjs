@@ -151,8 +151,8 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
       const isAutomaticGod = automaticGod(round);
       let savedContext, savedCombatEvents;
       const snapshotForRound = () => savedContext ??= { ...archivedRuleContext(room, round),
-        ...(round.godResult?.playerId ? { roster: { ...room.roster, god: { id: round.godResult.playerId, name: round.godResult.judgeName } } } : {}),
-        players: [...results.keys()].map(id => players.get(id)).filter(Boolean) };
+        roster: { ...room.roster, players: [...results.keys()].map(id => players.get(id)).filter(Boolean),
+          ...(round.godResult?.playerId ? { god: { id: round.godResult.playerId, name: round.godResult.judgeName } } : {}) } };
       const helpers = {
         nameOf, finite, positive,
         rawTrace: result => Array.isArray(result.trace) && result.trace.length ? result.trace : round.skillTrace ?? [],
