@@ -117,7 +117,7 @@ export function evaluateLionSurvivorBoard({ room, gameRound, players } = {}, evi
   const { lionEvidenceDigest: digest, lionScope: scope } = evidence;
   if (!room || !Number.isSafeInteger(gameRound) || gameRound < 1 || gameRound > 100)
     return { state: 'conflict', reason: 'invalid_lion_effect_round' };
-  const roster = (room.players ?? []).map(player => player.id);
+  const roster = (room.roster.players ?? []).map(player => player.id);
   if (roster.length !== 8 || new Set(roster).size !== 8)
     return { state: 'pending_evidence', reason: 'lion_eight_player_roster_required' };
   if (!Array.isArray(players) || players.length !== 8)
@@ -245,7 +245,7 @@ export default defineAnimal({
         } catch { /* Missing execution facts do not prove self-elimination. */ }
       }
       if (result.rank === 1 && confirmed) {
-        if (snapshot.players.length !== 8) return awards;
+        if (snapshot.roster.players.length !== 8) return awards;
         let effect;
         try { effect = runtimeSkillEffect(snapshot, declaration); } catch { return awards; }
         const targetId = effect.targetIds?.[0];
@@ -289,7 +289,7 @@ export default defineAnimal({
       const finalRound = projection.terminal?.state === 'known' ? Number(projection.terminal.value) : null;
       const gameRound = Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1);
       if (!Number.isSafeInteger(gameRound) || finalRound != null && finalRound < gameRound) return null;
-      const order = [...room.players].sort((left, right) => left.seat - right.seat).map(player => player.id);
+      const order = [...room.roster.players].sort((left, right) => left.seat - right.seat).map(player => player.id);
       const players = helpers.demoBoardPlayers(room, gameRound, order);
       if (!players.some(player => player.health > 0)) return null;
       return [{ actor: 'judge', lesson: 'lion-survivor-board', payload: {

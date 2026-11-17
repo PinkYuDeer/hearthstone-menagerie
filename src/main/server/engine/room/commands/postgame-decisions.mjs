@@ -61,7 +61,7 @@ function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
   const definition = RULE_SET.animals.find(row => row.key === grant.animalKey), registration = supports(definition);
   const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
-  const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.players,
+  const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.roster.players,
     params: definition.params, previous, fail, note });
   return { use, review, grant, ...result, note: note(payload.note) };
 }
@@ -120,7 +120,7 @@ function affordability(room, payload) {
   if (!definition?.registrations?.some(row => row.command === payload.type)) fail('当前技能不支持升本能力复核', 409);
   const gameRound = use.payload?.effectiveRound ?? Number(use.payload?.gameRound) + 1;
   if (!Number.isSafeInteger(gameRound) || payload.gameRound !== gameRound) fail('资源观察须对应声明生效回合', 409);
-  if (!(room.players ?? []).some(player => player.id === payload.playerId)) fail('请选择本局受影响的选手');
+  if (!(room.roster.players ?? []).some(player => player.id === payload.playerId)) fail('请选择本局受影响的选手');
   if (payload.evidenceDigest !== undefined && (typeof payload.evidenceDigest !== 'string'
     || payload.evidenceDigest.length > 128)) fail('证据摘要无效');
   const scope = roomScope(room);

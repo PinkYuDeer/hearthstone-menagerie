@@ -29,7 +29,7 @@ export { roomScope };
 export const sameScope = (left, right) => !!left && !!right
   && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => left[key] === right[key]);
 export { roomScope as lionScope };
-export function rosterKeys(room) { return (room.players ?? []).map(({ id }) => ({ playerId: id })); }
+export function rosterKeys(room) { return (room.roster.players ?? []).map(({ id }) => ({ playerId: id })); }
 export function recordKeys(field, predicate = () => true) { return room => {
   const collection = factCollectionFor(field);
   const records = collection ? factRecordRows(room, collection)

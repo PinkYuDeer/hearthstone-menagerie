@@ -15,7 +15,7 @@ function requiredTimings(room, derivation) {
   const gods = active.filter(input => input.instance.origin === 'symbiosis');
   const godUse = gods.some(input => input.instance.definition?.records?.preparation?.(room, input.use,
     { input, start: input.instance.grantWindow.from }) ?? true);
-  const placements = derivation.placements ?? (room.players ?? []).map(player => ({ playerId: player.id,
+  const placements = derivation.placements ?? (room.roster.players ?? []).map(player => ({ playerId: player.id,
     outcome: derivation.facts.get('placement.final', { playerId: player.id }) }));
   const ranks = placements.filter(row => row.outcome.state === 'known')
     .toSorted((left, right) => left.outcome.value - right.outcome.value).map(row => row.playerId);

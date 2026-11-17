@@ -94,11 +94,11 @@ export class DemoEngine {
    * control. The production room never uses this hook. */
   assignFirstRoundDraw(room) {
     if (!this.tutorialExamples || room.meta?.gameNumber !== 1) return;
-    const opening = room.players.find(player => player.id === this.demoOpeningPlayerId);
-    const first = room.players.find(player => player.number === 1);
+    const opening = room.roster.players.find(player => player.id === this.demoOpeningPlayerId);
+    const first = room.roster.players.find(player => player.number === 1);
     if (opening && first) [opening.number, first.number] = [first.number, opening.number];
     const examples = openingAnimals(Boolean(opening));
-    numbered(room.players).forEach((player, index) => { room.current.records.draft.picks[player.id] = examples[index]; });
+    numbered(room.roster.players).forEach((player, index) => { room.current.records.draft.picks[player.id] = examples[index]; });
   }
 
   chooseAnimalRefreshIndex(room, player, candidates) {
@@ -224,7 +224,7 @@ export class DemoController {
     const token = this.state(room.id).bots.get(playerId);
     if (!token) return null;
     const identity = this.identity(room.id, room.meta?.revision);
-    const player = (identity.players ?? []).find(item => item.id === playerId);
+    const player = (identity.roster.players ?? []).find(item => item.id === playerId);
     return player && player.sessionToken === token && (player.membership ?? 'active') !== 'left' ? token : null;
   }
 
@@ -243,13 +243,13 @@ export class DemoController {
 
   fillSeat(roomId, judgeToken, requestedSeat) {
     const room = this.room(roomId, judgeToken);
-    const occupied = new Set(room.players.filter(player => player.membership !== 'left').map(player => player.seat));
+    const occupied = new Set(room.roster.players.filter(player => player.membership !== 'left').map(player => player.seat));
     const explicit = requestedSeat !== undefined;
     const seat = explicit ? Number(requestedSeat) : this.choose(Array.from({ length: 8 }, (_, index) => index + 1).filter(value => !occupied.has(value)));
     if (explicit && (!Number.isSafeInteger(seat) || seat < 1 || seat > 8)) throw new RoomError('座位必须是 1–8 的整数');
     if (explicit && (room.meta?.phase !== 'lobby' || occupied.has(seat))) throw new RoomError('这个座位暂时不能入座，请选择空座位', 409);
     if (room.meta?.phase !== 'lobby' || seat == null) return this.result(room, false, false, null);
-    const takenNames = new Set(room.players.map(player => player.name));
+    const takenNames = new Set(room.roster.players.map(player => player.name));
     let name;
     for (let attempt = 0; attempt < 20; attempt++) {
       name = `${this.choose(NAMES)}${this.choose(NAMES)}#${randomInt(1000, 10000)}`;
@@ -260,9 +260,9 @@ export class DemoController {
     this.act(roomId, actor.token, { type: 'join', seat });
     const updated = this.room(roomId, judgeToken);
     const identity = this.identity(roomId, updated.meta.revision);
-    const player = (identity.players ?? []).find(item => item.sessionToken === actor.token);
+    const player = (identity.roster.players ?? []).find(item => item.sessionToken === actor.token);
     this.state(roomId).bots.set(player.id, actor.token);
-    return { ...this.result(updated, true, updated.players.filter(item => item.membership !== 'left').length < 8, 'join'), playerId: player.id, name };
+    return { ...this.result(updated, true, updated.roster.players.filter(item => item.membership !== 'left').length < 8, 'join'), playerId: player.id, name };
   }
 
   seenRoles(room) {
@@ -329,7 +329,7 @@ export class DemoController {
       const animalKey = this.chooseRole(room, pool.filter(role => !banned.includes(role) && !picked.includes(role)));
       return animalKey ? { token: this.botToken(room, playerId), playerId, animalKey, payload: { type: 'pick', animalKey } } : null;
     }
-    if (['draw', 'pregame'].includes(room.meta?.phase) && !room.current.records.draft.godAnimalKey && room.players.length === 8 && room.players.every(player => room.current.records.draft.picks[player.id])) {
+    if (['draw', 'pregame'].includes(room.meta?.phase) && !room.current.records.draft.godAnimalKey && room.roster.players.length === 8 && room.roster.players.every(player => room.current.records.draft.picks[player.id])) {
       // The fixed opening tutorial teaches a normal elimination before the
       // settlement lesson. A borrowed pufferfish could end it prematurely;
       // later rounds and unrestricted observer modes retain the whole roster.
@@ -414,7 +414,7 @@ export class DemoController {
 
   sources(input, judgeToken) {
     const room = this.internal(input);
-    const sources = numbered(room.players).filter(player => this.botToken(room, player.id) && !this.frozen(room, player.id)).map(player => ({
+    const sources = numbered(room.roster.players).filter(player => this.botToken(room, player.id) && !this.frozen(room, player.id)).map(player => ({
       playerId: player.id, animalKey: roleOf(room.current.records.draft.picks[player.id]), token: this.botToken(room, player.id),
     }));
     if (room.current.records.draft.godAnimalKey && (room.current.god.boundPlayerId || room.meta?.phase === 'pregame')) sources.push({
@@ -527,7 +527,7 @@ export class DemoController {
         // Independent teaching rankings include eliminated players. This is a
         // referee fallback rehearsal, not evidence submitted by a collector.
         const playerId = this.simulationRankings(room).at(-1);
-        const player = room.players.find(person => person.id === playerId);
+        const player = room.roster.players.find(person => person.id === playerId);
         if (player) return { ...plan({ type: 'bind_god', gameRound: 8, playerId: player.id }, 'god-binding'), playerId: player.id };
       }
     }
@@ -556,14 +556,14 @@ export class DemoController {
       || ['damageClaims', 'combatClaims', 'battleClaims'].some(key => factRecordRows(room, key).some(report => factReviewState(report) === 'pending'));
     const executing = this.executionRows(room).some(row => (row.blocks ?? []).some(edge => edge.startsWith(`${room.meta?.phase}->`)));
     let type = null;
-    if (room.meta?.phase === 'lobby' && room.players.length === 8) type = 'draw';
-    else if (['draw', 'pick'].includes(room.meta?.phase) && room.players.length === 8
-        && room.players.every(player => room.current.records.draft.picks[player.id]) && (room.meta?.phase === 'pick' || room.current.records.draft.godAnimalKey)
+    if (room.meta?.phase === 'lobby' && room.roster.players.length === 8) type = 'draw';
+    else if (['draw', 'pick'].includes(room.meta?.phase) && room.roster.players.length === 8
+        && room.roster.players.every(player => room.current.records.draft.picks[player.id]) && (room.meta?.phase === 'pick' || room.current.records.draft.godAnimalKey)
         && (room.meta?.phase !== 'pick' || !this.draftPlan(room, judgeToken))
-        && (room.meta?.phase !== 'draw' || !this.demoRefresh || room.players.every(player => room.current.records.draft.drawConfirmations?.[player.id])
-          && room.players.every(player => Date.parse(this.engine.animalRefreshAvailability(room, player.id).opensAt) <= this.engine.animalRefreshNow()))) type = 'advance';
+        && (room.meta?.phase !== 'draw' || !this.demoRefresh || room.roster.players.every(player => room.current.records.draft.drawConfirmations?.[player.id])
+          && room.roster.players.every(player => Date.parse(this.engine.animalRefreshAvailability(room, player.id).opensAt) <= this.engine.animalRefreshNow()))) type = 'advance';
     else if (room.meta?.phase === 'pregame' && !pending && prep(room).ready) type = 'start_game';
-    else if (room.meta?.phase === 'playing' && this.physicalRankings(room).filter(Boolean).length >= room.players.length - 1 && !pending && !executing
+    else if (room.meta?.phase === 'playing' && this.physicalRankings(room).filter(Boolean).length >= room.roster.players.length - 1 && !pending && !executing
         && (!room.current.records.draft.godAnimalKey || room.current.god.boundPlayerId) && !awaitingViperTargets(room).length
         && (room.current.timingMissingPlayerIds ?? []).length === 0) type = 'finish_game';
     else if (room.meta?.phase === 'postgame' && !pending && !executing && postgame(room).ready) type = 'prepare_settlement';
@@ -579,7 +579,7 @@ export class DemoController {
       own: readonlyDemo(own), kind, purpose,
       start: source.actorType === 'god' ? room.current.god?.effectStartRound ?? (room.meta?.gameNumber === 1 ? 9 : 1) : 1,
       times: own.filter(use => kindOf(use) === 'use').length,
-      others: this.shuffle(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+      others: this.shuffle(room.roster.players.filter(player => player.id !== source.playerId).map(player => player.id)),
       choose: items => this.choose(items), shuffle: items => this.shuffle(items), mode: this.mode, stage: room.meta?.phase,
       helpers: {
         deathRoundOf: playerId => deathRoundOf(room, playerId), deathRounds: () => deathRounds(room),
@@ -642,7 +642,7 @@ export class DemoController {
     }
     // Passive grants have no manufactured declaration. Their own demo hook
     // supplies only the observations needed by this isolated demonstration.
-    for (const player of numbered(room.players)) {
+    for (const player of numbered(room.roster.players)) {
       const token = this.botToken(room, player.id);
       if (!token || this.frozen(room, player.id)) continue;
       const animal = resolveSelectedAbility(room, { playerId: player.id }, RULE_SET);
@@ -734,9 +734,9 @@ export class DemoController {
       && (row.blocks ?? []).some(edge => edge.startsWith('playing->')));
     if (blocking.length) return null;
     const order = this.physicalRankings(room);
-    const unranked = room.players.filter(player => !order.includes(player.id));
+    const unranked = room.roster.players.filter(player => !order.includes(player.id));
     if (unranked.length <= 1) return null;
-    const deaths = room.players.map(player => ({ player, round: deathRoundOf(room, player.id) }))
+    const deaths = room.roster.players.map(player => ({ player, round: deathRoundOf(room, player.id) }))
       .filter(row => row.round != null).sort((a, b) => a.round - b.round);
     // After a pufferfish blast the real game goes on: its casualties drop out first and the
     // survivors play on for the top places, as the blast's survivor ranking requires.
@@ -772,7 +772,7 @@ export class DemoController {
       && fact.status !== 'withdrawn' && Number(fact.key?.gameRound) === round);
     // Boards are physical observations for every recorded death, including one
     // registered as an elimination timing without a combat event (puffer).
-    const missing = [...room.players.map(player => deathRoundOf(room, player.id)).filter(round => round != null).map(round => round + 1),
+    const missing = [...room.roster.players.map(player => deathRoundOf(room, player.id)).filter(round => round != null).map(round => round + 1),
       ...factRecordRows(room, 'combatEvents').filter(record => factInput(record).lethal !== false)
         .map(record => Number(factGameRound(record)) + 1)]
       .filter((round, index, all) => Number.isSafeInteger(round) && all.indexOf(round) === index && !hasBoard(round))
@@ -787,14 +787,14 @@ export class DemoController {
 
   simulationRankings(room) {
     const order = this.physicalRankings(room);
-    const remaining = numbered(room.players).filter(player => !order.includes(player.id)).map(player => player.id);
+    const remaining = numbered(room.roster.players).filter(player => !order.includes(player.id)).map(player => player.id);
     return order.map(id => id ?? remaining.shift());
   }
 
   drawReadyPlan(input, { excludePlayerId = null } = {}) {
     const room = this.internal(input);
     if (!this.demoRefresh || !this.refreshEnabled || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw') return null;
-    const player = numbered(room.players).find(item => item.id !== excludePlayerId
+    const player = numbered(room.roster.players).find(item => item.id !== excludePlayerId
       && !room.current.records.draft.drawConfirmations?.[item.id] && room.current.records.draft.picks[item.id] && this.botToken(room, item.id));
     return player ? { token: this.botToken(room, player.id), playerId: player.id,
       animalKey: room.current.records.draft.picks[player.id], payload: { type: 'confirm_draw_animal', expectedAnimalKey: room.current.records.draft.picks[player.id] } } : null;

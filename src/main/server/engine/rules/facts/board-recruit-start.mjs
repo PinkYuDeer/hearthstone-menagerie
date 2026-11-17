@@ -15,7 +15,7 @@ import { ingestObservations } from '#server/engine/rules/adapters/ingest-observa
 
 function boardValue(room, gameRound, value) {
   if (!Array.isArray(value) || value.length !== 8) return unknown('complete_eight_player_board_required');
-  const ids = (room.players ?? []).map(row => row.id);
+  const ids = (room.roster.players ?? []).map(row => row.id);
   if (ids.length !== 8 || new Set(ids).size !== 8) return unknown('eight_player_roster_required');
   if (value.some(row => !ids.includes(row.playerId) || !integer(row.place, 1, 8) || !integer(row.health, -1_000_000, 1_000_000)
     || row.dead !== undefined && row.dead !== (row.health <= 0)) || new Set(value.map(row => row.playerId)).size !== 8

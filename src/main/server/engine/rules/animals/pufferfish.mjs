@@ -137,7 +137,7 @@ function archivedFinishedGameRound(room, ctx) {
       id && index > 0 && (confirmedRound(id) == null || confirmedRound(id) <= event.gameRound)));
     // The saved living list is derived and may include a now-suspended death.
     // Rebuild from the real snapshot or original ranks and current effective facts.
-    const candidates = event.alivePlayerIds ?? (room.players ?? []).map(player => player.id);
+    const candidates = event.alivePlayerIds ?? (room.roster.players ?? []).map(player => player.id);
     return candidates.filter(id => id !== event.victimId && (event.alivePlayerIds || !rankedOut.has(id))
       && !deaths.some(death => death.lethal !== false && death.victimId === id && death.gameRound <= event.gameRound)
       && (confirmedRound(id) == null || confirmedRound(id) > event.gameRound));

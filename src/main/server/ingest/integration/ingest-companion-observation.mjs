@@ -38,7 +38,7 @@ function observationSource(room, payload) {
     return { playerId: sourceId, animalKey: key, actorType, ownerId, subjectId: sourceId,
       requestId: payload.skillRequestId, useId: payload.skillRequestId };
   }
-  if (!room.players.some(player => player.id === playerId)) fail('实际测量主体不存在');
+  if (!room.roster.players.some(player => player.id === playerId)) fail('实际测量主体不存在');
   if (payload.actorType != null || payload.ownerId != null) fail('没有声明时不能伪造能力归属');
   return { playerId };
 }

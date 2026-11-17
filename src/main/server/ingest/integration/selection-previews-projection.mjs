@@ -143,8 +143,8 @@ function mergeSelectionLocks(latest) {
  */
 export function projectFormalSelectionPreviews(room, projections = [], { viewer = {}, ownObservations = [], now = Date.now } = {}) {
   const result = { roomId: room?.id ?? null, roundNumber: room?.meta?.gameNumber ?? null, players: [] };
-  if (!room || !['pregame', 'playing'].includes(room.meta?.phase) || !Array.isArray(room.players)) return result;
-  const players = room.players.filter(active), ids = new Set(players.map(player => player.id));
+  if (!room || !['pregame', 'playing'].includes(room.meta?.phase) || !Array.isArray(room.roster.players)) return result;
+  const players = room.roster.players.filter(active), ids = new Set(players.map(player => player.id));
   if (viewer.isJudge !== true && !ids.has(viewer.playerId)) return result;
   const instant = typeof now === 'function' ? now() : now, timestamp = typeof instant === 'string' ? Date.parse(instant) : instant;
   if (!Number.isFinite(timestamp)) return result;

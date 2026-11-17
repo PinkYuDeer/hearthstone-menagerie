@@ -119,8 +119,8 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         const actor = engine.session(bearer(request));
         const judge = engine.isJudge(privateRoom, actor);
         const target = payload.type === 'set_seat'
-          ? judge && privateRoom.players.find(player => player.seat === payload.seat)
-          : judge ? privateRoom.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
+          ? judge && privateRoom.roster.players.find(player => player.seat === payload.seat)
+          : judge ? privateRoom.roster.players.find(player => player.id === payload.playerId) : engine.ownedPlayer(privateRoom, actor);
         if (target?.sessionToken && (judge || !payload.playerId || payload.playerId === target.id)) {
           payload.name = cleanBattleTag(payload.name);
         }

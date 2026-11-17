@@ -30,7 +30,7 @@ class BetaTestController extends DemoController {
   sources(room) {
     // A beta room has no simulated referee. Avoid even constructing tutorial
     // god sources, whose owner exists only in the isolated demo engine.
-    return room.players.filter(player => active(player) && player.testBot && this.botToken(room, player.id)
+    return room.roster.players.filter(player => active(player) && player.testBot && this.botToken(room, player.id)
       && !this.frozen(room, player.id)).map(player => ({ playerId: player.id,
       animalKey: room.current.records.draft.picks[player.id],
       token: this.botToken(room, player.id) }));
@@ -42,7 +42,7 @@ function controllerFor(engine, room) {
   const controller = controllers.get(engine);
   // The session tokens are persisted with players. Reconstruct this transient
   // index on every tick, including the first tick after a server restart.
-  controller.state(room.id).bots = new Map(room.players.filter(player => active(player) && player.testBot
+  controller.state(room.id).bots = new Map(room.roster.players.filter(player => active(player) && player.testBot
     && engine.findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player.sessionToken]));
   return controller;
 }
@@ -51,7 +51,7 @@ export function fillBetaTestSeats(engine, room, actor) {
   if (!betaTestRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
   if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
-  const humans = room.players.filter(player => active(player) && !player.testBot);
+  const humans = room.roster.players.filter(player => active(player) && !player.testBot);
   const sessionActor = engine.findSession(actor?.token);
   const judgeHost = room.meta.testRoom.fullCompanionTest === true && sessionActor?.role === 'judge' && engine.isJudge(room, sessionActor);
   if (!judgeHost && (sessionActor?.role !== 'player' || sessionActor.name !== room.roster?.hostName
@@ -60,7 +60,7 @@ export function fillBetaTestSeats(engine, room, actor) {
   const playerIds = [];
   for (let seat = 1; seat <= 8; seat++) {
     room = engine.storedRoom(roomId);
-    if (room.players.some(player => active(player) && player.seat === seat)) continue;
+    if (room.roster.players.some(player => active(player) && player.seat === seat)) continue;
     // A hidden room-specific session identity avoids name-based seat recovery
     // accidentally merging two rooms' 人机1. Only the player label is public.
     const session = engine.createSession({ role: 'player', name: `测试${randomBytes(7).toString('hex')}#${seat}` });
@@ -68,9 +68,9 @@ export function fillBetaTestSeats(engine, room, actor) {
     catch (error) { throw error; }
     let playerId = null;
     editRoom(engine, roomId, record => {
-      const player = record.players.find(item => item.sessionToken === session.token);
+      const player = record.roster.players.find(item => item.sessionToken === session.token);
       if (!player) return false;
-      const number = record.players.filter(item => active(item) && item.testBot).length + 1;
+      const number = record.roster.players.filter(item => active(item) && item.testBot).length + 1;
       player.testBot = true;
       player.betaPlaceholderName = `人机${number}`;
       player.name = player.betaPlaceholderName;
@@ -98,7 +98,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
     room = engine.storedRoom(roomId);
     let plans = [];
     if (room.meta?.phase === 'draw') {
-      plans = room.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
+      plans = room.roster.players.filter(player => active(player) && player.testBot && controller.botToken(room, player.id)
         && room.current.records.draft.picks[player.id] && !room.current.records.draft.drawConfirmations?.[player.id]
         && !(Date.parse(engine.animalRefreshAvailability(room, player.id).opensAt) > engine.animalRefreshNow()))
         .map(player => ({ token: controller.botToken(room, player.id), playerId: player.id,
@@ -129,7 +129,7 @@ export function tickBetaTestBots(engine, room, projections = []) {
 }
 
 export function vacantTestBots(room) {
-  return (room.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.meta?.gameNumber);
+  return (room.roster.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.meta?.gameNumber);
 }
 
 /**
@@ -148,7 +148,7 @@ const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 function bindTestBots(room, observedTags) {
   const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
   const changed = resetBetaTestIdentities(room);
-  const players = (room.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
+  const players = (room.roster.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
   if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;
   const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.meta?.gameNumber)
     .map(player => tag(player.name)));
@@ -165,7 +165,7 @@ function bindTestBots(room, observedTags) {
 
 /** Complete BattleTags observed by in-room primary sources of seated humans. */
 export function observedTagsFromIngestStatus(room, status) {
-  const humans = new Set((room.players ?? []).filter(player => active(player) && !player.testBot).map(player => player.id));
+  const humans = new Set((room.roster.players ?? []).filter(player => active(player) && !player.testBot).map(player => player.id));
   return (status?.sources ?? []).filter(source => source.classification === 'player_primary' && humans.has(source.perspectiveOwner))
     .flatMap(source => Array.isArray(source.observedTags) ? source.observedTags : []);
 }

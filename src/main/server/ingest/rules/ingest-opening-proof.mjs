@@ -5,7 +5,7 @@ export const hashOpening = value => contentHash(JSON.parse(JSON.stringify(value)
 export const openingInteger = (value, min = 1, max = 100) => Number.isSafeInteger(value) && value >= min && value <= max;
 export const openingUnique = values => [...new Set(values)].sort();
 const text = value => typeof value === 'string' && value.length > 0;
-const players = room => room.players.filter(player => !player.managed);
+const players = room => room.roster.players.filter(player => !player.managed);
 const qualities = new Set(['complete', 'observed_complete', 'combat_setup_complete', 'observed_setup_boundary', 'log_local_binding', 'manual_identity_binding']);
 const tribes = { '野兽': 'BEAST', '恶魔': 'DEMON', '龙': 'DRAGON', '元素': 'ELEMENTAL', '机械': 'MECHANICAL', '鱼人': 'MURLOC',
   '畸变怪': 'ABERRATION', '海盗': 'PIRATE', '野猪人': 'QUILBOAR', '亡灵': 'UNDEAD', '中立': 'NEUTRAL' };

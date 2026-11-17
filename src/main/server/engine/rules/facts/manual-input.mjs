@@ -20,12 +20,12 @@ function readValue(room, value, spec) {
     return spec.unordered ? values.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))) : values;
   }
   if (spec.type === 'playerRecord') {
-    if (!record(value) || Object.keys(value).length !== room.players.length
-      || room.players.some(player => !Object.hasOwn(value, player.id))) invalid();
-    return Object.fromEntries(room.players.map(player => [player.id, readValue(room, value[player.id], spec.items)]));
+    if (!record(value) || Object.keys(value).length !== room.roster.players.length
+      || room.roster.players.some(player => !Object.hasOwn(value, player.id))) invalid();
+    return Object.fromEntries(room.roster.players.map(player => [player.id, readValue(room, value[player.id], spec.items)]));
   }
   if (spec.type === 'player') {
-    if (!(room.players ?? []).some(player => player.id === value)) invalid();
+    if (!(room.roster.players ?? []).some(player => player.id === value)) invalid();
   } else if (spec.type === 'integer' || spec.type === 'number') {
     if (!Number.isFinite(value) || spec.type === 'integer' && !Number.isSafeInteger(value)
       || value < (spec.min ?? -1_000_000) || value > (spec.max ?? 1_000_000)) invalid();

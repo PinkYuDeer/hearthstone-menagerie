@@ -105,7 +105,7 @@ function confirmedTargetUse(room, payload, commandType = 'confirm_viper_target')
   const definition = animalDefinitionFor(animalForUse(room, use));
   const registration = definition.registrations?.find(row => row.command === commandType);
   if (!registration?.validate) reject('当前技能不支持本项目标确认', 409);
-  return { use, ...registration.validate(payload, { selected: { use }, players: room.players, fail: reject }) };
+  return { use, ...registration.validate(payload, { selected: { use }, players: room.roster.players, fail: reject }) };
 }
 const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
   recordPaths: ['current.records.decisions.declarationReviews', 'current.records.declarations.uses'],

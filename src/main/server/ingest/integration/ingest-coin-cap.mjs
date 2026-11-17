@@ -10,7 +10,7 @@ const scope = room => [room.id, room.meta?.gameNumber, room.current?.records.obs
 export function projectCoinCapStates(room) {
   const snapshot = selectedCompanionSnapshot(room);
   if (!snapshot || !ingestRuleSnapshotMatchesRoom(snapshot, room)) return [];
-  return room.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership))
+  return room.roster.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership))
     .map(player => {
       const { evidenceDigest: _digest, ...result } = evaluateCoinCap(snapshot, player.id);
       return result;
@@ -34,7 +34,7 @@ export function coinCapEvidencePatch(room, snapshot, { at, id } = {}) {
     && 'digest' in row && row.digest === snapshot.digest);
   if (!admission || !('digest' in admission)) throw new TypeError('Coin-cap admission requires the exact admitted snapshot');
   const reports = automaticCoinCapReports(room), updates = [];
-  for (const player of room.players.filter(row => !row.managed && !['left', 'retired'].includes(row.membership)
+  for (const player of room.roster.players.filter(row => !row.managed && !['left', 'retired'].includes(row.membership)
     && Number.isInteger(row.seat) && row.seat >= 1 && row.seat <= 8)) {
     if (room.current.records.facts.achievementClaims.some(claim => claim.playerId === player.id)) continue;
     const result = evaluateCoinCap(snapshot, player.id), previous = reports.find(row => row.playerId === player.id);

@@ -168,7 +168,7 @@ function pageMeta(room, { summary = false } = {}) {
 
 /** The retired page's room-list DTO shares this module's only metadata translation. */
 export function publicRoomSummary(room) {
-  const { id, players } = room;
+  const { id } = room, players = room.roster.players;
   const { joinCode, title, roundNumber, phase, ...metadata } = pageMeta(room, { summary: true });
   const summary = { id, joinCode, title, phase, roundNumber, occupied: players.filter(activePlayer).length, ...metadata };
   if (room.meta?.testRoom?.enabled) summary.betaTest = { enabled: true };
@@ -183,7 +183,7 @@ export function publicRoomSummary(room) {
 function publicSnapshot(room, options = {}) {
   // The single deep clone happens in projectVisibleRoom(); this pass only builds
   // a shallow record-shaped view and never mutates nested values.
-  const result = carryObservationBoundary({ ...room, ...pageMeta(room),
+  const result = carryObservationBoundary({ ...room, ...pageMeta(room), players: room.roster.players,
     ...(Object.hasOwn(room.roster?.creator ?? {}, 'name') ? { judgeName: room.roster.creator.name } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'hostName') ? { hostPlayerName: room.roster.hostName } : {}),
     ...(Object.hasOwn(room.roster ?? {}, 'formerPlayers') ? { formerPlayers: room.roster.formerPlayers } : {}),
@@ -224,7 +224,7 @@ function postgamePreparation(room, options = {}) {
   const armorChecks = clone(projection?.armorChecks ?? null);
   const settlementPendingCount = projection?.settlementPendingCount ?? null;
   const participants = [], pandaReviews = [];
-  for (const participant of [...(room.players ?? []), room.roster?.god].filter(Boolean)) {
+  for (const participant of [...(room.roster.players ?? []), room.roster?.god].filter(Boolean)) {
     const god = participant.id === room.roster?.god?.id;
     const selected = god ? room.current?.records.draft.godAnimalKey : room.current?.records.draft.picks?.[participant.id];
     const source = {
@@ -447,7 +447,7 @@ function knowsParticipantAbility(room, participant, viewer, revealed, options) {
 
 function privatePreparation(preparation, room, viewer, revealed, options) {
   if (!preparation || viewer.isJudge || revealed) return preparation;
-  const hidden = new Set([...(room.players ?? []), room.roster?.god].filter(Boolean).filter(person => {
+  const hidden = new Set([...(room.roster.players ?? []), room.roster?.god].filter(Boolean).filter(person => {
     const selectedRole = person.id === room.roster?.god?.id ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[person.id];
     return definitionForRole(selectedRole, options)?.selection
       && !knowsParticipantAbility(room, person, viewer, revealed, options);
@@ -481,7 +481,7 @@ function privatePreparation(preparation, room, viewer, revealed, options) {
 function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
   const result = {}, instances = deriveGrants(room, options);
   const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.meta?.phase];
-  for (const participant of [...room.players, room.roster?.god].filter(Boolean)) {
+  for (const participant of [...room.roster.players, room.roster?.god].filter(Boolean)) {
     const god = participant.id === room.roster?.god?.id;
     const requests = pageSkills(room, options).filter(request => god ? request.actorType === 'god' : request.actorType !== 'god' && request.playerId === participant.id);
     const selectedRole = god ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[participant.id];
@@ -574,7 +574,7 @@ function projectAchievementReports(reports, viewer) {
 }
 
 function visibleDuckBindings(room, viewer, revealed, options = {}) {
-  const playerIds = new Set(room.players.map(player => player.id));
+  const playerIds = new Set(room.roster.players.map(player => player.id));
   const seen = new Set();
   const result = [];
   const addBindings = (sourceRoom, publicRelationships, allowedBindings = null) => {

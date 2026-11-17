@@ -56,6 +56,120 @@
    "discardedAttempts": []
   },
   "roster": {
+   "players": [
+    {
+     "id": "fixture-000002",
+     "name": "GuardPlayer0#1001",
+     "sessionToken": "fixture-session-0002",
+     "seat": 1,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 1,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000002"
+     ],
+     "joinedAt": "2026-01-01T08:00:04.000Z"
+    },
+    {
+     "id": "fixture-000003",
+     "name": "GuardPlayer1#1001",
+     "sessionToken": "fixture-session-0003",
+     "seat": 2,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 2,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000003"
+     ],
+     "joinedAt": "2026-01-01T08:00:06.000Z"
+    },
+    {
+     "id": "fixture-000004",
+     "name": "GuardPlayer2#1001",
+     "sessionToken": "fixture-session-0004",
+     "seat": 3,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 3,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000004"
+     ],
+     "joinedAt": "2026-01-01T08:00:08.000Z"
+    },
+    {
+     "id": "fixture-000005",
+     "name": "GuardPlayer3#1001",
+     "sessionToken": "fixture-session-0005",
+     "seat": 4,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 4,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000005"
+     ],
+     "joinedAt": "2026-01-01T08:00:10.000Z"
+    },
+    {
+     "id": "fixture-000006",
+     "name": "GuardPlayer4#1001",
+     "sessionToken": "fixture-session-0006",
+     "seat": 5,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 5,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000006"
+     ],
+     "joinedAt": "2026-01-01T08:00:12.000Z"
+    },
+    {
+     "id": "fixture-000007",
+     "name": "GuardPlayer5#1001",
+     "sessionToken": "fixture-session-0007",
+     "seat": 6,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 6,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000007"
+     ],
+     "joinedAt": "2026-01-01T08:00:14.000Z"
+    },
+    {
+     "id": "fixture-000008",
+     "name": "GuardPlayer6#1001",
+     "sessionToken": "fixture-session-0008",
+     "seat": 7,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 7,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000008"
+     ],
+     "joinedAt": "2026-01-01T08:00:16.000Z"
+    },
+    {
+     "id": "fixture-000009",
+     "name": "GuardPlayer7#1001",
+     "sessionToken": "fixture-session-0009",
+     "seat": 8,
+     "lastSeat": null,
+     "membership": "active",
+     "number": 8,
+     "connected": true,
+     "lineageIds": [
+      "fixture-000009"
+     ],
+     "joinedAt": "2026-01-01T08:00:18.000Z"
+    }
+   ],
    "creator": {
     "name": "GuardJudge#1001",
     "sessionToken": "fixture-session-0001"
@@ -74,120 +188,6 @@
     "name": "GuardJudge#1001"
    }
   },
-  "players": [
-   {
-    "id": "fixture-000002",
-    "name": "GuardPlayer0#1001",
-    "sessionToken": "fixture-session-0002",
-    "seat": 1,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 1,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000002"
-    ],
-    "joinedAt": "2026-01-01T08:00:04.000Z"
-   },
-   {
-    "id": "fixture-000003",
-    "name": "GuardPlayer1#1001",
-    "sessionToken": "fixture-session-0003",
-    "seat": 2,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 2,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000003"
-    ],
-    "joinedAt": "2026-01-01T08:00:06.000Z"
-   },
-   {
-    "id": "fixture-000004",
-    "name": "GuardPlayer2#1001",
-    "sessionToken": "fixture-session-0004",
-    "seat": 3,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 3,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000004"
-    ],
-    "joinedAt": "2026-01-01T08:00:08.000Z"
-   },
-   {
-    "id": "fixture-000005",
-    "name": "GuardPlayer3#1001",
-    "sessionToken": "fixture-session-0005",
-    "seat": 4,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 4,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000005"
-    ],
-    "joinedAt": "2026-01-01T08:00:10.000Z"
-   },
-   {
-    "id": "fixture-000006",
-    "name": "GuardPlayer4#1001",
-    "sessionToken": "fixture-session-0006",
-    "seat": 5,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 5,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000006"
-    ],
-    "joinedAt": "2026-01-01T08:00:12.000Z"
-   },
-   {
-    "id": "fixture-000007",
-    "name": "GuardPlayer5#1001",
-    "sessionToken": "fixture-session-0007",
-    "seat": 6,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 6,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000007"
-    ],
-    "joinedAt": "2026-01-01T08:00:14.000Z"
-   },
-   {
-    "id": "fixture-000008",
-    "name": "GuardPlayer6#1001",
-    "sessionToken": "fixture-session-0008",
-    "seat": 7,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 7,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000008"
-    ],
-    "joinedAt": "2026-01-01T08:00:16.000Z"
-   },
-   {
-    "id": "fixture-000009",
-    "name": "GuardPlayer7#1001",
-    "sessionToken": "fixture-session-0009",
-    "seat": 8,
-    "lastSeat": null,
-    "membership": "active",
-    "number": 8,
-    "connected": true,
-    "lineageIds": [
-     "fixture-000009"
-    ],
-    "joinedAt": "2026-01-01T08:00:18.000Z"
-   }
-  ],
   "games": [
    {
     "records": {

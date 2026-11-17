@@ -35,16 +35,16 @@ export function emptyCurrent() {
      decisions: createDecisionRecords(), receipts: createReceiptRecords(), observations: createObservationRecords() }, god: {} };
 }
 /** @param {DraftRoom} room */
-export function sortSeats(room) { room.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
+export function sortSeats(room) { room.roster.players.sort((a, b) => (a.seat ?? 9) - (b.seat ?? 9)); }
 export const rosterLocked = room => (room.games ?? []).length > 0 || room.meta?.phase !== 'lobby';
-const ensureSeatHistory = room => (room.roster ??= {}).seatHistory ??= {};
+const ensureSeatHistory = room => room.roster.seatHistory ??= {};
 const offlineDeparture = (room, name) => Object.values(room.roster?.offlineDepartures ?? {}).find(row => row.name === name);
 /** @param {DraftRoom} room */
 const freshBanForReplacement = room => room.meta?.phase === 'lobby' || room.meta?.phase === 'ban'
   && !Object.keys(room.current.records.draft.bans ?? {}).length && !Object.keys(room.current.records.draft.picks ?? {}).length;
 /** @param {DraftRoom} room */
 function membershipChange(room, type, player, at) {
-  (room.roster ??= {}).lastMembershipChange = { type, playerId: player.id, name: player.name, at };
+  room.roster.lastMembershipChange = { type, playerId: player.id, name: player.name, at };
 }
 /** @param {DraftRoom} room */
 export function clearOfflineDeparture(room, player, at) {
@@ -74,8 +74,8 @@ export function departPlayer(room, player, type, at) {
   rememberVacantSeat(room, player, type, at);
   player.lastSeat = validSeat(player.seat) ? player.seat : player.lastSeat ?? null;
   if (!rosterLocked(room)) {
-    room.players = room.players.filter(item => item.id !== player.id);
-    room.players.forEach(item => { item.number = null; });
+    room.roster.players = room.roster.players.filter(item => item.id !== player.id);
+    room.roster.players.forEach(item => { item.number = null; });
     room.current = emptyCurrent();
     room.meta = { ...room.meta, phase: 'lobby' };
   } else {
@@ -98,7 +98,7 @@ const declarationReceiptFields = ['id', 'operationId', 'replies', 'acknowledgedA
 const observationFields = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'];
 const receiptFields = ['declarationReceipts', 'ruleFactOperations', 'settlementFactOperations',
   'notificationConfirmations', 'executionConfirmations', 'obligations'];
-const rootFields = ['players'];
+const rootFields = ['roster.players'];
 const currentFields = [];
 const godFields = [];
 /** @type {readonly (keyof import('../records/room-record-types.js').DraftRecords)[]} */
@@ -109,7 +109,7 @@ const select = (object, fields) => Object.fromEntries(fields.filter(key => Objec
 /** @param {DraftRoom} room */
 function recordValue(room, path) {
   const value = path.split('.').reduce((object, key) => object?.[key], room);
-  if (path === 'players' || path === 'roster.formerPlayers') return value?.map(player => select(player, playerFields));
+  if (path === 'roster.players' || path === 'roster.formerPlayers') return value?.map(player => select(player, playerFields));
   if (path === 'current.records.receipts.declarationReceipts') return value?.map(use => select(use, declarationReceiptFields));
   return value;
 }
@@ -133,13 +133,13 @@ export function roomRecordPatch(prev, next) {
 }
 /** @param {DraftRoom} room */
 function playerById(room, id) {
-  const player = room.players.find(item => item.id === id);
+  const player = room.roster.players.find(item => item.id === id);
   if (!player) fail('该选手不在本房间');
   return player;
 }
 /** @param {DraftRoom} room */
 function ownedPlayer(room, ctx) {
-  const player = room.players.find(item => item.sessionToken === ctx.session?.token && activePlayer(item));
+  const player = room.roster.players.find(item => item.sessionToken === ctx.session?.token && activePlayer(item));
   if (!player || ctx.session?.role !== 'player') fail('请先以选手身份入座', 403);
   return player;
 }
@@ -156,17 +156,17 @@ function join(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
   if (room.meta?.phase === 'finished') fail('赛事已完赛，不能重新入座', 409);
   const seat = integer(payload.seat, 1, 8, '座位');
-  const owned = room.players.find(item => item.sessionToken === token && activePlayer(item));
+  const owned = room.roster.players.find(item => item.sessionToken === token && activePlayer(item));
   if (owned && owned.seat !== seat) fail('每位选手只能占一个座位', 409);
-  const named = room.players.find(item => item.name === actor.name);
+  const named = room.roster.players.find(item => item.name === actor.name);
   if (named?.testBot && named.sessionToken !== token) fail('该席位由测试人机控制', 403);
   if (named?.membership === 'kicked') fail('你已被裁判移出赛事，请等待裁判恢复参赛资格', 403);
   if (named && activePlayer(named) && named.seat !== seat) fail('该名字已登记，请加入原座位', 409);
-  const seated = room.players.find(item => activePlayer(item) && item.seat === seat);
+  const seated = room.roster.players.find(item => activePlayer(item) && item.seat === seat);
   if (seated && seated.id !== named?.id) fail('该座位已有选手', 409);
   if (!named) {
     const previous = ensureSeatHistory(room)[String(seat)] ?? null;
-    const vacant = room.players.find(item => !activePlayer(item) && item.lastSeat === seat) ?? null;
+    const vacant = room.roster.players.find(item => !activePlayer(item) && item.lastSeat === seat) ?? null;
     const previousId = vacant?.id ?? previous?.playerId ?? null;
     const isInheritance = room.meta?.phase !== 'lobby' && Boolean(previousId);
     if (isInheritance) {
@@ -175,26 +175,26 @@ function join(room, payload, ctx) {
         fail(`该席位此前由 ${previous?.name ?? vacant?.name ?? '上一位选手'} 参加，请确认继承其席位成绩`, 409);
       const old = vacant ? structuredClone(vacant) : null;
       if (old) {
-        (room.roster ??= {}).formerPlayers ??= [];
+        room.roster.formerPlayers ??= [];
         room.roster.formerPlayers.push({ ...old, seat: null, lastSeat: seat, membership: 'left', connected: false, sessionToken: null });
-        room.players = room.players.filter(item => item.id !== old.id);
+        room.roster.players = room.roster.players.filter(item => item.id !== old.id);
         clearOfflineDeparture(room, old, ctx.at);
       } else if (previous) delete room.roster?.offlineDepartures?.[previous.playerId];
       const id = ctx.id();
       const lineageIds = [id, ...(old?.lineageIds ?? [previousId])].filter((value, index, values) => value && values.indexOf(value) === index);
-      room.players.push({ id, name: actor.name, seat, lastSeat: null, number: null, connected: true,
+      room.roster.players.push({ id, name: actor.name, seat, lastSeat: null, number: null, connected: true,
         sessionToken: token, membership: 'active', lineageIds, inheritedFromPlayerId: previousId });
       const record = ensureSeatHistory(room)[String(seat)];
       if (record) Object.assign(record, { replacedByPlayerId: id, replacedAt: ctx.at, inheritedBy: actor.name });
     } else {
       requirePhase(room, 'lobby');
-      if (rosterLocked(room) || room.players.length >= 8) fail('赛事已锁定参赛名单，不能新增选手', 409);
+      if (rosterLocked(room) || room.roster.players.length >= 8) fail('赛事已锁定参赛名单，不能新增选手', 409);
       const departure = offlineDeparture(room, actor.name);
       const player = { ...(departure ? structuredClone(departure.playerSnapshot) : {}), id: departure?.playerId ?? ctx.id(),
         name: actor.name, seat, lastSeat: null, number: null, connected: true, sessionToken: token,
         membership: 'active', joinedAt: ctx.at, lineageIds: departure?.playerSnapshot?.lineageIds ?? [] };
       player.lineageIds = [...new Set([player.id, ...(player.lineageIds ?? [])])];
-      room.players.push(player);
+      room.roster.players.push(player);
       clearOfflineDeparture(room, player, ctx.at);
       if (previousId && previousId !== player.id) delete room.roster?.offlineDepartures?.[previousId];
       delete ensureSeatHistory(room)[String(seat)];
@@ -211,8 +211,8 @@ function join(room, payload, ctx) {
 function rejoin(room, payload, ctx) {
   const actor = playerSession(ctx), token = actor.token;
   if (room.meta?.phase === 'finished') return;
-  const owned = room.players.find(item => item.sessionToken === token && activePlayer(item));
-  const named = owned ?? room.players.find(item => item.name === actor.name);
+  const owned = room.roster.players.find(item => item.sessionToken === token && activePlayer(item));
+  const named = owned ?? room.roster.players.find(item => item.name === actor.name);
   if (named?.testBot && named.sessionToken !== token) fail('该席位由测试人机控制', 403);
   const departure = offlineDeparture(room, actor.name);
   if (named?.membership === 'kicked' || named && !activePlayer(named) && !departure) return;
@@ -222,14 +222,14 @@ function rejoin(room, payload, ctx) {
     delete named.autoDepartedAt;
     clearOfflineDeparture(room, named, ctx.at);
   } else {
-    if (!departure || named && named.id !== departure.playerId || !named && (rosterLocked(room) || room.players.length >= 8)) return;
-    const occupied = new Set(room.players.filter(activePlayer).map(item => item.seat));
+    if (!departure || named && named.id !== departure.playerId || !named && (rosterLocked(room) || room.roster.players.length >= 8)) return;
+    const occupied = new Set(room.roster.players.filter(activePlayer).map(item => item.seat));
     const seat = validSeat(departure.seat) && !occupied.has(departure.seat) ? departure.seat
       : Array.from({ length: 8 }, (_, index) => index + 1).find(value => !occupied.has(value));
     if (!seat) return;
     const player = named ?? { ...structuredClone(departure.playerSnapshot), id: departure.playerId, name: departure.name };
     Object.assign(player, { seat, membership: 'active', connected: true, sessionToken: token });
-    if (!named) room.players.push(player);
+    if (!named) room.roster.players.push(player);
     clearOfflineDeparture(room, player, ctx.at);
     membershipChange(room, 'rejoin', player, ctx.at);
   }
@@ -309,8 +309,8 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
   if (!room || room.meta?.testMode?.demo && !allowDemo || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
-  if (!room.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
-  if (!expectedAnimalKey || room.players.length !== 8 || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
+  if (!room.roster.players.some(player => player.id === playerId && activePlayer(player))) return unavailable('请先以选手身份入座');
+  if (!expectedAnimalKey || room.roster.players.length !== 8 || !room.roster.players.every(player => room.current.records.draft.picks?.[player.id])) return unavailable('请先等待首局随机动物完成');
   if (confirmed) return unavailable('已准备就绪，等待进入赛前准备');
   if (!remaining) return unavailable('本轮 5 次刷新已用完，已准备就绪');
   const uses = declarationUses(room), restrictions = room.current.ruleProjection?.refreshRestrictions;
@@ -356,7 +356,7 @@ export const ROOM_ROSTER_COMMANDS = [
   command('join', entrants, join), command('rejoin', entrants, rejoin),
   command('join_judge', entrants, (room, payload, ctx) => {
     if (ctx.session?.role !== 'judge') fail('请选择裁判身份后加入', 403);
-    const judges = (room.roster ??= {}).judges ??= [];
+    const judges = room.roster.judges ??= [];
     if (!judges.some(judge => judge.name === ctx.session.name))
       judges.push({ id: ctx.id(), name: ctx.session.name, joinedAt: ctx.at });
   }),
@@ -373,7 +373,7 @@ export const ROOM_ROSTER_COMMANDS = [
     const player = own ?? playerById(room, payload.playerId);
     if (!activePlayer(player)) fail('请先恢复该选手并重新入座', 409);
     const seat = integer(payload.seat, 1, 8, '座位');
-    const other = room.players.find(item => activePlayer(item) && item.seat === seat && item.id !== player.id);
+    const other = room.roster.players.find(item => activePlayer(item) && item.seat === seat && item.id !== player.id);
     if (other) other.seat = player.seat;
     player.seat = seat;
     sortSeats(room);
@@ -389,7 +389,7 @@ export const ROOM_ROSTER_COMMANDS = [
     const player = playerById(room, payload.playerId);
     if (activePlayer(player)) fail('该选手已在座', 409);
     const seat = integer(payload.seat, 1, 8, '座位');
-    if (room.players.some(item => activePlayer(item) && item.seat === seat)) fail('该座位已有选手，请选择空位', 409);
+    if (room.roster.players.some(item => activePlayer(item) && item.seat === seat)) fail('该座位已有选手，请选择空位', 409);
     Object.assign(player, { membership: 'active', seat, sessionToken: null, connected: false });
     clearOfflineDeparture(room, player, ctx.at);
     sortSeats(room);
@@ -398,17 +398,17 @@ export const ROOM_ROSTER_COMMANDS = [
   command('set_seat', ['judge'], (room, payload, ctx) => {
     requirePhase(room, 'lobby');
     const seat = integer(payload.seat, 1, 8, '座位'), name = cleanName(payload.name);
-    if (room.players.some(item => item.name === name && item.seat !== seat)) fail('选手名字不能重复', 409);
-    const seated = room.players.find(item => item.seat === seat);
+    if (room.roster.players.some(item => item.name === name && item.seat !== seat)) fail('选手名字不能重复', 409);
+    const seated = room.roster.players.find(item => item.seat === seat);
     const sessionPatches = {};
     if (seated) {
       seated.name = name;
       if (seated.sessionToken && ctx.sessions[seated.sessionToken])
         sessionPatches[seated.sessionToken] = { ...ctx.sessions[seated.sessionToken], name };
     } else {
-      if (rosterLocked(room) || room.players.length >= 8) fail('赛事已锁定参赛名单，不能新增选手', 409);
+      if (rosterLocked(room) || room.roster.players.length >= 8) fail('赛事已锁定参赛名单，不能新增选手', 409);
       const id = ctx.id();
-      room.players.push({ id, name, seat, lastSeat: null, number: null, connected: false,
+      room.roster.players.push({ id, name, seat, lastSeat: null, number: null, connected: false,
         sessionToken: null, membership: 'active', lineageIds: [id] });
       sortSeats(room);
     }
@@ -421,7 +421,7 @@ export const ROOM_ROSTER_COMMANDS = [
     if (player.testBot) fail('人机名称由真实采集名单补全', 403);
     if (!isJudge && payload.playerId && payload.playerId !== player.id) fail('只能更改自己的名字', 403);
     const name = cleanName(payload.name);
-    if (room.players.some(item => item.id !== player.id && item.name === name)) fail('选手名字不能重复', 409);
+    if (room.roster.players.some(item => item.id !== player.id && item.name === name)) fail('选手名字不能重复', 409);
     const previousPlayerName = player.name;
     player.name = name;
     if (room.roster?.hostName && room.roster.hostName === previousPlayerName) room.roster.hostName = name;
@@ -461,19 +461,19 @@ export const ROOM_ROSTER_COMMANDS = [
     if (room.meta?.phase !== 'lobby') fail('仅可在等待入座时补齐人机', 409);
     room.meta.testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
     if (room.meta.testRoom.enabled !== true || room.meta.testRoom.fullCompanionTest !== true) fail('该房间不是裁判伴侣测试房', 409);
-    const humans = room.players.filter(player => activePlayer(player) && !player.testBot);
+    const humans = room.roster.players.filter(player => activePlayer(player) && !player.testBot);
     if (!humans.length) fail('至少需要一位真实选手', 409);
     const sessionPatches = {};
     for (let seat = 1; seat <= 8; seat++) {
-      if (room.players.some(player => activePlayer(player) && player.seat === seat)) continue;
-      const number = room.players.filter(player => activePlayer(player) && player.testBot).length + 1;
+      if (room.roster.players.some(player => activePlayer(player) && player.seat === seat)) continue;
+      const number = room.roster.players.filter(player => activePlayer(player) && player.testBot).length + 1;
       // A hidden room-specific identity prevents name-based recovery across rooms.
       const token = ctx.id(), name = cleanName(`测试${ctx.id().replaceAll('-', '').slice(0, 14)}#${seat}`);
       if (Object.hasOwn(ctx.sessions, token) || Object.hasOwn(sessionPatches, token)) throw new Error('会话令牌重复');
       const session = { token, name, role: 'player' };
       sessionPatches[token] = session;
       join(room, { seat }, { ...ctx, session });
-      const player = room.players.find(item => item.sessionToken === token);
+      const player = room.roster.players.find(item => item.sessionToken === token);
       player.testBot = true;
       player.betaPlaceholderName = `人机${number}`;
       player.name = player.betaPlaceholderName;

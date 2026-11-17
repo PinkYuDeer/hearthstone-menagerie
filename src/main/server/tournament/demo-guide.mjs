@@ -45,9 +45,9 @@ export class DemoGuideController {
   }
 
   scope(room) {
-    const seats = this.mode === 'player' ? room.players.length === 8 ? 'full'
+    const seats = this.mode === 'player' ? room.roster.players.length === 8 ? 'full'
       : this.controller.botToken(room, this.controller.openingPlayerId) ? 'seating' : 'empty'
-      : this.mode === 'judge' ? room.players.length === 8 ? 'full' : 'seating' : room.players.length;
+      : this.mode === 'judge' ? room.roster.players.length === 8 ? 'full' : 'seating' : room.roster.players.length;
     return `${this.mode ?? ''}:${room.meta?.gameNumber}:${room.meta?.phase}:${room.meta?.phase === 'draw' ? room.current.records.draft.drawStartedAt ?? '' : room.meta?.phase === 'lobby' ? seats : ''}`;
   }
 
@@ -55,7 +55,7 @@ export class DemoGuideController {
     const scope = this.scope(room);
     let state = this.states.get(room.id);
     if (state?.scope === scope) return state;
-    const queue = numbered(room.players).filter(player => this.controller.botToken(room, player.id));
+    const queue = numbered(room.roster.players).filter(player => this.controller.botToken(room, player.id));
     state = { scope, roundNumber: room.meta?.gameNumber, phase: room.meta?.phase, queue: ['pregame', 'settlement'].includes(room.meta?.phase) ? queue.map(player => player.id)
       : queue.filter(player => this.controller.playerPlan(room, judgeToken, player.id) || this.reviewFor(room, player.id)).map(player => player.id),
     cursor: 0, serial: 0, active: null, done: !PHASES.has(room.meta?.phase) || room.meta?.phase === 'settlement'
@@ -106,7 +106,7 @@ export class DemoGuideController {
   lesson(room, guide, review = null, purpose = 'guide', payload = null) {
     const request = declarationFor(room, review);
     const playerId = guide?.playerId ?? referenceFor(room, review)?.playerId ?? null;
-    const player = room.players.find(item => item.id === playerId);
+    const player = room.roster.players.find(item => item.id === playerId);
     const animalKey = request || review?.abilityRef ? effectiveRole(room, request, review) : guide?.animalKey ?? room.current.records.draft.picks[playerId];
     if (!animalKey) return {};
     const state = this.states.get(room.id);
@@ -117,7 +117,7 @@ export class DemoGuideController {
   }
 
   set(state, room, { kind, step = 'intro', playerId = null, sourcePlayerId = null, animalKey = null, requestId = null, plan = null, payload = null, actionType = null, explainAutomatic = false, detailed = null, selectionPractice = null, targetAnimalKey = null }) {
-    const player = room.players.find(item => item.id === playerId);
+    const player = room.roster.players.find(item => item.id === playerId);
     const number = player?.number ?? null;
     state.serial++;
     state.active = {
@@ -214,20 +214,20 @@ export class DemoGuideController {
     if (state.done) return;
     if (room.meta?.phase === 'lobby') {
       const started = this.orientationTaught.has(`${room.id}:${this.mode}:start`);
-      if (this.mode === 'judge' && (!started || room.players.length !== 8)) {
+      if (this.mode === 'judge' && (!started || room.roster.players.length !== 8)) {
         this.set(state, room, { kind: 'orientation', step: started ? 'fill' : 'start',
           actionType: started ? 'demo_fill' : null, detailed: true });
         state.active.waiting = started;
         return;
       }
-      if (this.mode === 'player' && room.players.length !== 8) {
+      if (this.mode === 'player' && room.roster.players.length !== 8) {
         const seated = this.controller.botToken(room, this.controller.openingPlayerId);
         this.set(state, room, { kind: 'orientation', step: started ? seated ? 'fill' : 'seats' : 'start',
           actionType: started ? seated ? 'demo_fill' : 'join' : null, detailed: true });
         state.active.waiting = started;
         return;
       }
-      if (room.players.length !== 8) { state.done = true; return; }
+      if (room.roster.players.length !== 8) { state.done = true; return; }
       this.set(state, room, { kind: 'orientation', step: 'room-setup', actionType: 'draw', detailed: true });
       state.active.waiting = this.mode === 'judge';
       return;
@@ -280,7 +280,7 @@ export class DemoGuideController {
         return;
       }
       if (this.mode === 'player' && room.meta?.gameNumber === 1 && !state.refreshPracticed) {
-        const playerId = room.players.find(player => player.number === 1)?.id;
+        const playerId = room.roster.players.find(player => player.number === 1)?.id;
         const animalKey = room.current.records.draft.picks[playerId];
         this.set(state, room, { kind: 'refresh', step: 'refresh', playerId, animalKey,
           payload: { animalKey, balance: 2, remaining: 5, simulated: true }, actionType: 'refresh_animal', detailed: true });
@@ -301,7 +301,7 @@ export class DemoGuideController {
         this.set(state, room, { kind: 'orientation', step: 'pregame-progress', detailed: true });
         return;
       }
-      const playerId = state.queue[state.cursor], player = room.players.find(item => item.id === playerId);
+      const playerId = state.queue[state.cursor], player = room.roster.players.find(item => item.id === playerId);
       if (player?.number === 8) {
         const notice = this.reviewFor(room, playerId);
         if (notice) {
@@ -502,7 +502,7 @@ export class DemoGuideController {
       }
       if (['player', 'judge'].includes(this.mode) && active.step === 'start') {
         this.orientationTaught.add(`${room.id}:${this.mode}:start`);
-        if (this.mode === 'judge' && room.players.length === 8) {
+        if (this.mode === 'judge' && room.roster.players.length === 8) {
           state.active = null;
           this.begin(state, room, judgeToken);
           return { changed: false, guide: this.guide(state) };

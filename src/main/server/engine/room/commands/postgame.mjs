@@ -39,7 +39,7 @@ function gate(room, derivation, to, payload) {
   if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先完成当前赛后义务', 409);
   if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
   if (to === 'settlement' && (derivation.settlement?.state !== 'ready'
-    || !Array.isArray(derivation.settlement.results) || derivation.settlement.results.length !== room.players.length
+    || !Array.isArray(derivation.settlement.results) || derivation.settlement.results.length !== room.roster.players.length
     || !derivation.settlement.results.length)) reject('当前结算事实尚未完整，不能进入空结算', 409);
 }
 function finishTarget(derivation, ctx) {

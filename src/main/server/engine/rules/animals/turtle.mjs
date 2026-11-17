@@ -104,7 +104,7 @@ function armorOwner(context, playerId, nativeRole, effectRound, {
     const copy = copies[0], targetId = copy.payload?.targetId, choices = context.current.records?.draft?.picks ?? {};
     // Stored copiedAnimalKey is a claim. Its saved target's real choice must agree;
     // neither a missing target nor a self/parrot target can certify protection.
-    if (targetId === playerId || !context.players.some(player => player.id === targetId)
+    if (targetId === playerId || !context.roster.players.some(player => player.id === targetId)
       || animalKeyIn(choices[targetId]) !== grant.animalKey
       || animalKeyIn(copy.payload?.copiedAnimalKey) !== grant.animalKey) return null;
     // Current copies are pregame declarations. If an archive explicitly records

@@ -10,7 +10,7 @@ export const combatSame = (left, right) => canonicalJson(left) === canonicalJson
 export const combatOrdered = values => [...new Map(values.map(value => [canonicalJson(value), value])).values()]
   .sort((left, right) => canonicalJson(left).localeCompare(canonicalJson(right)));
 export const combatIds = values => [...new Set(values.filter(combatText))].sort();
-export const combatRoster = room => (room.players ?? []).filter(player => !player.managed
+export const combatRoster = room => (room.roster.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && combatInteger(player.seat, 1, 8));
 export const combatRef = (source, record) => ({ sourceId: source.sourceId, seq: record.seq,
   eventId: record.proof?.eventId, intervalId: record.sourceContext?.intervalId ?? null });

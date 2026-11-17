@@ -83,7 +83,7 @@ test('manual binding record reaches rules once and bound output never becomes th
   assert.equal(f.calls.length, 1);
 });
 test('record schemas reject nested projection fields and dice map replacement of existing locks', () => {
-  for (const [path, value] of [['roster.god', { boundPlayerId: 'A' }], ['players', [{ id: 'A', displayName: 'forged' }]],
+  for (const [path, value] of [['roster.god', { boundPlayerId: 'A' }], ['roster.players', [{ id: 'A', displayName: 'forged' }]],
     ['current.records.decisions.godBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.records.declarations.diceRolls', [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }]]]) {
     const f = setup([command('attack', { recordPaths: [path], write: () => ({ patch: { [path]: value } }) })]);
     const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);

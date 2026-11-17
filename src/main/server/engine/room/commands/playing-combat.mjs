@@ -58,7 +58,7 @@ function note(value, required = false) {
 }
 /** @param {DraftRoom} room */
 function player(room, id) {
-  const found = room.players.find(row => row.id === id);
+  const found = room.roster.players.find(row => row.id === id);
   if (!found) fail('选手不在本房间');
   return found;
 }
@@ -167,7 +167,7 @@ function validateRegistration(registration, fields, room, selected, ctx = {}) {
   const cleaned = registrationSchema(fields, registration?.schema);
   const selectedView = { use: selected.use ?? null, playerId: selected.playerId,
     actorType: selected.actorType, ownerId: selected.ownerId };
-  const context = immutable({ selected: selectedView, players: room.players, params: selected.definition?.params ?? {},
+  const context = immutable({ selected: selectedView, players: room.roster.players, params: selected.definition?.params ?? {},
     phase: room.meta?.phase, rankings: room.current.rankings, terminal: ctx.projection?.terminal, fail });
   return registration?.validate ? registration.validate(immutable(cleaned), context) : cleaned;
 }
@@ -183,7 +183,7 @@ function combat(room, payload) {
   if (payload.damage != null) result.damage = amount(payload.damage, '伤害');
   if (payload.alivePlayerIds !== undefined) {
     const ids = payload.alivePlayerIds;
-    if (!Array.isArray(ids) || ids.length > room.players.length || new Set(ids).size !== ids.length) fail('存活名单须为不重复的选手数组');
+    if (!Array.isArray(ids) || ids.length > room.roster.players.length || new Set(ids).size !== ids.length) fail('存活名单须为不重复的选手数组');
     ids.forEach(id => player(room, id));
     if (result.lethal && ids.includes(victimId)) fail('存活名单不能包含被淘汰者');
     result.alivePlayerIds = [...ids];

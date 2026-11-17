@@ -155,7 +155,7 @@ function turnCoverage(context, playerId, metric, gameRound) {
 export function coverageFor(room, window = whole(), key = {}, context = {}) {
   const query = keyObject(key), playerId = query.playerId ?? query.killerId ?? context.subjectId;
   const metric = query.metric ?? 'kills', boundary = boundaries[metric];
-  if (!room.players?.some(player => player.id === playerId)) return unknown('coverage_player_required');
+  if (!room.roster.players?.some(player => player.id === playerId)) return unknown('coverage_player_required');
   if (!boundary || !context.get || !context.observe) return unknown('physical_coverage_unavailable');
   const { from, until } = requestedBounds(window);
   if (!integer(from) || !integer(until) || from > until) return unknown('coverage_window_invalid');

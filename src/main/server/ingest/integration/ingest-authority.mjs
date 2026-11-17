@@ -32,7 +32,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   if (!account?.id || !account?.name) return { webState: { state: 'unpaired' }, classification: 'unknown' };
   const candidates = Object.values(rooms).filter(room => room && room.meta?.phase !== 'finished'
       && (!account.feeder || room.id === account.feeder.roomId))
-    .map(room => ({ room, player: room.players?.find(player => matches(player, account)) }))
+    .map(room => ({ room, player: room.roster.players?.find(player => matches(player, account)) }))
     .filter(item => item.player);
   if (candidates.length !== 1) {
     return { webState: { state: candidates.length > 1 ? 'ambiguous_room' : 'paired_idle' }, classification: 'unknown',
@@ -44,13 +44,13 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   const rawPlayerId = perspective && typeof perspective === 'object' ? perspective.playerId : perspective;
   const perspectiveTag = perspective && typeof perspective === 'object' ? perspective.fullBattleTag : null;
   const perspectivePlayer = perspectiveTag
-    ? room.players?.find(item => activeSeat(item) && item.name === perspectiveTag)
+    ? room.roster.players?.find(item => activeSeat(item) && item.name === perspectiveTag)
     : capture.context?.localRole === 'player' && rawPlayerId === capture.context?.localPlayerId ? player : null;
   const bindings = capture.captureId && rawPlayerId != null && perspectivePlayer
     ? { [capture.captureId]: { [rawPlayerId]: perspectivePlayer.id } } : {};
   const context = {
     roomId, roomRound: room.meta?.gameNumber ?? 0, gameUuid: capture.context?.gameUuid ?? null,
-    players: (room.players ?? []).filter(activeSeat).map(item => ({
+    players: (room.roster.players ?? []).filter(activeSeat).map(item => ({
       id: item.id, seat: item.seat, name: item.name,
       fullBattleTag: /^.+#[0-9]{4,10}$/.test(item.name ?? '') ? item.name : null,
       accountId: item.id === player.id ? account.id : item.accountId ?? null,
@@ -67,7 +67,7 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   // Unknown/conflicting terminals or incomplete placements still need evidence;
   // a later judge correction automatically permits uploads again.
   const terminal = room.current?.ruleProjection?.terminal, rankings = room.current?.rankings;
-  const seatedIds = (room.players ?? []).filter(activeSeat).map(item => item.id);
+  const seatedIds = (room.roster.players ?? []).filter(activeSeat).map(item => item.id);
   const finished = terminal?.state === 'known' && Number.isInteger(terminal.value) && terminal.value > 0
     && seatedIds.length === 8 && new Set(seatedIds).size === 8 && rankings?.length === seatedIds.length
     && new Set(rankings).size === seatedIds.length && rankings.every(id => seatedIds.includes(id));

@@ -53,7 +53,7 @@ export class RoomEngine {
   isJudge(room, actor) { return actor?.role === 'judge' && (room.roster?.judges ?? []).some(judge => judge.name === actor.name); }
   judge(room, actor) { if (!this.isJudge(room, actor)) reject('只有本房间裁判可以执行此操作', 403); }
   ownedPlayer(room, actor) {
-    const player = room.players.find(item => item.sessionToken === actor?.token && activePlayer(item));
+    const player = room.roster.players.find(item => item.sessionToken === actor?.token && activePlayer(item));
     if (actor?.role !== 'player' || !player) reject('请先以选手身份加入本房间', 403);
     return structuredClone(player);
   }

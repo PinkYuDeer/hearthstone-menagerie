@@ -27,7 +27,7 @@ export function terminal(room, key = {}) {
   if (explicit) return explicit;
   const rankings = placementValues(room);
   const second = rankings[1];
-  if (second == null || !(room.players ?? []).some(player => player.id === second)) return unknown('physical_terminal_missing');
+  if (second == null || !(room.roster.players ?? []).some(player => player.id === second)) return unknown('physical_terminal_missing');
   if (rankings.filter(id => id === second).length !== 1) return conflict('duplicate_physical_runner_up');
   return readManualFact(room, eliminationFact, { playerId: second }) ?? physicalElimination(room, { playerId: second });
 }
@@ -45,7 +45,7 @@ const terminalFact = defineFact({
     if ((key.kind ?? 'rules') !== 'rules') return terminal(room, key);
     // Base fact queries are physical. A pipeline-local blast terminal is applied
     // through withProjection, never recovered from a persisted public ranking.
-    const outcomes = (room.players ?? []).map(player => ({ playerId: player.id,
+    const outcomes = (room.roster.players ?? []).map(player => ({ playerId: player.id,
       outcome: context.get('placement.final', { playerId: player.id }) }));
     const second = outcomes.filter(row => row.outcome.state === 'known' && row.outcome.value === 2);
     if (second.length > 1) return conflict('duplicate_physical_runner_up');

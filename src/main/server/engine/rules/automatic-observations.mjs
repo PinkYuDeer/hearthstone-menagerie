@@ -92,7 +92,7 @@ function queryBoundary(room, boundary) {
       || snapshot.contextRevision !== admission.contextRevision
       || stable(snapshot.sourceWatermarks) !== stable(admission.sourceWatermarks))
       return { pool: null, diagnostics: ['canonical_snapshot_admission_mismatch'] };
-    const observedRoom = { ...room, players: admission.players };
+    const observedRoom = { ...room, roster: { ...room.roster, players: admission.players } };
     pool = extractAutomaticFactPool(observedRoom, snapshot, { getVerifiedCardCatalog: boundary.getVerifiedCardCatalog });
   } else if (snapshots.length) return { pool: null, diagnostics: ['canonical_snapshot_admission_missing'] };
   const measurements = boundary.sourceInputs.filter(input => input.kind === 'physical-measurement');

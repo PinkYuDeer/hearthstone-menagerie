@@ -32,7 +32,7 @@ function combinations(values, count, uniqueItems) {
 }
 
 function targetValues(ctx, allowSelf) {
-  const players = (ctx.room?.players ?? []).map(player => player.id);
+  const players = (ctx.room?.roster?.players ?? []).map(player => player.id);
   const ids = unique([...(ctx.others ?? []), ...players]).filter(id => players.includes(id)
     && (allowSelf || id !== ctx.source?.playerId));
   return ordered(ids, ctx);

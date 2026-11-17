@@ -4,7 +4,7 @@ import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/engine/rules/adapters/coverage-records.mjs';
 
 function endpoint(room, facts, request) {
-  const ids = (room.players ?? []).map(row => row.id);
+  const ids = (room.roster.players ?? []).map(row => row.id);
   const ranks = ids.map(playerId => ({ playerId, outcome: facts.get('placement.final', { playerId }) }));
   const complete = ids.length === 8 && ranks.every(row => row.outcome.state === 'known')
     && new Set(ranks.map(row => row.outcome.value)).size === ids.length;

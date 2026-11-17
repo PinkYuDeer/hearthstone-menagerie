@@ -7,7 +7,7 @@ import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
  * adds the authenticated actor and current revision before an ordinary command. */
 export function demoBoardPlan(room, judgeToken, requestId = null,
   { mode = null, choose = items => items[0], shuffle = items => [...items] } = {}) {
-  if (!['playing', 'postgame'].includes(room.meta?.phase) || room.players.length !== 8) return null;
+  if (!['playing', 'postgame'].includes(room.meta?.phase) || room.roster.players.length !== 8) return null;
   for (const request of declarationUses(room)) {
     if (requestId && request.id !== requestId || declarationReview(room, request)?.status !== 'approved'
         || declarationIsWithdrawn(request) || request.kind === 'copy') continue;

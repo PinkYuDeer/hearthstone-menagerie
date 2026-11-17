@@ -30,8 +30,8 @@ export function derive(ruleSet, room, options = {}) {
 
 /** @param {DeclarationRoom} room @param {{ mechanical?: boolean }} [options] */
 export function deriveScores(ruleSet, room, options = {}) {
-  if (room?.meta?.phase === 'lobby' && Array.isArray(room.players) && room.players.length < 8) {
-    const ids = room.players.map(player => player?.id);
+  if (room?.meta?.phase === 'lobby' && Array.isArray(room.roster.players) && room.roster.players.length < 8) {
+    const ids = room.roster.players.map(player => player?.id);
     if (ids.some(id => !(typeof id === 'string' && id || typeof id === 'number' && Number.isFinite(id)))
         || new Set(ids).size !== ids.length) throw new TypeError('Lobby players must have unique identities');
     if (!Array.isArray(room.meta?.baseScores) || room.meta.baseScores.length !== 8 || room.meta.baseScores.some(score => !Number.isFinite(score)))

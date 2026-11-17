@@ -47,7 +47,7 @@ export function canAdvance(room, derivation, from, to, payload = {}) {
   if (normalize(room.meta?.phase) !== from || !transitions.includes(edge)) return result([blocker('phase', 'phase')]);
   if (edge === 'settlement->postgame') return result([]);
   const open = openObligations(derivation.obligationState ?? {});
-  const ids = (room.players ?? []).map(row => row.id);
+  const ids = (room.roster.players ?? []).map(row => row.id);
   if (to === 'pregame' && (ids.length !== 8 || new Set(ids).size !== 8
     || ids.some(id => draftPick(room, id) == null))) blockers.push(blocker('invariant', 'roster'));
   if (to === 'playing' && !room.roster?.god?.automatic
@@ -165,7 +165,7 @@ const rosterLocked = room => (room.games?.length ?? 0) > 0
  * locks its eight-player roster. Replaces tournament.requireFullSeats. */
 /** @param {DraftRoom} room */
 export function canDraft(room) {
-  const players = room.players ?? [];
+  const players = room.roster.players ?? [];
   if (rosterLocked(room) && players.length === 8) return result([]);
   if (players.length !== 8 || !players.every(activePlayer) || new Set(players.map(player => player.seat)).size !== 8)
     return result([blocker('invariant', 'roster')]);

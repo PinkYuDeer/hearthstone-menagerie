@@ -175,7 +175,7 @@ export default defineAnimal({
       if (ctx.purpose === 'passive-report') {
         if (factRecordRows(room, 'damageClaims').map(factInput).some(report => report.playerId === source.playerId)) return null;
         return [{ actor: 'owner', payload: { type: 'report_skunk_damage', playerId: source.playerId,
-          entries: [{ killerId: choose(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+          entries: [{ killerId: choose(room.roster.players.filter(player => player.id !== source.playerId).map(player => player.id)),
             gameRound: 7, damage: 12 }] } }];
       }
       return null;

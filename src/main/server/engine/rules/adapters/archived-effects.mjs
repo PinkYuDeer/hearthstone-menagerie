@@ -131,7 +131,7 @@ export function runtimeSkillEffect(room, request, resolvedTarget = null, options
   if (request.kind === 'copy' || !definition.execution || definition.interactions.reflection !== 'constraint') return base;
   const state = godSkillEffectState(room, request, options), fromRound = godStartRound(room, request);
   let effectRound = resolvedTarget?.effectRound ?? records.effectRound?.(room, request, { fromRound, data, candidates: [], godStartRound }) ?? fromRound;
-  const players = new Map((room.players ?? []).map(player => [player.id, player]));
+  const players = new Map((room.roster.players ?? []).map(player => [player.id, player]));
   const name = id => players.get(id)?.name || `选手 ${players.get(id)?.number ?? id}`;
   const prepared = resolvedTarget ? null : records.prepareEffect?.(room, request, { ...recordContext(options), base, state, fromRound, sourceId,
     originalTargetId, effectRound, players, name, roleId,

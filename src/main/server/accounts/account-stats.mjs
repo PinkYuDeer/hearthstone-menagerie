@@ -11,7 +11,7 @@ const average = (total, count) => count ? Math.round(total / count * 100) / 100 
 const normalizedName = value => typeof value === 'string' ? value.trim().normalize('NFC') : '';
 const allRoomPlayers = room => {
   const players = new Map();
-  for (const player of [...(room?.players ?? []), ...(room?.roster?.formerPlayers ?? [])]) {
+  for (const player of [...(room?.roster?.players ?? []), ...(room?.roster?.formerPlayers ?? [])]) {
     if (player?.id && !players.has(player.id)) players.set(player.id, player);
   }
   return [...players.values()];
@@ -63,7 +63,7 @@ function detailFor(room, round, result, god = false) {
 }
 
 function standingsFor(room, rounds) {
-  const participants = [...(room.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
+  const participants = [...(room.roster.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   const stats = new Map(participants.map(({ id }) => [id, { total: 0, highest: null, scores: Array(rounds.length).fill(null) }]));
   for (const [index, round] of rounds.entries()) {
     for (const result of [...round.results, ...(round.godResult ? [round.godResult] : [])]) {

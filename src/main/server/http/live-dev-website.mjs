@@ -27,7 +27,7 @@ export function websiteRecordsForDev(room, governance = []) {
     const status = snapshot.confirmed ? 'confirmed' : 'current';
     add('rounds', 'site_game', `round:${n}`, { rulesVersion: snapshot.records.draft.rulesVersion ?? null,
       phase: snapshot.confirmed ? 'settled' : room.meta?.phase, confirmedAt: snapshot.confirmedAt ?? null }, n, status);
-    for (const player of room.players ?? []) add('identity', 'animal_assignment', `player:${n}:${player.id}`, {
+    for (const player of room.roster.players ?? []) add('identity', 'animal_assignment', `player:${n}:${player.id}`, {
       playerId: player.id, name: player.name, seat: player.seat, animalKey: snapshot.records.draft.picks?.[player.id] ?? null,
       bans: snapshot.records.draft.bans?.[player.id] ?? null,
       binding: !snapshot.confirmed ? Object.values(room.meta?.testMode?.live?.automation?.participants ?? {}).find(p => p.roomPlayerId === player.id) ?? null : null,

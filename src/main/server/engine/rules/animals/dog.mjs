@@ -171,7 +171,7 @@ export default defineAnimal({
         const gameRound = Math.max(6, earliest == null ? 6 : earliest - 1);
         if (helpers.endedRound != null && gameRound > helpers.endedRound) return null;
         return [{ actor: 'owner', payload: { type: 'record_skill_battle', playerId: source.playerId,
-          opponentId: choose(room.players.filter(player => player.id !== source.playerId).map(player => player.id)),
+          opponentId: choose(room.roster.players.filter(player => player.id !== source.playerId).map(player => player.id)),
           gameRound, killable: true, survived: true, hasIceBlock: false } }];
       }
       return null;

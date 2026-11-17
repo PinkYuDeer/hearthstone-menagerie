@@ -14,7 +14,7 @@ const pending = (state, reason) => ({ kind: 'god.binding', label: '首局共生�
 
 function completeBoard(room, board) {
   if (board?.state !== 'known') return null;
-  const rows = board.value?.players, ids = (room.players ?? []).map(({ id }) => id);
+  const rows = board.value?.players, ids = (room.roster.players ?? []).map(({ id }) => id);
   if (!Array.isArray(rows) || ids.length !== 8 || rows.length !== 8
     || new Set(rows.map(row => row.playerId)).size !== 8 || new Set(rows.map(row => row.place)).size !== 8
     || rows.some(row => !ids.includes(row.playerId) || !integer(row.place, 1, 8)

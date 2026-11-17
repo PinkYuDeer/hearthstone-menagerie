@@ -14,7 +14,7 @@ export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)
   // deriveScores also exposes projected puffer casualties. Those are rule
   // conclusions, not evidence that somebody physically died before entry.
   const physical = facts.withProjection({ eliminations: [], placements: [], terminal: null });
-  return (room.players ?? []).filter(({ id }) => {
+  return (room.roster.players ?? []).filter(({ id }) => {
     const death = physical.get('eliminationRound', { playerId: id });
     if (death.state !== 'known') return saved.has(id);
     // An unowned persisted scalar is not evidence of a later correction.

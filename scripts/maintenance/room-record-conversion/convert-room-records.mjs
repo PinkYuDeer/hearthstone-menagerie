@@ -123,7 +123,7 @@ export function convertRoomRecords(input, { sourceView, label = 'room', converte
     changes.meta = (changes.meta ?? 0) + 1;
   }
   for (const [from, path] of [
-    ['judgeName', ['creator', 'name']], ['judgeSessionToken', ['creator', 'sessionToken']], ['hostPlayerName', ['hostName']],
+    ['players', ['players']], ['judgeName', ['creator', 'name']], ['judgeSessionToken', ['creator', 'sessionToken']], ['hostPlayerName', ['hostName']],
     ['formerPlayers', ['formerPlayers']], ['seatHistory', ['seatHistory']], ['judges', ['judges']],
     ['offlineDepartures', ['offlineDepartures']], ['lastMembershipChange', ['lastMembershipChange']],
   ]) if (own(room, from)) {

@@ -75,6 +75,8 @@ export interface RosterMembershipChange { type: MembershipChangeKind; playerId: 
 export interface RosterJudge { id: string; name?: string; joinedAt?: string }
 export interface RosterGod { id: string; name?: string | null; automatic?: boolean }
 export interface RoomRoster {
+  /** Seated players; entries are still read as loose objects (precise typing waits for the stage 04 public room). */
+  players: any[];
   god?: RosterGod | null;
   creator?: RoomCreator; hostName?: string; formerPlayers?: RosterPlayerSnapshot[]; seatHistory?: Record<string, RosterSeatHistory>;
   offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange; judges?: RosterJudge[];
@@ -82,7 +84,7 @@ export interface RoomRoster {
 export interface DraftRoom {
   id: string;
   meta: RoomMeta;
-  roster?: RoomRoster;
+  roster: RoomRoster;
   observationInputs?: ObservationInputs;
   games: DraftRound[];
   current: { records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: InitializedDecisionRecords;
@@ -112,17 +114,16 @@ export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];
 };
 type PendingCurrentPath = `current.${Exclude<keyof DraftRoom['current'], 'records' | 'god'> & string}`;
-type PendingRootPath = 'players';
 export type DeclarationLeafPatch = {
   'current.records.declarations.uses'?: DeclarationRecords['uses'];
   'current.records.declarations.diceRolls'?: DeclarationRecords['diceRolls'];
 };
-export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath | PendingRootPath, unknown>>
+export type DraftRecordPatch = DraftLeafPatch & DeclarationLeafPatch & FactLeafPatch & DecisionLeafPatch & ReceiptLeafPatch & ObservationLeafPatch & Partial<Record<PendingCurrentPath, unknown>>
   & { 'meta.gameNumber'?: RoomMeta['gameNumber']; 'meta.plannedGames'?: RoomMeta['plannedGames']; 'meta.baseScores'?: RoomMeta['baseScores'];
     'meta.title'?: RoomMeta['title']; 'meta.joinCode'?: RoomMeta['joinCode']; 'meta.createdAt'?: RoomMeta['createdAt'];
     'meta.discardedAttempts'?: RoomMeta['discardedAttempts'];
     'meta.settings'?: RoomMeta['settings']; 'meta.testMode'?: RoomMeta['testMode']; 'meta.testRoom'?: RoomMeta['testRoom'];
-    'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
+    'roster.players'?: RoomRoster['players']; 'roster.creator'?: RoomRoster['creator']; 'roster.hostName'?: RoomRoster['hostName'];
     'roster.formerPlayers'?: RoomRoster['formerPlayers']; 'roster.seatHistory'?: RoomRoster['seatHistory'];
     'roster.offlineDepartures'?: RoomRoster['offlineDepartures']; 'roster.lastMembershipChange'?: RoomRoster['lastMembershipChange'];
     'roster.judges'?: RoomRoster['judges']; 'roster.god'?: RoomRoster['god'];

@@ -211,7 +211,7 @@ export default defineAnimal({
       const gameRound = existing?.gameRound ?? Math.max(10, start, helpers.latestBoardRound());
       if (gameRound < start || helpers.deathRoundOf(killerId) != null
         && helpers.deathRoundOf(killerId) < gameRound) return null;
-      const alivePlayerIds = existing?.alivePlayerIds ?? room.players.filter(player => player.id !== victimId
+      const alivePlayerIds = existing?.alivePlayerIds ?? room.roster.players.filter(player => player.id !== victimId
         && !lethal.some(event => event.victimId === player.id && event.gameRound <= gameRound)
         && (helpers.deathRoundOf(player.id) == null || helpers.deathRoundOf(player.id) > gameRound))
         .map(player => player.id);

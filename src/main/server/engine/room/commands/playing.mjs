@@ -15,13 +15,13 @@ function exact(payload, fields) {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...fields].includes(key))) fail('登记包含无效字段');
 }
 function participant(room, id) {
-  const person = room.players.find(player => player.id === id);
+  const person = room.roster.players.find(player => player.id === id);
   if (!person) fail('该选手不在本房间');
   return person;
 }
 function registrar(room, ctx) {
   if (ctx.actor.role === 'judge') return;
-  if (ctx.actor.role !== 'player' || !room.players.some(player => player.id === ctx.actor.playerId)) fail('请先以选手身份加入本房间', 403);
+  if (ctx.actor.role !== 'player' || !room.roster.players.some(player => player.id === ctx.actor.playerId)) fail('请先以选手身份加入本房间', 403);
   if (room.meta?.phase !== 'playing') fail('对局后更正须由本房间裁判登记', 403);
 }
 /** @param {DraftRoom} room */
@@ -74,7 +74,7 @@ function physicalPatch(room, payload, ctx, patch) {
         ownership.slots[index + 1] = { authority: 'human', value, at: ctx.at,
           actor: { role: ctx.actor.role, id: ctx.actor.id } };
     });
-    for (const person of room.players) {
+    for (const person of room.roster.players) {
       const oldRank = before.indexOf(person.id) + 1, newRank = after.indexOf(person.id) + 1;
       if (oldRank !== newRank || payload.type === 'rank' && person.id === payload.playerId)
         write('placements', person.id, newRank || null);
@@ -82,7 +82,7 @@ function physicalPatch(room, payload, ctx, patch) {
   }
   if (patch['current.records.facts.eliminationRounds']) {
     const before = room.current.records.facts.eliminationRounds ?? {}, after = patch['current.records.facts.eliminationRounds'];
-    for (const person of room.players) if (before[person.id] !== after[person.id]
+    for (const person of room.roster.players) if (before[person.id] !== after[person.id]
         || person.id === payload.playerId && ['set_elimination_round', 'undo_elimination'].includes(payload.type))
       write('eliminations', person.id, after[person.id] ?? null);
   }
@@ -169,7 +169,7 @@ const commands = [
     write(room, payload, ctx) {
       const rankings = payload.rankings ?? (payload.playerId == null ? payload.alivePlayerIds : undefined);
       const actual = room.current.ruleProjection?.physicalEliminations ?? [];
-      const alivePlayerIds = payload.alivePlayerIds ?? room.players.filter(player => {
+      const alivePlayerIds = payload.alivePlayerIds ?? room.roster.players.filter(player => {
         const death = actual.find(row => row.playerId === player.id)?.outcome;
         return death?.state !== 'known' || death.value >= payload.gameRound;
       }).map(player => player.id);

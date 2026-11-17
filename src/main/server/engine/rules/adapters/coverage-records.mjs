@@ -106,7 +106,7 @@ export function coverageFingerprint(room, dependencies) {
   return coverageHash({ dependencies, scope: coverageScope(room), picks: current.records?.draft?.picks,
     declarations: rows(declarations.map(row => ({ ...domain(row), createdAt: row.createdAt }))),
     god: { borrowedAnimalKey: current.records?.draft?.godAnimalKey ?? null, manualBinding: decisionRecords(room)?.godBinding ?? null },
-    roster: rows((room.players ?? []).map(row => ({ id: row.id }))), physicalRankings: placementValues(room),
+    roster: rows((room.roster.players ?? []).map(row => ({ id: row.id }))), physicalRankings: placementValues(room),
     eliminationRounds: eliminationValues(room), ruleFacts: factRows(facts?.entries),
     settlement: domain(settlement),
     ingestFactPool: pool ? { scope: pool.scope, facts: factRows(pool.facts) } : undefined,

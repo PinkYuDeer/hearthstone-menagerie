@@ -159,7 +159,7 @@ export default defineAnimal({
         && reference?.playerId === source.playerId && reference.actorType !== 'god' && review?.status === 'approved'
         && collaboration) {
         const affected = new Set(room.current.ruleProjection?.executionStates?.[request.id]?.targetIds ?? []);
-        recipientId = helpers.numbered(room.players).find(player => player.id !== reference.playerId
+        recipientId = helpers.numbered(room.roster.players).find(player => player.id !== reference.playerId
           && collaboration.playerIds.includes(player.id) && affected.has(player.id)
           && !collaboration.acknowledgedPlayerIds?.includes(player.id) && helpers.botToken(player.id))?.id ?? null;
       }

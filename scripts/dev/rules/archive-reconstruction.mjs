@@ -37,8 +37,8 @@ function validScope(scope, fields) {
 function archivedPlayers(sourceRoom, game) {
   if (!fullIds(game.rankings) || !Array.isArray(game.results) || !fullIds(game.results.map(row => row?.playerId))
     || !fullRanks(game.results) || game.results.some(row => !game.rankings.includes(row.playerId))) invalid(['rankings/results']);
-  if (!Array.isArray(sourceRoom.players) || !Array.isArray(sourceRoom.roster?.formerPlayers ?? [])) invalid(['players/formerPlayers']);
-  const candidates = [...sourceRoom.players, ...(sourceRoom.roster?.formerPlayers ?? [])];
+  if (!Array.isArray(sourceRoom.roster.players) || !Array.isArray(sourceRoom.roster?.formerPlayers ?? [])) invalid(['players/formerPlayers']);
+  const candidates = [...sourceRoom.roster.players, ...(sourceRoom.roster?.formerPlayers ?? [])];
   if (candidates.some(player => !identity(player?.id)) || new Set(candidates.map(player => player.id)).size !== candidates.length)
     invalid(['players.id']);
   const players = game.rankings.map(playerId => candidates.find(player => player.id === playerId));
@@ -152,7 +152,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
   }).map(([label]) => label);
   if (!Number.isSafeInteger(game.number) || game.number < 1) absent.push('number');
   const baseScores = sourceRoom.meta?.baseScores;
-  if (!Array.isArray(sourceRoom.players) || !Array.isArray(baseScores)) absent.push('players/baseScores');
+  if (!Array.isArray(sourceRoom.roster.players) || !Array.isArray(baseScores)) absent.push('players/baseScores');
   if (absent.length) missing(absent);
   const shapeIssues = archivedResultShapeIssues(game.results);
   if (shapeIssues.length) throw new ArchivedInputError('invalid-archived-input', shapeIssues.map(issue => issue.field), shapeIssues);
@@ -181,8 +181,7 @@ export function reconstructArchivedGame(sourceRoom, index) {
   decisions.scoreNotes = {};
   const room = { id: sourceRoom.id,
     meta: { ...clone(sourceRoom.meta ?? {}), settings: clone(game.settings ?? {}), gameNumber: game.number, phase: 'settlement' },
-    players: clone(players),
-    roster: { god: archivedGod(game) },
+    roster: { players: clone(players), god: archivedGod(game) },
     games: sourceRoom.games.slice(0, index).map(cloneObservationRoom), current };
   if (Object.hasOwn(game, 'observationInputs')) Object.defineProperty(room, 'observationInputs',
     { value: game.observationInputs, enumerable: false });
@@ -199,7 +198,7 @@ function derivationIssue(input, derivation) {
   if (diagnostics.length || !settlement || !['ready', 'blocked'].includes(settlement.state)) return { category: 'blocked-archived-derivation', ...details };
   if (needs.length || terminal?.state !== 'known') return { category: 'missing-archived-evidence', ...details };
   if (settlement.state !== 'ready') return { category: 'blocked-archived-derivation', ...details };
-  const ids = input.players.map(player => player.id);
+  const ids = input.roster.players.map(player => player.id);
   if (!Array.isArray(results) || !fullIds(results.map(row => row?.playerId)) || !fullRanks(results)
     || results.some(row => !ids.includes(row.playerId))) return { category: 'invalid-derived-results', ...details };
   return null;

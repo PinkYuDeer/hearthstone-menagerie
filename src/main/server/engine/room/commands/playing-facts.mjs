@@ -38,11 +38,11 @@ function request(room, id, commandType) {
 /** @param {DraftRoom} room */
 function subject(room, use) {
   const id = use.actorType === 'god' ? room.current.god?.boundPlayerId : use.playerId;
-  if (id == null || !room.players.some(player => player.id === id)) fail('请先完成技能实际主体绑定', 409);
+  if (id == null || !room.roster.players.some(player => player.id === id)) fail('请先完成技能实际主体绑定', 409);
   return id;
 }
 /** @param {DraftRoom} room */
-function player(room, id) { if (!room.players.some(player => player.id === id)) fail('选手不存在'); return id; }
+function player(room, id) { if (!room.roster.players.some(player => player.id === id)) fail('选手不存在'); return id; }
 function effectRound(use) {
   const value = use.payload.effectiveRound ?? use.payload.gameRound + 1;
   if (!integer(value)) fail('声明生效回合无效', 409); return value;

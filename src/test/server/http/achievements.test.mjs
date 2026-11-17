@@ -1,3 +1,4 @@
+import { buildRoom } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -132,7 +133,7 @@ test('成就装配：结算回调不另开事务，沿用persistExtra调用方�
   const achievements = f.create({ accounts, accountHistory: () => { reads++; return { rooms: {} }; } });
   f.db.exec('BEGIN IMMEDIATE');
   try {
-    achievements.grantRoomAchievements({ id: 'orchestration-only', games: [] });
+    achievements.grantRoomAchievements(buildRoom({ id: 'orchestration-only' }));
     assert.equal(f.db.isTransaction, true);
     assert.deepEqual(calls.slice(0, 2), ['gameplay', 'god']);
     assert.deepEqual(new Set(calls.slice(2)), new Set([f.account.id, second.id]));

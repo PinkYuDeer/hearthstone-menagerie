@@ -13,7 +13,7 @@ const immutableData = value => !value || typeof value !== 'object' || Object.isF
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     return Object.hasOwn(descriptor, 'value') && immutableData(descriptor.value);
   });
-const rosterDigest = room => contentHash((room.players ?? [])
+const rosterDigest = room => contentHash((room.roster.players ?? [])
   .filter(player => !['left', 'retired'].includes(player.membership) && Number.isInteger(player.seat)
     && player.seat >= 1 && player.seat <= 8)
   .map(player => ({ playerId: player.id, name: typeof player.name === 'string' ? player.name.normalize('NFC') : null }))

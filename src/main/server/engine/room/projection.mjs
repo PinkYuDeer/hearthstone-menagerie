@@ -42,7 +42,7 @@ function godRow(room, results) {
 export function settlementWriteback(room, derivation) {
   const settlement = derivation?.settlement;
   if (!settlement || !Array.isArray(settlement.preview)) throw new TypeError('Settlement derivation required');
-  const ids = new Set((room?.players ?? []).map(row => row.id));
+  const ids = new Set((room?.roster?.players ?? []).map(row => row.id));
   const skillResults = settlement.preview.map(row => {
     if (!ids.has(row.playerId)) throw new TypeError('Settlement result player missing from room');
     return immutable({ playerId: row.playerId, rank: row.rank, baseScore: finite(row.baseScore, 'baseScore'),
@@ -67,7 +67,7 @@ export function assertProjectionPatch(patch) {
 }
 const plainOutcome = outcome => ({ state: outcome.state, value: outcome.value, reason: outcome.reason ?? null });
 export function cumulativeTotals(room) {
-  const people = [...(room.players ?? []), ...(room.roster?.formerPlayers ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
+  const people = [...(room.roster.players ?? []), ...(room.roster?.formerPlayers ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   return Object.fromEntries(people.map(person => {
     const lineage = new Set([person.id, ...(person.lineageIds ?? [])]);
     let total = 0;
@@ -95,7 +95,7 @@ export function projectFinishedRoom(room) {
 }
 function draftProjection(room, totals) {
   const stats = standingStats({ ...room, totals });
-  const order = room.meta?.gameNumber > 1 ? [...room.players].sort((left, right) =>
+  const order = room.meta?.gameNumber > 1 ? [...room.roster.players].sort((left, right) =>
     compareStanding(stats[left.id], stats[right.id]) || (left.number ?? left.seat ?? 0) - (right.number ?? right.seat ?? 0))
     .map(player => player.id) : [];
   const banOrder = order.slice(0, 3);
@@ -154,7 +154,7 @@ function postgameChecks(room, derivation) {
   });
 }
 export function projectRoom(room, derivation) {
-  const rankings = Array(room.players.length).fill(null);
+  const rankings = Array(room.roster.players.length).fill(null);
   for (const row of derivation.placements) if (row.outcome.state === 'known') rankings[row.outcome.value - 1] = row.playerId;
   // The adapter's binding came from this derivation's record-only input; it is
   // never taken from the room's previous public God projection.
@@ -163,7 +163,7 @@ export function projectRoom(room, derivation) {
     boundPlayerId: binding?.boundPlayerId ?? null } } };
   const written = settlementWriteback(godRoom, derivation);
   const prepared = { ...derivation, obligationState: derivation.obligationState };
-  const incompleteLobby = room.meta?.phase === 'lobby' && room.players.length < 8;
+  const incompleteLobby = room.meta?.phase === 'lobby' && room.roster.players.length < 8;
   const pre = { ...projectPreparation(godRoom, prepared, 'pre', { isJudge: true }),
     ...(incompleteLobby ? { ready: false } : {}) };
   const post = { ...projectPreparation(godRoom, prepared, 'post', { isJudge: true }),
@@ -219,7 +219,7 @@ export function projectRoom(room, derivation) {
       god: { boundPlayerId: binding?.boundPlayerId ?? null, boundAtGameRound: binding?.boundAtGameRound ?? null,
         bindingSource: binding?.bindingSource ?? null, alivePlayerIds: binding?.alivePlayerIds ?? null,
         rankingsAtBinding: binding?.rankingsAtBinding ?? null, pendingEvidence: roomStates.god.pendingEvidence },
-      physicalEliminations: room.players.map(player => ({ playerId: player.id, outcome: plainOutcome(
+      physicalEliminations: room.roster.players.map(player => ({ playerId: player.id, outcome: plainOutcome(
         derivation.facts.withProjection({ eliminations: [], placements: [], terminal: null }).get('eliminationRound', { playerId: player.id })) })),
       refreshRestrictions: refreshRestrictions(room, derivation, notices),
       obligations: derivation.obligationState } };

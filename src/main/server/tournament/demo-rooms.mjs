@@ -29,7 +29,7 @@ const PLAYER_ACTIONS = new Set(['move_seat', 'rename', 'leave',
 function viewerOf(engine, room, actor) {
   const isJudge = !!actor && engine.isJudge(room, actor);
   const player = actor?.role === 'player'
-    ? (room.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
+    ? (room.roster.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
       && Number.isInteger(item.seat) && item.seat >= 1 && item.seat <= 8) : null;
   return { isJudge, playerId: player?.id ?? null, token: actor?.token ?? null };
 }
@@ -140,7 +140,7 @@ export class DemoRooms {
       // The visitor keeps number one while the real refresh changes their
       // animal. Introductions do not take over that player's seat.
       const openingPlayer = room.meta?.gameNumber === 1 && ['draw', 'pregame'].includes(room.meta?.phase)
-        ? room.players.find(player => player.number === 1)?.id : null;
+        ? room.roster.players.find(player => player.number === 1)?.id : null;
       if (openingPlayer) entry.openingPlayerId ??= openingPlayer;
       // Round two practices the eighth-place draft and the first/fifth-place
       // shared picks. Round three returns to the visitor's original seat.
@@ -151,7 +151,7 @@ export class DemoRooms {
       const candidate = fixedPlayer || (automation?.manual && practice ? guide.playerId
         : automation?.manual && automation.kind === 'bot' ? automation.playerId : null);
       if (candidate && entry.controller.botToken(room, candidate)) entry.viewerPlayerId = candidate;
-      if (!entry.viewerPlayerId) entry.viewerPlayerId = [...room.players].sort((a, b) => (a.number ?? a.seat) - (b.number ?? b.seat))[0]?.id ?? null;
+      if (!entry.viewerPlayerId) entry.viewerPlayerId = [...room.roster.players].sort((a, b) => (a.number ?? a.seat) - (b.number ?? b.seat))[0]?.id ?? null;
     }
     if (observer) entry.viewerPlayerId = observer.view === 'judge' ? null : observer.view;
     const actor = observer ? entry.mode === 'auto' ? entry.observerSession : entry.engine.findSession(entry.observer.actorToken())
@@ -203,7 +203,7 @@ export class DemoRooms {
     const room = entry.engine.storedRoom(entry.roomId);
     try {
       if (!entry.paused && room.meta?.phase === 'draw' && room.meta?.gameNumber === 1
-          && room.players.every(player => Date.parse(entry.engine.animalRefreshAvailability(room, player.id).opensAt) <= entry.engine.animalRefreshNow())) {
+          && room.roster.players.every(player => Date.parse(entry.engine.animalRefreshAvailability(room, player.id).opensAt) <= entry.engine.animalRefreshNow())) {
         // Bots use the ordinary readiness action. The visitor's seat remains
         // manual, including after polling, reconnecting or canceling readiness.
         for (let count = 0; count < 8; count++) {
@@ -220,10 +220,10 @@ export class DemoRooms {
       if (entry.paused || entry.waiting || this.now() < entry.nextAt) return;
       if (entry.filling && room.meta?.phase === 'lobby') {
         entry.controller.fillSeat(entry.roomId, entry.session.token);
-        entry.filling = entry.engine.storedRoom(entry.roomId).players.length < 8;
+        entry.filling = entry.engine.storedRoom(entry.roomId).roster.players.length < 8;
         entry.lastAction = '随机选手入座';
         entry.message = entry.filling ? '选手陆续入座中' : '等待手动开始抽签';
-        entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(entry.roomId).players.length);
+        entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(entry.roomId).roster.players.length);
         if (!entry.filling) entry.guide.sync(entry.roomId, entry.session.token);
       } else if (room.meta?.phase !== 'lobby') {
         entry.filling = false;
@@ -339,7 +339,7 @@ export class DemoRooms {
       entry.paused = false;
       entry.error = '';
       entry.seatDelay = null;
-      entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(id).players.length);
+      entry.nextAt = this.now() + this.seatDelay(entry, entry.engine.storedRoom(id).roster.players.length);
     } else if (payload.type === 'demo_next') {
       if (entry.paused) throw new RoomError('请先继续演示', 409);
       const guide = entry.guide.sync(id, token);

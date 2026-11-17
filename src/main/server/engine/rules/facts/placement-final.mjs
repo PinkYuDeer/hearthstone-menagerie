@@ -91,7 +91,7 @@ function settlementGroups(room, snapshot, observations) {
     const witnesses = [...byPlayer.values()], timing = witnesses.length ? witnesses : rows;
     const group = { sourceId: first.sourceId, intervalId: first.intervalId, settlement, rows,
       firstSeq: Math.min(...timing.map(row => row.seq)), lastSeq: Math.max(...timing.map(row => row.seq)) };
-    group.valid = validSettlement(settlement, room.players.map(row => row.id))
+    group.valid = validSettlement(settlement, room.roster.players.map(row => row.id))
       && rows.every(row => row.eligible && row.settlementComplete && stable(row.raw.settlement) === stable(settlement)
         && row.gameRound >= settlement.observationRound
         && !(row.raw.eliminationRound == null || row.raw.settlement == null)
@@ -138,7 +138,7 @@ function revisedPlacements(room, snapshot, observations) {
     && group.settlement.players.some(member => member.playerId === row.key.playerId && member.previousRank === row.value.rank)));
   for (const group of groups) {
     const members = group.settlement?.players ?? [];
-    for (const member of members.filter(row => room.players.some(player => player.id === row.playerId))) {
+    for (const member of members.filter(row => room.roster.players.some(player => player.id === row.playerId))) {
       if (admitted.has(group) && [...admitted].some(later => connected(group, later)
         && later.settlement.players.some(row => row.playerId === member.playerId))) continue;
       const base = { sourceId: group.sourceId, intervalId: group.intervalId, seq: group.lastSeq, key: { playerId: member.playerId },
@@ -214,7 +214,7 @@ function placement(room, key) {
     if (physicalRankings.filter(id => id === playerId).length > 1) return conflict('duplicate_placement', 'physicalRankings');
     return known(rank, owner?.authority ?? 'physicalRankings');
   }
-  const ids = (room.players ?? []).map(player => player.id), out = physicalRankings.slice(1);
+  const ids = (room.roster.players ?? []).map(player => player.id), out = physicalRankings.slice(1);
   if (ids.length === 8 && new Set(ids).size === 8 && physicalRankings[0] == null
       && out.length === 7 && out.every(id => ids.includes(id)) && new Set(out).size === 7
       && ids.includes(playerId) && !out.includes(playerId)) return known(1, 'physicalRankings');

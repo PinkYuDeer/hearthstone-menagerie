@@ -32,7 +32,7 @@ function animal(room, key, catalog) {
 export function projectIngestCompanionContext({ rooms, account, resolution, catalog, resultsForRoom = () => [] }) {
   if (resolution?.webState?.state !== 'in_room' || !account?.id) return null;
   const room = rooms[resolution.webState.roomId];
-  const player = room?.players?.find(person => person.id === resolution.webState.playerId);
+  const player = room?.roster?.players?.find(person => person.id === resolution.webState.playerId);
   if (!room || room.meta?.phase === 'finished' || !owns(player, account)) return null;
   const ended = formalNativeRoundEnded(room.meta?.phase);
   const pick = room.current?.records.draft.picks?.[player.id];
@@ -73,7 +73,7 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
     const room = rooms()[roomId], players = new Map();
     if (!room || room.meta?.phase === 'finished') return [];
     for (const device of devices.values()) {
-      const person = room.players?.find(player => player.id === device.playerId);
+      const person = room.roster.players?.find(player => player.id === device.playerId);
       if (device.roomId !== roomId || !owns(person, device.account)) continue;
       const prior = players.get(person.id);
       players.set(person.id, { playerId: person.id, verified: true,
@@ -86,8 +86,8 @@ export function createIngestCompanionPresence({ rooms, now = Date.now, ttlMs = 2
     if (!room || room.meta?.phase === 'finished') return [];
     return [...devices.values()].filter(device => device.roomId === roomId && device.online && device[name]
       && device.roundNumber === room.meta?.gameNumber
-      && device.seat === room.players?.find(player => player.id === device.playerId)?.seat
-      && owns(room.players?.find(player => player.id === device.playerId), device.account))
+      && device.seat === room.roster.players?.find(player => player.id === device.playerId)?.seat
+      && owns(room.roster.players?.find(player => player.id === device.playerId), device.account))
       .map(device => ({ playerId: device.playerId, [name]: device[name] }))
       .sort((a, b) => a.playerId.localeCompare(b.playerId));
   }

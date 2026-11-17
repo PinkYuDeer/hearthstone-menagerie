@@ -167,11 +167,11 @@ function survival(room, key, context = {}) {
   const refs = uniqueRefs(outcomes.flatMap(row => row.refs));
   const unresolved = outcomes.find(row => row.state === 'conflict') ?? outcomes.find(row => row.state !== 'known');
   if (unresolved) return { ...unresolved, refs };
-  if (rows.some(row => !(room.players ?? []).some(player => player.id === factPlayerId(row))))
+  if (rows.some(row => !(room.roster.players ?? []).some(player => player.id === factPlayerId(row))))
     return { ...unknown('survival_subject_missing'), refs };
   if (rows.some(row => !Number.isSafeInteger(factGameRound(row))))
     return { ...unknown('survival_timing_missing'), refs };
-  if (rows.some(row => factInput(row).opponentId === factPlayerId(row) || !(room.players ?? []).some(player => player.id === factInput(row).opponentId)
+  if (rows.some(row => factInput(row).opponentId === factPlayerId(row) || !(room.roster.players ?? []).some(player => player.id === factInput(row).opponentId)
     || ![true, false, null, undefined].includes(factInput(row).killable) || typeof factInput(row).survived !== 'boolean'
     || ![true, false, null, undefined].includes(factInput(row).hasIceBlock)))
     return { ...conflict('survival_observation_invalid'), refs };

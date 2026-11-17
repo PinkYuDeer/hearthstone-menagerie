@@ -26,7 +26,7 @@ export function pendingOwnFormalInformation(requirements, playerId) {
 // Results are supplied by the engine's settlement calculation. This projection
 // never calculates animal scores or publishes the private inputs to those scores.
 export function formalNativeStandings(room, currentResults = []) {
-  const people = [...(room.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
+  const people = [...(room.roster.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
   const stats = standingStats(room);
   const provisional = room.meta?.phase === 'settlement' && !!room.current
     && !(room.games ?? []).some(round => round.number === room.meta?.gameNumber);

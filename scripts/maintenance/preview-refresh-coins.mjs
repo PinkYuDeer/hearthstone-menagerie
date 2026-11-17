@@ -39,7 +39,7 @@ action(judge, 'draw');
 room().current.records.draft.drawStartedAt = new Date(Date.now() - 15000).toISOString();
 room().current.animalRefreshOpensAt = new Date(Date.now() - 5000).toISOString();
 // A fixed preview pool makes the first refresh also exercise God's reset.
-room().current.records.draft.picks = Object.fromEntries(room().players.map((entry, index) => [entry.id, index + 2]));
+room().current.records.draft.picks = Object.fromEntries(room().roster.players.map((entry, index) => [entry.id, index + 2]));
 action(judge, 'choose_god_role', {animalKey: refreshPreviewGodAnimal});
 actors.slice(1).forEach(actor => action(actor, 'confirm_draw_animal', {
   expectedAnimalKey: room().current.records.draft.picks[engine.ownedPlayer(room(), actor).id],
@@ -54,7 +54,7 @@ const pickAction = (actor, type, payload = {}) => engine.action(pickId, actor.to
 });
 actors.forEach((actor, index) => pickAction(actor, 'join', {seat: index + 1}));
 pickAction(judge, 'draw');
-const pickIds = pickRoom().players.map(entry => entry.id);
+const pickIds = pickRoom().roster.players.map(entry => entry.id);
 const pickDraftRoom = pickRoom();
 pickDraftRoom.meta.gameNumber = 2;
 pickDraftRoom.meta.phase = 'ban';

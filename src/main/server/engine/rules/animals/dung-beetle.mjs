@@ -100,7 +100,7 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 // 登记与核对：记名投票只能本人投自己的选手票，裁判可代投上帝或前四并保留审计。
 function eligibleVoters(room) {
   const rankings = room.current?.rankings ?? [];
-  const ids = (room.players ?? []).map(player => player.id);
+  const ids = (room.roster.players ?? []).map(player => player.id);
   if (rankings.length !== 8 || new Set(rankings).size !== 8 || rankings.some(id => !ids.includes(id))) return [];
   return [{ kind: 'god', id: room.roster?.god?.id ?? 'god' },
     ...rankings.slice(0, params.topVoters).map(id => ({ kind: 'player', id }))];

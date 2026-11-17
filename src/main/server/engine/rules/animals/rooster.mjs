@@ -319,7 +319,7 @@ export default defineAnimal({
       const victimRank = rankings.indexOf(event.victimId);
       const sourceRank = rankings.indexOf(event.killerId);
       const sourceSurvivesByRank = sourceRank < 0 || victimRank < 0 || sourceRank < victimRank;
-      const candidates = event.alivePlayerIds ?? (room.players ?? [])
+      const candidates = event.alivePlayerIds ?? (room.roster.players ?? [])
         .filter(player => rankings.indexOf(player.id) >= 0 && rankings.indexOf(player.id) < victimRank)
         .map(player => player.id);
       const ids = new Set([...candidates, ...(sourceSurvivesByRank ? [event.killerId] : [])]);

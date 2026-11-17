@@ -57,7 +57,7 @@ export function chooseRoomParty(reports) {
  */
 export function projectRoomParty(report, room, viewer) {
   if (!report || !(viewer?.isJudge || viewer?.playerId)) return null;
-  const seated = (room.players ?? []).filter(player => (player.membership ?? 'active') === 'active'
+  const seated = (room.roster.players ?? []).filter(player => (player.membership ?? 'active') === 'active'
     && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8);
   const match = member => {
     if (member.self) return report.playerId;

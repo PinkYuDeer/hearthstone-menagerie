@@ -180,7 +180,7 @@ export default defineAnimal({
   demo: {
     opening: { order: 6 },
     declarations({ room, shuffle }) {
-      const ids = shuffle(room.players.map(player => player.id));
+      const ids = shuffle(room.roster.players.map(player => player.id));
       return [{ predictions: ids.map((playerId, index) => ({ playerId, rank: index + 1 })) }];
     },
   },

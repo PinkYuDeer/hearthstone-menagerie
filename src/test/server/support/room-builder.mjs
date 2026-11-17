@@ -30,7 +30,7 @@ export function buildRoom(options = {}) {
   const records = Object.fromEntries(Object.entries(RECORDS).map(([name, create]) => [name,
     { ...(name === 'draft' && rulesVersion ? create({ rulesVersion }) : create()), ...options[name] }]));
   return { id, meta: { phase: 'playing', revision: 0, gameNumber: game, baseScores: [...baseScores], ...pick(options, META) },
-    roster: pick(options, ROSTER), players: players.map(player), games,
+    roster: { ...pick(options, ROSTER), players: players.map(player) }, games,
     current: { records, god: binding, ...live }, ...extra };
 }
 
@@ -56,7 +56,7 @@ export function stored(room) {
     get testRoom() { return room.meta?.testRoom; },
     get testMode() { return room.meta?.testMode; },
     get discardedAttempts() { return room.meta?.discardedAttempts; },
-    get players() { return room.players; },
+    get players() { return room.roster?.players; },
     get judges() { return room.roster?.judges; },
     get god() { return room.roster?.god; },
     get creator() { return room.roster?.creator; },
@@ -83,7 +83,8 @@ export function setStored(room, name, value) {
   if (['phase', 'revision', 'title', 'settings', 'testRoom', 'testMode', 'plannedGames', 'baseScores', 'discardedAttempts'].includes(name)) room.meta[name] = value;
   else if (name === 'game') room.meta.gameNumber = value;
   else if (ROSTER.includes(name)) (room.roster ??= {})[name] = value;
-  else if (name === 'players' || name === 'games') room[name] = value;
+  else if (name === 'players') (room.roster ??= {}).players = value;
+  else if (name === 'games') room.games = value;
   else if (name === 'binding') room.current.god = value;
   else throw new TypeError(`Unknown stored room field: ${name}`);
   return room;

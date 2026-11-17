@@ -18,7 +18,7 @@ const fields = (payload, allowed) => {
 /** @param {DraftRoom} room */
 function context(room, payload, ctx, supplied) {
   const animals = supplied ?? ctx.options.ruleSet?.animals ?? loadAllAnimals();
-  const owned = ctx.actor.role === 'player' ? room.players.find(player => player.id === ctx.actor.playerId) : null;
+  const owned = ctx.actor.role === 'player' ? room.roster.players.find(player => player.id === ctx.actor.playerId) : null;
   const ownerId = payload.ownerId ?? owned?.id;
   const holder = selectionHolders(room, { animals }).find(item => item.ownerId === ownerId);
   if (!holder) reject('本局没有待选择的能力形态', 409);
@@ -31,7 +31,7 @@ function context(room, payload, ctx, supplied) {
     }
   } else {
     if (room.meta?.phase !== 'pregame') reject('当前阶段不能选择能力形态', 409);
-    if (room.players.length !== 8 || room.players.some(player => draftPick(room, player.id) == null)) {
+    if (room.roster.players.length !== 8 || room.roster.players.some(player => draftPick(room, player.id) == null)) {
       reject('请先完成全部选手的动物选择', 409);
     }
   }

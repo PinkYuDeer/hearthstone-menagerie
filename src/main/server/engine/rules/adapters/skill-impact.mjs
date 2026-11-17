@@ -48,8 +48,8 @@ function archivedRuleContext(room, round) {
     || full.some(scope => scope.gameUuid !== full[0].gameUuid)) return null;
   const godId = round.godResult?.playerId;
   return { ...selected,
-    players: [...new Set(Object.keys(round.records?.draft?.picks ?? {}))].map(id => ({ id })),
-    roster: { god: godId == null ? null : { id: godId } } };
+    roster: { players: [...new Set(Object.keys(round.records?.draft?.picks ?? {}))].map(id => ({ id })),
+      god: godId == null ? null : { id: godId } } };
 }
 
 /** Current grant semantics identify protection; a payload alone is not proof of
@@ -69,7 +69,7 @@ function traceFor(room, round, nativeResults, strict) {
         ...(Array.isArray(round.rankings) ? round.rankings.filter(Boolean) : []),
       ]);
       if (!participants.size) {
-        for (const player of [...(room.players ?? []), ...(room.roster?.formerPlayers ?? [])]) participants.add(player.id);
+        for (const player of [...(room.roster.players ?? []), ...(room.roster?.formerPlayers ?? [])]) participants.add(player.id);
       }
       if ([...participants].some(id => !nativeResults.has(id))) return null;
     }
@@ -199,7 +199,7 @@ export const emptySkillImpact = () => ({
 export function accountRoundSkillImpact(room, round, result, god = false) {
   const nativeResults = new Map();
   const godId = round.godResult?.playerId ?? room.roster?.god?.id;
-  const knownPlayers = new Set([...(room.players ?? []), ...(room.roster?.formerPlayers ?? [])].map(player => player.id));
+  const knownPlayers = new Set([...(room.roster.players ?? []), ...(room.roster?.formerPlayers ?? [])].map(player => player.id));
   for (const item of round.results ?? []) {
     if (!item?.playerId || item.kind === 'god' || item.playerId === godId) continue;
     if (knownPlayers.size && !knownPlayers.has(item.playerId)) continue;

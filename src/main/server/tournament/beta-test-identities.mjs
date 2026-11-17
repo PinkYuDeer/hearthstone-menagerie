@@ -5,7 +5,7 @@ const active = player => (player.membership ?? 'active') === 'active' && player.
 
 export function resetBetaTestIdentities(room) {
   if (!room.meta?.testRoom?.enabled || room.meta.testRoom.identityRound === room.meta?.gameNumber) return false;
-  for (const [index, player] of room.players.filter(p => p.testBot).sort((a, b) => a.seat - b.seat).entries()) {
+  for (const [index, player] of room.roster.players.filter(p => p.testBot).sort((a, b) => a.seat - b.seat).entries()) {
     player.betaPlaceholderName ??= `人机${index + 1}`;
     player.name = player.betaPlaceholderName;
     delete player.betaIdentityRound;
@@ -19,7 +19,7 @@ export function resetBetaTestIdentities(room) {
 export function bindBetaTestIdentities(room, state) {
   if (!room.meta?.testRoom?.enabled || !room.meta.testRoom.started) return;
   resetBetaTestIdentities(room);
-  const players = room.players.filter(active), humans = players.filter(p => !p.testBot);
+  const players = room.roster.players.filter(active), humans = players.filter(p => !p.testBot);
   const humanNames = humans.map(p => tag(p.name));
   const candidates = [];
   let conflict = false;

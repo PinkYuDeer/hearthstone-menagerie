@@ -13,7 +13,7 @@ const attackEvidence = new Set(['matched_hero_attack', 'matched_persistent_hero_
  * passing a live-test projection with arbitrary placeholder seats into this path.
  */
 export function formalPlayerEvidenceStreams(room, projections, { allowObservationGaps = false, expectedGameUuid = room.current?.records?.observations?.scope?.gameUuid } = {}) {
-  const players = new Map(room.players.map(player => [player.id, player]));
+  const players = new Map(room.roster.players.map(player => [player.id, player]));
   const expectedUuid = expectedGameUuid;
   const streams = [];
   for (const projection of projections) {
@@ -285,7 +285,7 @@ function currentMetric(candidates, transitions) {
  * Partial captures cannot be stitched together into a fictional full opening.
  */
 export function sharedInitialPlayerEvidenceForStreams(room, streams) {
-  const roster = room.players.filter(player => !player.managed), ids = new Set(roster.map(player => player.id));
+  const roster = room.roster.players.filter(player => !player.managed), ids = new Set(roster.map(player => player.id));
   const frames = [];
   if (roster.length === 8 && ids.size === 8) for (const stream of streams) for (const fact of stream.journal) {
     const event = fact.payload, data = event.data, players = data.players;
@@ -322,7 +322,7 @@ export function sharedInitialPlayerEvidenceForStreams(room, streams) {
 export function sharedPlayerEvidenceForStreams(room, streams) {
   const players = [], conflicts = [];
   const opening = sharedInitialPlayerEvidenceForStreams(room, streams);
-  for (const player of room.players) {
+  for (const player of room.roster.players) {
     const candidates = { health: [], armor: [] }, transitions = { health: [], armor: [] };
     const initial = opening.players.find(item => item.playerId === player.id);
     const factIds = [], owners = [], rounds = { health: new Map(), armor: new Map() };
@@ -372,7 +372,7 @@ export function sharedPlayerEvidenceForStreams(room, streams) {
 }
 
 export function projectFormalSharedPlayerEvidence({ room, projections = [], projection } = {}) {
-  if (!object(room) || !Array.isArray(room.players) || !object(room.current) || !Array.isArray(projections))
+  if (!object(room) || !Array.isArray(room.roster.players) || !object(room.current) || !Array.isArray(projections))
     throw new TypeError('Invalid formal shared player evidence options');
   return sharedPlayerEvidenceForStreams(room, formalPlayerEvidenceStreams(room, [...projections, ...(projection ? [projection] : [])]));
 }

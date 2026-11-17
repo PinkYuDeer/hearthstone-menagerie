@@ -46,7 +46,7 @@ export function ingestObservations(room, snapshot, section, select, { ownView = 
 export function observedOpponent(room, record, gameRound) {
   const value = record.value, playerId = value?.localPlayerId, opponentId = value?.opponentPlayerId;
   if (record.playerId !== playerId || playerId === opponentId
-    || !room.players.some(player => !player.managed && player.id === opponentId)) return null;
+    || !room.roster.players.some(player => !player.managed && player.id === opponentId)) return null;
   const key = { playerId, gameRound };
   const unresolved = (reason, partial = null) => ({ key, state: 'unknown', value: null, reason, partial });
   if (value.round != null && value.round !== gameRound) return unresolved('opponent_round_mismatch');

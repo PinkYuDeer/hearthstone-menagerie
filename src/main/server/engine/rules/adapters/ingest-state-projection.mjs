@@ -13,7 +13,7 @@ import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
 
 function completeBoard(room, observed) {
-  const players = observed?.value?.players, ids = (room.players ?? []).map(row => row.id);
+  const players = observed?.value?.players, ids = (room.roster.players ?? []).map(row => row.id);
   return observed?.state === 'known' && ids.length === 8 && new Set(ids).size === 8
     && Array.isArray(players) && players.length === ids.length
     && new Set(players.map(row => row.playerId)).size === ids.length

@@ -2,7 +2,7 @@
 export function settlementReviewCurrentValue(room, review) {
   const value = review?.currentValue;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const ids = new Set((room.players ?? []).map(player => player.id));
+  const ids = new Set((room.roster.players ?? []).map(player => player.id));
   const round = number => Number.isSafeInteger(number) && number >= 1 && number <= 100;
   const rank = number => Number.isSafeInteger(number) && number >= 1 && number <= 8;
   const requestId = typeof value.requestId === 'string' ? value.requestId : review.requestId;

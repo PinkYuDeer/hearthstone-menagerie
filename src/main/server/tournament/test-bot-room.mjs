@@ -33,7 +33,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
 export function testBotRoomsActive(engine) {
   return betaTestRoomsEnabled(engine)
     ? Object.values(engine.roomStates()).filter(room => room.meta?.testRoom?.started === true
-      && room.meta?.phase !== 'finished' && room.players?.some(player => player.testBot && active(player))) : [];
+      && room.meta?.phase !== 'finished' && room.roster.players?.some(player => player.testBot && active(player))) : [];
 }
 
 /** Runs the bots' legal website choices; returns true when the room changed. */
@@ -42,7 +42,7 @@ export function tickTestBotRoom(engine, room) {
 }
 
 export function vacantTestBots(room) {
-  return (room.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.meta?.gameNumber);
+  return (room.roster.players ?? []).filter(player => active(player) && player.testBot && player.betaIdentityRound !== room.meta?.gameNumber);
 }
 
 /**
@@ -59,7 +59,7 @@ export function bindTestBotsFromObservedTags(room, observedTags, engine = null) 
 
 function bindObservedTags(room, observedTags) {
   const changed = resetBetaTestIdentities(room);
-  const players = (room.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
+  const players = (room.roster.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
   const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
   if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;
   const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.meta?.gameNumber)
@@ -77,7 +77,7 @@ function bindObservedTags(room, observedTags) {
 
 /** Complete BattleTags observed by in-room primary sources of seated humans. */
 export function observedTagsFromIngestStatus(room, status) {
-  const humans = new Set((room.players ?? []).filter(player => active(player) && !player.testBot).map(player => player.id));
+  const humans = new Set((room.roster.players ?? []).filter(player => active(player) && !player.testBot).map(player => player.id));
   return (status?.sources ?? []).filter(source => source.classification === 'player_primary' && humans.has(source.perspectiveOwner))
     .flatMap(source => Array.isArray(source.observedTags) ? source.observedTags : []);
 }

@@ -42,7 +42,7 @@ function candidate(room, root) {
 /** @param {DraftRoom} room */
 function owns(room, row, ctx) {
   if (ctx.actor.role === 'judge') return;
-  const owner = room.players.find(player => player.id === ctx.actor.playerId && player.sessionToken === ctx.session?.token
+  const owner = room.roster.players.find(player => player.id === ctx.actor.playerId && player.sessionToken === ctx.session?.token
     && (player.membership ?? 'active') === 'active');
   if (!owner || row.ownerId !== owner.id || row.actorType === 'god' || row.instanceId.startsWith('symbiosis:')) fail('只能核对本人非上帝技能', 403);
 }

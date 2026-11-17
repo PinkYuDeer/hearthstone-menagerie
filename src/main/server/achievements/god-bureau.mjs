@@ -85,7 +85,7 @@ export function godBureauParticipation(history) {
       const players = new Map([
         ...Object.values(room.roster?.seatHistory ?? {}).map(player => ({ id: player?.playerId, name: player?.name })),
         ...Object.values(room.roster?.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),
-        ...(room.roster?.formerPlayers ?? []), ...(room.players ?? []),
+        ...(room.roster?.formerPlayers ?? []), ...(room.roster.players ?? []),
       ].filter(player => player?.id).map(player => [player.id, player]));
       const rounds = (Array.isArray(room.games) ? room.games : []).filter(round => round?.confirmedAt);
       for (const round of rounds) {

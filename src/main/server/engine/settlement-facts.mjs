@@ -33,7 +33,7 @@ function factValue(room, value, fail) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
       || Object.keys(value).some(key => !allowedFactFields.has(key))) fail('补充事实包含无效字段');
   if (!SETTLEMENT_FACT_TYPES.includes(value.type)) fail('请选择击杀、实际扣血或实际扣甲');
-  const players = room.players ?? [];
+  const players = room.roster.players ?? [];
   if (!players.some(player => player.id === value.subjectId)) fail('请选择本局事实作用人');
   const targetId = value.targetId || null;
   if (targetId !== null && !players.some(player => player.id === targetId)) fail('请选择本局另一位选手');

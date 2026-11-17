@@ -27,7 +27,7 @@ function currentArmorContext(room, row, context) {
   const finish = context?.get ? context.get('game.terminal', { kind: 'rules' }) : terminal(room, { kind: 'rules' });
   if (finish.state === 'conflict') return false;
   const end = finish.state === 'known' ? finish.value : null;
-  const ranks = context?.get ? (room.players ?? []).map(player => ({ id: player.id,
+  const ranks = context?.get ? (room.roster.players ?? []).map(player => ({ id: player.id,
     outcome: context.get('placement.final', { playerId: player.id }) })) : null;
   const pair = ranks ? [1, 2].map(rank => ranks.find(item => item.outcome.state === 'known' && item.outcome.value === rank)?.id ?? null)
     : [placementValues(room)[0] ?? null, placementValues(room)[1] ?? null];

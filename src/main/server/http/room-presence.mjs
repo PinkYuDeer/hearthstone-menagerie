@@ -60,7 +60,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
         if (isStopping() || presenceTimers.get(roomId)?.get(playerId) !== departure
             || connectionCount(roomId, playerId)) return NO_MUTATION;
         const current = roomState(roomId);
-        const owned = current?.players.find(item => item.id === playerId && activeClaimed(item)
+        const owned = current?.roster.players.find(item => item.id === playerId && activeClaimed(item)
           && item.connected && item.sessionToken === departure.sessionToken);
         if (!owned) {
           cancelDeparture(roomId, playerId);
@@ -116,7 +116,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
       clearRoomPresence(roomId);
       return;
     }
-    const claimed = new Map(current.players.filter(player => !player.testBot && activeClaimed(player)
+    const claimed = new Map(current.roster.players.filter(player => !player.testBot && activeClaimed(player)
       && findSession(player.sessionToken)?.role === 'player').map(player => [player.id, player]));
     const tokenOwners = new Map([...claimed.values()].map(player => [player.sessionToken, player]));
     const judges = new Map((current.roster?.judges ?? []).map(judge => [judge.id, judge]));
@@ -167,7 +167,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     if (!presenceConnections.has(roomId)) presenceConnections.set(roomId, new Map());
     presenceConnections.get(roomId).set(response, { token: actor.token, playerId: null, judgeId: null,
       judgeName: actor.role === 'judge' ? actor.name : null, revoked: false });
-    const owner = roomState(roomId)?.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
+    const owner = roomState(roomId)?.roster.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
     if (owner) cancelDeparture(roomId, owner.id);
     const judge = actor.role === 'judge' && roomState(roomId)?.roster?.judges?.find(member => member.name === actor.name);
     if (judge) cancelJudgeDeparture(roomId, judge.id);

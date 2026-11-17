@@ -3,7 +3,7 @@ const finiteScore = (value) => typeof value === 'number' && Number.isFinite(valu
 // Only archived, confirmed settlements contribute to the tie breakers. The
 // editable current-game preview is deliberately never read here.
 export function standingStats(room) {
-  const participants = [...(room.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
+  const participants = [...(room.roster.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   const rounds = room.games ?? [];
   const stats = Object.fromEntries(participants.map(({ id }) => [id, {
     total: finiteScore(room.totals?.[id]) ? room.totals[id] : 0,
@@ -47,7 +47,7 @@ export function compareStanding(a, b) {
 }
 
 export function standingWinners(room, stats = standingStats(room)) {
-  const participants = [...(room.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
+  const participants = [...(room.roster.players ?? []), ...(room.roster?.god ? [room.roster?.god] : [])];
   const best = participants.reduce((leader, player) => !leader || compareStanding(stats[player.id], stats[leader.id]) > 0 ? player : leader, null);
   return best ? participants.filter(player => compareStanding(stats[player.id], stats[best.id]) === 0).map(player => player.id) : [];
 }

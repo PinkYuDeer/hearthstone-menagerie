@@ -85,7 +85,7 @@ function identity(ruleSet, room, declaration) {
   const god = declaration.actorType === 'god';
   const ownerId = god ? room.roster?.god?.id : declaration.playerId;
   if (god && (!ownerId || declaration.ownerId != null && declaration.ownerId !== ownerId)) fail('共生声明所有者无效', 403);
-  if (!god && !room.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
+  if (!god && !room.roster.players?.some(player => player.id === ownerId)) fail('声明选手不存在', 403);
   const selected = god ? room.current?.records?.draft?.godAnimalKey : draftPick(room, ownerId);
   let selectedKey;
   try { selectedKey = animalKeyOf(selected, ruleSet); } catch { fail('请先完成本局动物选择', 409); }
@@ -133,7 +133,7 @@ function checkTargets(ruleSet, room, id, payload, targets, declaredBeforeBinding
   if (!policy.deferred && targets.length !== policy.count) fail(`本次声明须指定${policy.count}名目标`);
   if (new Set(targets).size !== targets.length) fail('声明目标不能重复');
   for (const target of targets) {
-    if (!room.players.some(player => player.id === target)) fail('目标选手不存在');
+    if (!room.roster.players.some(player => player.id === target)) fail('目标选手不存在');
     if (!policy.allowSelf && target === id.subjectId
       && !(id.kind === 'copy' && id.god) && !(id.god && declaredBeforeBinding && policy.onBoundSelf)) fail('本技能必须指定其他选手');
   }
@@ -208,7 +208,7 @@ export function validateDeclaration(ruleSet, room, declaration, options = {}) {
   }
   schemaValue(payload, policy.schema);
   let normalized;
-  try { normalized = policy.validate?.(payload, { params: id.definition.params, players: room.players,
+  try { normalized = policy.validate?.(payload, { params: id.definition.params, players: room.roster.players,
     room, stage, subjectId: id.subjectId, ownerId: id.ownerId, clock: options.clock,
     ownedUses: immutable(previousUses) }); }
   catch (error) { if (error instanceof DeclarationError) throw error; fail(error.message); }

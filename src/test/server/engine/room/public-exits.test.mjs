@@ -63,7 +63,7 @@ function fixture(phase = 'playing') {
   const delivery = Symbol('delivery'), observationRepository = createObservationRepository();
   const write = command('record_public_exit_inputs', { recordPaths: ['current.records.decisions.earlyEndDecision', 'current.records.decisions.earlyEndHistory',
     'current.records.decisions.earlyEndGeneration', 'current.records.observations.sources', 'current.records.facts.entries', 'current.records.facts.settlementClaims', 'current.records.decisions.reportReviews',
-    'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'players'], write: (previous, _payload, ctx) => {
+    'current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews', 'current.records.decisions.scoreNotes', 'roster.players'], write: (previous, _payload, ctx) => {
     const skills = structuredClone(stored(previous).receipts.declarationReceipts), own = byId(skills, 'own-use');
     const reviews = structuredClone(stored(previous).decisions.declarationReviews);
     byId(reviews, 'own-use').judgeUpdates = [structuredClone(ownUpdate)];
@@ -96,7 +96,7 @@ function fixture(phase = 'playing') {
       'current.records.facts.entries': facts, 'current.records.facts.settlementClaims': [settlement],
       'current.records.decisions.reportReviews': { ...stored(previous).decisions.reportReviews, settlementClaims: [settlementReview] },
       'current.records.receipts.declarationReceipts': skills, 'current.records.decisions.declarationReviews': reviews,
-      'current.records.decisions.scoreNotes': { A: 'canonical note' }, players: stored(previous).players.map(player => player.id === 'A' ? { ...player,
+      'current.records.decisions.scoreNotes': { A: 'canonical note' }, 'roster.players': stored(previous).players.map(player => player.id === 'A' ? { ...player,
         gameNameDisplay: { mode: 'game', gameName: 'Game A', evidenceFactId: 'name-proof-A' } } : player) } };
   } });
   const deliver = command('deliver_public_exit', { authority: ['capability:delivery'], recordPaths: [], receipts: true,

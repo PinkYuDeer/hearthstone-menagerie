@@ -29,7 +29,7 @@ function noteText(value = '') {
 }
 /** @param {DraftRoom} room */
 function participant(room, id) {
-  const player = room.players.find(item => item.id === id);
+  const player = room.roster.players.find(item => item.id === id);
   if (!player) reject('该选手不在本房间');
   return player;
 }
@@ -46,7 +46,7 @@ function settlementArchive(room) {
   if (!lifecycle || !snapshot) reject('当前结算投影尚未完成，请等待事实重评', 409);
   const gate = canAdvance(room, { ...lifecycle, obligationState: room.current.obligations ?? {} }, 'settlement', 'committed');
   if (!gate.ok) reject(gate.blockers[0]?.message ?? '请先补齐当前结算事实', 409);
-  const players = room.players.map(player => player.id), results = snapshot.results;
+  const players = room.roster.players.map(player => player.id), results = snapshot.results;
   if (lifecycle.settlement?.state !== 'ready' || !Array.isArray(results) || results.length !== 8
     || players.length !== 8 || new Set(results.map(row => row.playerId)).size !== 8
     || results.some(row => !players.includes(row.playerId) || !Number.isFinite(row.finalScore)
@@ -229,7 +229,7 @@ function gate(room, derivation, to, payload) {
   if (!outcome.ok) reject(outcome.blockers[0]?.message ?? '请先完成当前赛后义务', 409);
   if (derivation.terminal?.state !== 'known') reject('请先登记真实终局回合', 409);
   if (to === 'settlement' && (derivation.settlement?.state !== 'ready'
-    || !Array.isArray(derivation.settlement.results) || derivation.settlement.results.length !== room.players.length
+    || !Array.isArray(derivation.settlement.results) || derivation.settlement.results.length !== room.roster.players.length
     || !derivation.settlement.results.length)) reject('当前结算事实尚未完整，不能进入空结算', 409);
 }
 const settleMatch = {
@@ -321,7 +321,7 @@ const reportAchievement = {
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
-    const own = ctx.actor.role === 'judge' ? null : room.players.find(player => player.id === ctx.actor.playerId);
+    const own = ctx.actor.role === 'judge' ? null : room.roster.players.find(player => player.id === ctx.actor.playerId);
     const player = participant(room, payload.playerId ?? own?.id), coinCap = integer(payload.coinCap, 0, 1000, '完赛铸币上限');
     const previous = achievementRows(room).find(row => factPlayerId(row) === player.id), input = previous && factInput(previous);
     const claims = clone(room.current.records.facts.achievementClaims),
@@ -376,7 +376,7 @@ const resolveAchievement = {
        reviews = clone(room.current.records.decisions.reportReviews.achievementClaims ?? []);
     const originalMetadata = factReportMetadata(previous);
     let report = claims.find(row => row.id === factId(previous)), decision = reviews.find(row => row.id === factId(previous));
-    const player = room.players.find(row => row.id === factPlayerId(previous));
+    const player = room.roster.players.find(row => row.id === factPlayerId(previous));
     if (!report && player && typeof input.coinCap === 'number') {
       report = { id: payload.reportId, playerId: player.id, playerName: input.playerName ?? player.name, coinCap: input.coinCap,
       revision: input.revision ?? 0, createdAt: originalMetadata?.createdAt, updatedAt: originalMetadata?.updatedAt,
@@ -395,7 +395,7 @@ const resolveAchievement = {
 };
 /** @param {DraftRoom} room */
 function betaPlayers(room) {
-  return room.players.map(player => {
+  return room.roster.players.map(player => {
     if (!player.testBot) return player;
     const next = { ...player };
     // Bots are announced again by the new attempt's own game.
@@ -408,7 +408,7 @@ function betaPlayers(room) {
 const restartBetaGame = {
   type: 'restart_beta_game', authority: ['judge'], phases: ['pregame', 'playing'],
   appendArchives: true, resetCurrent: true,
-  recordPaths: ['meta.discardedAttempts', 'meta.testRoom', 'players', 'current'],
+  recordPaths: ['meta.discardedAttempts', 'meta.testRoom', 'roster.players', 'current'],
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload);
@@ -416,7 +416,7 @@ const restartBetaGame = {
       reject('仅完整伴侣测试房可以重开当前测试局', 403);
     const seats = canDraft(room);
     if (!seats.ok) reject(seats.blockers[0]?.message ?? '需要 8 位选手才能重开测试局', 409);
-    if (!room.players.every(player => room.current.records.draft.picks?.[player.id])) reject('请先完成本局动物分配', 409);
+    if (!room.roster.players.every(player => room.current.records.draft.picks?.[player.id])) reject('请先完成本局动物分配', 409);
   },
   /** @param {DraftRoom} room */
   write(room, payload, ctx) {
@@ -433,7 +433,7 @@ const restartBetaGame = {
     current.records.observations.attempt = { id: ctx.id(), startedAt: ctx.at };
     current.god = { ...emptyCurrent().god };
     return { patch: { 'meta.discardedAttempts': attempts, current, 'meta.testRoom': { ...room.meta?.testRoom, identityRound: null },
-      players: betaPlayers(room) } };
+      'roster.players': betaPlayers(room) } };
   },
   // A fresh attempt starts before the draft only: declarations, notices and
   // receipts belong to a game and must be recorded again for this attempt.

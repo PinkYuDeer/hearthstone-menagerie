@@ -40,7 +40,7 @@ function killCause(room, key = {}, context = {}) {
   if (disputed || unavailable) return { ...(disputed ?? unavailable).outcome, refs };
   const deaths = rows.map(row => row.outcome).filter(row => row.value.lethal === true);
   for (const { value } of deaths) if (!integer(value.gameRound) || value.killerId === value.victimId
-    || !(room.players ?? []).some(player => player.id === value.killerId)) throw new TypeError('Invalid death cause');
+    || !(room.roster.players ?? []).some(player => player.id === value.killerId)) throw new TypeError('Invalid death cause');
   if (!deaths.length) return { ...unknown('fact_missing', 'kill.cause'), refs };
   const firstRound = Math.min(...deaths.map(row => row.value.gameRound));
   const first = deaths.filter(row => row.value.gameRound === firstRound), firstRefs = factRefs(first.flatMap(row => row.refs ?? []));

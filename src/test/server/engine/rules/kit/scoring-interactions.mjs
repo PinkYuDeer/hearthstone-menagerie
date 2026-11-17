@@ -1,3 +1,4 @@
+import { stored } from '#test/server/support/room-builder.mjs';
 /** Shared authored scoring fixtures; real grants/interceptors, not a public room lifecycle.
  * Source: catalog 巨型/玄甲回响/反弹, D2, architecture §15.6; confirmed 2026-11-04. */
 import assert from 'node:assert/strict';
@@ -18,12 +19,12 @@ export function terminalForMatrix(builder, round = 20) {
 }
 
 function freeReflectors(builder, recipient) {
-  const room = builder.persisted();
-  assert.notEqual(room.meta.gameNumber, 1, 'Shared interaction fixtures use a later game and legal from1 God grants');
-  assert.equal(room.current.records.draft.godAnimalKey == null, true, 'Do not overwrite an existing God grant');
+  const room = stored(builder.persisted());
+  assert.notEqual(room.game, 1, 'Shared interaction fixtures use a later game and legal from1 God grants');
+  assert.equal(room.draft.godAnimalKey == null, true, 'Do not overwrite an existing God grant');
   const deaths = new Set(builder.activeFactRecords('eliminationRound').map(row => row.key.playerId));
   const free = room.players.map(row => row.id).filter(id => id !== recipient
-    && !Object.hasOwn(room.current.records.draft.picks, id) && !deaths.has(id));
+    && !Object.hasOwn(room.draft.picks, id) && !deaths.has(id));
   assert.ok(free.length >= 3, 'Three distinct unused live actors are required for real reflection grants');
   return free.slice(-3);
 }

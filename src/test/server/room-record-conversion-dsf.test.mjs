@@ -390,16 +390,16 @@ test('root meta: stored room inputs move once; absent input stays absent and fro
     for (const key of ['plannedRounds', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings',
       'orderBasis', 'liveTest', 'demo', 'tutorial', 'betaTest', 'judgeName', 'judgeSessionToken',
       'hostPlayerName', 'lastJudgeChange', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange',
-      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds', 'roundNumber', 'phase'])
+      'judges', 'betaGameAttempts', 'revision', 'god', 'rounds', 'roundNumber', 'phase', 'players'])
       assert.equal(Object.hasOwn(first.room, key), false);
     let meta = oldGameNumber ? { ...expected, gameNumber: before.roundNumber } : expected;
     if (oldPhase) meta = { ...meta, phase: before.phase };
     assert.equal(Object.hasOwn(first.room, 'meta'), meta !== undefined);
     assert.deepEqual(first.room.meta, meta);
     assert.equal(first.changes.meta ?? 0, moved + Number(oldGameNumber) + Number(oldPhase));
-    assert.equal(Object.hasOwn(first.room, 'roster'), roster !== undefined);
-    assert.deepEqual(first.room.roster, roster);
-    assert.equal(first.changes.roster ?? 0, rosterMoved);
+    // Every case starts from the original root roster, which always moves into roster.players.
+    assert.deepEqual(first.room.roster, { ...roster, players: before.players });
+    assert.equal(first.changes.roster ?? 0, rosterMoved + 1);
     assert.equal(first.changes.deleted ?? 0, deleted);
     if (meta?.phase === 'finished') {
       assert.equal(Object.hasOwn(first.room, 'totals'), false);

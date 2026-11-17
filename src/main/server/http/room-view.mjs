@@ -13,7 +13,7 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
     if (!actor) return { isJudge: false, playerId: null, token: null };
     const judge = isJudge(room, actor);
     const player = actor.role === 'player'
-      ? (room.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
+      ? (room.roster.players ?? []).find(item => item.sessionToken === actor.token && (item.membership ?? 'active') === 'active'
         && Number.isInteger(item.seat) && item.seat >= 1 && item.seat <= 8) : null;
     return { isJudge: judge, playerId: player?.id ?? null, token: actor.token ?? null };
   }
@@ -30,7 +30,7 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
   function refreshRoomProjection(projected, id, viewer) {
     const room = getPrivateRoom(id);
     const selections = companionSelections(id);
-    const selectionPreviews = selections.length && (viewer.isJudge || room.players.some(player => player.id === viewer.playerId
+    const selectionPreviews = selections.length && (viewer.isJudge || room.roster.players.some(player => player.id === viewer.playerId
       && (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8))
       ? projectRoomSelections(room, selections, viewer) : undefined;
     const connections = companionConnections(id);

@@ -68,7 +68,7 @@ function instructionText(effects, room, constraints) {
     const definition = constraints.find(row => row.rule === group.rule);
     if (!definition) throw new RangeError(`Notice constraint is not registered: ${group.rule}`);
     const instruction = definition.notice.replace(/\{(\w+)\}/g, (_match, key) => definition.params[key]);
-    const names = unique(group.ids).map(id => room.players?.find(player => player.id === id)?.name ?? '选手').join('、');
+    const names = unique(group.ids).map(id => room.roster.players?.find(player => player.id === id)?.name ?? '选手').join('、');
     const rounds = group.from === group.through ? `第${group.from}回合` : `第${group.from}–${group.through}回合`;
     return `${rounds}，${names}：${instruction}`;
   }).join('；');
@@ -81,7 +81,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
   const windowClosed = constraints.length > 0 && constraints.every(effect => effect.windowClosed);
   if (policy.omitWhenClosed && windowClosed && !includeClosed) return null;
   const preview = !constraints.length ? policy.preview?.({ use, instance, facts: derivation.facts,
-    nameFor: id => room.players?.find(player => player.id === id)?.name ?? '选手' }) : null;
+    nameFor: id => room.roster.players?.find(player => player.id === id)?.name ?? '选手' }) : null;
   if (policy.omitWithoutTargets && !constraints.length) return null;
   // A late grant cannot erase the valid prefix of a continuous instruction.
   const segments = constraints, active = segments.filter(effect => !effect.immune);

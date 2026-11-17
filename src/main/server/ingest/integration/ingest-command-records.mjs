@@ -14,7 +14,7 @@ const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const text = value => typeof value === 'string' && value.length > 0;
 /** @returns {never} */
 const fail = message => { throw Object.assign(new Error(message), { status: 409 }); };
-const roster = room => (room.players ?? []).filter(player => !player.managed
+const roster = room => (room.roster.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8);
 export function plainData(value, seen = new Set()) {
   if (value === null || ['string', 'boolean'].includes(typeof value) || typeof value === 'number' && Number.isFinite(value)) return true;

@@ -39,9 +39,10 @@ export function resolveSelectedAbility(room, source, options = {}) {
 
 /** @param {DraftRoom} room */
 export function selectionHolders(room, options = {}) {
-  const choices = (room.players ?? []).filter(player => draftPick(room, player.id) != null)
+  /** @type {{ ownerId: string, actorType: 'player' | 'god', playerId: string | null, selectedAnimalKey: string }[]} */
+  const choices = room.roster.players.filter(player => draftPick(room, player.id) != null)
     .map(player => ({ ownerId: player.id, actorType: 'player', playerId: player.id,
-      selectedAnimalKey: draftPick(room, player.id) }));
+      selectedAnimalKey: /** @type {string} */ (draftPick(room, player.id)) }));
   if (room.roster?.god?.id && room.current?.records?.draft?.godAnimalKey != null) choices.push({ ownerId: room.roster?.god?.id,
     actorType: 'god', playerId: room.current.god?.boundPlayerId ?? null,
     selectedAnimalKey: room.current.records?.draft?.godAnimalKey });

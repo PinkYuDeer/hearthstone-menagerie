@@ -38,7 +38,7 @@ function publicAction(entry, room, kind, plan = null, guide = null, manual = fal
   entry.automationPlan = plan;
   const payload = plan?.payload ? structuredClone(plan.payload) : null;
   const silentPlayer = entry.mode === 'player' && room.meta?.gameNumber === 1
-    && room.players.find(player => player.id === (guide?.playerId || plan?.playerId))?.number > 4;
+    && room.roster.players.find(player => player.id === (guide?.playerId || plan?.playerId))?.number > 4;
   const skill = ['player', 'review'].includes(guide?.kind) || guide?.kind === 'progress' && guide.actionType === 'request_skill'
     || ['request_skill', 'request_god_skill', 'record_skill_battle', 'report_skunk_damage', 'record_combat',
       'resolve_skill_battle', 'resolve_skunk_damage', 'resolve_combat_report', 'submit_postgame_combat_check',
@@ -114,7 +114,7 @@ function buildAutomation(entry, room, guide) {
   if (bot) {
     const lesson = `bot:${bot.payload.type}`;
     const reporting = ['record_skill_battle', 'report_skunk_damage', 'record_combat', 'submit_postgame_combat_check'].includes(bot.payload.type);
-    const practicePlayer = room.meta?.gameNumber === 1 && room.players.find(player => player.id === bot.playerId)?.number <= 4;
+    const practicePlayer = room.meta?.gameNumber === 1 && room.roster.players.find(player => player.id === bot.playerId)?.number <= 4;
     return publicAction(entry, room, 'bot', bot, null,
       entry.mode === 'player' && practicePlayer && reporting && bot.token !== entry.session.token && !taught(lesson), lesson);
   }

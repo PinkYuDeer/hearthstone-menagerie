@@ -68,12 +68,11 @@ const createRoom = {
     const settings = { orderBasis, skunkDamageMode: 'single' };
     const id = ctx.id();
     const joinCode = createJoinCode(new Set(Object.values(state.rooms).map(room => room.meta?.joinCode)), options.joinCodeRandomInt ?? randomInt);
-    const room = { id, roster: { creator: { name: actor.role === 'judge' ? actor.name : '自动裁判',
+    const room = { id, roster: { players: [], creator: { name: actor.role === 'judge' ? actor.name : '自动裁判',
       sessionToken: actor.role === 'judge' ? token : null }, formerPlayers: [], seatHistory: {},
         judges: automaticReferee && actor.role === 'player' ? [] : [{ id: `judge-${id}`, name: actor.name, joinedAt: ctx.at }] }, meta: { revision: 0, gameNumber: 1, phase: 'lobby', title, joinCode, createdAt: ctx.at, plannedGames, baseScores: [...baseScores], settings,
         ...(payload.settings?.betaTest === true ? { testRoom: { enabled: true, started: actor.role === 'judge',
           ...(actor.role === 'judge' ? { fullCompanionTest: true, requiredCompanions: 8 } : {}) } } : {}) },
-      players: [],
       games: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.meta.settings.automaticReferee = true;
@@ -96,18 +95,18 @@ const updateSessionIdentity = {
     const identityTokens = new Set(Object.values(state.sessions).filter(session => session.name === previousName).map(session => session.token));
     const roomPatches = {}, changedIds = [];
     for (const existing of Object.values(state.rooms)) {
-      const players = existing.players.filter(player => !player.testBot && (identityTokens.has(player.sessionToken) || player.name === previousName));
+      const players = existing.roster.players.filter(player => !player.testBot && (identityTokens.has(player.sessionToken) || player.name === previousName));
       const judges = (existing.roster?.judges ?? []).filter(judge => judge.name === previousName);
       const departures = Object.values(existing.roster?.offlineDepartures ?? {}).filter(departure => departure.name === previousName);
       const creator = existing.roster?.creator?.name === previousName && (judges.length || identityTokens.has(existing.roster?.creator?.sessionToken));
       const host = existing.roster?.hostName === previousName;
       if (!players.length && !judges.length && !departures.length && !creator && !host) continue;
-      if (existing.players.some(player => !players.some(owned => owned.id === player.id) && player.name === nextName)
+      if (existing.roster.players.some(player => !players.some(owned => owned.id === player.id) && player.name === nextName)
         || (existing.roster?.judges ?? []).some(judge => !judges.some(owned => owned.id === judge.id) && judge.name === nextName)
         || Object.values(existing.roster?.offlineDepartures ?? {}).some(departure => !departures.includes(departure) && departure.name === nextName)) reject('此战网 ID 已在房间中登记，请确认填写的是自己的 ID', 409);
       if (nextName === previousName) continue;
       const room = clone(existing), playerIds = new Set(players.map(player => player.id));
-      for (const player of room.players) if (playerIds.has(player.id)) player.name = nextName;
+      for (const player of room.roster.players) if (playerIds.has(player.id)) player.name = nextName;
       for (const judge of room.roster?.judges ?? []) if (judge.name === previousName) judge.name = nextName;
       if (creator) room.roster.creator.name = nextName;
       if (host) room.roster.hostName = nextName;
@@ -146,15 +145,15 @@ const expireAuxiliaryJudge = {
 };
 const expirePlayer = {
   write(state, { id, playerId, expectedToken }, ctx) {
-    const existing = privateRoom(state, id), player = existing.players.find(item => item.id === playerId && activePlayer(item));
+    const existing = privateRoom(state, id), player = existing.roster.players.find(item => item.id === playerId && activePlayer(item));
     if (!player || !player.connected || typeof expectedToken !== 'string' || player.sessionToken !== expectedToken) return { result: () => null };
-    const room = clone(existing), departing = room.players.find(item => item.id === playerId);
+    const room = clone(existing), departing = room.roster.players.find(item => item.id === playerId);
     if (rosterLocked(room)) {
       departing.connected = false; departing.pendingSeatRelease = false; departing.autoDepartedAt ??= ctx.at;
       clearOfflineDeparture(room, departing, ctx.at);
     } else {
       const { sessionToken, ...snapshot } = clone(departing);
-      (room.roster ??= {}).offlineDepartures ??= {};
+      room.roster.offlineDepartures ??= {};
       room.roster.offlineDepartures[playerId] = { playerId, name: departing.name, seat: departing.seat, departedAt: ctx.at,
         playerSnapshot: { ...snapshot, membership: 'left', seat: null, connected: false, number: null },
         total: room.totals?.[playerId] ?? 0 };
@@ -165,9 +164,9 @@ const expirePlayer = {
 };
 const resumePlayer = {
   write(state, { id, playerId, expectedToken }) {
-    const existing = privateRoom(state, id), player = existing.players.find(item => item.id === playerId && activePlayer(item));
+    const existing = privateRoom(state, id), player = existing.roster.players.find(item => item.id === playerId && activePlayer(item));
     if (!player || player.connected || typeof expectedToken !== 'string' || player.sessionToken !== expectedToken) return { result: () => null };
-    const room = clone(existing), resumed = room.players.find(item => item.id === playerId);
+    const room = clone(existing), resumed = room.roster.players.find(item => item.id === playerId);
     resumed.connected = true; resumed.pendingSeatRelease = false; delete resumed.autoDepartedAt;
     return { roomPatches: { [id]: onePatch(existing, room) }, result: roomResult(id) };
   },
@@ -177,11 +176,11 @@ const confirmUnavailableDrawAnimals = {
   write(state, { id, pendingRefreshPlayerId = null }, ctx) {
     const room = privateRoom(state, id), options = ctx.options;
     if (!options.refreshAnimalEnabled || room.meta?.testMode?.demo && !options.demoAnimalRefreshEnabled
-      || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw' || room.players.length !== 8
-      || !room.players.every(player => room.current.records.draft.picks?.[player.id])) return { result: () => false };
+      || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw' || room.roster.players.length !== 8
+      || !room.roster.players.every(player => room.current.records.draft.picks?.[player.id])) return { result: () => false };
     const confirmations = clone(room.current.records.draft.drawConfirmations ?? {});
     let changed = false;
-    for (const player of room.players) {
+    for (const player of room.roster.players) {
       if (confirmations[player.id]) continue;
       const remaining = animalRefreshAvailability(room, player.id, { allowDemo: options.demoAnimalRefreshEnabled }).remaining;
       const balance = options.refreshCoinBalance?.(player, room), pending = player.id === pendingRefreshPlayerId;

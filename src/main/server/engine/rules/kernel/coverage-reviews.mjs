@@ -54,7 +54,7 @@ export function qualifyCoverageReviews(room, links, { facts = createRoomFacts(ro
         || check.actorType != null && (check.actorType === 'god') !== (source.actorType === 'god')) continue;
     const submitted = check.submittedBy, personal = submitted?.role === 'player' && source.actorType !== 'god'
       && submitted.playerId === source.ownerId && source.ownerId === source.subjectId
-      && (room.players ?? []).some(row => row.id === submitted.playerId);
+      && (room.roster.players ?? []).some(row => row.id === submitted.playerId);
     if (!personal && !judge(room, submitted)) continue;
     if (checkReview?.status === 'approved' && !judge(room, checkReview?.resolvedBy)) continue;
     const root = source.useId ?? source.instanceId, binding = check.coverageBaseline;

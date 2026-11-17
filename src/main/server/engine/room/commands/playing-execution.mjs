@@ -133,7 +133,7 @@ function reply(room, payload, ctx, validating) {
   const ids = payload.attachments ?? [], evidenceForIds = payload.evidenceForIds ?? [];
   if (!Array.isArray(ids) || ids.length > 4 || ids.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(ids).size !== ids.length) fail('每条回复最多4个不同有效截图ID');
   if (!Array.isArray(evidenceForIds) || evidenceForIds.length > 8 || new Set(evidenceForIds).size !== evidenceForIds.length
-    || evidenceForIds.some(id => !room.players.some(player => player.id === id))) fail('代交证据选手无效');
+    || evidenceForIds.some(id => !room.roster.players.some(player => player.id === id))) fail('代交证据选手无效');
   if (!isJudge && evidenceForIds.length) fail('只有裁判可以明确代交他人证据', 403);
   if (!text.trim() && !ids.length || evidenceForIds.length && !ids.length) fail('请填写说明或上传截图');
   let bindings = [], attachments = [];

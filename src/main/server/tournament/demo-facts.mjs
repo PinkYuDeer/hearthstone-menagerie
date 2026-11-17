@@ -41,7 +41,7 @@ function borrowedAnimal(room) {
     { actorType: 'god', ownerId: room.roster?.god?.id, playerId: room.current.god?.boundPlayerId });
 }
 function activeDefinitions(room) {
-  return (room.players ?? []).map(player => playerAnimal(room, player.id)).concat(borrowedAnimal(room)).filter(Boolean);
+  return (room.roster.players ?? []).map(player => playerAnimal(room, player.id)).concat(borrowedAnimal(room)).filter(Boolean);
 }
 
 /** Physical kills may be observed for another skill's target, so their finite
@@ -94,7 +94,7 @@ export function demoOpeningFactPlan(room, judgeToken) {
   if (!['pregame', 'playing'].includes(room.meta?.phase)
       || (factRecords(room)?.entries ?? []).some(row => row.kind === 'armor.initial' && row.status !== 'withdrawn')) return null;
   return factPlan(room, judgeToken, 'armor.initial', {}, {
-    initialArmorByPlayer: Object.fromEntries(room.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
+    initialArmorByPlayer: Object.fromEntries(room.roster.players.map((player, index) => [player.id, index * 2])) }, 'initial-armor');
 }
 
 /** Animals request the physical boundary their existing lesson needs. The
@@ -171,7 +171,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
       && registration.command === 'record_animal_input' && registration.actors.includes('judge')
       && registration.phases.includes(room.meta?.phase));
     if (!registration) continue;
-    const audience = [null, ...room.players.map(player => ({ kind: 'player', id: player.id })),
+    const audience = [null, ...room.roster.players.map(player => ({ kind: 'player', id: player.id })),
       ...(room.roster?.god ? [{ kind: 'god', id: room.roster?.god?.id }] : [])];
     for (const participant of audience) {
       try {
@@ -192,7 +192,7 @@ export function demoAnimalInputPlan(room, judgeToken, { choose = items => items[
 /** Execution windows that run until the game ends need this boundary first. */
 export function demoTerminalPlan(room, judgeToken) {
   if (!['playing', 'postgame', 'settlement'].includes(room.meta?.phase)) return null;
-  if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
+  if ((placementValues(room)).filter(Boolean).length < room.roster.players.length - 1) return null;
   if ((factRecords(room)?.entries ?? []).some(row => row.kind === 'game.terminal' && row.status !== 'withdrawn')) return null;
   const rounds = [...Object.values(eliminationValues(room)).map(Number),
     ...factRecordRows(room, 'combatEvents').filter(record => factInput(record).lethal !== false)
@@ -221,10 +221,10 @@ const MANUAL_FIELDS = new Map(FACT_DEFINITIONS.filter(fact => fact.manual).map(f
 /** A simulated observation for one manual field spec (the same schema the judge's form uses). */
 function simulatedValue(spec, room, key, choose) {
   if (spec.type === 'object') return Object.fromEntries(Object.entries(spec.fields).map(([name, child]) => [name, simulatedValue(child, room, key, choose)]));
-  if (spec.type === 'playerRecord') return Object.fromEntries(room.players.map(player => [player.id, simulatedValue(spec.items, room, key, choose)]));
+  if (spec.type === 'playerRecord') return Object.fromEntries(room.roster.players.map(player => [player.id, simulatedValue(spec.items, room, key, choose)]));
   if (spec.type === 'array') return Array.from({ length: Math.max(1, spec.minItems ?? 1) }, (_, index) =>
     spec.items.type === 'enum' ? spec.items.options[index % spec.items.options.length] : simulatedValue(spec.items, room, key, choose));
-  if (spec.type === 'player') return choose(room.players.map(player => player.id).filter(id => id !== key.playerId));
+  if (spec.type === 'player') return choose(room.roster.players.map(player => player.id).filter(id => id !== key.playerId));
   if (spec.type === 'boolean') return false;
   if (spec.type === 'enum') return choose([...spec.options]);
   if (spec.type === 'integer' || spec.type === 'number') {
@@ -276,7 +276,7 @@ export function demoFactPlan(room, judgeToken, { choose = () => null, mode = nul
   if (intent) return wrapIntent(room, judgeToken, intent);
   // Coverage facts are physical closures and may be registered while the last
   // round still shows its play page: the finish gate reads them first.
-  if ((placementValues(room)).filter(Boolean).length < room.players.length - 1) return null;
+  if ((placementValues(room)).filter(Boolean).length < room.roster.players.length - 1) return null;
   if (['combatClaims', 'battleClaims', 'damageClaims'].some(kind => factRecordRows(room, kind).some(row => factReviewState(row) === 'pending'))) return null;
   // Record only through a physical death, never through a proposed future turn.
   const order = placementValues(room);
@@ -286,7 +286,7 @@ export function demoFactPlan(room, judgeToken, { choose = () => null, mode = nul
     .filter(row => factInput(row).lethal !== false && factInput(row).victimId === terminalPlayerId).map(factGameRound);
   const throughRound = explicit ?? (deaths.length ? Math.min(...deaths) : null);
   if (throughRound == null) return null;
-  for (const player of room.players) for (const metric of demoCoverageMetrics(room, player.id)) {
+  for (const player of room.roster.players) for (const metric of demoCoverageMetrics(room, player.id)) {
     const key = { playerId: player.id, metric, fromRound: 1, throughRound };
     if (has('kill.coverage', key)) continue;
     return plan('kill.coverage', key, { closed: true, complete: true, noTrigger: !simulatedTrigger(room, key) }, `${player.id}-${metric}-${throughRound}`);

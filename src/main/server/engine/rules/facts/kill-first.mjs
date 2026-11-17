@@ -32,13 +32,13 @@ function fallbackRoster(players, subject, firstRound, dead, deaths, context) {
 
 function firstKill(room, key = {}, context = {}) {
   const subject = keyObject(key).playerId ?? context.subjectId;
-  if (!(room.players ?? []).some(player => player.id === subject)) throw new TypeError('Invalid first-kill subject');
+  if (!(room.roster.players ?? []).some(player => player.id === subject)) throw new TypeError('Invalid first-kill subject');
   const terminal = context.get('game.terminal', { kind: 'rules' });
   const gameWindow = terminal.state === 'known' ? until(terminal.value) : whole();
   const observed = context.observe('kill', gameWindow), refs = [...(observed.refs ?? []), ...(terminal.refs ?? [])];
   const all = observed.items.filter(item => item.state === 'known');
   for (const { value } of all) if (!value || !integer(value.gameRound) || value.killerId === value.victimId
-    || [value.killerId, value.victimId].some(id => !(room.players ?? []).some(player => player.id === id)))
+    || [value.killerId, value.victimId].some(id => !(room.roster.players ?? []).some(player => player.id === id)))
     throw new TypeError('Invalid first-kill combat fact');
   const kills = all.filter(item => item.value.lethal === true && item.value.killerId === subject)
     .sort((a, b) => a.value.gameRound - b.value.gameRound || String(a.value.id).localeCompare(String(b.value.id)));
@@ -75,7 +75,7 @@ function firstKill(room, key = {}, context = {}) {
   }
   if (kills.length) {
     const dead = new Set(), deaths = new Map();
-    for (const player of room.players) {
+    for (const player of room.roster.players) {
       const death = context.get('eliminationRound', { playerId: player.id }); deaths.set(player.id, death);
       if (death.state === 'conflict') return finish(death);
       if (death.state === 'known' && death.value <= firstRound) { dead.add(player.id); refs.push(...death.refs); }
@@ -85,14 +85,14 @@ function firstKill(room, key = {}, context = {}) {
     }
     if (automatic && !explicit.length) return finish(unknown('rooster_first_kill_roster_missing', observed.source));
     const own = context.get('placement.final', { playerId: subject });
-    const fallback = explicit.length ? null : fallbackRoster(room.players, subject, firstRound, dead, deaths, context);
+    const fallback = explicit.length ? null : fallbackRoster(room.roster.players, subject, firstRound, dead, deaths, context);
     if (fallback) refs.push(...fallback.refs);
     const normalized = explicit.length ? explicit.map(item => {
       const victim = context.get('placement.final', { playerId: item.value.victimId });
       refs.push(...(victim.refs ?? []));
       const sourceSurvives = own.state !== 'known' || victim.state !== 'known' || own.value < victim.value;
       const candidates = item.value.alivePlayerIds;
-      if (new Set(candidates).size !== candidates.length || candidates.some(id => !room.players.some(player => player.id === id)))
+      if (new Set(candidates).size !== candidates.length || candidates.some(id => !room.roster.players.some(player => player.id === id)))
         throw new TypeError('Invalid first-kill round-end roster');
       return ordered([...candidates, ...(sourceSurvives && item.source !== 'automatic' ? [subject] : [])]
         .filter(id => !dead.has(id) && (id !== subject || sourceSurvives)));

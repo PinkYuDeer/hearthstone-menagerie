@@ -92,7 +92,7 @@ const ARCHIVE_COMMANDS = Object.freeze(['confirm_settlement', 'add_overtime', 'r
 // leaves such as committed dice locks stay write-protected even for a deletion.
 /** @type {readonly string[]} */
 const DELETABLE_PATHS = Object.freeze([]);
-export const RECORD_PATHS = Object.freeze(['current', 'meta.gameNumber', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', 'roster.god',
+export const RECORD_PATHS = Object.freeze(['current', 'meta.gameNumber', 'meta.plannedGames', 'meta.baseScores', 'meta.title', 'meta.joinCode', 'meta.createdAt', 'meta.settings', 'meta.testMode', 'meta.testRoom', 'roster.creator', 'roster.hostName', 'roster.formerPlayers', 'roster.seatHistory', 'roster.offlineDepartures', 'roster.lastMembershipChange', 'roster.judges', 'roster.god', 'roster.players',
   ...rootFields.filter(key => !['id', 'meta', 'roster'].includes(key)),
   ...observationFields.map(key => `current.records.observations.${key}`),
   ...receiptFields.map(key => `current.records.receipts.${key}`),
@@ -110,8 +110,8 @@ const runtime = engine => {
 };
 /** @param {DraftRoom} room */
 function records(room) {
-  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id' | 'meta'> & { current: DraftRoom['current'] }} */
-  const result = { id: room.id, meta: copyMeta(room.meta), ...select(room, rootFields.filter(key => key !== 'meta')),
+  /** @type {Partial<DraftRoom> & Pick<DraftRoom, 'id' | 'meta' | 'roster'> & { current: DraftRoom['current'] }} */
+  const result = { id: room.id, meta: copyMeta(room.meta), roster: structuredClone(room.roster), ...select(room, rootFields.filter(key => !['meta', 'roster'].includes(key))),
     current: /** @type {DraftRoom['current']} */ (select(room.current, currentFields)) };
   result.current.god = select(room.current.god, godFields);
   if (own(room.current.records.receipts, 'declarationReceipts'))
@@ -144,12 +144,12 @@ function ruleInput(work) {
       boundAtGameRound: binding.boundAtGameRound, bindingSource: binding.bindingSource,
       alivePlayerIds: binding.alivePlayerIds, rankingsAtBinding: binding.rankingsAtBinding });
   } else if (/** @type {number} */ (work.meta?.gameNumber) > 1 && ['pregame', 'playing', 'postgame', 'settlement'].includes(work.meta?.phase)
-      && work.players.length === 8) {
+      && work.roster.players.length === 8) {
     // Only completed rounds feed the automatic binding: the round currently being
     // settled was played under the totals from before it was archived.
     const completed = (work.games ?? []).filter(round => (round.number ?? round.roundNumber ?? Number.NaN) < /** @type {number} */ (work.meta?.gameNumber));
     const stats = standingStats({ ...work, totals: cumulativeTotals({ ...work, games: completed }) });
-    const host = [...work.players].sort((left, right) => compareStanding(stats[left.id], stats[right.id])
+    const host = [...work.roster.players].sort((left, right) => compareStanding(stats[left.id], stats[right.id])
       || (right.number ?? right.seat ?? 0) - (left.number ?? left.seat ?? 0))[0];
     Object.assign(god, { boundPlayerId: host.id, boundAtGameRound: 1, effectStartRound: 1, bindingSource: 'total-score' });
   }
@@ -196,7 +196,7 @@ function immutableArchives(before, work, command) {
   }
 }
 const recordShapes = {
-  roster: ['creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges', 'god'],
+  roster: ['players', 'creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges', 'god'],
   'roster.creator': ['name', 'sessionToken'],
   'roster.judges': ['id', 'name', 'joinedAt'],
   'roster.god': ['id', 'name', 'automatic'],
@@ -204,7 +204,7 @@ const recordShapes = {
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
   'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
-  players: ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
+  'roster.players': ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
   'current.records.receipts.declarationReceipts': declarationReceiptFields,
@@ -337,7 +337,7 @@ function patchRecords(work, patch, command, options) {
   checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
   // Whole-collection writes may not smuggle projected skill fields.
   if (command.resetCurrent && patch && own(patch, 'current')) {
-    if (Object.keys(patch).some(path => !['current', 'games', 'meta.discardedAttempts', 'meta.gameNumber', 'meta.plannedGames', 'meta.testRoom', 'players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
+    if (Object.keys(patch).some(path => !['current', 'games', 'meta.discardedAttempts', 'meta.gameNumber', 'meta.plannedGames', 'meta.testRoom', 'roster.players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
   }

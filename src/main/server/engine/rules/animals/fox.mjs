@@ -134,7 +134,7 @@ function archivedOpponent(room, request) {
   const facts = createRoomFacts(room, { uses: ['opponent.next', 'opponent.actual', 'game.clock', 'game.terminal'] });
   const subjectId = request.actorType === 'god' ? room.current?.god?.boundPlayerId ?? null : request.playerId;
   const gameRound = request.payload.effectiveRound ?? request.payload.gameRound + 1;
-  return opponentResolution(facts, room.players ?? [], subjectId, gameRound, request.id,
+  return opponentResolution(facts, room.roster.players ?? [], subjectId, gameRound, request.id,
     facts.get('game.terminal', { kind: 'rules' }));
 }
 // 归档只解释真实声明与 F/O 事实，不登记配对、关闭时间或反弹缓存。
@@ -223,7 +223,7 @@ export default defineAnimal({
       const key = { playerId: request.playerId,
         gameRound: Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1) };
       if (!Number.isSafeInteger(key.gameRound) || helpers.hasFact('opponent.actual', key)) return null;
-      const opponentId = choose(room.players.filter(player => player.id !== request.playerId).map(player => player.id));
+      const opponentId = choose(room.roster.players.filter(player => player.id !== request.playerId).map(player => player.id));
       return opponentId ? [helpers.factPlan('opponent.actual', key, { opponentId, ghost: false },
         `actual-opponent-${request.id}`)] : null;
     },

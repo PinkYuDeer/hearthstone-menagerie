@@ -332,14 +332,14 @@ async function replayGame(game, options, root) {
     const room = projectReplaySnapshot(engine.storedRoom(context.id), snapshot);
     const facts = createRoomFacts(room);
     const rounds = [...new Set(snapshot.sources.flatMap(source => source.rounds.map(row => row.round)))].filter(round => round >= 1);
-    const aliases = Object.fromEntries(room.players.map(player => [player.id, `p${player.seat}`]));
+    const aliases = Object.fromEntries(room.roster.players.map(player => [player.id, `p${player.seat}`]));
     const sanitize = value => {
       if (typeof value === 'string') return aliases[value] ?? value;
       if (Array.isArray(value)) return value.map(sanitize);
       if (!value || typeof value !== 'object') return value;
       return Object.fromEntries(Object.entries(value).map(([key, child]) => [aliases[key] ?? key, sanitize(child)]));
     };
-    const rows = sanitize(summarizeFacts(facts, { players: room.players.map(player => player.id), rounds }));
+    const rows = sanitize(summarizeFacts(facts, { players: room.roster.players.map(player => player.id), rounds }));
     const coverage = summarizeRoundCoverage(rounds, game.completeMarker);
     await writeFile(join(work, 'transport-diagnostic.json'), JSON.stringify({ ack: status.ingestV2Ack,
       pendingFrames: status.pendingFrames, pendingBytes: status.pendingBytes, sourceBytes: bytes.length,
@@ -351,7 +351,7 @@ async function replayGame(game, options, root) {
         .filter(record => record.value.kind === 'game_ended').length,
       rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)) }, null, 2));
     return { ...publicGame(game), status: 'replayed', rounds: coverage.observedRounds, roundCoverage: coverage,
-      players: room.players.map(player => ({ id: aliases[player.id], identityState: player.seat <= context.knownPlayers ? 'observed' : 'unknown' })),
+      players: room.roster.players.map(player => ({ id: aliases[player.id], identityState: player.seat <= context.knownPlayers ? 'observed' : 'unknown' })),
       facts: rows, missing: [...game.reasons, ...coverage.missing] };
   } catch (error) {
     await writeFile(join(work, 'failure.json'), JSON.stringify({ code: error.replayCode ?? error.code ?? error.name,

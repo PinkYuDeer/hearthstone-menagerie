@@ -25,7 +25,7 @@ export function authenticate(sessions, room, supplied, capability, capabilities)
   if (token == null) return Object.freeze({ role: 'observer', id: 'anonymous' });
   const session = Object.hasOwn(sessions, token) ? sessions[token] : null;
   if (!session) reject('请先选择身份登录', 403);
-  const player = session.role === 'player' && room.players?.find(row => row.sessionToken === token
+  const player = session.role === 'player' && room.roster.players?.find(row => row.sessionToken === token
     && (row.membership ?? 'active') === 'active');
   const judge = session.role === 'judge' && room.roster?.judges?.find(row => row.id === session.id
     || row.name === session.name);

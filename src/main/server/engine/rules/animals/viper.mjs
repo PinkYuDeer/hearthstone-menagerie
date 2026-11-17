@@ -249,7 +249,7 @@ const records = {
   pendingState(need) { return need.query.kind === 'viper.target' ? 'target' : null; },
   recordFields(site) { return site === 'declarationReview' ? ['viperTargetProof'] : []; },
   resolutions(room, use, { id, registration, review, diagnostic, readGameClock, readTargetBoard }) {
-    return resolveTarget(room.players, use, { identity: id, registration, review, diagnostic, clock: readGameClock(room),
+    return resolveTarget(room.roster.players, use, { identity: id, registration, review, diagnostic, clock: readGameClock(room),
       definition: animal, readTargetBoard: gameRound => readTargetBoard(room, gameRound) })
       .map(row => serializeResolution(row.proof, row));
   },
@@ -342,7 +342,7 @@ const animal = defineAnimal({
         || request.kind === 'copy'
         || declarationReview(room, request)?.payload?.targetId != null) return null;
       return [{ actor: 'judge', lesson: 'viper-target', payload: { type: 'confirm_viper_target', requestId: request.id,
-        payload: { targetId: choose(room.players).id } } }];
+        payload: { targetId: choose(room.roster.players).id } } }];
     },
     lesson({ purpose, room, request, guide, mode, payload }) {
       if (purpose === 'actionLabel') return payload?.type === 'confirm_viper_target' ? '裁判确认毒液目标' : null;

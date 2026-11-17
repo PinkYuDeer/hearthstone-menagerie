@@ -162,7 +162,7 @@ test('the fact helper loads no animal and preserves an explicitly imported one-a
     if (loaded.size) throw new Error('Fact helper loaded animals: ' + [...loaded]);
     const { default: elephant } = await import('#server/engine/rules/animals/elephant.mjs');
     const { createRuleSet } = await import('#server/engine/rules/ruleset.mjs');
-    const room = { id: 'one-animal', meta: { phase: 'playing', gameNumber: 1 }, players: [{id:'A'}], current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, games: [] };
+    const room = { id: 'one-animal', meta: { phase: 'playing', gameNumber: 1 }, roster: { players: [{id:'A'}] }, current: { records: { receipts: createReceiptRecords(), facts: createFactRecords() } }, games: [] };
     applyProductionFact(room, { type: 'record_rule_fact', kind: 'eliminationRound', key: {playerId:'A'},
       value: {gameRound:12}, operationId: 'one-animal-fact-operation-0001' }, {isJudge:true,name:'Judge'},
       { now: () => '${at}', id: () => 'one-animal-ledger-id' });

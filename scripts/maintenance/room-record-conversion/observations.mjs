@@ -62,7 +62,7 @@ function originalBoardAudit(room, section, sourceKey, wrapper, scope, label) {
   assert.ok(Number.isInteger(board.gameRound), label);
   assert.equal(board.phase, 'recruit', label);
   assert.equal(board.boundary, 'round_start', label);
-  const ids = (section.players ?? section.results?.map(row => ({ id: row.playerId })) ?? room.players).map(row => row.id);
+  const ids = (section.players ?? section.results?.map(row => ({ id: row.playerId })) ?? (Object.hasOwn(room, 'players') ? room.players : room.roster.players)).map(row => row.id);
   assert.equal(board.players.length, 8, label);
   assert.deepEqual(new Set(board.players.map(row => row.playerId)), new Set(ids), label);
   assert.deepEqual(board.players.map(row => row.place).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8], label);

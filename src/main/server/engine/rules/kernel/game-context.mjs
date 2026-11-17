@@ -13,7 +13,7 @@ export function gameContext(room, { facts, mechanical } = {}) {
   const scope = observationScope(room), god = room.current?.god, decision = room.current?.records?.decisions?.godBinding;
   const binding = decision ? { ...god, boundPlayerId: decision.playerId, boundAtGameRound: decision.gameRound,
     alivePlayerIds: decision.alivePlayerIds, ...(decision.rankings ? { rankingsAtBinding: decision.rankings } : {}) } : god;
-  return Object.freeze({ scope, matchRound: room.meta?.gameNumber, players: immutable(room.players.map(({ id }) => ({ id }))),
+  return Object.freeze({ scope, matchRound: room.meta?.gameNumber, players: immutable(room.roster.players.map(({ id }) => ({ id }))),
     baseScores: immutable(room.meta?.baseScores), godId: room.roster?.god?.id ?? 'god',
     binding: binding ? immutable({ ...binding, confirmedAlivePlayerIds: symbiosisEntryAlivePlayerIds(room, facts) }) : null,
     mechanical: typeof mechanical === 'boolean' ? mechanical

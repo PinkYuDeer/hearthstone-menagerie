@@ -21,7 +21,7 @@ function automaticInitialArmor(room, snapshot) {
     return { key: {}, intervalId: record.sourceContext.intervalId ?? null, playerId: record.playerId,
       state: reliable ? 'known' : 'unknown', value: reliable ? v.armor : null };
   }, { ownView: false });
-  const groups = new Map(), ids = room.players.filter(player => !player.managed).map(player => player.id);
+  const groups = new Map(), ids = room.roster.players.filter(player => !player.managed).map(player => player.id);
   for (const row of observations) {
     const id = JSON.stringify([row.sourceId, row.seq, row.intervalId, row.refs[0].identity.eventId]);
     const group = groups.get(id) ?? []; group.push(row); groups.set(id, group);
@@ -42,7 +42,7 @@ export default defineFact({
   automatic: { extract: automaticInitialArmor },
   manual: manualInput({ title: '本局全员初始护甲', queryFields: ['playerId'],
     value: { initialArmorByPlayer: field('playerRecord', '全员初始护甲', { items: countField('初始护甲') }) },
-    check: room => room.players.length === 8,
+    check: room => room.roster.players.length === 8,
     project: (value, _key, query) => query.playerId == null ? value.initialArmorByPlayer : value.initialArmorByPlayer[query.playerId] }),
   "kind":"armor.initial","scope":"game","shape":{"initialArmorByPlayer":"record<player,integer>"},"boundary":"gameStart","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"hawk-armor","authority":"judge"},"ingest":{"claimKinds":["player.armor"],"sections":["players"]}},"merge":"humanOverAuto",
   read: () => unknown('initial_armor_unobserved'),

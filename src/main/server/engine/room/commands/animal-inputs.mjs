@@ -77,7 +77,7 @@ function prepare(room, payload, ctx) {
   if (actor.role === 'player' && registration.actors.includes('audience') && !registration.authorize
       && actor.playerId !== instance.owner) reject('受众输入必须声明明确权限', 403);
   const context = immutable({ room: safeKeys(room), actor, session: ctx.session ? actorRecord(ctx.session) : null,
-    instance, use: use ? safeKeys(use) : null, participant: clone(participant), players: safeKeys(room.players), params: definition.params,
+    instance, use: use ? safeKeys(use) : null, participant: clone(participant), players: safeKeys(room.roster.players), params: definition.params,
     fail: reject });
   if (registration.authorize && registration.authorize(payload.payload, context) !== true)
     reject('没有权限登记该参与人的输入', 403);

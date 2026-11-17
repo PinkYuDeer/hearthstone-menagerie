@@ -33,7 +33,7 @@ function exactFields(payload, fields) {
 }
 /** @param {DeclarationRoom} room */
 function player(room, ctx) {
-  const own = room.players.find(item => item.sessionToken === ctx.session?.token && (item.membership ?? 'active') === 'active');
+  const own = room.roster.players.find(item => item.sessionToken === ctx.session?.token && (item.membership ?? 'active') === 'active');
   if (ctx.session?.role !== 'player' || !own) fail('请先以选手身份加入本房间', 403);
   return own;
 }
@@ -191,7 +191,7 @@ function missingDeclarations(room, obligations = room.current.obligations ?? {})
 /** @param {DeclarationRoom} room */
 function startGate(room, derivation, payload) {
   requirePhase(room, ['pregame']);
-  const ids = room.players.map(person => person.id);
+  const ids = room.roster.players.map(person => person.id);
   if (ids.length !== 8 || new Set(ids).size !== 8 || ids.some(id => room.current.records.draft.picks[id] == null)) fail('请先完成八位选手的本局选择', 409);
   // Only the confirmation workflow consumes an exact waiver list; other rooms
   // ignore the field exactly like the lifecycle gate's waiveDeclarations.
@@ -357,7 +357,7 @@ export function advanceFormalRoom(engine, id, options = {}, runServer) {
   if (accepted.waiting.length) return result(accepted.waiting[0]);
   for (let step = 0; step < 4; step++) {
     room = engine.storedRoom(id);
-    const actual = room.players.filter(person => !person.managed && (person.membership ?? 'active') === 'active'
+    const actual = room.roster.players.filter(person => !person.managed && (person.membership ?? 'active') === 'active'
       && Number.isInteger(person.seat) && person.seat >= 1 && person.seat <= 8 && engine.findSession(person.sessionToken)?.role === 'player');
     if (actual.length !== 8 || new Set(actual.map(person => person.seat)).size !== 8) return result({ code: 'players_required', reason: '等待八位真实选手入座' });
     let payload;

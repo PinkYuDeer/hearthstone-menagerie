@@ -104,8 +104,10 @@ function scoringPlayers(section, room, sectionKind, context) {
     return new Set(ids);
   };
   if (sectionKind === 'current') {
-    assert.ok(Array.isArray(room?.players), `${context}: invalid current players`);
-    return validate(room.players.map(player => player?.id), 'current');
+    // Sections convert before the root move, so the roster is still at the old root on a first run.
+    const roster = Object.hasOwn(room ?? {}, 'players') ? room.players : room?.roster?.players;
+    assert.ok(Array.isArray(roster), `${context}: invalid current players`);
+    return validate(roster.map(player => player?.id), 'current');
   }
   const sources = [];
   for (const field of ['results', 'rankings']) {

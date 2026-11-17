@@ -51,7 +51,7 @@ export function currentSourceClock(room) {
     && row.origin.source.documentHash === admission.document.documentHash);
   // A modern seal stores witnesses, not a computed clock. Re-evaluate the
   // physical observation with that admission's frozen roster, never the live one.
-  const clock = snapshot ? readAdmittedSnapshotClock(snapshot.data, { ...room, players: admission.players }).clock : value?.clock;
+  const clock = snapshot ? readAdmittedSnapshotClock(snapshot.data, { ...room, roster: { ...room.roster, players: admission.players } }).clock : value?.clock;
   if (!clock || binding?.roomRound !== context.roomRound || binding?.gameUuid !== context.gameUuid
     || !Number.isSafeInteger(value.revision) || value.revision < 1
     || !Number.isSafeInteger(clock.gameRound) || clock.gameRound < 1 || clock.gameRound > 100

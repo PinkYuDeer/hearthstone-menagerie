@@ -13,7 +13,7 @@ import {
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
-const roster = room => (room.players ?? []).filter(player => !player.managed
+const roster = room => (room.roster.players ?? []).filter(player => !player.managed
   && !['left', 'retired'].includes(player.membership) && integer(player.seat, 1, 8)).map(row => row.id);
 export function acceptedEarlyEnd(room) {
   const before = KERNEL_PARAMS.symbiosisFirstRound, scope = roomScope(room),
