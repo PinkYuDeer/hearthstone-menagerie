@@ -202,6 +202,8 @@ test('个人链接HTTP：缺编号走安全中转，完整战网ID保持303或�
 });
 
 test('站点信息HTTP：端口延迟读取，公网源仍先枚举网络，网络失败退化为空LAN列表', async t => {
+  const hall = await fixture(t);
+  assert.deepEqual((await hall.request('/api/info?view=hall')).data, { creationMode: 'judge' });
   const h = await fixture(t, { networkInterfaces: () => ({ Ethernet: [{ family: 'IPv4', address: '192.168.1.8' }] }) });
   assert.equal(h.reads.port, 0);
   assert.equal(h.reads.network, 0);

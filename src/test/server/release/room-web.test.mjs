@@ -19,6 +19,7 @@ async function fixture(t) {
   }
   await put('index.html', '<main>Existing</main>');
   await put('tournament.html', '<main>Legacy</main>');
+  await put('js/navigation.js', '/* site request adapter */');
   await put('js/theme.js', 'document.documentElement.dataset.theme = "light";');
   await put('css/theme.css', ':root { color-scheme: light dark }');
   await put('css/tournament.css', ':root { --paper: white }');

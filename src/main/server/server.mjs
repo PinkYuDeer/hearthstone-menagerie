@@ -125,6 +125,7 @@ export async function createServer(options = {}) {
   } : {};
   const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver, observationRepository,
     pagePresence: (room, viewer) => pagePresence(room, viewer),
+    pageAccountNameProtected: name => authEnabled && Boolean(accounts.findByName(name)),
     getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
       ?? cardCatalogRegistry.getVerifiedCardCatalog,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });

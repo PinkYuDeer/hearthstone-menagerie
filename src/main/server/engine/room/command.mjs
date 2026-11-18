@@ -526,7 +526,8 @@ function readRoom(engine, roomId, supplied = null, privateView = false) {
   // The projection's single clone is the caller's own mutable output.
   return sync(rt.publicRoom(readonly(observed), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
 }
-/** Only the authenticated actor reaches the page builder, never the token or the session table. */
+/** Only the authenticated actor reaches the page builder, never the token or the session table.
+ * @param {string | {token?:string} | null} [token] */
 export function queryRoomPage(engine, roomId, token = null) {
   const rt = runtime(engine), room = queryStoredRoom(engine, roomId);
   const actor = authenticateViewer(rt.state.sessions, room, token);
@@ -535,7 +536,10 @@ export function queryRoomPage(engine, roomId, token = null) {
     const command = lookupCommand(type);
     return !!command && mayAuthorize(command, actor, payload) && phaseRefusal(command, room.meta.phase) === null;
   };
-  return roomPage(readonly(observationRoom(rt, room)), actor, offer, rt.options, lookupCommand);
+  // A logged-in player without a seat is still an observer of private match data. Only roster setup needs their session role.
+  const sessionToken = typeof token === 'string' ? token : token?.token;
+  const rosterSessionRole = sessionToken ? lookup(rt.state.sessions, sessionToken)?.role : null;
+  return roomPage(readonly(observationRoom(rt, room)), actor, offer, { ...rt.options, rosterSessionRole }, lookupCommand);
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);

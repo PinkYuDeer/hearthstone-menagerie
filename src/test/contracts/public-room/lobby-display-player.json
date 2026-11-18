@@ -1,0 +1,114 @@
+{
+  "display": {
+    "roomId": "seat-1",
+    "stage": "lobby",
+    "title": "八席练习",
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "seat-2",
+        "name": "本人#1",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "symbiosis": {
+      "id": "god-seat-1",
+      "name": "裁判#1",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "judge-seat-1",
+        "name": "裁判#1"
+      },
+      {
+        "id": "seat-3",
+        "name": "辅助#2"
+      }
+    ],
+    "lobby": {
+      "joinCode": "AAAAAA",
+      "seats": [
+        {
+          "seat": 1,
+          "playerId": "seat-2",
+          "testBot": false
+        },
+        {
+          "seat": 2,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 3,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 4,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 5,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 6,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 7,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 8,
+          "playerId": null,
+          "testBot": false
+        }
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "id": "roster:join:2",
+      "kind": "declaration",
+      "status": "available",
+      "title": "加入 2 号位",
+      "blocking": null,
+      "subject": {
+        "seat": 2
+      },
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "join",
+        "payload": {
+          "seat": 2
+        }
+      }
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

@@ -1,0 +1,276 @@
+{
+  "display": {
+    "roomId": "seat-1",
+    "stage": "lobby",
+    "title": "八席练习",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "seat-2",
+        "name": "本人#1",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "symbiosis": {
+      "id": "god-seat-1",
+      "name": "裁判#1",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "judge-seat-1",
+        "name": "裁判#1"
+      },
+      {
+        "id": "seat-3",
+        "name": "辅助#2"
+      }
+    ],
+    "lobby": {
+      "joinCode": "AAAAAA",
+      "seats": [
+        {
+          "seat": 1,
+          "playerId": "seat-2",
+          "testBot": false
+        },
+        {
+          "seat": 2,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 3,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 4,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 5,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 6,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 7,
+          "playerId": null,
+          "testBot": false
+        },
+        {
+          "seat": 8,
+          "playerId": null,
+          "testBot": false
+        }
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "id": "roster:move_seat:seat-2",
+      "kind": "declaration",
+      "status": "available",
+      "title": "移动 本人#1 的座位",
+      "blocking": null,
+      "subject": {
+        "playerId": "seat-2"
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "seat": {
+            "type": "integer",
+            "title": "目标座位",
+            "enum": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "optionLabels": {
+              "2": "2 号位",
+              "3": "3 号位",
+              "4": "4 号位",
+              "5": "5 号位",
+              "6": "6 号位",
+              "7": "7 号位",
+              "8": "8 号位"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "seat"
+        ]
+      },
+      "confirmation": "请核对 本人#1 的目标座位；如已有人，将交换双方座位。",
+      "command": {
+        "type": "move_seat",
+        "payload": {
+          "playerId": "seat-2"
+        }
+      }
+    },
+    {
+      "id": "roster:kick:seat-2",
+      "kind": "declaration",
+      "status": "available",
+      "title": "移出 本人#1",
+      "blocking": null,
+      "subject": {
+        "playerId": "seat-2"
+      },
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "confirmation": "确定从本场赛事移出 本人#1？",
+      "command": {
+        "type": "kick",
+        "payload": {
+          "playerId": "seat-2"
+        }
+      }
+    },
+    {
+      "id": "roster:set_seat:2",
+      "kind": "declaration",
+      "status": "available",
+      "title": "代 2 号位登记选手",
+      "blocking": null,
+      "subject": {
+        "seat": 2
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24,
+            "title": "选手名称"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "command": {
+        "type": "set_seat",
+        "payload": {
+          "seat": 2,
+          "expectedPlayerId": null
+        }
+      }
+    },
+    {
+      "id": "roster:start_beta_test",
+      "kind": "declaration",
+      "status": "available",
+      "title": "用测试人机补齐空位",
+      "blocking": null,
+      "subject": {},
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "confirmation": "将由测试人机补齐剩余 7 席，确认开始？",
+      "command": {
+        "type": "start_beta_test",
+        "payload": {},
+        "target": "companion"
+      }
+    },
+    {
+      "id": "roster:rename_room",
+      "kind": "declaration",
+      "status": "available",
+      "title": "更改房间名称",
+      "blocking": null,
+      "subject": {},
+      "form": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "房间名称"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ]
+      },
+      "values": {
+        "title": "八席练习"
+      },
+      "command": {
+        "type": "rename_room",
+        "payload": {}
+      }
+    },
+    {
+      "id": "roster:dissolve_room",
+      "kind": "declaration",
+      "status": "available",
+      "title": "解散房间",
+      "blocking": null,
+      "subject": {},
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "confirmation": "确定解散「八席练习」？不能继续当前赛事。",
+      "command": {
+        "type": "dissolve_room",
+        "payload": {}
+      }
+    }
+  ],
+  "control": {
+    "next": "draw",
+    "command": null,
+    "blockers": [
+      "请等待 8 位选手全部入座"
+    ],
+    "actions": [
+      {
+        "id": "transfer:seat-3",
+        "title": "移交上帝身份给辅助#2",
+        "confirmation": "将上帝积分席位交给辅助#2，已得积分保留。确认移交？",
+        "command": {
+          "type": "transfer_god",
+          "payload": {
+            "judgeName": "辅助#2"
+          }
+        }
+      }
+    ]
+  }
+}

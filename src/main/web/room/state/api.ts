@@ -67,8 +67,8 @@ export function createRoomApi(request: typeof fetch = fetch, events = (url: stri
       if (session.token && !/^[a-f0-9]{24}$/.test(snapshot.streamId ?? '')) throw new Error('房间连接缺少观看者标识');
       return snapshot;
     },
-    async act(id: string, session: Session, action: Action): Promise<PublicRoomPage | null> {
-      const data = await json(path(id, '/actions'), session, {
+    async act(id: string, session: Session, action: Action, target?: PageCommand['target']): Promise<PublicRoomPage | null> {
+      const data = await json(path(id, target === 'companion' ? '/companion' : '/actions'), session, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action),
       });
       if (object(data) && data.deleted === true && data.roomId === id) return null;

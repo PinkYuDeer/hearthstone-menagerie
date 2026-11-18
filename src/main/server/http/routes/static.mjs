@@ -85,6 +85,12 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
   function info(request, response, url) {
     const path = url.pathname;
     if (path === '/api/info' && request.method === 'GET') {
+      if (url.searchParams.get('view') === 'hall') {
+        const creationMode = engine.options?.fullCompanionTestOnly ? 'companion-test'
+          : typeof engine.options?.formalSettlementGuard === 'function' ? 'automatic' : 'judge';
+        json(response, 200, { creationMode });
+        return true;
+      }
       const port = getPort();
       let interfaces = {};
       try {

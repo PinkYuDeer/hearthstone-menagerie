@@ -1,0 +1,106 @@
+.arena-hall {
+  color: var(--ink, CanvasText);
+  overflow-wrap: anywhere;
+}
+.hall-panel {
+  min-width: 0;
+  padding: clamp(.85rem, 3vw, 1.5rem);
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .85rem;
+  background: var(--white, Canvas);
+}
+.arena-hall h1, .arena-hall h2, .arena-hall p {
+  margin: 0 0 .7rem;
+}
+.hall-mast > .room-header-theme {
+  float: inline-end;
+}
+.hall-mast h1 {
+  margin-top: .7rem;
+  clear: both;
+}
+.arena-hall nav, .hall-presets, .hall-roles, .hall-join, .hall-section-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+.hall-mast p {
+  margin-top: .6rem;
+}
+.hall-mast [aria-current="page"], .hall-presets [aria-pressed="true"] {
+  font-weight: bold;
+  text-decoration: underline;
+  text-underline-offset: .25em;
+}
+.hall-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.arena-hall fieldset, .arena-hall details {
+  min-width: 0;
+  border: 1px solid var(--line, GrayText);
+  border-radius: .45rem;
+  padding: .65rem;
+  margin: .5rem 0;
+}
+.hall-presets {
+  margin-block: .6rem;
+}
+.arena-hall input:not([type="radio"]) {
+  display: block;
+  width: 100%;
+}
+.hall-join {
+  align-items: end;
+}
+.hall-section-line {
+  justify-content: space-between;
+  margin-bottom: .5rem;
+}
+.hall-section-line h2 {
+  margin: 0;
+}
+.hall-rooms {
+  list-style: none;
+  padding: 0;
+  margin: .8rem 0;
+}
+.hall-rooms li {
+  display: grid;
+  gap: .2rem;
+  padding-block: .75rem;
+  border-top: 1px solid var(--line, GrayText);
+}
+.hall-rooms a {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .2rem .5rem;
+}
+.hall-rooms small, .hall-pagination span {
+  color: var(--muted, GrayText);
+}
+.hall-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: .45rem;
+}
+.arena-hall button {
+  background: var(--paper, Canvas);
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .45rem;
+  color: inherit;
+}
+.arena-hall summary {
+  cursor: pointer;
+}
+.arena-hall button:disabled {
+  cursor: default;
+  opacity: .65;
+}
+.arena-hall [role="alert"] {
+  color: var(--red, CanvasText);
+}

@@ -1,3 +1,6 @@
+import { ArenaHall } from './hall/arena-hall';
+import { Lobby } from './phases/lobby';
+import { SeatAction } from './components/seat-action';
 import { Draft } from './phases/draft';
 import { RoomHeader, roomStageLabels } from './components/room-header';
 import { Pregame } from './phases/pregame';
@@ -14,23 +17,11 @@ import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
 const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
-  ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
+  lobby: Lobby, ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
 };
 const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',
 };
-
-function PickRoom() {
-  return <section class="room-entry">
-    <h1>打开赛事房间</h1>
-    <p>输入对战大厅显示的房间短码。没有入座也可以观战。</p>
-    <form method="get">
-      <label>房间短码或编号<input name="room" required autoComplete="off" spellcheck={false} /></label>
-      <button type="submit">打开房间</button>
-    </form>
-    <a href="/arena">回到对战大厅</a>
-  </section>;
-}
 
 function StagePreview(props: PhaseProps) {
   const { display, control, submit, busy } = props;
@@ -51,19 +42,22 @@ function StagePreview(props: PhaseProps) {
   </>;
 }
 
-export function RoomApp({ client, reference }: { client: Client; reference: string }) {
+export function RoomApp({ client, reference, chooseIdentity }: { client: Client; reference: string; chooseIdentity: boolean }) {
   const display = client.display.value;
   const control = client.control.value;
   const error = client.error.value;
-  if (!reference) return <PickRoom />;
+  if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
   if (!display || !control) return <section aria-live="polite">
     <h1>赛事房间</h1>
     <p>{error || '正在读取房间…'}</p>
-    {error && <><a href="/arena">返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}
+    {error && <><a href="/arena-next?identity=choose">返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}
   </section>;
   const viewer = display.viewingAs;
   const scope = `${display.roomId}:${viewer.role}:${viewer.playerId ?? ''}:${display.gameNumber}`;
-  const props: PhaseProps = { display, control, registrations: client.registrations.value, busy: client.busy.value,
+  const rows = client.registrations.value;
+  const seatWork = display.stage === 'lobby' ? [] : rows.filter(row => row.id.startsWith('roster:'));
+  const entries = seatWork.length ? rows.filter(row => !row.id.startsWith('roster:')) : rows;
+  const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value,
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage] ?? StagePreview;
   return <>
@@ -72,6 +66,10 @@ export function RoomApp({ client, reference }: { client: Client; reference: stri
     <RoomCatalog>
       <Phase key={scope} {...props} />
     </RoomCatalog>
+    {seatWork.length > 0 && <details class="room-management" key={'seats:' + scope}>
+      <summary>出入房间与席位</summary>
+      {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
+    </details>}
     <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
   </>;
 }

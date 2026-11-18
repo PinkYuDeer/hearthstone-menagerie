@@ -17,7 +17,7 @@ function document(js, css) {
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1732"><title>动物园里有什么？ · 房间预览</title>
-<script src="/js/theme.js"></script>
+<script src="/js/theme.js"></script><script src="/js/navigation.js"></script>
 <link rel="stylesheet" href="/css/tournament.css"><link rel="stylesheet" href="/css/theme.css">
 ${css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : ''}
 <script type="module" src="/room-next/${js}"></script>

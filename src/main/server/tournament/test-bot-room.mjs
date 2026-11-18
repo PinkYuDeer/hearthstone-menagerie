@@ -1,3 +1,4 @@
+import { requireTestBotStart } from '#server/engine/room/commands/room-roster.mjs';
 import { battleTagValue } from '#server/accounts/battletag.mjs';
 import { fillBetaTestSeats, tickBetaTestBots, editRoom } from './beta-test-bots.mjs';
 import { resetBetaTestIdentities } from './beta-test-identities.mjs';
@@ -8,15 +9,12 @@ import { betaTestRoomsEnabled } from './demo-rules.mjs';
 // companions, and a bot's name is replaced by an observed lobby BattleTag.
 const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 const active = player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8;
-const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 /** A judge of a lobby room fills every empty seat with bots in one step. */
 export function startJudgeTestBots(engine, roomId, actor) {
-  if (!betaTestRoomsEnabled(engine)) fail(403, '本站未开放人机补位');
   const room = engine.storedRoom(roomId);
   const session = engine.findSession(actor?.token);
-  if (session?.role !== 'judge' || !engine.isJudge(room, session)) fail(403, '请由本房间裁判补齐人机');
-  if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
+  requireTestBotStart(room, betaTestRoomsEnabled(engine), session?.role === 'judge' && engine.isJudge(room, session));
   if (!room.meta?.testRoom) {
     // The judge's explicit request opens the test room; a room that was created
     // as another kind of beta room must never be converted here.
@@ -26,7 +24,6 @@ export function startJudgeTestBots(engine, roomId, actor) {
     });
   }
   const current = engine.storedRoom(roomId);
-  if (current.meta?.testRoom?.enabled !== true || current.meta?.testRoom?.fullCompanionTest !== true) fail(409, '该房间不是裁判伴侣测试房');
   return fillBetaTestSeats(engine, current, actor);
 }
 

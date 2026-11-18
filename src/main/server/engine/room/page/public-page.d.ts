@@ -2,7 +2,7 @@ import type { DecisionPhase } from '../records/decision-record-types.js';
 import type { DataObject, Schema, RegistrationKind } from '../../rules/declaration-types.js';
 
 export interface PageViewer { role: 'judge' | 'player' | 'observer'; id: string; playerId?: string; name?: string }
-export interface PageCommand { type: string; payload: DataObject }
+export interface PageCommand { target?: 'companion'; type: string; payload: DataObject }
 export interface PhaseControl {
   next: DecisionPhase | null; command: PageCommand | null; blockers: string[];
   actions?: { id: string; title: string; confirmation: string; command: PageCommand }[];
@@ -32,6 +32,7 @@ export interface PlayingDisplay {
   notices: string[];
 }
 export interface PageDisplay {
+  lobby?: { joinCode: string | null; seats: { seat: number; playerId: string | null; testBot: boolean }[] };
   draft?: { turnId: string | null; pool: string[]; order: { playerId: string; priority: number;
     banCount: number; status: 'waiting' | 'choosing' | 'locked' | 'ready' }[] };
   standings: { id: string; rank: number; total: number }[];
@@ -55,7 +56,7 @@ export interface PageForm extends Schema {
 export interface PageRegistration {
   id: string; kind: RegistrationKind; title: string; status: 'required' | 'available' | 'waiting' | 'completed';
   form: PageForm; values?: DataObject; command: PageCommand | null;
-  subject: { playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string;
+  subject: { seat?: number; playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string;
     participant?: { kind: string; id: string } };
   blocking: string | null; confirmation?: string;
 }

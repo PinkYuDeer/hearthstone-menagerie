@@ -155,7 +155,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     busy.value = true;
     error.value = '';
     try {
-      const page = await api.act(visit.roomId, visit, action);
+      const page = await api.act(visit.roomId, visit, action, command.target);
       if (active !== visit) throw new Error('已离开此房间');
       visit.uncertain.delete(key);
       if (page) accept(visit, page, start);

@@ -93,9 +93,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
     if (!route) return false;
     const [, reference, subroute] = route;
     const id = engine.resolveRoomId(reference);
-    if (subroute === 'companion' && request.method === 'POST') {
-      const payload = await bodyJson(request);
-      if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
+    async function fillTestSeats(payload) {
       const actor = engine.session(bearer(request));
       const result = await transaction(id, () => {
         if (payload.revision !== engine.roomRevision(id)) throw new RoomError('房间已更新，请核对后重试', 409);
@@ -104,6 +102,11 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       }, room => publish(room), { trackSessions: true });
       json(response, 200, { room: render(id, bearer(request)) });
       return true;
+    }
+    if (subroute === 'companion' && request.method === 'POST') {
+      const payload = await bodyJson(request);
+      if (payload.type !== 'start_beta_test') throw new RoomError('不支持的伴侣操作', 400);
+      return fillTestSeats(payload);
     }
     if (!subroute && request.method === 'GET') {
       const token = bearer(request) ?? url.searchParams.get('token');
@@ -115,6 +118,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
     if (subroute === 'actions' && request.method === 'POST') {
       requireBattleTag(engine.session(bearer(request)));
       const payload = await bodyJson(request);
+      if (payload.type === 'start_beta_test') return fillTestSeats(payload);
       const getVerifiedCardCatalog = await prepareCardCatalogs([loadRuleEvidence(id)].filter(Boolean));
       if (payload.type === 'rename' || payload.type === 'set_seat') {
         const privateRoom = storedRoom(id);

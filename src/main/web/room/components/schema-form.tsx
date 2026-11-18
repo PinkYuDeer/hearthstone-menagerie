@@ -57,7 +57,7 @@ function Editable({ registration, command, participants, submit, upload }: Edita
         uploaded.current.set(selection, ids);
       }
       if (uploads.size) payload = answers(schema, draft, participants, uploads);
-      await submit({ type: command.type, payload: { ...payload, ...command.payload } });
+      await submit({ ...command, payload: { ...payload, ...command.payload } });
       if (active.current) {
         setDraft(copyValue(registration.values) ?? {});
         reset(value => value + 1);
