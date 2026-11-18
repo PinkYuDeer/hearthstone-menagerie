@@ -10,8 +10,7 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { selected, keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingPrimary, openingInterrupted, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, primaryObservation, sourceInterrupted, observationRef } from '#server/ingest/storage/continuity.mjs';
 
 const recruitQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);
@@ -47,7 +46,7 @@ function windowInterrupted(snapshot, source, start, end) {
   const rejected = snapshot.missing.some(item => item.sourceId === source.sourceId && item.section === 'selections'
     && (item.seq == null ? item.round === start.key.gameRound : inSpan(item)));
   return changedInterval || !coverage || coverage.observed === null || coverage.observed !== coverage.accepted || rejected
-    || openingInterrupted(snapshot, source, start.seq, end.seq, ['players', 'combatResults', 'selections']);
+    || sourceInterrupted(snapshot, source, start.seq, end.seq, ['players', 'combatResults', 'selections']);
 }
 
 function selectedIds(value) {
@@ -81,7 +80,7 @@ function contradictoryChoice(rows) {
 }
 
 function observedMinimums(room, snapshot) {
-  const picks = ingestObservations(room, snapshot, 'selections', (record, gameRound) => {
+  const picks = provenObservations(room, snapshot, 'selections', (record, gameRound) => {
     if (record.value.kind !== 'selection_picked' || record.value.choiceId == null || record.sourceContext.intervalId == null) return null;
     return { key: { playerId: record.playerId, gameRound }, choiceId: record.value.choiceId,
       intervalId: record.sourceContext.intervalId, state: reliablePick(record, gameRound) ? 'known' : 'unknown',
@@ -123,7 +122,7 @@ function countWindow(room, snapshot, source, start, end) {
   for (const round of source.rounds) for (const record of round.sections.selections) {
     if (record.seq > end.seq) continue;
     const inWindow = record.seq >= start.seq;
-    const primary = openingPrimary(room, snapshot, source, record, round.round)
+    const primary = primaryObservation(room, snapshot, source, record, round.round)
       && record.playerId === start.key.playerId && record.sourceContext.intervalId === start.intervalId;
     if (inWindow && (!primary || round.round !== start.key.gameRound)) incomplete = true;
     // Keep earlier authenticated packets even when their quality is deficient:
@@ -154,8 +153,8 @@ function countWindow(room, snapshot, source, start, end) {
     if (current) used++;
     else if (first.gameRound >= start.key.gameRound || windowInterrupted(snapshot, source,
       { ...start, seq: first.record.seq, key: { ...start.key, gameRound: first.gameRound } }, end)) incomplete = true;
-    for (const { record } of rows) refs.push({ source: 'automatic', authority: 'automatic', identity: openingRef(source, record),
-      evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] });
+    for (const { record } of rows) refs.push({ source: 'automatic', authority: 'automatic', identity: observationRef(source, record),
+      evidenceRefs: [{ ...observationRef(source, record), snapshotDigest: snapshot.digest }] });
   }
   return { ...start, seq: end.seq, refs, state: conflicting ? 'conflict' : incomplete ? 'unknown' : 'known',
     value: conflicting || incomplete ? null : { used },
@@ -163,8 +162,8 @@ function countWindow(room, snapshot, source, start, end) {
 }
 
 function automaticDarkGiftCounts(room, snapshot) {
-  const starts = ingestObservations(room, snapshot, 'players', recruitStart);
-  const ends = ingestObservations(room, snapshot, 'combatResults', combatEnd);
+  const starts = provenObservations(room, snapshot, 'players', recruitStart);
+  const ends = provenObservations(room, snapshot, 'combatResults', combatEnd);
   // A repeated round-start observation cannot restart coverage after a gap.
   const firstStarts = starts.filter(start => !starts.some(other => other.sourceId === start.sourceId
     && sameKey(other.key, start.key) && other.intervalId === start.intervalId && other.seq < start.seq));

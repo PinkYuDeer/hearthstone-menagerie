@@ -17,12 +17,12 @@ import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations, intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 
 function automaticDamage(room, snapshot) {
-  const raw = ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
+  const raw = provenObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
     key: { playerId: record.playerId, gameRound }, state: 'known', value: record.value,
   }));
   const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');
@@ -38,7 +38,7 @@ function automaticDamage(room, snapshot) {
       ? [ref.identity.seq] : []));
     const closure = boards.filter(row => row.sourceId === result.sourceId && row.key.gameRound === result.key.gameRound + 1
       && row.intervalId === result.intervalId && row.seq > result.seq
-      && !ingestWindowInterrupted(snapshot, source, start, row.seq, result.intervalId,
+      && !intervalInterrupted(snapshot, source, start, row.seq, result.intervalId,
         ['players', 'combatOpenings', 'combatResults'])).toSorted((a, b) => a.seq - b.seq)[0];
     const qualified = result.state === 'known' && result.value.ghost === false;
     // A real pairing concerns both players. Another authenticated opening may

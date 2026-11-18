@@ -12,12 +12,12 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
 import damageFact from '#server/engine/rules/facts/damage.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 
 function automaticKills(room, snapshot) {
-  const raw = ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
+  const raw = provenObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
     key: { playerId: record.playerId, gameRound }, state: 'known', value: record.value,
   }));
   const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');

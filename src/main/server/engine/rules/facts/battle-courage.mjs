@@ -14,8 +14,8 @@ import { inRequest } from '#server/engine/rules/adapters/fact-readers/qualificat
 import { scopedKey } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, observedOpponent, isCombatStartObservation, ingestWindowInterrupted }
-  from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations, intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
+import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 
 function openingHealth(record, gameRound) {
@@ -34,7 +34,7 @@ function openingHealth(record, gameRound) {
 }
 
 function automaticBattleHealth(room, snapshot) {
-  const openings = ingestObservations(room, snapshot, 'combatOpenings', openingHealth).map(row => {
+  const openings = provenObservations(room, snapshot, 'combatOpenings', openingHealth).map(row => {
     if (row.reason) return row;
     const pair = observedOpponent(room, row.record, row.key.gameRound);
     const opponentId = pair?.value?.opponentId ?? pair?.partial?.opponentId;
@@ -43,7 +43,7 @@ function automaticBattleHealth(room, snapshot) {
     value: row.value && pair?.value ? { ...row.value, opponentId: pair.value.opponentId } : null,
     partial: opponentId ? { ...row.partial, opponentId } : null };
   });
-  const raw = ingestObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
+  const raw = provenObservations(room, snapshot, 'combatResults', (record, gameRound) => ({
     key: { playerId: record.playerId, gameRound }, state: 'known', value: record.value,
   }));
   const results = battleResultFact.automatic.extract(room, snapshot);
@@ -53,7 +53,7 @@ function automaticBattleHealth(room, snapshot) {
     const damage = raw.find(row => row.sourceId === result.sourceId && row.seq === result.seq);
     const related = openings.filter(row => row.sourceId === result.sourceId && row.key.playerId === result.key.playerId
       && row.key.gameRound === result.key.gameRound && row.seq < result.seq && row.intervalId === result.intervalId
-      && !ingestWindowInterrupted(snapshot, source, row.seq, result.seq, result.intervalId, ['combatOpenings', 'combatResults']));
+      && !intervalInterrupted(snapshot, source, row.seq, result.seq, result.intervalId, ['combatOpenings', 'combatResults']));
     const known = related.filter(row => row.state === 'known');
     const conflict = result.state === 'conflict' || related.some(row => row.state === 'conflict')
       || new Set(known.map(row => JSON.stringify(row.value))).size > 1

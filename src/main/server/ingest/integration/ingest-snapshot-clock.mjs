@@ -1,7 +1,7 @@
 /** A clock is a sealed semantic observation, not elapsed time, a UI stage or a
  * terminal score conclusion. This adapter never derives scores or writes facts. */
 import { clockObservation, clockProgress, sourceClockState } from '#server/ingest/service/clock-claims.mjs';
-import { openingPrimary } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { primaryObservation } from '#server/ingest/storage/continuity.mjs';
 import { validateIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 
 const clone = structuredClone;
@@ -37,7 +37,7 @@ function sourceState(room, snapshot, source) {
     if (section === 'players' && record.playerId !== record.sourceContext?.localPlayerId) continue;
     // Snapshot authorization binds accounts, perspective and game once. Check
     // that this exact retained observation is still the source owner's record.
-    if (!openingPrimary(room, snapshot, source, record, round) || !record.sourceContext.intervalId) {
+    if (!primaryObservation(room, snapshot, source, record, round) || !record.sourceContext.intervalId) {
       invalidate(record.seq); continue;
     }
     const inGap = continuity.some(({ record: gap }) => (gap.value.appliesFromSeq ?? gap.seq) <= record.seq

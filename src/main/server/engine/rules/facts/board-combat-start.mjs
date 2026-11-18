@@ -2,9 +2,8 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown, integer, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, ingestWindowInterrupted, isCombatStartObservation, observedOpponent }
-  from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingPrimary, openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, intervalInterrupted, primaryObservation, observationRef } from '#server/ingest/storage/continuity.mjs';
+import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const races = ['ABERRATION', 'ALL', 'BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL',
   'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'TOTEM', 'UNDEAD'];
@@ -19,13 +18,13 @@ function trustedCatalog(room, snapshot, source, opening, getter) {
   const observations = [];
   for (const round of source.rounds) for (const record of round.sections.buildObservations ?? []) {
     if (record.seq > opening.seq || record.value.kind !== 'game_build_observed'
-      || !openingPrimary(room, snapshot, source, record, round.round)
-      || ingestWindowInterrupted(snapshot, source, record.seq, opening.seq,
+      || !primaryObservation(room, snapshot, source, record, round.round)
+      || intervalInterrupted(snapshot, source, record.seq, opening.seq,
         opening.sourceContext.intervalId, ['buildObservations', 'combatOpenings'])) continue;
     observations.push(record);
   }
-  const refs = observations.map(record => ({ source: 'automatic', identity: openingRef(source, record),
-    evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }] }));
+  const refs = observations.map(record => ({ source: 'automatic', identity: observationRef(source, record),
+    evidenceRefs: [{ ...observationRef(source, record), snapshotDigest: snapshot.digest }] }));
   const builds = [...new Set(observations.map(record => String(record.value.build ?? '')))];
   if (builds.length !== 1 || !/^[1-9][0-9]{0,11}$/.test(builds[0]))
     return { state: builds.length > 1 ? 'conflict' : 'unknown', refs, reason: 'board_build_unproven' };
@@ -85,7 +84,7 @@ function boardShape(board, owner) {
 }
 
 function automaticBoard(room, snapshot, options) {
-  const candidates = ingestObservations(room, snapshot, 'combatOpenings', (record, gameRound) => {
+  const candidates = provenObservations(room, snapshot, 'combatOpenings', (record, gameRound) => {
     if (!isCombatStartObservation(record)) return null;
     return { key: { playerId: record.playerId, gameRound }, record, state: 'unknown', value: null };
   });
@@ -132,7 +131,7 @@ function automaticBoard(room, snapshot, options) {
     const trusted = trustedCatalog(room, snapshot, source, record, options.getVerifiedCardCatalog);
     const refs = [...candidate.refs, ...trusted.refs];
     if (trusted.state !== 'known') return done(trusted.state, null, trusted.reason, { refs, partial: pairing });
-    refs.push({ source: 'automatic', identity: openingRef(source, record), catalogDependency: trusted.dependency });
+    refs.push({ source: 'automatic', identity: observationRef(source, record), catalogDependency: trusted.dependency });
     let conflict = false, missing = false;
     const convert = board => board.map(entity => {
       const checkedRaces = unitRaces(entity, trusted.catalog), checked = unitTier(entity, trusted.catalog);

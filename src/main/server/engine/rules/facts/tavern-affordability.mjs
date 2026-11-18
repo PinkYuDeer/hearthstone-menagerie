@@ -9,8 +9,7 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { human, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingRef } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, intervalInterrupted, observationRef } from '#server/ingest/storage/continuity.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 
 const resourceCounts = ['boardMinionCount', 'handMinionCount', 'coinSpellCount', 'bloodCoinSpellCount', 'corruptedCoinSpellCount'];
@@ -58,14 +57,14 @@ const pickedTrinketIds = row => row.record.value.kind === 'selection_picked' && 
   ? selectedTrinketIds(row) : null;
 
 function automaticCapacity(room, snapshot) {
-  const candidates = ingestObservations(room, snapshot, 'affordability', (record, gameRound) => {
+  const candidates = provenObservations(room, snapshot, 'affordability', (record, gameRound) => {
     const trigger = record.value.trigger;
     if (!['round_start', 'trinket_selection_completed'].includes(trigger) || !capacityBoundary(record, gameRound)) return null;
     const value = capacityValue(record, gameRound);
     return { key: { playerId: record.playerId, gameRound }, trigger, state: value ? 'known' : 'unknown', value,
       intervalId: record.sourceContext.intervalId ?? null, reason: 'capacity_boundary_unproven' };
   });
-  const choices = ingestObservations(room, snapshot, 'selections', (record, gameRound) => {
+  const choices = provenObservations(room, snapshot, 'selections', (record, gameRound) => {
     if (record.value.category !== 'trinket' || record.phase !== 'recruit' || record.sourceContext.intervalId == null
       || record.value.round != null && record.value.round !== gameRound || record.missing?.includes('round:invalid')) return null;
     const valid = record.value.choiceId != null && record.value.complete !== false
@@ -103,14 +102,14 @@ function automaticCapacity(room, snapshot) {
           || picks.some(pick => pick.seq > row.seq));
     }));
     const start = Math.min(candidate.seq, ...own.map(row => row.seq));
-    const interrupted = ingestWindowInterrupted(snapshot, source, start, candidate.seq, candidate.intervalId,
+    const interrupted = intervalInterrupted(snapshot, source, start, candidate.seq, candidate.intervalId,
       ['affordability', 'selections']);
     return [{ ...candidate, state: conflicting ? 'conflict'
       : candidate.state === 'known' && complete && !interrupted ? 'known' : 'unknown',
       value: !conflicting && complete && !interrupted ? candidate.value : null,
       refs: [...candidate.refs, ...own.flatMap(row => row.refs), ...earlier.map(record => ({
-        source: 'automatic', authority: 'automatic', identity: openingRef(source, record),
-        evidenceRefs: [{ ...openingRef(source, record), snapshotDigest: snapshot.digest }],
+        source: 'automatic', authority: 'automatic', identity: observationRef(source, record),
+        evidenceRefs: [{ ...observationRef(source, record), snapshotDigest: snapshot.digest }],
       }))],
       ...(conflicting ? { reason: 'capacity_trinket_choice_disagrees' } : {}) }];
   });

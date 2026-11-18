@@ -10,8 +10,8 @@ import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
+import { isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
   ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(row).requirement));
@@ -66,8 +66,8 @@ function combatTier(record, gameRound) {
 }
 
 function automaticUpgrades(room, snapshot) {
-  const explicit = ingestObservations(room, snapshot, 'activities', explicitUpgrade);
-  const levels = ingestObservations(room, snapshot, 'combatOpenings', combatTier);
+  const explicit = provenObservations(room, snapshot, 'activities', explicitUpgrade);
+  const levels = provenObservations(room, snapshot, 'combatOpenings', combatTier);
   const comparisons = [];
   for (const current of levels) {
     if (explicit.some(row => row.state === 'known' && sameTurn(row.key, current.key))) continue;
@@ -80,7 +80,7 @@ function automaticUpgrades(room, snapshot) {
     }
     for (const before of previous) {
       const reliable = current.state === 'known' && before.state === 'known'
-        && !openingInterrupted(snapshot, source, before.seq, current.seq, ['combatOpenings']);
+        && !sourceInterrupted(snapshot, source, before.seq, current.seq, ['combatOpenings']);
       comparisons.push({ ...current, refs: [...before.refs, ...current.refs],
         state: reliable ? 'known' : 'unknown', reason: 'combat_start_comparison_incomplete',
         value: reliable ? { upgraded: current.value > before.value, fromTier: before.value,

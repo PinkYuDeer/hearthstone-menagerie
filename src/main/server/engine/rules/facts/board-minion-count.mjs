@@ -12,7 +12,8 @@ import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs'
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { ingestObservations, isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
+import { isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 const minionKeys = recordKeys('formalExecutionEvidence', row =>
   ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(factInput(row).requirement));
@@ -66,7 +67,7 @@ function automaticCount(record, gameRound) {
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
-  automatic: { extract: (room, snapshot) => ingestObservations(room, snapshot, 'combatOpenings', automaticCount) },
+  automatic: { extract: (room, snapshot) => provenObservations(room, snapshot, 'combatOpenings', automaticCount) },
   manual: manualInput({ title: '完整开战阵容数量', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { count: field('integer', '实际随从数', { min: 0, max: 7 }), cannotPlay: field('boolean', '是否客观无法上场') },
     project: (value, key) => ({ ...value, ...key, closed: true }) }),

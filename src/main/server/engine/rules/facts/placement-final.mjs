@@ -12,8 +12,7 @@ import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { canonicalOwner } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { acceptedFact } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
 
 const stable = value => JSON.stringify(value);
 const sameInterval = (left, right) => left.sourceId === right.sourceId && left.intervalId === right.intervalId;
@@ -54,7 +53,7 @@ function finalOutcome(record, gameRound) {
 
 function spanInterrupted(snapshot, sourceId, intervalId, start, end) {
   const source = snapshot.sources.find(row => row.sourceId === sourceId);
-  return openingInterrupted(snapshot, source, start, end, ['players', 'outcomes', 'boundaries'])
+  return sourceInterrupted(snapshot, source, start, end, ['players', 'outcomes', 'boundaries'])
     || source.rounds.some(round => [...round.players, ...Object.values(round.sections).flat()].some(record =>
       record.seq >= start && record.seq <= end && record.sourceContext?.intervalId != null
       && record.sourceContext.intervalId !== intervalId));
@@ -152,7 +151,7 @@ function revisedPlacements(room, snapshot, observations) {
 }
 
 function terminalPlacements(room, snapshot, observations) {
-  const players = ingestObservations(room, snapshot, 'players', (record, gameRound) => {
+  const players = provenObservations(room, snapshot, 'players', (record, gameRound) => {
     const v = record.value;
     if (v.kind !== 'player_snapshot' || v.frameBoundary !== 'game_end') return null;
     const reliable = ['recruit', 'combat'].includes(record.phase) && v.boundary === 'game_end'
@@ -165,7 +164,7 @@ function terminalPlacements(room, snapshot, observations) {
     return { key: { playerId: record.playerId }, gameRound, phase: record.phase, intervalId: record.sourceContext.intervalId ?? null,
       state: reliable ? 'known' : 'unknown', value: reliable ? { rank: v.placement ?? v.leaderboardPlace, health: v.health } : null };
   }, { ownView: false });
-  const ends = ingestObservations(room, snapshot, 'boundaries', (record, gameRound) => record.value.kind === 'game_ended'
+  const ends = provenObservations(room, snapshot, 'boundaries', (record, gameRound) => record.value.kind === 'game_ended'
     ? { key: { playerId: record.playerId }, gameRound, intervalId: record.sourceContext.intervalId ?? null,
       state: record.missing?.length || record.value.gameUuid != null
         && ![snapshot.gameUuid, record.sourceContext.gameUuid].includes(record.value.gameUuid) ? 'unknown' : 'known', value: null } : null);
@@ -198,7 +197,7 @@ function terminalPlacements(room, snapshot, observations) {
 }
 
 function automaticPlacements(room, snapshot) {
-  const observations = ingestObservations(room, snapshot, 'outcomes', finalOutcome, { ownView: false });
+  const observations = provenObservations(room, snapshot, 'outcomes', finalOutcome, { ownView: false });
   const terminal = terminalPlacements(room, snapshot, observations);
   const revised = revisedPlacements(room, snapshot, observations);
   return [...revised.filter(row => !terminal.some(final => final.key.playerId === row.key.playerId)), ...terminal,

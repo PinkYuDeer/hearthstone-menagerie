@@ -3,14 +3,14 @@ import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
 import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 
 const initialQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);
 
 function automaticInitialArmor(room, snapshot) {
-  const observations = ingestObservations(room, snapshot, 'players', (record, gameRound) => {
+  const observations = provenObservations(room, snapshot, 'players', (record, gameRound) => {
     const v = record.value;
     if (gameRound !== 1 || record.phase !== 'recruit' || v.kind !== 'player_snapshot' || v.boundary !== 'round_start') return null;
     const reliable = v.framePlayerCount === 8 && v.framePlayerIdsUnique === true && v.frameBoundary === 'round_start'

@@ -1,7 +1,8 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
+import { observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
 
 /** 招募开始看到的下一个对手，与战斗开始的实际对位分别保留。 */
 export default defineFact({
@@ -9,7 +10,7 @@ export default defineFact({
   lifecycle: 'round', boundary: 'recruitStart', coverage: null, visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'next-opponent', authority: 'judge' },
     ingest: { claimKinds: ['battle.pair'], sections: ['battles'] } },
-  automatic: { latestPerSource: true, extract: (room, snapshot) => ingestObservations(room, snapshot, 'pairings', (record, gameRound) => {
+  automatic: { latestPerSource: true, extract: (room, snapshot) => provenObservations(room, snapshot, 'pairings', (record, gameRound) => {
     const value = record.value;
     if (record.phase !== 'recruit' || value?.kind !== 'combat_pairing' || value.source !== 'next_opponent_player_id'
       || value.boundary !== 'next_opponent_observed' || value.pairingScope !== 'scheduled_in_recruit') return null;

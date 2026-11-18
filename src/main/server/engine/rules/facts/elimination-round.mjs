@@ -20,8 +20,7 @@ import { physicalEliminationTiming } from '#server/engine/rules/adapters/fact-re
 import { hasManualCoordinates } from '#server/engine/rules/adapters/manual-facts.mjs';
 import killFact from '#server/engine/rules/facts/kill.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
-import { openingInterrupted } from '#server/ingest/rules/ingest-opening-proof.mjs';
+import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
 
 export function physicalElimination(room, key, context = {}, events = effectiveFactEvents(room, context)) {
   const { playerId } = keyObject(key), owner = canonicalOwner(room, 'eliminations', playerId);
@@ -72,11 +71,11 @@ function confirmationInterrupted(snapshot, source, start, end, intervalId) {
   const changedInterval = source.rounds.some(round => [...round.players, ...Object.values(round.sections).flat()]
     .some(record => record.seq >= start && record.seq <= end && record.sourceContext?.intervalId != null
       && record.sourceContext.intervalId !== intervalId));
-  return changedInterval || openingInterrupted(snapshot, source, start, end, ['players']);
+  return changedInterval || sourceInterrupted(snapshot, source, start, end, ['players']);
 }
 
 function automaticEliminations(room, snapshot) {
-  const outcomes = ingestObservations(room, snapshot, 'players', outcomeElimination, { ownView: false });
+  const outcomes = provenObservations(room, snapshot, 'players', outcomeElimination, { ownView: false });
   for (const row of outcomes) if (row.state === 'known' && row.confirmation) {
     const source = snapshot.sources.find(source => source.sourceId === row.sourceId);
     // Core line counters are not transport sequence numbers. Without an exact

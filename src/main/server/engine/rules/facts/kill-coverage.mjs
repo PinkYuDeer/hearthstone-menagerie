@@ -6,7 +6,7 @@ import { keyObject, known, unknown, conflict, integer, requestedBounds, uniqueRe
 import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
-import { ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
 import { recordedCoverage } from '#server/engine/rules/kernel/coverage-records.mjs';
 
 const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
@@ -24,7 +24,7 @@ function automaticGhostCoverage(room, snapshot) {
         ? [ref.identity.seq] : []));
       return boards.filter(board => board.sourceId === battle.sourceId && board.intervalId === battle.intervalId
         && board.key.gameRound === battle.key.gameRound + 1 && board.seq > battle.seq
-        && !ingestWindowInterrupted(snapshot, source, start, board.seq, battle.intervalId,
+        && !intervalInterrupted(snapshot, source, start, board.seq, battle.intervalId,
           ['players', 'combatOpenings', 'combatResults'])).flatMap(board => {
         const dead = board.value.players.find(row => row.playerId === battle.value.opponentId)?.health <= 0;
         return ['damage', 'kills'].map(metric => ({ ...battle,

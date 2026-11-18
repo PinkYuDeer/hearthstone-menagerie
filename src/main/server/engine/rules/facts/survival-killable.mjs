@@ -9,7 +9,7 @@ import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, wit
 import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { ingestObservations, ingestWindowInterrupted } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations, intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
 import boardFact from '#server/engine/rules/facts/board-combat-start.mjs';
 import battleFact from '#server/engine/rules/facts/battle-result.mjs';
 
@@ -70,11 +70,11 @@ function startConditions(board, protection, opening) {
 
 function automaticSurvival(room, snapshot, options = {}) {
   const boards = boardFact.automatic.extract(room, snapshot, options);
-  const protections = ingestObservations(room, snapshot, 'protections', protectionObservation);
+  const protections = provenObservations(room, snapshot, 'protections', protectionObservation);
   const results = battleFact.automatic.extract(room, snapshot).filter(row => row.outcome != null);
   const sourceOf = row => snapshot.sources.find(source => source.sourceId === row.sourceId);
   const continuous = (a, b, sections) => sameTurn(a, b) && a.seq < b.seq && a.intervalId === b.intervalId
-    && !ingestWindowInterrupted(snapshot, sourceOf(a), a.seq, b.seq, a.intervalId, sections);
+    && !intervalInterrupted(snapshot, sourceOf(a), a.seq, b.seq, a.intervalId, sections);
   const starts = protections.flatMap(protection => {
     if (!protection.self || protection.reason) return [{ ...protection, partial: null }];
     // Core's setup protection is emitted immediately after its opening. Once a
@@ -101,7 +101,7 @@ function automaticSurvival(room, snapshot, options = {}) {
     // timing or continuity failed. Its audit metadata is not physical proof.
     if (!result.value && !result.partial) return [{ ...result, partial: null }];
     const related = starts.filter(start => continuous(start, result, ['combatOpenings', 'protections', 'combatResults'])
-      && !ingestWindowInterrupted(snapshot, sourceOf(start), start.startSeq, result.seq, start.intervalId,
+      && !intervalInterrupted(snapshot, sourceOf(start), start.startSeq, result.seq, start.intervalId,
         ['combatOpenings', 'protections', 'combatResults']));
     const raw = sourceOf(result).rounds.find(round => round.round === result.key.gameRound)
       ?.sections.combatResults.find(record => record.seq === result.seq)?.value;

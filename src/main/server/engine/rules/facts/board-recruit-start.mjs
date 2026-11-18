@@ -11,7 +11,7 @@ import { acceptedFact } from '#server/engine/rules/adapters/fact-readers/common.
 import { lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { ingestObservations } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
 
 function boardValue(room, gameRound, value) {
   if (!Array.isArray(value) || value.length !== 8) return unknown('complete_eight_player_board_required');
@@ -43,7 +43,7 @@ const boardQualities = new Set(['observed', 'observed_partial', 'complete', 'obs
   'log_local_binding', 'manual_identity_binding']);
 
 function automaticBoards(room, snapshot) {
-  const observations = ingestObservations(room, snapshot, 'players', (record, gameRound) => {
+  const observations = provenObservations(room, snapshot, 'players', (record, gameRound) => {
     const v = record.value;
     if (record.phase !== 'recruit' || v.kind !== 'player_snapshot' || v.boundary !== 'round_start') return null;
     const key = { gameRound }, intervalId = record.sourceContext?.intervalId ?? null;
