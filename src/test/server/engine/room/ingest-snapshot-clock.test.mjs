@@ -6,7 +6,7 @@ import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { readSnapshotClock, snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
-import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 

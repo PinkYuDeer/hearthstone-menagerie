@@ -1,6 +1,6 @@
 import { contentHash, canonicalJson } from "./store.mjs";
 import { bindGamePlayer, classifySource, websitePlayerId } from "./classification.mjs";
-import { clockProgress, sourceClockState } from "./clock-claims.mjs";
+import { clockProgress, sourceClockState } from '#server/engine/rules/facts/game-clock.mjs';
 import { publicCombatDeathClaims } from "./public-combat-deaths.mjs";
 import { validNativeTribe, nativeTribeFact } from "./native-warband.mjs";
 

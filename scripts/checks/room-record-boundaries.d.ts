@@ -18,6 +18,11 @@ declare module '#server/engine/rules/facts/game-clock.mjs' {
   export function readGameClock(room: import('../../src/main/server/engine/room/records/declaration-record-types.js').DeclarationRoom):
     { state: 'known'; value: { gameRound: number; phase: 'recruit' | 'combat' | 'complete' } }
     | { state: 'unknown' | 'conflict' };
+  export function readAdmittedSnapshotClock(snapshot: { digest: string }, room: unknown): {
+    clock: { gameRound: number; phase: 'recruit' | 'combat' | 'complete'; evidenceFactId: string } | null;
+    refs: { sourceId: string; seq: number; eventId: string; intervalId: string | null }[];
+    snapshotDigest: string;
+  };
 }
 
 /** Exact pure hash API; observation repository source is checked in full. */

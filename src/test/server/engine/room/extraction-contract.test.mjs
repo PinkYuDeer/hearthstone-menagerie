@@ -2,7 +2,7 @@ import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-companion-projection.mjs';
-import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

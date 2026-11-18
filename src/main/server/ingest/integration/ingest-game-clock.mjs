@@ -1,4 +1,4 @@
-import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
 
 const round = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
 const phases = new Set(['recruit', 'combat', 'complete']);

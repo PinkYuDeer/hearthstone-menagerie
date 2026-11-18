@@ -1,5 +1,4 @@
 import { observationInputs, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { readAdmittedSnapshotClock } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 
 /** Only the already-validated, selected O boundary supplies source measurements.
  * Missing and rejected boundaries never fall back to an original document.
@@ -34,28 +33,4 @@ export const originalSource = (room, source) => sourceValue(room, source.origin)
 export function assessmentScopeMatches(claim, scope) {
   return claim?.kind === 'unscoped' || claim?.kind === 'coordinates'
     && ['roomId', 'roomRound', 'attemptId', 'gameUuid'].every(key => claim.value[key] === scope[key]);
-}
-
-/** Actual saved clock: no journal, display-stage or room-round inference. */
-export function currentSourceClock(room) {
-  const boundary = observationInputs(room, observationScope(room)).value;
-  const admission = boundary?.selectedSnapshotAdmission;
-  const selected = row => !admission || row.origin.source.kind === admission.document.kind
-    && row.origin.source.documentHash === admission.document.documentHash;
-  const context = sourcesOf(room, 'context').find(selected)?.data;
-  if (!context || context.version !== 2 || context.roomRound !== room.meta?.gameNumber
-    || typeof context.gameUuid !== 'string' || !context.gameUuid.trim() || context.gameUuid.length > 256) return null;
-  const value = sourcesOf(room, 'clock').find(selected)?.data, binding = value?.binding;
-  const snapshot = admission && sourcesOf(room, 'snapshot').find(row => row.data.digest === binding?.snapshotDigest
-    && row.origin.source.kind === admission.document.kind
-    && row.origin.source.documentHash === admission.document.documentHash);
-  // A modern seal stores witnesses, not a computed clock. Re-evaluate the
-  // physical observation with that admission's frozen roster, never the live one.
-  const clock = snapshot ? readAdmittedSnapshotClock(snapshot.data, { ...room, roster: { ...room.roster, players: admission.players } }).clock : value?.clock;
-  if (!clock || binding?.roomRound !== context.roomRound || binding?.gameUuid !== context.gameUuid
-    || !Number.isSafeInteger(value.revision) || value.revision < 1
-    || !Number.isSafeInteger(clock.gameRound) || clock.gameRound < 1 || clock.gameRound > 100
-    || !['recruit', 'combat', 'complete'].includes(clock.phase)
-    || typeof clock.evidenceFactId !== 'string' || !clock.evidenceFactId.trim() || clock.evidenceFactId.length > 256) return null;
-  return { gameRound: clock.gameRound, phase: clock.phase, evidenceFactId: clock.evidenceFactId };
 }

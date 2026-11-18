@@ -10,7 +10,7 @@ import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs
 import { physicalElimination } from '#server/engine/rules/facts/elimination-round.mjs';
 import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
 import eliminationFact from '#server/engine/rules/facts/elimination-round.mjs';
-import { currentSourceClock } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { acceptedEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 import { manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
 
