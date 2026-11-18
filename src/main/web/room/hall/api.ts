@@ -108,7 +108,7 @@ export function hallApi(signal: AbortSignal, request: typeof fetch = fetch) {
         && typeof r.title === 'string' && typeof r.phase === 'string');
     },
     async create(token: string, title: string, rounds: number, baseScores: number[], test: boolean) {
-      const data = await call('/api/rooms?view=page', { title, plannedRounds: rounds, baseScores, orderBasis: 'total',
+      const data = await call('/api/rooms', { title, plannedRounds: rounds, baseScores, orderBasis: 'total',
         ...(test && { settings: { betaTest: true } }) }, token);
       if (!object(data.room) || !object(data.room.display) || typeof data.room.display.roomId !== 'string') {
         throw new Error('房间请求已发送，但未收到有效房间号。请刷新大厅核实，不要重复创建。');

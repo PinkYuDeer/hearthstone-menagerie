@@ -21,7 +21,7 @@ test('hall transport verifies the current account and bearer before showing a ro
     if (url === '/api/auth/me') return replies({ enabled: true, account });
     if (url === '/api/info?view=hall') return replies({ creationMode: 'automatic' });
     if (url === '/api/session') return replies(init.method === 'POST' ? identity : restored);
-    if (url === '/api/rooms?view=page') return replies({ room: { display: { roomId: 'created' } } });
+    if (url === '/api/rooms') return replies({ room: { display: { roomId: 'created' } } });
     throw new Error(`unexpected ${url}`);
   });
   saveTabIdentity({ ...identity, role: 'judge' }); // local claims do not grant authority

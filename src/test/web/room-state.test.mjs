@@ -40,10 +40,10 @@ test('用同一观看者清单读、订阅与写；同版本辅助推送只改�
   const page = sample('canonical-room', 5);
   const { client, streams, requests } = await clientFor(t, req => req.method === 'POST' ? send.promise : readReply(page));
   await client.open('SHORT1', 'session-secret');
-  assert.equal(requests[0].url, '/api/rooms/SHORT1?view=page');
+  assert.equal(requests[0].url, '/api/rooms/SHORT1');
   assert.equal(requests[0].headers.get('Authorization'), 'Bearer session-secret');
   const [stream] = streams;
-  assert.equal(stream.url, `/api/rooms/canonical-room/events?view=page&viewer=${selector}`);
+  assert.equal(stream.url, `/api/rooms/canonical-room/events?viewer=${selector}`);
   stream.onopen();
   assert.equal(client.connection.value, 'live');
   const rows = client.registrations.value, original = structuredClone(rows[0].command);
@@ -59,7 +59,7 @@ test('用同一观看者清单读、订阅与写；同版本辅助推送只改�
   const { operationId, ...sent } = JSON.parse(requests[1].body);
   assert.deepEqual(sent, { ...original.payload, type: original.type, revision: 5 });
   assert.match(operationId, /^[a-zA-Z0-9_-]{16,100}$/);
-  assert.equal(requests[1].url, '/api/rooms/canonical-room/actions?view=page');
+  assert.equal(requests[1].url, '/api/rooms/canonical-room/actions');
   send.resolve(readReply(sample('canonical-room', 6)));
   await saving;
   assert.equal(client.display.value.participants[0].connected, true);
@@ -133,7 +133,7 @@ test('截图只上传到当前声明：回填附件 id，不向房间提交私�
   const file = new File(['synthetic-image'], '局内.png', { type: 'image/png' });
   assert.deepEqual(await client.upload(subject.useId, [file]), ['attachment-1']);
   const call = requests[1];
-  assert.equal(call.url, '/api/rooms/original-room/attachments?view=page');
+  assert.equal(call.url, '/api/rooms/original-room/attachments');
   assert.equal(call.headers.get('X-Skill-Request'), subject.useId);
   assert.equal(call.headers.get('X-File-Name'), encodeURIComponent(file.name));
   assert.equal(call.headers.get('Authorization'), 'Bearer viewer');

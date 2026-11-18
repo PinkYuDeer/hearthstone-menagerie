@@ -14,7 +14,6 @@ export interface DemoEnvelope {
 }
 
 const root = '/api/demo/rooms';
-const view = '?view=page';
 export const isRoomId = (id: string) => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
 export const isMode = (mode: string): mode is DemoMode => ['judge', 'player', 'auto', 'test'].includes(mode);
 const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -33,7 +32,7 @@ export function createDemoApi(request: typeof fetch = fetch) {
   async function json(path: string, signal: AbortSignal, auth?: Credential, init: RequestInit = {}): Promise<unknown> {
     const headers = new Headers(init.headers);
     if (auth) headers.set('Authorization', `Bearer ${auth.token}`);
-    const response = await request(path + view, { ...init, signal, headers,
+    const response = await request(path, { ...init, signal, headers,
       credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
     const value: unknown = await response.json().catch(() => null);
     if (!response.ok) {

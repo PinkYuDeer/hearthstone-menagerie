@@ -45,7 +45,7 @@ function envelope(value: unknown): PageEnvelope {
 
 function path(reference: string, tail = '') {
   if (!reference || reference === '.' || reference === '..') throw new Error('请输入有效的房间号');
-  return `/api/rooms/${encodeURIComponent(reference)}${tail}?view=page`;
+  return `/api/rooms/${encodeURIComponent(reference)}${tail}`;
 }
 
 export function createRoomApi(request: typeof fetch = fetch, events = (url: string) => new EventSource(url)) {
@@ -76,7 +76,7 @@ export function createRoomApi(request: typeof fetch = fetch, events = (url: stri
     },
     subscribe(id: string, streamId: string | undefined, handlers: StreamHandlers): () => void {
       // The selector only chooses the HttpOnly cookie tied to this canonical room and viewer.
-      const url = path(id, '/events') + (streamId ? `&viewer=${encodeURIComponent(streamId)}` : '');
+      const url = path(id, '/events') + (streamId ? `?viewer=${encodeURIComponent(streamId)}` : '');
       const stream = events(url);
       stream.onopen = handlers.opened;
       stream.onerror = handlers.disconnected;

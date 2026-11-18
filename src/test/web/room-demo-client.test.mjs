@@ -6,7 +6,7 @@ const id = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-000000000002';
 const token = 'test-demo-only';
 const root = '/api/demo/rooms';
-const url = (suffix = '', roomId = id) => root + '/' + roomId + suffix + '?view=page';
+const url = (suffix = '', roomId = id) => root + '/' + roomId + suffix;
 const storageKey = roomId => 'zoo_demo_page:' + roomId;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const reply = (body, status = 200) => Response.json(body, { status });
@@ -43,7 +43,7 @@ async function setup(t, respond) {
 test('创建与恢复只用本标签页的演示凭据；离页只释放资源，明确结束才删除会话', async t => {
   const page = snapshot();
   const { client, clientForTab, calls, window, endDemoControl } = await setup(t, call => {
-    if (call.path === root + '?view=page') return created(page);
+    if (call.path === root) return created(page);
     if (call.json?.type === 'demo_close') return reply({ deleted: true, roomId: id });
     return reply(page);
   });
@@ -115,7 +115,7 @@ test('自动节拍同一时间只读一次；测试视角回退可接受较低�
   const before = snapshot(10, { mode: 'test', controls: [stepBack], nextInMs: 120 });
   const after = snapshot(3, { mode: 'test', paused: true, message: '历史步骤' });
   const { client, calls } = await setup(t, call => {
-    if (call.path === root + '?view=page') return created(before);
+    if (call.path === root) return created(before);
     if (call.path === url('/actions')) return reply({ ...after, reset: true });
     return polling.promise;
   });
@@ -231,7 +231,7 @@ test('恢复遇到暂时断网时延迟重试；失效凭据只清理对应房�
 test('登记回包丢失只读回状态；主动重试沿用操作编号与版本，409 后重新读取清单', async t => {
   let writes = 0, revision = 7;
   const { client, calls } = await setup(t, call => {
-    if (call.path === root + '?view=page') return created(snapshot(6));
+    if (call.path === root) return created(snapshot(6));
     if (call.path === url()) return reply(snapshot(revision++));
     if (++writes === 1) throw new TypeError('回包丢失');
     if (writes === 3) return reply({ error: '版本已变化' }, 409);
@@ -268,7 +268,7 @@ test('历史回退回包丢失后，恢复读取能接受服务器的较早步�
 
 test('伴侣命令走演示专用路由；面板返回 404 时保留仍有效的演示会话', async t => {
   const { client, calls, window } = await setup(t, call => {
-    if (call.path === root + '?view=page') return created(snapshot());
+    if (call.path === root) return created(snapshot());
     if (call.path === url('/companion')) return reply({ error: '当前演示未启用正式记录面板' }, 404);
     return reply(snapshot());
   });
@@ -287,7 +287,7 @@ test('截图上传中断后只重试未完成的文件；离页后丢弃在途�
   const late = Promise.withResolvers();
   let files = 0;
   const { client, calls, window } = await setup(t, call => {
-    if (call.path === root + '?view=page') return created(snapshot());
+    if (call.path === root) return created(snapshot());
     if (call.path === url()) return reply(snapshot());
     if (++files === 2) return reply({ error: '暂存失败' }, 503);
     if (files === 4) return late.promise;
