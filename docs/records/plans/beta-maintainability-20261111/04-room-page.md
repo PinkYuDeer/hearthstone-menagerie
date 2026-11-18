@@ -127,10 +127,13 @@ src/main/web/room/
   - 明暗主题、窄屏、键盘操作、减少动画四项，每个阶段写完自己检查一遍。
   - 提交：`feat(web): 新房间页面的 <阶段名>`。
 
-- [ ] **任务 4. 演示、教程、测试视角**
+- [x] **任务 4. 演示、教程、测试视角**
   - 范围：`src/main/web/room/demo/`、`src/main/web/js/demo-guide.js`、`js/tournament/demo-adapter.js`。
   - 演示和教程用同一套 `phases/` 与 `registrations/`，只替换 `state/api.ts` 的数据来源。按动物写的教程提示从阶段 02 的动物文件读。
+  - 补充范围：服务端演示房间按页面视图收窄登记清单（`demo-page.mjs`、`demo-rooms.mjs`、演示路由）；旧的 `demo-guide.js`、`demo-adapter.js` 随旧页面在任务 5 删除。
   - 提交：`feat(web): 演示与教程使用新页面`。
+  - 结果：`b99b0969` 与样式修正，选手和裁判教程只照页面操作走完三局并毕业；六项静态通过，演示与页面定向 190/190。
+  - 隔离本机浏览器走了选手教程入座、一键上人，测试视角切阶段与重选动物，窄屏暗色检查过。
 
 - [ ] **任务 5. 切换并删除旧页面**
   - 范围：`src/main/web/js/tournament/`、`tournament.html`、`css/tournament.css`、`public-room.mjs` 里给旧页面的输出、`check-rules-boundaries.mjs`、伴侣中读公开房间的地方。
