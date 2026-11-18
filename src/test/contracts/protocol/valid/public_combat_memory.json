@@ -1,0 +1,25 @@
+{
+  "eventId": "sample-public_combat_memory",
+  "seq": 1,
+  "kind": "public_combat_memory",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "gameUuid": "sample-gameUuid",
+    "entries": [],
+    "evidence": "sample-evidence",
+    "quality": "sample-quality",
+    "gameBinding": "sample-gameBinding",
+    "roundAssociation": "sample-roundAssociation",
+    "autoAdjudication": true
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-public_combat_memory",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

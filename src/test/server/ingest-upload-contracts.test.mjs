@@ -30,7 +30,7 @@ async function fixture(t) {
   const login = await post('/ingest/v2/sessions', { deviceToken: pair.body.deviceToken });
   assert.equal(login.status, 201); assert.equal(login.body.accountId, accountId);
   const token = login.body.sessionToken;
-  const created = await post('/ingest/v2/captures', { captureId, gameUuid, context: {
+  const created = await post('/ingest/v2/captures', { protocol: 1, captureId, gameUuid, context: {
     gameUuid, localRole: 'player', localPlayerId: 1, perspectiveOwner: 1, intervalId: 'synthetic-interval',
   } }, token);
   assert.equal(created.status, 201); assert.equal(created.body.ack, 0);
@@ -40,8 +40,9 @@ async function fixture(t) {
   return { store, post, upload, current, token, deviceId: pair.body.deviceId };
 }
 function frame(seq, marker = `value-${seq}`) {
-  return { schema: 2, captureId, firstSeq: seq, lastSeq: seq, events: [{ seq, kind: 'game_state', gameRound: 4,
-    phase: 'recruit', visibility: 'public', payload: { marker, round: 4 },
+  return { protocol: 1, captureId, firstSeq: seq, lastSeq: seq, events: [{ seq, eventId: `event-${seq}`, sessionId: 'session',
+    kind: 'game_build_observed', gameRound: 4, phase: 'recruit', observedAt: '2026-11-18T00:00:00.000Z',
+    visibility: 'public', payload: { build: marker, source: 'synthetic' },
     evidence: { eventId: `${captureId}:${seq}` } }] };
 }
 const ack = result => ({ ack: result.body.ack, expectedSeq: result.body.expectedSeq, appended: result.body.appended });
@@ -50,7 +51,7 @@ function assertStored(f, expectedAck, expectedEvents) {
   assert.equal(current.capture.ack, expectedAck); assert.equal(current.capture.isolatedReason, null);
   assert.equal(current.source.throughSeq, expectedAck);
   assert.deepEqual(current.raw, expectedEvents);
-  assert.equal(current.source.gameState.marker, expectedEvents.at(-1)?.payload.marker);
+  assert.equal(current.source.buildState.build, expectedEvents.at(-1)?.payload.build);
   return current;
 }
 
@@ -92,21 +93,25 @@ test('ingest-v2 out-of-order arrival: gap is not acknowledged → contiguous res
   const resend = await f.upload(frame(2, 'second')); assert.equal(resend.status, 200);
   assert.deepEqual(ack(resend), { ack: 2, expectedSeq: 3, appended: 1 });
   const after = assertStored(f, 2, [...frame(1, 'first').events, ...frame(2, 'second').events]);
-  assert.deepEqual(after.raw.map(event => event.seq), [1, 2]); assert.equal(after.source.gameState.marker, 'second');
+  assert.deepEqual(after.raw.map(event => event.seq), [1, 2]); assert.equal(after.source.buildState.build, 'second');
 });
 
-test('ingest-v2 invalid payload: bad frame/event/prototype keys → rejected atomically; later valid observation still commits', async t => {
+test('ingest-v2 invalid payload: bad frame/event/prototype keys or an older protocol → rejected atomically; later valid observation still commits', async t => {
   const f = await fixture(t), before = f.current();
   const variants = [frame(1), frame(1), frame(1), frame(1)];
-  variants[0].schema = 1;
+  variants[0].captureId = 'another-capture';
   variants[1].events[0].evidence.eventId = 'forged-evidence-id';
   variants[2].events[0].visibility = 'owner_private';
-  variants[3].events[0].payload = JSON.parse('{"marker":"unsafe","__proto__":{"polluted":true}}');
+  variants[3].events[0].payload = JSON.parse('{"build":"unsafe","__proto__":{"polluted":true}}');
   for (const invalid of variants) {
     const result = await f.upload(invalid);
     assert.equal(result.status, 422); assert.ok(['invalid_frame', 'invalid_event'].includes(result.body.error));
     assert.equal(result.body.resetRequired, true); assert.deepEqual(f.current(), before);
   }
+  const { protocol: _protocol, ...older } = frame(1);
+  const refused = await f.upload({ schema: 2, ...older });
+  assert.equal(refused.status, 426); assert.equal(refused.body.error, 'companion_update_required');
+  assert.deepEqual(f.current(), before);
   const valid = await f.upload(frame(1, 'valid-after-rejections')); assert.equal(valid.status, 200);
   assert.deepEqual(ack(valid), { ack: 1, expectedSeq: 2, appended: 1 });
   assertStored(f, 1, frame(1, 'valid-after-rejections').events);

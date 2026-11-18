@@ -1,0 +1,28 @@
+{
+  "eventId": "sample-recruitment_snapshot",
+  "seq": 1,
+  "kind": "recruitment_snapshot",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "owner_private",
+  "payload": {
+    "round": 4,
+    "viewPlayerId": 1,
+    "board": [],
+    "hand": [],
+    "shop": [],
+    "frozen": true,
+    "tavernTier": 2,
+    "quality": "sample-quality",
+    "trigger": "sample-trigger",
+    "perspective": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-recruitment_snapshot",
+    "sourceSequence": 1,
+    "ownerPlayerId": "1"
+  }
+}

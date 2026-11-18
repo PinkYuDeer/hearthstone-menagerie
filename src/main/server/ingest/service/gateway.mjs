@@ -4,39 +4,26 @@ import { createDeviceAuth, secureEqual } from "./auth.mjs";
 import { createFrameDecoder, IngestHttpError, parseJson, readBody } from "./codec.mjs";
 import { issueCompanionUpdateAccess } from "#server/engine/companion-update-access.mjs";
 import { validNativeWarbandPayload, nativeTimestamp } from "./native-warband.mjs";
+import { PROTOCOL_VERSION, boundedTree, eventProblem } from "#server/protocol/protocol.mjs";
 
 const PREFIX = '/ingest/v2';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const loopback = address => address === '127.0.0.1' || address === '::1' || address?.startsWith('::ffff:127.');
-const kinds = new Set(('session_context role_changed perspective_changed game_state identity_observed player_registered '
-  + 'player_name_observed player_names_restored game_started game_ended round_changed coverage_gap session_interrupted '
-  + 'spectator_ended player_snapshot player_changed player_outcome combat_pairing combat_result public_combat_history '
-  + 'public_combat_memory native_warband_summary coin_cap_snapshot board_snapshot combat_start_protection recruitment_snapshot tavern_upgraded player_activity '
-  + 'tavern_upgrade_affordability selection_snapshot selection_picked game_build_observed combat_started recruitment_counters '
-  + 'combat_trace shop_snapshot shop_action recruitment_trace dark_gift_opportunity economy_snapshot economy_changed').split(' '));
-const controlKinds = new Set(['session_context', 'role_changed', 'perspective_changed', 'game_state']);
-function validTree(value, depth = 0) {
-  if (depth > 32) return false;
-  if (value == null || typeof value === 'boolean') return true;
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (typeof value === 'string') return value.length <= 262144;
-  if (Array.isArray(value)) return value.length <= 4096 && value.every(x => validTree(x, depth + 1));
-  return typeof value === 'object' && Object.keys(value).length <= 256
-    && Object.entries(value).every(([k, v]) => !['__proto__', 'constructor', 'prototype'].includes(k) && validTree(v, depth + 1));
-}
+const controlKinds = new Set(['session_context', 'role_changed', 'perspective_changed']);
+const validTree = boundedTree;
+// An older companion speaks another protocol; it gets one clear refusal and no partial acceptance.
+const requireProtocol = value => {
+  if (value !== PROTOCOL_VERSION) throw new IngestHttpError(426, 'companion_update_required', '请更新伴侣后再上传');
+};
 function validateFrame(frame, captureId, maximum) {
-  if (!frame || frame.schema !== 2 || frame.captureId !== captureId || !Array.isArray(frame.events)
+  requireProtocol(frame?.protocol);
+  if (frame.captureId !== captureId || !Array.isArray(frame.events)
       || Object.hasOwn(frame, 'stateEncoding') || Object.hasOwn(frame, 'stateBaselines')
       || frame.events.length < 1 || frame.events.length > maximum || !validTree(frame)) throw new IngestHttpError(422, 'invalid_frame');
   if (!Number.isSafeInteger(frame.firstSeq) || frame.firstSeq < 1 || frame.lastSeq !== frame.firstSeq + frame.events.length - 1) throw new IngestHttpError(422, 'invalid_sequence');
   for (const [i, event] of frame.events.entries()) {
-    if (event.seq !== frame.firstSeq + i || !kinds.has(event.kind)
-        || !['public', 'owner_private'].includes(event.visibility)
-        || !['unknown', 'hero_select', 'recruit', 'combat', 'complete'].includes(event.phase)
-        || !(event.gameRound === null || Number.isInteger(event.gameRound) && event.gameRound >= 1 && event.gameRound <= 100)
-        || !event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload)
-        || !event.evidence || typeof event.evidence !== 'object' || event.evidence.eventId !== `${captureId}:${event.seq}`
-        || (event.visibility === 'owner_private' && event.evidence.ownerPlayerId == null)) throw new IngestHttpError(422, 'invalid_event');
+    const problem = eventProblem(event, { captureId, seq: frame.firstSeq + i });
+    if (problem) throw new IngestHttpError(422, 'invalid_event', `invalid_event:${problem}`);
     if (event.kind === 'native_warband_summary' && (event.visibility !== 'public'
         || event.evidence.ownerPlayerId != null || !nativeTimestamp(event.observedAt) || !validNativeWarbandPayload(event.payload)))
       throw new IngestHttpError(422, 'invalid_native_warband_summary');
@@ -179,6 +166,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       }
       if (method === 'POST' && path === `${PREFIX}/captures`) {
         const body = parseJson(await readBody(request, config.maxBodyBytes));
+        requireProtocol(body?.protocol);
         const captureId = body.captureId || randomUUID();
         if (!identifier(captureId) || !body.context || !validTree(body.context) || !identifier(body.gameUuid)) throw new IngestHttpError(422, 'invalid_capture');
         const prior = optionalCapture(captureId);
@@ -267,7 +255,8 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
       }
       throw new IngestHttpError(404, 'not_found');
     } catch (error) {
-      if (!response.headersSent) respond(response, error.status || 500, { error: error.status ? error.code || 'request_rejected' : 'internal_error', resetRequired: resetCapture != null });
+      if (!response.headersSent) respond(response, error.status || 500, { error: error.status ? error.code || 'request_rejected' : 'internal_error',
+        ...(error.status && error.message !== error.code ? { message: error.message } : {}), resetRequired: resetCapture != null });
       else response.destroy();
     }
   });

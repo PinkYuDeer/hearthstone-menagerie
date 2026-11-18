@@ -1,0 +1,32 @@
+{
+  "eventId": "sample-selection_snapshot",
+  "seq": 1,
+  "kind": "selection_snapshot",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "owner_private",
+  "payload": {
+    "choiceId": 2,
+    "category": "sample-category",
+    "choiceType": "sample-choiceType",
+    "playerId": 1,
+    "playerName": "sample-playerName",
+    "source": {},
+    "candidates": [],
+    "selected": [],
+    "countMin": 2,
+    "countMax": 2,
+    "quality": "sample-quality",
+    "evidence": "sample-evidence",
+    "origin": {},
+    "opportunity": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-selection_snapshot",
+    "sourceSequence": 1,
+    "ownerPlayerId": "1"
+  }
+}

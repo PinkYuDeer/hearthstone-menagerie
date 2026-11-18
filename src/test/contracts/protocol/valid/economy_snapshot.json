@@ -1,0 +1,31 @@
+{
+  "eventId": "sample-economy_snapshot",
+  "seq": 1,
+  "kind": "economy_snapshot",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "entityId": 2,
+    "resources": 2,
+    "resourcesUsed": 2,
+    "tempResources": 2,
+    "availableCoins": 2,
+    "coinCap": 2,
+    "resourceCapRule": 2,
+    "trigger": "sample-trigger",
+    "evidence": [],
+    "coinCapEvidence": "sample-coinCapEvidence",
+    "availableCoinsEvidence": "sample-availableCoinsEvidence",
+    "stateQuality": "sample-stateQuality"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-economy_snapshot",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

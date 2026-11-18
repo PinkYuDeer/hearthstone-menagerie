@@ -37,7 +37,7 @@ public sealed class IngestV2StreamEncoder : IDisposable
         var postFrameBaseline = Snapshot();
         var frame = new JsonObject
         {
-            ["schema"] = 2,
+            ["protocol"] = Zoo.Collector.Core.ProtocolEvents.Version,
             ["captureId"] = captureId,
             ["firstSeq"] = firstSeq,
             ["lastSeq"] = checked(firstSeq + events.Count - 1),

@@ -1,0 +1,21 @@
+{
+  "eventId": "sample-player_names_restored",
+  "seq": 1,
+  "kind": "player_names_restored",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "source": "sample-source",
+    "expectedSessionId": "sample-expectedSessionId",
+    "players": []
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-player_names_restored",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

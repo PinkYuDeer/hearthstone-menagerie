@@ -1,0 +1,33 @@
+{
+  "reason": "visibility",
+  "event": {
+    "eventId": "sample-board_snapshot",
+    "seq": 1,
+    "kind": "board_snapshot",
+    "sessionId": "sample-session",
+    "gameRound": 4,
+    "phase": "recruit",
+    "observedAt": "2026-11-18T00:00:00.000Z",
+    "visibility": "public",
+    "payload": {
+      "round": 4,
+      "phase": "sample-phase",
+      "trigger": "sample-trigger",
+      "quality": "sample-quality",
+      "localPlayerId": 1,
+      "opponentPlayerId": 1,
+      "players": [],
+      "friendlyBoard": [],
+      "opponentBoard": [],
+      "friendlyBoardComplete": true,
+      "opponentBoardComplete": true,
+      "perspective": {}
+    },
+    "evidence": {
+      "eventId": "sample-capture:1",
+      "sourceEventId": "sample-board_snapshot",
+      "sourceSequence": 1,
+      "ownerPlayerId": "1"
+    }
+  }
+}

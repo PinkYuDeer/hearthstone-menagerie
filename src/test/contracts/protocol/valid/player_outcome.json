@@ -1,0 +1,29 @@
+{
+  "eventId": "sample-player_outcome",
+  "seq": 1,
+  "kind": "player_outcome",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "entityId": 2,
+    "playState": "sample-playState",
+    "eliminated": true,
+    "placement": 2,
+    "placementStatus": "sample-placementStatus",
+    "evidence": [],
+    "finalPlacement": 2,
+    "settlement": {},
+    "eliminationRound": 4,
+    "eliminationEvidence": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-player_outcome",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

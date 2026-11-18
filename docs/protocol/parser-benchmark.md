@@ -15,9 +15,5 @@
 
 ## 事件 schema
 
-- `src/main/server/protocol/events.schema.json` 生成 C# 与 TypeScript 类型及校验器；紧凑编号不得复用或改派。
-- 逐项迁移前保留 compact-events-v1 的既有编号及允许集，生成类型存在不代表实时校验已接入。
-- 生成校验器允许扩展字段，未知事件返回 undefined。
+- 事件形状只看[采集协议表](event-schema.md)。
 - `node scripts/dev/protocol/generate-events.mjs --check` 只读检查生成结果，仅允许 checkout 的 CRLF 差异。
-- `scripts/dev/protocol/check-event-schema-contract.mjs` 用隔离 Replay 验证 BOM、CRLF、末尾无换行及 C#→TS 契约。
-- schema、生成源码、Core/Replay/Agent 必须作为兼容切片修改或回退，不能单独删除旧允许集。

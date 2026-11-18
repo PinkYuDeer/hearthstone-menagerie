@@ -191,9 +191,13 @@ public sealed partial class SpoolStore
             {
                 bool spectating = perspective["isSpectating"]?.GetValue<bool>() == true;
                 int? watched = perspective["watchedPlayerId"]?.GetValue<int?>();
-                if (spectating && watched is not null) { visibility = "public"; owner = watched; }
+                if (spectating && watched is not null)
+                {
+                    visibility = ProtocolEvents.OwnerKinds.Contains(item.Kind) ? "private" : "public";
+                    owner = watched;
+                }
             }
-            if (visibility is null && PrivateKinds.Contains(item.Kind))
+            if (visibility is null && ProtocolEvents.OwnerKinds.Contains(item.Kind))
             {
                 owner = data["playerId"]?.GetValue<int?>() ?? data["viewPlayerId"]?.GetValue<int?>() ?? data["localPlayerId"]?.GetValue<int?>();
                 if (owner is not null) visibility = "private";
@@ -205,10 +209,6 @@ public sealed partial class SpoolStore
         if (owner is not null) envelope["ownerPlayerId"] = owner.Value.ToString(CultureInfo.InvariantCulture);
         return AgentJson.Element(envelope);
     }
-
-    // Own-view detail kinds (choices, shop/hand/board, upgrade gold) are private to the observing player.
-    internal static readonly HashSet<string> PrivateKinds = ["selection_snapshot", "selection_picked", "dark_gift_opportunity",
-        "recruitment_snapshot", "tavern_upgrade_affordability", "board_snapshot", "coin_cap_snapshot"];
 
     // The current game's latest choice events in their uploaded form, for the
     // website's live choice panel (status heartbeat). Display-only and in memory.

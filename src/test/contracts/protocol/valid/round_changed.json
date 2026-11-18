@@ -1,0 +1,22 @@
+{
+  "eventId": "sample-round_changed",
+  "seq": 1,
+  "kind": "round_changed",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "round": 4,
+    "turn": 2,
+    "phase": "sample-phase",
+    "evidence": "sample-evidence"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-round_changed",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

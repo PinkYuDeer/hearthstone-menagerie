@@ -1,0 +1,25 @@
+{
+  "eventId": "sample-economy_changed",
+  "seq": 1,
+  "kind": "economy_changed",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "entityId": 2,
+    "tag": "sample-tag",
+    "beforeValue": "sample-beforeValue",
+    "value": "sample-value",
+    "after": {},
+    "evidence": "sample-evidence"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-economy_changed",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "eventId": "sample-player_activity",
+  "seq": 1,
+  "kind": "player_activity",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "name": "sample-name",
+    "action": "sample-action",
+    "fromValue": 2,
+    "toValue": 2,
+    "evidence": "sample-evidence",
+    "source": {},
+    "cardId": "sample-cardId"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-player_activity",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

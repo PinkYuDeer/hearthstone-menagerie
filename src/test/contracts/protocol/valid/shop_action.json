@@ -1,0 +1,28 @@
+{
+  "eventId": "sample-shop_action",
+  "seq": 1,
+  "kind": "shop_action",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "action": "sample-action",
+    "observation": "sample-observation",
+    "playerId": 1,
+    "targetEntityId": 2,
+    "targetCardId": "sample-targetCardId",
+    "targetName": "sample-targetName",
+    "fromTier": 2,
+    "toTier": 2,
+    "evidence": "sample-evidence",
+    "playerName": "sample-playerName"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-shop_action",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

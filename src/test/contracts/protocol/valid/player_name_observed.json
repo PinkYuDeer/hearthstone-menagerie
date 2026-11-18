@@ -1,0 +1,21 @@
+{
+  "eventId": "sample-player_name_observed",
+  "seq": 1,
+  "kind": "player_name_observed",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "name": "sample-name",
+    "source": "sample-source"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-player_name_observed",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

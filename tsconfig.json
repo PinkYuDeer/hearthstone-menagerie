@@ -27,6 +27,7 @@
         "./src/main/server/engine/rules/shared/declaration-records.mjs"
       ],
       "#server/engine/room/authority.mjs": ["./src/main/server/engine/room/authority.mjs"],
+      "#server/protocol/events.js": ["./src/main/server/protocol/events.d.ts"],
       "#server/engine/room/page/*": ["./src/main/server/engine/room/page/*"],
       "#server/engine/room/commands/*": ["./src/main/server/engine/room/commands/*"],
       "#server/engine/room/command.mjs": [
@@ -66,6 +67,9 @@
     "run/typechecks/rules/**/*.d.ts",
     "run/typechecks/rules/**/*.d.mts",
     "src/main/server/engine/room/page/*",
+    "src/main/server/protocol/events.d.ts",
+    "src/main/server/protocol/protocol.mjs",
+    "src/main/server/protocol/events.mjs",
     "src/main/server/engine/room/authority.mjs",
     "src/main/server/engine/room/commands/phase-gates.mjs",
     "src/main/server/engine/room/records/*.d.ts",

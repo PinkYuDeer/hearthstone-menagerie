@@ -1,0 +1,28 @@
+{
+  "eventId": "sample-combat_pairing",
+  "seq": 1,
+  "kind": "combat_pairing",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "round": 4,
+    "playerId": 1,
+    "localPlayerId": 1,
+    "opponentPlayerId": 1,
+    "boundary": "sample-boundary",
+    "pairingScope": "sample-pairingScope",
+    "source": "sample-source",
+    "players": [],
+    "evidence": [],
+    "perspective": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-combat_pairing",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

@@ -12,7 +12,7 @@
 
 ## 事件与顺序
 
-- 帧为 `{schema:2,captureId,firstSeq,lastSeq,events}`；解码事件含 `seq,kind,gameRound,phase,observedAt,payload,evidence,visibility,subjectPlayerId`。
+- 帧为 `{protocol:1,captureId,firstSeq,lastSeq,events}`；事件形状见[采集协议表](../protocol/event-schema.md)。
 - seq 为 capture 内从 1 开始的单调安全整数，联网前持久化，分配后不复用；物理游戏按 `game_started` 与真实 gameUuid 分区，禁止跨 capture 复用 ACK。
 - gameRound 为 1–100 或 null；phase 为 unknown、hero_select、recruit、combat、complete。观测时间与接收时间分开，不用时间戳判定身份或覆盖顺序。
 - evidence 须保留稳定 eventId（captureId+seq）、文件指纹、byte/line 范围、来源语法、质量及完整性。
@@ -22,7 +22,7 @@
 - 状态 patch 省略表示不变，显式 null 表示清空；capture 首帧和 reset 须完整。发生类事件与边界快照不得合并为最后值。
 - 规范 hash 针对还原后 JSON：对象键排序、数组顺序保留、禁止 NaN；不得用传输压缩字节或整帧边界判断重复事件。
 - 同 seq 同 hash 幂等；重叠相同前缀只追加连续后缀；同 seq 异值返回 409 并隔离。gap 返回 200、当前 ACK 和 expectedSeq，不推进 ACK、不丢客户端队列。
-- 未知 schema/kind、非法字段或超限返回 422，禁止静默忽略。默认解压请求上限 4MiB、每帧最多 1024 事件；归档另走专用端点。
+- 协议版本不符返回 426；未知 kind、未声明或类型不符的字段、超限返回 422，禁止静默忽略。默认解压请求上限 4MiB、每帧最多 1024 事件；归档另走专用端点。
 - status 使用同一请求上限（默认 4MiB，配置最高 16MiB）；内部 resolve-capture 接收完整 capture 上下文、当前选择快照和设备信封，边界共用 `src/main/server/ingest/integration/ingest-body-limits.mjs`。
 
 ## 允许上传的事实

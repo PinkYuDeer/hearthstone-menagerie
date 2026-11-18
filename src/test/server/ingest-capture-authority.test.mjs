@@ -52,15 +52,16 @@ async function captureGateway(t, s) {
   const login = await post('/ingest/v2/sessions', { deviceToken: pairing.body.deviceToken });
   assert.equal(login.status, 201);
   const token = login.body.sessionToken;
-  const created = await post('/ingest/v2/captures', { captureId, gameUuid, context: {
+  const created = await post('/ingest/v2/captures', { protocol: 1, captureId, gameUuid, context: {
     gameUuid, localRole: 'player', localPlayerId: 2, perspectiveOwner: 2,
   } }, token);
   assert.equal(created.status, 201);
   assert.notEqual(created.body.webState.uploadRequired, false);
   const status = () => post('/ingest/v2/status', { captureId, gameState: { gameActive: true } }, token);
   const upload = seq => post(`/ingest/v2/captures/${captureId}/frames`, {
-    schema: 2, captureId, firstSeq: seq, lastSeq: seq, events: [{ seq, kind: 'game_state', gameRound: 13,
-      phase: 'recruit', visibility: 'public', payload: { round: 13 }, evidence: { eventId: `${captureId}:${seq}` } }],
+    protocol: 1, captureId, firstSeq: seq, lastSeq: seq, events: [{ seq, eventId: `event-${seq}`, sessionId: 'session',
+      kind: 'combat_started', gameRound: 13, phase: 'recruit', observedAt: '2026-11-18T00:00:00.000Z', visibility: 'public',
+      payload: { round: 13 }, evidence: { eventId: `${captureId}:${seq}` } }],
   }, token);
   return { status, upload, store, captureId };
 }

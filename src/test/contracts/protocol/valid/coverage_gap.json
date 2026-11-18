@@ -1,0 +1,23 @@
+{
+  "eventId": "sample-coverage_gap",
+  "seq": 1,
+  "kind": "coverage_gap",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "reason": "sample-reason",
+    "turn": 2,
+    "disconnectIntent": "sample-disconnectIntent",
+    "eventCount": 2,
+    "eventKinds": []
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-coverage_gap",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

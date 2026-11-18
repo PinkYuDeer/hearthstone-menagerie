@@ -1,0 +1,28 @@
+{
+  "eventId": "sample-session_context",
+  "seq": 1,
+  "kind": "session_context",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "gameType": "sample-gameType",
+    "formatType": "sample-formatType",
+    "scenarioId": "sample-scenarioId",
+    "localRole": "sample-localRole",
+    "localPlayerId": 1,
+    "perspectiveOwner": 2,
+    "isSpectating": true,
+    "roleBasis": "sample-roleBasis",
+    "quality": "sample-quality",
+    "source": "sample-source"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-session_context",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

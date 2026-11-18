@@ -1,0 +1,24 @@
+{
+  "eventId": "sample-native_warband_summary",
+  "seq": 1,
+  "kind": "native_warband_summary",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "gameUuid": "sample-gameUuid",
+    "players": [],
+    "evidence": "sample-evidence",
+    "quality": "sample-quality",
+    "roundAssociation": "sample-roundAssociation",
+    "autoAdjudication": true
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-native_warband_summary",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

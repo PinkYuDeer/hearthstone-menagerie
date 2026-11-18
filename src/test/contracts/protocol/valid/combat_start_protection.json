@@ -1,0 +1,22 @@
+{
+  "eventId": "sample-combat_start_protection",
+  "seq": 1,
+  "kind": "combat_start_protection",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "round": 4,
+    "trigger": "sample-trigger",
+    "quality": "sample-quality",
+    "players": []
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-combat_start_protection",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

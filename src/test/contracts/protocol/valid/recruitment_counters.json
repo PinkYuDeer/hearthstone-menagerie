@@ -1,0 +1,31 @@
+{
+  "eventId": "sample-recruitment_counters",
+  "seq": 1,
+  "kind": "recruitment_counters",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "playerId": 1,
+    "round": 4,
+    "refreshesThisRound": 4,
+    "refreshesThisGame": 2,
+    "coinsSpentThisRound": 4,
+    "coinsSpentThisGame": 2,
+    "roundComplete": true,
+    "gameComplete": true,
+    "quality": "sample-quality",
+    "evidence": [],
+    "perspective": {},
+    "observerAccountId": {},
+    "playerAccountId": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-recruitment_counters",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

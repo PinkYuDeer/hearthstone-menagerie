@@ -1,0 +1,24 @@
+{
+  "eventId": "sample-coin_cap_snapshot",
+  "seq": 1,
+  "kind": "coin_cap_snapshot",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "owner_private",
+  "payload": {
+    "playerId": 1,
+    "coinCap": 2,
+    "coinCapEvidence": "sample-coinCapEvidence",
+    "trigger": "sample-trigger",
+    "stateQuality": "sample-stateQuality",
+    "final": true
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-coin_cap_snapshot",
+    "sourceSequence": 1,
+    "ownerPlayerId": "1"
+  }
+}

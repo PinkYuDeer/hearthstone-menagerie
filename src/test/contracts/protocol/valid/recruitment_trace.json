@@ -1,0 +1,38 @@
+{
+  "eventId": "sample-recruitment_trace",
+  "seq": 1,
+  "kind": "recruitment_trace",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "action": "sample-action",
+    "observation": "sample-observation",
+    "playerId": 1,
+    "actorEntityId": 2,
+    "targetEntityId": 2,
+    "cardId": "sample-cardId",
+    "name": "sample-name",
+    "targetCardId": "sample-targetCardId",
+    "targetName": "sample-targetName",
+    "evidence": "sample-evidence",
+    "refresh": {},
+    "viewPlayerId": 1,
+    "quality": "sample-quality",
+    "perspective": {},
+    "changes": [],
+    "changeCount": 2,
+    "changesTruncated": true,
+    "steps": [],
+    "stepCount": 2,
+    "stepsTruncated": true
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-recruitment_trace",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

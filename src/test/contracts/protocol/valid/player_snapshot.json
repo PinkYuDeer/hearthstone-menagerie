@@ -1,0 +1,23 @@
+{
+  "eventId": "sample-player_snapshot",
+  "seq": 1,
+  "kind": "player_snapshot",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "boundary": "sample-boundary",
+    "players": [],
+    "perspective": {},
+    "quality": "sample-quality",
+    "victimPlayerId": 1
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-player_snapshot",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "eventId": "sample-dark_gift_opportunity",
+  "seq": 1,
+  "kind": "dark_gift_opportunity",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "owner_private",
+  "payload": {
+    "playerId": 1,
+    "buttonEntityId": 2,
+    "remaining": 2,
+    "used": 2,
+    "evidence": "sample-evidence"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-dark_gift_opportunity",
+    "sourceSequence": 1,
+    "ownerPlayerId": "1"
+  }
+}

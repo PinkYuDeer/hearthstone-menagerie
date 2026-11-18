@@ -1,0 +1,22 @@
+{
+  "reason": "evidence",
+  "event": {
+    "eventId": "sample-combat_started",
+    "seq": 1,
+    "kind": "combat_started",
+    "sessionId": "sample-session",
+    "gameRound": 4,
+    "phase": "recruit",
+    "observedAt": "2026-11-18T00:00:00.000Z",
+    "visibility": "public",
+    "payload": {
+      "round": 4
+    },
+    "evidence": {
+      "eventId": "another-capture:1",
+      "sourceEventId": "sample-combat_started",
+      "sourceSequence": 1,
+      "ownerPlayerId": null
+    }
+  }
+}

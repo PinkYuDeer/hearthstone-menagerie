@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Zoo.Collector.Core;
 
 namespace Zoo.Agent;
 
@@ -17,6 +19,8 @@ public static class IngestV2EventMapper
             || !metadata.Payload.TryGetProperty("event", out var source) || source.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("ingest-v2 requires a schema-v1 game event observation.");
         string kind = RequiredString(source, "kind");
+        if (!ProtocolEvents.Fields.TryGetValue(kind, out var fields))
+            throw new InvalidDataException("ingest-v2 event kind is not in the protocol table.");
         string eventId = RequiredString(source, "eventId");
         long sourceSequence = RequiredPositiveInt64(source, "sequence");
         // Control events between games (perspective_changed, spectator_ended…)
@@ -46,7 +50,7 @@ public static class IngestV2EventMapper
             storedVisibility = "private"; ownerPlayerId = expectedOwner;
         }
         // Rows stored before own-view detail kinds were labelled get the same rule now.
-        if (storedVisibility is null && SpoolStore.PrivateKinds.Contains(kind) && source.TryGetProperty("data", out var ownData)
+        if (storedVisibility is null && ProtocolEvents.OwnerKinds.Contains(kind) && source.TryGetProperty("data", out var ownData)
             && OwnPlayer(ownData) is int ownPlayer)
         { storedVisibility = "private"; ownerPlayerId = ownPlayer.ToString(CultureInfo.InvariantCulture); }
         string visibility = storedVisibility ?? throw new InvalidDataException("ingest-v2 event visibility is missing.");
@@ -66,6 +70,7 @@ public static class IngestV2EventMapper
                 _ => "unknown"
             }
             : "unknown";
+        data = TableFields(data, fields);
         var mapped = AgentJson.Element(new
         {
             eventId,
@@ -100,7 +105,17 @@ public static class IngestV2EventMapper
         if (stored.Metadata.Kind != "game_event" || payload.TryGetProperty("visibility", out _)
             || !payload.TryGetProperty("event", out var source) || source.ValueKind != JsonValueKind.Object
             || !source.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String) return false;
-        return !(SpoolStore.PrivateKinds.Contains(kind.GetString()!) && source.TryGetProperty("data", out var data) && OwnPlayer(data) is not null);
+        return !(ProtocolEvents.OwnerKinds.Contains(kind.GetString()!) && source.TryGetProperty("data", out var data) && OwnPlayer(data) is not null);
+    }
+
+    /// <summary>Uploads only the payload fields the protocol table declares for this kind.</summary>
+    private static JsonElement TableFields(JsonElement data, IReadOnlySet<string> fields)
+    {
+        if (data.ValueKind != JsonValueKind.Object) throw new InvalidDataException("ingest-v2 event data must be an object.");
+        var result = new JsonObject();
+        foreach (var property in data.EnumerateObject())
+            if (fields.Contains(property.Name)) result[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+        return AgentJson.Element(result);
     }
 
     private static int? OwnPlayer(JsonElement data)

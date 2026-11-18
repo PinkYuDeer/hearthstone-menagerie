@@ -1,0 +1,23 @@
+{
+  "eventId": "sample-public_combat_history",
+  "seq": 1,
+  "kind": "public_combat_history",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "round": 4,
+    "mode": "value",
+    "players": [],
+    "evidence": "sample-evidence",
+    "gameUuid": "sample-gameUuid"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-public_combat_history",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

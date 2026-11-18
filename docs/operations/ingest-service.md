@@ -10,7 +10,7 @@
 - br-stream-v1 使用 epoch、chunk 与 reset0，每 64 个非空帧 reset，空闲 60 秒超时；每 capture 串行，跨 capture 可按 25ms 合并提交。
 - ACK 仅在最外层事务提交后返回；冲突 409 持久隔离并保留当前 ACK，失败后读取权威 ACK、以新 epoch 完整 baseline 恢复。
 - JSON、gzip、br 独立帧均按解码后内容核对哈希。
-- `card-data.ts` 与 generated-events 等工具资产存在不代表已接入事实入库或实时校验。
+- `card-data.ts` 等工具资产存在不代表已接入事实入库。
 - 调试、压测和恢复使用隔离数据库，不修改正式库；运行数据与秘密不提交。
 
 启动使用 `npm run start:ingest`；联启隔离网站使用 `node scripts/dev/start-local.mjs`。协议与恢复边界见 [ingest-v2](../architecture/ingest-v2.md)，正式入口见 [运维约定](formal-beta-v2-operations.md)。

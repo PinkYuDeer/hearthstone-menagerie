@@ -15,9 +15,6 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Test-only legacy compact-wire assertions still read this schema while
-         production delivery uses ingest-v2 exclusively. -->
-    <EmbeddedResource Include="../../server/protocol/compact-events-v1.json" LogicalName="Zoo.Agent.CompactEvents.v1.json" />
     <ProjectReference Include="Contracts/Contracts.csproj" />
     <ProjectReference Include="../Collector/Core/Core.csproj" />
     <ProjectReference Include="../Platform/Platform.csproj" />

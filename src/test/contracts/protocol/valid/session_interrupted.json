@@ -1,0 +1,20 @@
+{
+  "eventId": "sample-session_interrupted",
+  "seq": 1,
+  "kind": "session_interrupted",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "reason": "sample-reason",
+    "previousGameUuid": "sample-previousGameUuid"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-session_interrupted",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

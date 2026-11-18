@@ -1,0 +1,28 @@
+{
+  "eventId": "sample-tavern_upgraded",
+  "seq": 1,
+  "kind": "tavern_upgraded",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "action": "sample-action",
+    "observation": "sample-observation",
+    "playerId": 1,
+    "targetEntityId": 2,
+    "targetCardId": "sample-targetCardId",
+    "targetName": "sample-targetName",
+    "fromTier": 2,
+    "toTier": 2,
+    "evidence": "sample-evidence",
+    "playerName": "sample-playerName"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-tavern_upgraded",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

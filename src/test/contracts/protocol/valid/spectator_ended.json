@@ -1,0 +1,23 @@
+{
+  "eventId": "sample-spectator_ended",
+  "seq": 1,
+  "kind": "spectator_ended",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "isSpectating": true,
+    "watchedPlayerId": 1,
+    "watchedPlayerName": "sample-watchedPlayerName",
+    "watchedAccount": {},
+    "source": "sample-source"
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-spectator_ended",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

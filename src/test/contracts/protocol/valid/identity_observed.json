@@ -1,0 +1,30 @@
+{
+  "eventId": "sample-identity_observed",
+  "seq": 1,
+  "kind": "identity_observed",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "battleTag": "sample-battleTag",
+    "account": {},
+    "gameUuid": "sample-gameUuid",
+    "players": [],
+    "source": "sample-source",
+    "observedAt": "2026-11-18T00:00:00.000Z",
+    "diagnostic": "sample-diagnostic",
+    "rating": {},
+    "isSpectating": true,
+    "combatHistory": [],
+    "combatCache": [],
+    "warbandSummaries": []
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-identity_observed",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

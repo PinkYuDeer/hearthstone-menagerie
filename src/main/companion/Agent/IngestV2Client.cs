@@ -30,7 +30,8 @@ public sealed class IngestV2Client : IDisposable
         => await JsonAsync(HttpMethod.Post, "ingest/v2/pairings", new { }, null, ct);
 
     public async Task<JsonElement> CreateCaptureAsync(string sessionToken, string captureId, string gameUuid, object context, CancellationToken ct)
-        => await JsonAsync(HttpMethod.Post, "ingest/v2/captures", new { captureId, gameUuid, context }, sessionToken, ct);
+        => await JsonAsync(HttpMethod.Post, "ingest/v2/captures",
+            new { protocol = Zoo.Collector.Core.ProtocolEvents.Version, captureId, gameUuid, context }, sessionToken, ct);
 
     /// <param name="party">Pre-game party roster decision: Omit writes no <c>party</c> property (unchanged),
     /// SendNull writes an explicit <c>"party": null</c> (no party now), SendRoster writes the object.</param>

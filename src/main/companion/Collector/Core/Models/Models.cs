@@ -20,6 +20,7 @@ public sealed record LogInput(string Text, string SourceId, long Offset, DateTim
 public sealed record AccountKey(string Hi, string Lo);
 public sealed record LobbyParticipant(int? PlayerId, string? Name, AccountKey? Account, string? HeroCardId);
 public sealed record BattlegroundsRating(int? Solo, int? Duos);
+public sealed record GameBuildObservation(string Build, string Source);
 public sealed record IdentityObservation(string? BattleTag, AccountKey? Account, string? GameUuid,
     IReadOnlyList<LobbyParticipant> Players, string Source, DateTimeOffset ObservedAt, string? Diagnostic = null,
     BattlegroundsRating? Rating = null, bool? IsSpectating = null, IReadOnlyList<PublicCombatRound>? CombatHistory = null,

@@ -1,0 +1,35 @@
+{
+  "eventId": "sample-combat_result",
+  "seq": 1,
+  "kind": "combat_result",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "public",
+  "payload": {
+    "round": 4,
+    "localPlayerId": 1,
+    "opponentPlayerId": 1,
+    "outcome": "sample-outcome",
+    "attackerEntityId": 2,
+    "defenderEntityId": 2,
+    "attackValue": 2,
+    "damageApplied": 2,
+    "healthLost": 2,
+    "armorLost": 2,
+    "damageCap": 2,
+    "lethal": true,
+    "quality": "sample-quality",
+    "issues": [],
+    "pairingScope": "sample-pairingScope",
+    "source": {},
+    "perspective": {}
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-combat_result",
+    "sourceSequence": 1,
+    "ownerPlayerId": null
+  }
+}

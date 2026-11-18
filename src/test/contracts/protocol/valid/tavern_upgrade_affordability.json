@@ -1,0 +1,40 @@
+{
+  "eventId": "sample-tavern_upgrade_affordability",
+  "seq": 1,
+  "kind": "tavern_upgrade_affordability",
+  "sessionId": "sample-session",
+  "gameRound": 4,
+  "phase": "recruit",
+  "observedAt": "2026-11-18T00:00:00.000Z",
+  "visibility": "owner_private",
+  "payload": {
+    "round": 4,
+    "playerId": 1,
+    "trigger": "sample-trigger",
+    "quality": "sample-quality",
+    "canUpgrade": true,
+    "upgradeCost": 2,
+    "availableCoins": 2,
+    "boardMinionCount": 2,
+    "handMinionCount": 2,
+    "coinSpellCount": 2,
+    "bloodCoinSpellCount": 2,
+    "corruptedCoinSpellCount": 2,
+    "shortfall": 2,
+    "board": [],
+    "hand": [],
+    "boardComplete": true,
+    "handComplete": true,
+    "evidence": [],
+    "perspective": {},
+    "playerAccountId": {},
+    "tavernTier": 2,
+    "maximumTavernTier": 2
+  },
+  "evidence": {
+    "eventId": "sample-capture:1",
+    "sourceEventId": "sample-tavern_upgrade_affordability",
+    "sourceSequence": 1,
+    "ownerPlayerId": "1"
+  }
+}
