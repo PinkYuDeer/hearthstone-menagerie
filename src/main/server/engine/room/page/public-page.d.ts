@@ -33,6 +33,7 @@ export interface PlayingDisplay {
 export interface PageDisplay {
   standings: { id: string; rank: number; total: number }[];
   playing?: PlayingDisplay;
+  postgame?: { rolls: { id: string; dice: number[] }[] };
   resultConflicts: ResultConflict[];
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;

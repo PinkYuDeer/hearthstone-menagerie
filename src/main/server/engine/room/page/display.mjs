@@ -1,5 +1,6 @@
 /** Read-only page view: project named public leaves, never clone a room, receipt or trace. */
 import { gameNameEvidence } from '#server/tournament/room-game-names.mjs';
+import { postgameDisplay } from './postgame-display.mjs';
 import { playingDisplay } from './playing-display.mjs';
 import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
@@ -80,7 +81,7 @@ function resultConflicts(rows = []) {
 
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
- * @param {object} [options]
+ * @param {{ruleSet?:{animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[]}}} [options]
  * @returns {PageDisplay} */
 export function pageDisplay(room, viewer, options = {}) {
   const { meta, roster, current } = room;
@@ -125,6 +126,7 @@ export function pageDisplay(room, viewer, options = {}) {
     viewingAs,
     standings: standings(room),
     ...(stage === 'playing' && { playing: playingDisplay(room, viewer, options) }),
+    ...(stage === 'postgame' && { postgame: postgameDisplay(room, options.ruleSet) }),
     resultConflicts: judge ? resultConflicts(current.ruleProjection?.lifecycle?.physicalConflicts) : [],
     participants,
     referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '' })),

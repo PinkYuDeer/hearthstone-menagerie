@@ -1,0 +1,177 @@
+.postgame-page {
+  --review-accent: color-mix(in srgb, var(--gold) 45%, var(--ink));
+  --review-muted: var(--muted, GrayText);
+}
+.postgame-intro {
+  border-top: .25rem solid var(--review-accent);
+}
+.postgame-intro h2, .postgame-progress h3, .postgame-gate h3 {
+  margin-block: .3rem .65rem;
+}
+.postgame-kicker {
+  font-size: .85rem;
+  font-weight: 650;
+  color: var(--review-accent);
+}
+.postgame-intro nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-top: .75rem;
+}
+.postgame-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+#room-app .postgame-summary > section {
+  min-width: 0;
+  margin: 0;
+}
+.postgame-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .4rem;
+  margin: .85rem 0;
+}
+.postgame-counts > div {
+  padding: .55rem;
+  border-radius: .35rem;
+  border-inline-start: .18rem solid var(--play-line);
+  background: var(--play-soft);
+}
+.postgame-counts > [data-status="required"] {
+  border-color: var(--review-accent);
+}
+.postgame-counts dt {
+  font-size: .8rem;
+  color: var(--review-muted);
+}
+.postgame-counts dd {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.postgame-progress h4 {
+  margin: .9rem 0 .45rem;
+}
+.postgame-priorities, .postgame-seats, .postgame-roll-list, .postgame-faces {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.postgame-priorities {
+  display: grid;
+  gap: .4rem;
+  margin-bottom: .65rem;
+}
+.postgame-priorities > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .6rem;
+}
+.postgame-priorities > li > span {
+  font-size: .85rem;
+  color: var(--review-muted);
+}
+.postgame-seats button, .postgame-summary button {
+  border: 1px solid var(--play-line);
+  border-radius: .4rem;
+  background: var(--play-soft);
+  color: var(--play-ink);
+  text-align: start;
+}
+.postgame-gate ul {
+  padding-inline-start: 1.4rem;
+  margin-block: .5rem;
+}
+.postgame-summary .postgame-advance {
+  margin-top: .4rem;
+  border-color: var(--review-accent);
+  background: var(--review-accent);
+  color: var(--play-surface);
+}
+.postgame-waiver {
+  border-inline-start: .2rem solid var(--review-accent);
+  padding-inline-start: .8rem;
+  margin-top: .9rem;
+}
+.postgame-waiver button {
+  margin-top: .45rem;
+}
+.postgame-roll-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-top: .8rem;
+}
+.postgame-roll-list > li {
+  padding: .8rem 1rem;
+  border: 1px solid var(--play-line);
+  border-radius: .65rem;
+  background: var(--play-soft);
+}
+.postgame-roll-list > li > span {
+  font-size: .8rem;
+  color: var(--review-muted);
+}
+.postgame-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-top: .3rem;
+}
+.postgame-faces li {
+  display: grid;
+  width: 2.7rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: .13rem solid var(--review-accent);
+  border-radius: .55rem;
+  background: var(--play-surface);
+  font: bold 1.45rem/1 ui-monospace, monospace;
+}
+.postgame-seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .6rem;
+  margin-top: .85rem;
+}
+.postgame-seats > li {
+  display: grid;
+  align-content: start;
+  gap: .35rem;
+  padding: .65rem;
+  border: 1px solid var(--play-line);
+  border-radius: .45rem;
+}
+.postgame-place {
+  display: block;
+  color: var(--review-accent);
+  font-size: .85rem;
+  font-weight: 600;
+}
+/* Animate the arrival of the actual server result, not substitute random faces or re-roll on refresh. */
+@media (prefers-reduced-motion: no-preference) {
+  .postgame-faces li {
+    animation: postgame-die-land 360ms ease-out;
+  }
+  @keyframes postgame-die-land {
+    from {
+      transform: translateY(-.32rem) scale(1.14) rotate(-5deg);
+      opacity: .75;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+@media (max-width: 36rem) {
+  .postgame-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

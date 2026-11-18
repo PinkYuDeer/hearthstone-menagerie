@@ -3,7 +3,8 @@ import type { PhaseProps } from '../phase-props';
 import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { Observations, ObservedChoices, SeatObservation } from '../components/playing-observations';
-import { PlayingScores, ResultWarning } from '../components/playing-results';
+import { Officials } from '../components/officials';
+import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import '../styles/playing.css';
 
@@ -63,24 +64,6 @@ function SeatCard({ person, display, entries, jump, name }: {
   </li>;
 }
 
-function Officials({ display, name }: { display: PageDisplay; name: (id: string) => string }) {
-  const god = display.symbiosis;
-  const others = display.referees.filter(person => person.name !== god?.name);
-  if (!god && !others.length) return null;
-  return <section class="playing-panel" aria-label="上帝与裁判席">
-    <h2>上帝与裁判席</h2>
-    {god && <div class="playing-official">
-      <h3>{god.name} <small>上帝 · 共生</small></h3>
-      {display.playing?.symbiosisStatus && <p>{display.playing.symbiosisStatus}</p>}
-      {god.animalKey && <AnimalCard animalKey={god.animalKey} />}
-      {god.boundPlayerId && <p>共生对象：{name(god.boundPlayerId)}</p>}
-      {!god.boundPlayerId && display.viewingAs.role !== 'judge' && <p class="playing-help">共生对象与技能详情在结算前不公开。</p>}
-    </div>}
-    {others.length > 0 && <div class="playing-official"><h3>辅助裁判</h3>
-      <ul>{others.map(person => <li key={person.id}>{person.name}</li>)}</ul></div>}
-  </section>;
-}
-
 export function Playing({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
@@ -89,7 +72,7 @@ export function Playing({ display, registrations, control, busy, submit, upload 
   const name = (id: string) => names.get(id) ?? '未识别选手';
   const placed = people.filter(person => person.placement !== null).length;
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
-  return <div class="playing-page">
+  return <div class="playing-page phase-page">
     <section class="playing-panel playing-overview" aria-label="本局进度">
       <div class="playing-overview-grid">
         <div>
@@ -108,7 +91,7 @@ export function Playing({ display, registrations, control, busy, submit, upload 
           {people.length > 0 && <progress value={placed} max={people.length} aria-label="本局名次登记进度" />}
         </div>
       </div>
-      <ResultWarning conflicts={display.resultConflicts} name={name} />
+      <ResultWarning conflicts={display.resultConflicts} workHref="#playing-work" name={name} />
       <NextPhase control={control} busy={busy} submit={submit} />
     </section>
     <Observations live={display.playing} name={name} />
@@ -121,6 +104,6 @@ export function Playing({ display, registrations, control, busy, submit, upload 
       <RegistrationList display={display} registrations={registrations} submit={submit} upload={upload} focusRow={focusRow} />
     </div>
     <Officials display={display} name={name} />
-    <PlayingScores display={display} name={name} />
+    <RoomScores display={display} name={name} id="playing-scores" />
   </div>;
 }

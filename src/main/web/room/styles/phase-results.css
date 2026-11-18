@@ -1,0 +1,94 @@
+/* Read-only room panels shared by live play and postgame review. */
+.phase-page {
+  --play-ink: var(--ink, CanvasText);
+  --play-surface: var(--white, Canvas);
+  --play-soft: var(--paper, Canvas);
+  --play-accent: color-mix(in srgb, var(--gold, #b58d37) 62%, var(--play-ink));
+  --play-line: color-mix(in srgb, var(--play-ink) 22%, transparent);
+  color: var(--play-ink);
+  overflow-wrap: anywhere;
+}
+.phase-totals {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .35rem .85rem;
+}
+.phase-totals > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .75rem;
+  padding: .3rem 0;
+  border-bottom: 1px solid var(--play-line);
+}
+.phase-totals small {
+  color: var(--muted);
+}
+.phase-totals strong {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 36rem) {
+  .phase-totals {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.phase-table-wrap {
+  overflow: auto;
+  margin-top: .5rem;
+}
+.phase-table {
+  width: 100%;
+  font-size: .9rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.phase-table caption {
+  text-align: start;
+  font-weight: 600;
+}
+.phase-table th, .phase-table td {
+  padding: .4rem .6rem;
+  border-bottom: 1px solid var(--play-line);
+  text-align: start;
+}
+.phase-table th:first-child {
+  min-width: 9rem;
+}
+.phase-official > h3 + * {
+  margin-top: .55rem;
+}
+.phase-official {
+  margin-top: .85rem;
+}
+.phase-panel {
+  padding: clamp(1rem, 2vw, 1.65rem);
+  border: 1px solid var(--play-line);
+  border-radius: .85rem;
+  background: var(--play-surface);
+}
+.phase-panel h2, .phase-panel h3, .phase-panel p {
+  margin: 0;
+}
+.phase-panel h2 {
+  font-size: clamp(1.2rem, 2.6vw, 1.6rem);
+}
+.phase-panel small, .phase-help {
+  color: var(--muted, GrayText);
+}
+.phase-warning {
+  margin-top: 1rem;
+  padding: .85rem 1rem;
+  border-inline-start: .25rem solid var(--red, #ad303b);
+  background: var(--play-soft);
+}
+.phase-disclosure {
+  padding-block: .5rem;
+  border-block-start: 1px solid var(--play-line);
+}
+.phase-page :is(button, summary, a, [tabindex]):focus-visible {
+  outline: .18rem solid Highlight;
+  outline-offset: .2rem;
+}

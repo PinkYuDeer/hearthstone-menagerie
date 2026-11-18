@@ -1,0 +1,50 @@
+{
+  "display": {
+    "stage": "postgame",
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "weasel",
+        "bans": [],
+        "placement": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": 2,
+        "total": 0
+      }
+    ],
+    "postgame": {
+      "rolls": [
+        {
+          "id": "ed6c0fcaeab2592165270fea",
+          "dice": [
+            2,
+            5
+          ]
+        }
+      ]
+    }
+  },
+  "registrations": [],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

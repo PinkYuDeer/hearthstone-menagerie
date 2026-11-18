@@ -1,3 +1,5 @@
+import { Postgame } from './phases/postgame';
+import type { ComponentType } from 'preact';
 import type { PageDisplay } from './types';
 import { RoomCatalog } from './components/animal-card';
 import { RoomActions } from './components/room-actions';
@@ -7,6 +9,7 @@ import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
+const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = { playing: Playing, postgame: Postgame };
 const stages: Record<PageDisplay['stage'], string> = {
   lobby: '等候入座', draw: '抽签', ban: '依次选禁', pick: '选角', pregame: '赛前准备',
   playing: '对局中', postgame: '局后核对', settlement: '结算', finished: '已完赛',
@@ -60,6 +63,7 @@ export function RoomApp({ client, reference }: { client: Client; reference: stri
   const scope = `${display.roomId}:${viewer.role}:${viewer.playerId ?? ''}:${display.gameNumber}`;
   const props: PhaseProps = { display, control, registrations: client.registrations.value, busy: client.busy.value,
     submit: client.submit, upload: client.upload };
+  const Phase = phases[display.stage] ?? StagePreview;
   return <>
     <header class="room-heading">
       <a href="/arena">对战大厅</a><span role="status">{connections[client.connection.value]}</span>
@@ -68,7 +72,7 @@ export function RoomApp({ client, reference }: { client: Client; reference: stri
     </header>
     {error && <p role="alert">{error}</p>}
     <RoomCatalog>
-      {display.stage === 'playing' ? <Playing key={scope} {...props} /> : <StagePreview key={scope} {...props} />}
+      <Phase key={scope} {...props} />
     </RoomCatalog>
     <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
   </>;

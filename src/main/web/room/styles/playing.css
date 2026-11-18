@@ -1,13 +1,4 @@
 /* Keep the original lineup's four-column rhythm; unregistered placements remain neutral, not inferred deaths. */
-.playing-page {
-  --play-ink: var(--ink, CanvasText);
-  --play-surface: var(--white, Canvas);
-  --play-soft: var(--paper, Canvas);
-  --play-accent: color-mix(in srgb, var(--gold, #b58d37) 62%, var(--play-ink));
-  --play-line: color-mix(in srgb, var(--play-ink) 22%, transparent);
-  color: var(--play-ink);
-  overflow-wrap: anywhere;
-}
 .playing-panel {
   padding: clamp(1rem, 2vw, 1.65rem);
   border: 1px solid var(--play-line);
@@ -28,7 +19,7 @@
   font-weight: 500;
   color: var(--muted);
 }
-.playing-panel > h2 + *, .playing-official > h3 + * {
+.playing-panel > h2 + * {
   margin-top: .55rem;
 }
 .playing-help {
@@ -71,14 +62,11 @@
   height: .6rem;
   accent-color: var(--play-accent);
 }
-.playing-warning, .playing-live-notices {
+.playing-live-notices {
   margin-top: 1rem;
   padding: .85rem 1rem;
   border-inline-start: .25rem solid var(--play-accent);
   background: var(--play-soft);
-}
-.playing-warning {
-  border-color: var(--red, #ad303b);
 }
 .playing-transition {
   border-top: 1px solid var(--play-line);
@@ -194,53 +182,6 @@
   border-inline-start: 1px solid var(--play-line);
   padding-inline-start: .75rem;
 }
-.playing-official {
-  margin-top: .85rem;
-}
-.playing-totals {
-  padding: 0;
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: .35rem .85rem;
-}
-.playing-totals > li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .75rem;
-  padding: .3rem 0;
-  border-bottom: 1px solid var(--play-line);
-}
-.playing-totals small {
-  color: var(--muted);
-}
-.playing-totals strong {
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-.playing-table-wrap {
-  overflow: auto;
-  margin-top: .5rem;
-}
-.playing-table {
-  width: 100%;
-  font-size: .9rem;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-.playing-table caption {
-  text-align: start;
-  font-weight: 600;
-}
-.playing-table th, .playing-table td {
-  padding: .4rem .6rem;
-  border-bottom: 1px solid var(--play-line);
-  text-align: start;
-}
-.playing-table th:first-child {
-  min-width: 9rem;
-}
 .playing-page :is(button, summary, a, [tabindex]):focus-visible {
   outline: .18rem solid Highlight;
   outline-offset: .2rem;
@@ -257,9 +198,6 @@
   .playing-progress {
     border-inline-start: 0;
     padding-inline-start: 0;
-  }
-  .playing-totals {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

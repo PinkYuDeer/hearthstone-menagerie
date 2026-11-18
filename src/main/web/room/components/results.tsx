@@ -1,3 +1,4 @@
+import '../styles/phase-results.css';
 import type { PageDisplay, PageScore, ResultConflict } from '../types';
 
 type NameFor = (id: string) => string;
@@ -19,18 +20,18 @@ function conflictMessage(row: ResultConflict, name: NameFor) {
   }
 }
 
-export function ResultWarning({ conflicts, name }: { conflicts: ResultConflict[]; name: NameFor }) {
+export function ResultWarning({ conflicts, name, workHref }: { conflicts: ResultConflict[]; name: NameFor; workHref: string }) {
   if (!conflicts.length) return null;
-  return <aside class="playing-warning" role="alert" aria-label="名次登记矛盾">
+  return <aside class="phase-warning" role="alert" aria-label="名次登记矛盾">
     <h3>名次或淘汰回合有矛盾</h3>
     <ul>{conflicts.map(row => <li key={JSON.stringify(row)}>{conflictMessage(row, name)}</li>)}</ul>
-    <a href="#playing-work">前往登记清单，更正原登记</a>
+    <a href={workHref}>前往登记清单，更正原登记</a>
   </aside>;
 }
 
-function ScoreSheet({ rows, name, label }: { rows: PageScore[]; name: NameFor; label: string }) {
-  return <div class="playing-table-wrap" tabIndex={0} role="region" aria-label={label}>
-    <table class="playing-table">
+export function ScoreSheet({ rows, name, label }: { rows: PageScore[]; name: NameFor; label: string }) {
+  return <div class="phase-table-wrap" tabIndex={0} role="region" aria-label={label}>
+    <table class="phase-table">
       <caption>{label}</caption>
       <thead><tr>{['选手 / 明细', '名次', '基础', '技能', '修正', '罚分', '本局'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.participantId}>
@@ -47,19 +48,19 @@ function ScoreSheet({ rows, name, label }: { rows: PageScore[]; name: NameFor; l
   </div>;
 }
 
-export function PlayingScores({ display, name }: { display: PageDisplay; name: NameFor }) {
+export function RoomScores({ display, name, id }: { display: PageDisplay; name: NameFor; id: string }) {
   const { scores, history, symbiosis, standings } = display;
-  return <section class="playing-panel" aria-label="赛事积分" id="playing-scores">
+  return <section class="phase-panel" aria-label="赛事积分" id={id}>
     <h2>赛事积分</h2>
-    <p class="playing-help">累计积分只计已确认的对局。</p>
-    <ol class="playing-totals" aria-label="累计积分">{standings.map(person => <li key={person.id}>
+    <p class="phase-help">累计积分只计已确认的对局。</p>
+    <ol class="phase-totals" aria-label="累计积分">{standings.map(person => <li key={person.id}>
       <span><small>第 {person.rank} 名</small> {person.id === symbiosis?.id && '上帝 · '}{name(person.id)}</span>
       <strong>{person.total} 分</strong>
     </li>)}</ol>
-    {scores.length > 0 && <details class="playing-disclosure">
+    {scores.length > 0 && <details class="phase-disclosure">
       <summary>本局积分预览（未结算）</summary><ScoreSheet rows={scores} name={name} label="按当前登记计算的本局积分" />
     </details>}
-    {history.map(game => <details key={game.gameNumber} class="playing-disclosure">
+    {history.map(game => <details key={game.gameNumber} class="phase-disclosure">
       <summary>第 {game.gameNumber} 局 · 已确认成绩</summary><ScoreSheet rows={game.scores} name={name} label={`第 ${game.gameNumber} 局积分明细`} />
     </details>)}
   </section>;

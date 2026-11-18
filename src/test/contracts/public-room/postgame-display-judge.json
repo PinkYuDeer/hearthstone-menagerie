@@ -1,0 +1,91 @@
+{
+  "display": {
+    "stage": "postgame",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "weasel",
+        "bans": [],
+        "placement": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": 2,
+        "total": 0
+      }
+    ],
+    "postgame": {
+      "rolls": [
+        {
+          "id": "ed6c0fcaeab2592165270fea",
+          "dice": [
+            2,
+            5
+          ]
+        }
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "id": "declare:wait:native:A:weasel:post",
+      "kind": "declaration",
+      "title": "等待声明或确认未发动",
+      "status": "waiting",
+      "form": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "command": null,
+      "blocking": "进入下一阶段前须完成声明或由裁判确认未发动",
+      "subject": {
+        "playerId": "A",
+        "animalKey": "weasel"
+      }
+    },
+    {
+      "id": "waive:postgame",
+      "kind": "review",
+      "title": "确认未发动名单并继续",
+      "status": "available",
+      "form": {
+        "type": "object",
+        "properties": {}
+      },
+      "subject": {},
+      "blocking": null,
+      "command": {
+        "type": "prepare_settlement",
+        "payload": {
+          "skipPostgamePlayerIds": [
+            "A"
+          ]
+        }
+      },
+      "confirmation": "确认未发动名单并继续：A。"
+    }
+  ],
+  "control": {
+    "next": "settlement",
+    "command": null,
+    "blockers": [
+      "请确认当前未发动名单"
+    ]
+  }
+}

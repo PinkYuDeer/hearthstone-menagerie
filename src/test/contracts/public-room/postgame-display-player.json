@@ -1,0 +1,94 @@
+{
+  "display": {
+    "stage": "postgame",
+    "viewingAs": {
+      "role": "player",
+      "playerId": "A"
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "weasel",
+        "bans": [],
+        "placement": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": 2,
+        "total": 0
+      }
+    ],
+    "postgame": {
+      "rolls": [
+        {
+          "id": "ed6c0fcaeab2592165270fea",
+          "dice": [
+            2,
+            5
+          ]
+        }
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "id": "declare:A:use",
+      "kind": "declaration",
+      "title": "发动：窃取",
+      "status": "required",
+      "blocking": "进入下一阶段前须完成声明或由裁判确认未发动",
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "targetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "title": "窃取目标",
+                "description": "选择另一名本房间选手，不可与前一局的目标相同。",
+                "placeholder": "请选择窃取积分的选手",
+                "choicesFrom": "participants"
+              }
+            }
+          }
+        }
+      },
+      "command": {
+        "type": "request_skill",
+        "payload": {
+          "kind": "use"
+        }
+      },
+      "subject": {
+        "playerId": "A",
+        "animalKey": "weasel"
+      }
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}
