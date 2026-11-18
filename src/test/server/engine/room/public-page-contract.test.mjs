@@ -8,8 +8,6 @@ import { confirmEntryNotices } from '#test/server/support/room.mjs';
 import { publicRoomSample, contractRoom } from '#test/server/support/public-room-contract.mjs';
 
 // The bot supplies a player's answers, not the command coordinates. Those must come from the viewer's list.
-// First-game draw/refresh have their own stage. Later drafts are edited and explicitly locked via the public forms.
-const setupCommands = new Set(['confirm_draw_animal', 'refresh_animal']);
 function submittedForm(page, intent) {
   const match = page.registrations.find(({ command }) => command?.type === intent.type
     && Object.entries(command.payload).every(([key, value]) => !(key in intent) || isDeepStrictEqual(value, intent[key])));
@@ -59,7 +57,7 @@ function botRoom() {
         engine.action(id, plan.token, { ...draft, revision: page.display.revision });
         bots.invalidated(id);
       }
-      if (!setupCommands.has(plan.payload.type)) plan.payload = submittedForm(engine.getRoomPage(id, plan.token), plan.payload);
+      plan.payload = submittedForm(engine.getRoomPage(id, plan.token), plan.payload);
       bots.applyPlan(id, judge.token, plan, room);
       return true;
     },

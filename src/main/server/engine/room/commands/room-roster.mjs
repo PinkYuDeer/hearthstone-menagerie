@@ -313,16 +313,21 @@ function referencedPassiveActivity(room) {
       || !(review.judgeUpdates ?? []).every(update => ['automatic_entry_notice', 'automatic_passive'].includes(update.kind ?? '')));
   });
 }
+/** The same absolute disclosure deadline gates preparation, paid refresh and the judge's advance. */
+export function drawSeatOpensAt(room, playerId) {
+  const drawOpensAt = room?.current?.animalRefreshOpensAt ?? (room?.current?.records.draft.drawStartedAt
+    ? new Date(Date.parse(room.current.records.draft.drawStartedAt ?? '') + 7200).toISOString() : null);
+  const refreshOpensAt = Math.max(0, ...(room?.current?.records.draft.refreshes ?? []).filter(item => item.playerId === playerId)
+    .map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
+  const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt);
+  return deadline ? new Date(deadline).toISOString() : null;
+}
 /** @param {DraftRoom} room */
 export function animalRefreshAvailability(room, playerId, { allowDemo = false } = {}) {
   const expectedAnimalKey = room?.current?.records.draft.picks?.[playerId] ?? null;
   const remaining = Math.max(0, 5 - (room?.current?.records.draft.refreshes ?? []).filter(item => item.playerId === playerId).length);
   const confirmed = !!room?.current?.records.draft.drawConfirmations?.[playerId];
-  const drawOpensAt = room?.current?.animalRefreshOpensAt ?? (room?.current?.records.draft.drawStartedAt
-    ? new Date(Date.parse(room.current.records.draft.drawStartedAt ?? '') + 7200).toISOString() : null);
-  const refreshOpensAt = Math.max(0, ...(room?.current?.records.draft.refreshes ?? []).filter(item => item.playerId === playerId)
-    .map(item => (Date.parse(item.createdAt) || 0) + ANIMAL_REFRESH_REVEAL_MS));
-  const deadline = Math.max(Date.parse(drawOpensAt) || 0, refreshOpensAt), opensAt = deadline ? new Date(deadline).toISOString() : null;
+  const opensAt = drawSeatOpensAt(room, playerId);
   const fields = { expectedAnimalKey, remaining, confirmed, opensAt };
   const unavailable = reason => ({ available: false, reason, ...fields });
   if (!room || room.meta?.testMode?.demo && !allowDemo || room.meta?.gameNumber !== 1 || room.meta?.phase !== 'draw') return unavailable('仅可在第一局抽签确认前刷新动物');
@@ -355,9 +360,19 @@ export function animalRefreshAvailability(room, playerId, { allowDemo = false } 
   if (!animalRefreshCandidates(room).length) return unavailable('当前没有可刷新的随机动物');
   return { available: true, reason: '', ...fields };
 }
-function refreshNow(ctx) {
-  return ctx.options.demoAnimalRefreshEnabled ? (ctx.options.demoAnimalRefreshNow?.() ?? Date.parse(ctx.at))
-    + (ctx.options.demoAnimalRefreshClockOffset ?? 0) : Date.parse(ctx.at);
+export function drawClock(options, at) {
+  return options.demoAnimalRefreshEnabled ? (options.demoAnimalRefreshNow?.() ?? Date.parse(at))
+    + (options.demoAnimalRefreshClockOffset ?? 0) : Date.parse(at);
+}
+/** A pure eligibility check. Wallet debit, RNG and the new animal occur only during command execution. */
+export function refreshRefusal(room, player, options, at) {
+  if (!options.refreshAnimalEnabled) return { reason: '刷新币暂未开放', status: 404 };
+  if (room.meta?.testRoom?.enabled) return { reason: '缺人测试房不使用账户刷新币', status: 403 };
+  const state = animalRefreshAvailability(room, player.id, { allowDemo: options.demoAnimalRefreshEnabled });
+  if (!state.available) return { reason: state.reason, status: 409 };
+  if (Date.parse(state.opensAt ?? '') > drawClock(options, at)) return { reason: '请等待动物揭晓动画结束再刷新动物', status: 409 };
+  const balance = options.refreshCoinBalance?.(player, room);
+  return Number.isSafeInteger(balance) && balance < 1 ? { reason: '刷新币余额不足', status: 409 } : null;
 }
 function withdrawForRefresh(use, request, ctx, playerId) {
   const withdrawnBy = { name: ctx.session.name, role: ctx.session.role, playerId };
@@ -459,13 +474,11 @@ export const ROOM_ROSTER_COMMANDS = [
     return { sessionPatches: session ? { [player.sessionToken]: { ...session, name } } : {} };
   }),
   command('refresh_animal', ['player'], (room, payload, ctx) => {
-    if (!ctx.options.refreshAnimalEnabled) fail('刷新币暂未开放', 404);
-    if (room.meta?.testRoom?.enabled) fail('缺人测试房不使用账户刷新币', 403);
     const player = ownedPlayer(room, ctx);
-    const availability = animalRefreshAvailability(room, player.id, { allowDemo: ctx.options.demoAnimalRefreshEnabled });
-    if (!availability.available) fail(availability.reason, 409);
-    if (Date.parse(availability.opensAt ?? '') > refreshNow(ctx)) fail('请等待动物揭晓动画结束再刷新动物', 409);
-    if (typeof payload.expectedAnimalKey !== 'string' || payload.expectedAnimalKey !== availability.expectedAnimalKey) fail('当前动物已变化，请重新确认刷新', 409);
+    const refusal = refreshRefusal(room, player, ctx.options, ctx.at);
+    if (refusal) fail(refusal.reason, refusal.status);
+    if (typeof payload.expectedAnimalKey !== 'string' || payload.expectedAnimalKey !== room.current.records.draft.picks[player.id])
+      fail('当前动物已变化，请重新确认刷新', 409);
     if (typeof payload.operationId !== 'string' || !/^[A-Za-z0-9_-]{16,100}$/.test(payload.operationId)) fail('请提供有效的刷新操作编号');
     const candidates = animalRefreshCandidates(room), chosenIndex = typeof ctx.options.chooseAnimalRefreshIndex === 'function'
       ? ctx.options.chooseAnimalRefreshIndex(room, player, candidates) : ctx.randomInt(candidates.length);
@@ -480,8 +493,8 @@ export const ROOM_ROSTER_COMMANDS = [
       }
     }
     room.current.records.draft.refreshes ??= [];
-    room.current.records.draft.refreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: availability.expectedAnimalKey,
-      toAnimalKey: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(refreshNow(ctx)).toISOString() });
+    room.current.records.draft.refreshes.push({ operationId: payload.operationId, playerId: player.id, fromAnimalKey: payload.expectedAnimalKey,
+      toAnimalKey: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(drawClock(ctx.options, ctx.at)).toISOString() });
   }),
   command('start_beta_test', ['judge'], (room, payload, ctx) => {
     requireTestBotStart(room, ctx.options.betaTestRoomsEnabled, ctx.session?.role === 'judge' && ctx.actor.role === 'judge');

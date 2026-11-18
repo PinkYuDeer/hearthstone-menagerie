@@ -1,3 +1,4 @@
+import { drawDisplay } from './draw.mjs';
 import { lobbyDisplay } from './roster.mjs';
 import { draftDisplay } from './draft.mjs';
 /** Read-only page view: project named public leaves, never clone a room, receipt or trace. */
@@ -124,6 +125,7 @@ export function pageDisplay(room, viewer, options = {}) {
     viewingAs,
     standings: rankedStandings(room),
     ...(['ban', 'pick'].includes(stage) && { draft: draftDisplay(room) }),
+    ...(stage === 'draw' && { draw: drawDisplay(room, viewer, options) }),
     ...(stage === 'lobby' && { lobby: lobbyDisplay(room) }),
     ...(stage === 'playing' && { playing: playingDisplay(room, viewer, options) }),
     ...(stage === 'postgame' && { postgame: postgameDisplay(room, options.ruleSet) }),

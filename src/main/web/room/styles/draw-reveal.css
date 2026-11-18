@@ -1,0 +1,45 @@
+.draw-reveal {
+  display: grid;
+  align-content: start;
+  gap: .45rem;
+  min-inline-size: 0;
+  color: var(--ink, CanvasText);
+  overflow-wrap: anywhere;
+}
+.draw-reveal-number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.draw-reveal-rolling {
+  background: var(--paper, Canvas);
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .6rem;
+  padding: .8rem;
+}
+.draw-reveal-caption, .draw-reveal small {
+  color: var(--muted, GrayText);
+}
+.draw-reveal-frame {
+  display: grid;
+  align-content: center;
+  gap: .3rem;
+  min-height: 8rem;
+}
+.draw-reveal-frame strong {
+  font-size: 1.2rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .draw-reveal-frame {
+    animation: draw-reveal-tick .12s ease-out;
+  }
+}
+@keyframes draw-reveal-tick {
+  from {
+    opacity: .2;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

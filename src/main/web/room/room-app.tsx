@@ -1,3 +1,4 @@
+import { Draw } from './phases/draw';
 import { ArenaHall } from './hall/arena-hall';
 import { Lobby } from './phases/lobby';
 import { SeatAction } from './components/seat-action';
@@ -17,7 +18,7 @@ import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
 const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
-  lobby: Lobby, ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
+  lobby: Lobby, draw: Draw, ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
 };
 const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',

@@ -1,0 +1,123 @@
+.draw-page {
+  --draw-accent: color-mix(in srgb, var(--gold, #b89842) 42%, var(--play-ink));
+}
+.draw-intro {
+  border-top: .25rem solid var(--draw-accent);
+}
+.draw-intro nav, .draw-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .75rem;
+  align-items: baseline;
+}
+.draw-page .draw-intro h2, .draw-intro nav, .draw-progress, .draw-gate ul {
+  margin-block: .55rem;
+}
+.draw-kicker, .draw-progress strong {
+  font-weight: 700;
+  color: var(--draw-accent);
+}
+.draw-intro progress {
+  width: min(19rem, 100%);
+  height: .6rem;
+  accent-color: var(--draw-accent);
+}
+.draw-seats {
+  list-style: none;
+  padding: 0;
+  margin: .85rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .7rem;
+}
+.draw-seats > li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  gap: .45rem;
+  padding: .75rem;
+  border-radius: .55rem;
+  border: 1px solid var(--play-line);
+}
+.draw-seats > li[data-own] {
+  border-color: var(--draw-accent);
+  box-shadow: inset 0 .14rem var(--draw-accent);
+}
+.draw-seat-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4rem;
+}
+.draw-seat-heading h3 {
+  font-size: 1.07rem;
+  line-height: 1.35;
+}
+.draw-seat-heading h3 span {
+  margin-inline-start: .35rem;
+  font-size: .8rem;
+  color: var(--draw-accent);
+}
+.draw-seat-heading > small {
+  white-space: nowrap;
+}
+.draw-seat-status {
+  font-size: .85rem;
+  color: var(--muted);
+}
+.draw-seats li[data-confirmed="true"] .draw-seat-status {
+  color: var(--draw-accent);
+  font-weight: 650;
+}
+.draw-wallet dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  margin: .7rem 0;
+}
+.draw-wallet dt {
+  color: var(--muted);
+  font-size: .85rem;
+}
+.draw-wallet dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.draw-page .draw-wallet-reason, .draw-action-group {
+  border-inline-start: .2rem solid var(--play-line);
+  padding-inline-start: .7rem;
+  margin-block-start: .65rem;
+}
+.draw-action-group h3 {
+  font-size: 1rem;
+  margin-bottom: .35rem;
+}
+.draw-action-group button, .draw-advance {
+  border: 1px solid var(--play-line);
+  border-radius: .4rem;
+  background: var(--play-soft);
+  color: var(--play-ink);
+  text-align: start;
+}
+.draw-gate .draw-advance {
+  background: var(--draw-accent);
+  border-color: var(--draw-accent);
+  color: var(--play-surface);
+  font-weight: 650;
+  margin-top: .4rem;
+}
+.draw-page button:disabled {
+  opacity: .65;
+}
+@media (max-width: 58rem) {
+  .draw-seats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 36rem) {
+  .draw-seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

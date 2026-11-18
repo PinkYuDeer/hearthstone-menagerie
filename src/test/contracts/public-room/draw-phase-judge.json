@@ -1,0 +1,294 @@
+{
+  "display": {
+    "stage": "draw",
+    "roomId": "page-id-1",
+    "gameNumber": 1,
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "page-id-2",
+        "name": "GuardPlayer0#1001",
+        "seat": 1,
+        "number": 1,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-3",
+        "name": "GuardPlayer1#1001",
+        "seat": 2,
+        "number": 2,
+        "connected": true,
+        "animalKey": "weasel",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-4",
+        "name": "GuardPlayer2#1001",
+        "seat": 3,
+        "number": 3,
+        "connected": false,
+        "animalKey": "mouse",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-5",
+        "name": "GuardPlayer3#1001",
+        "seat": 4,
+        "number": 4,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-6",
+        "name": "GuardPlayer4#1001",
+        "seat": 5,
+        "number": 5,
+        "connected": true,
+        "animalKey": "cat",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-7",
+        "name": "GuardPlayer5#1001",
+        "seat": 6,
+        "number": 6,
+        "connected": true,
+        "animalKey": "rabbit",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-8",
+        "name": "GuardPlayer6#1001",
+        "seat": 7,
+        "number": 7,
+        "connected": true,
+        "animalKey": "spider",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-9",
+        "name": "GuardPlayer7#1001",
+        "seat": 8,
+        "number": 8,
+        "connected": true,
+        "animalKey": "mandarin-duck",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "draw": {
+      "startedAt": "2026-11-17T12:00:00.000Z",
+      "revealAt": "2026-11-17T12:00:07.200Z",
+      "serverNow": "2026-11-17T12:00:07.200Z",
+      "nextChangeAt": null,
+      "pool": [
+        "deer",
+        "weasel",
+        "mouse",
+        "fox",
+        "cat",
+        "rabbit",
+        "spider",
+        "mandarin-duck",
+        "elephant",
+        "turtle",
+        "parrot",
+        "bear",
+        "skunk",
+        "viper",
+        "pangolin",
+        "goshawk",
+        "wolf",
+        "panda",
+        "hedgehog",
+        "peacock",
+        "owl",
+        "rooster",
+        "flamingo",
+        "pufferfish",
+        "dog",
+        "koi"
+      ],
+      "readinessRequired": true,
+      "seats": [
+        {
+          "playerId": "page-id-2",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-3",
+          "confirmed": true,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-4",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-5",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-6",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-7",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-8",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-9",
+          "confirmed": false,
+          "refreshedAt": null
+        }
+      ],
+      "refresh": null
+    },
+    "symbiosis": {
+      "id": "god-page-id-1",
+      "name": "GuardJudge#1001",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "judge-page-id-1",
+        "name": "GuardJudge#1001"
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "id": "setup:god-role",
+      "kind": "declaration",
+      "title": "选择本局上帝能力",
+      "status": "available",
+      "blocking": null,
+      "subject": {},
+      "command": {
+        "type": "choose_god_role",
+        "payload": {}
+      },
+      "form": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "animalKey"
+        ],
+        "properties": {
+          "animalKey": {
+            "type": "string",
+            "title": "借用能力",
+            "enum": [
+              "lion",
+              "elephant",
+              "turtle",
+              "parrot",
+              "bear",
+              "skunk",
+              "viper",
+              "monkey",
+              "pangolin",
+              "goshawk",
+              "wolf",
+              "panda",
+              "hedgehog",
+              "peacock",
+              "owl",
+              "rooster",
+              "flamingo",
+              "pufferfish",
+              "dog",
+              "koi"
+            ],
+            "optionLabels": {
+              "lion": "狮子",
+              "elephant": "大象",
+              "turtle": "乌龟",
+              "parrot": "鹦鹉",
+              "bear": "熊",
+              "skunk": "臭鼬",
+              "viper": "蝮蛇",
+              "monkey": "猴子",
+              "pangolin": "穿山甲",
+              "goshawk": "苍鹰",
+              "wolf": "白狼",
+              "panda": "熊猫",
+              "hedgehog": "刺猬",
+              "peacock": "孔雀",
+              "owl": "猫头鹰",
+              "rooster": "雄鸡",
+              "flamingo": "火烈鸟",
+              "pufferfish": "河豚",
+              "dog": "狗",
+              "koi": "锦鲤"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "draw:ready:page-id-4",
+      "kind": "declaration",
+      "title": "代 GuardPlayer2#1001 确认准备",
+      "subject": {
+        "playerId": "page-id-4"
+      },
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "confirm_draw_animal",
+        "payload": {
+          "playerId": "page-id-4",
+          "expectedAnimalKey": "mouse",
+          "ready": true
+        }
+      },
+      "confirmation": "确认代离线的 GuardPlayer2#1001 准备就绪并公开本次抽签结果？"
+    }
+  ],
+  "control": {
+    "next": "pregame",
+    "command": null,
+    "blockers": [
+      "请等待所有选手准备就绪，离线选手可由裁判代为确认"
+    ]
+  }
+}

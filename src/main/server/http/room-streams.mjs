@@ -41,8 +41,10 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
     let data = roomCache.views.get(key);
     if (page) {
       if (!data) {
-        data = JSON.stringify({ room: getRoomPage(room.id, token ?? null) });
-        roomCache.views.set(key, data);
+        const projected = getRoomPage(room.id, token ?? null);
+        data = JSON.stringify({ room: projected });
+        // A newly connected tab must get the current reveal clock and offers even at the same room revision.
+        if (projected.display?.stage !== 'draw') roomCache.views.set(key, data);
       }
       return data;
     }

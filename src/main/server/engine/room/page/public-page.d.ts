@@ -32,6 +32,9 @@ export interface PlayingDisplay {
   notices: string[];
 }
 export interface PageDisplay {
+  draw?: { startedAt: string | null; revealAt: string | null; serverNow: string; nextChangeAt: string | null;
+    pool: string[]; readinessRequired: boolean; seats: { playerId: string; confirmed: boolean; refreshedAt: string | null }[];
+    refresh: { balance: number | null; remaining: number; opensAt: string | null; reason: string | null; simulated: boolean } | null };
   lobby?: { joinCode: string | null; seats: { seat: number; playerId: string | null; testBot: boolean }[] };
   draft?: { turnId: string | null; pool: string[]; order: { playerId: string; priority: number;
     banCount: number; status: 'waiting' | 'choosing' | 'locked' | 'ready' }[] };

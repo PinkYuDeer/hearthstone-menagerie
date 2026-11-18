@@ -1,3 +1,4 @@
+import { BeijingTime } from './beijing-time';
 import type { PageDisplay } from '../types';
 
 type Live = NonNullable<PageDisplay['playing']>;
@@ -13,15 +14,6 @@ const members: Record<string, string> = { leader: '房主', joined: '已加入',
 const categories: Record<string, string> = {
   hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗赠礼', hero_power: '英雄技能', quest_reward: '任务奖励', quest: '任务',
 };
-const time = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
-function ObservedTime({ at }: { at: string }) {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return null;
-  const title = date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) + '（北京时间）';
-  return <time dateTime={at} title={title}>{time.format(date)}</time>;
-}
-
 export function SeatObservation({ seat, name }: { seat?: Seat; name: NameFor }) {
   if (!seat) return null;
   const { board, partners, health, armor, tavernTier, place, companionConnected, skill, hero, coinCap } = seat;
@@ -67,14 +59,14 @@ export function Observations({ live, name }: { live?: Live; name: NameFor }) {
       {clock && <strong>第 {clock.gameRound} 回合 · {phaseText}</strong>}
       {stage && <span>{stages[stage.kind] ?? '游戏状态待核对'}{stage.gameRound !== null && !clock && ` · 第 ${stage.gameRound} 回合`}</span>}
       {observedRound !== null && <span>采集回合：{observedRound}</span>}
-      {observedAt && <span>采集时间（北京时间）：<ObservedTime at={observedAt} /></span>}
+      {observedAt && <span>采集时间（北京时间）：<BeijingTime at={observedAt} /></span>}
     </div>
     {notices.length > 0 && <aside class="playing-live-notices" aria-label="场内通知" aria-live="polite">
       <h3>场内通知</h3><ul>{notices.map((text, i) => <li key={`${i}:${text}`}>{text}</li>)}</ul>
     </aside>}
     {party && <details class="playing-disclosure">
       <summary>组队名单 · {party.members.length} 人</summary>
-      <p class="playing-help">组队快照：<ObservedTime at={party.observedAt} /></p>
+      <p class="playing-help">组队快照：<BeijingTime at={party.observedAt} /></p>
       <ul>{party.members.map((member, i) => <li key={i}>
         {member.name ?? (member.playerId ? name(member.playerId) : '队员')} · {members[member.status] ?? '队员'}
         {member.ready ? ' · 已准备' : ' · 未准备'}

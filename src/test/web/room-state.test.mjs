@@ -141,3 +141,33 @@ test('截图只上传到当前声明：回填附件 id，不向房间提交私�
   assert.deepEqual(await client.upload(subject.useId, [file]), ['attachment-1']);
   assert.equal(requests.length, 2);
 });
+
+
+test('揭晓到时只读一次，不代点就绪；离开抽签后取消旧时钟', async t => {
+  const first = sample('draw-test', 8);
+  first.display.draw = { serverNow: '2026-11-17T06:00:00Z', nextChangeAt: '2026-11-17T06:00:04Z' };
+  const revealed = structuredClone(first);
+  revealed.display.draw.serverNow = first.display.draw.nextChangeAt;
+  revealed.display.draw.nextChangeAt = null;
+  revealed.registrations = [];
+  let reads = 0;
+  const { client, streams, requests } = await clientFor(t, () => readReply(++reads === 1 ? first : revealed));
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await client.open('draw-test', 'viewer');
+  t.mock.timers.tick(3999);
+  assert.equal(reads, 1);
+  t.mock.timers.tick(100);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(client.registrations.value, []);
+  assert.equal(client.display.value.revision, 8);
+  streams[0].page(first);
+  assert.deepEqual(client.registrations.value, [], '晚到的同版旧抽签快照不能重新锁定操作');
+  const other = structuredClone(revealed);
+  other.display.draw.nextChangeAt = '2026-11-17T06:00:08Z';
+  streams[0].page(other);
+  streams[0].page({ ...revealed, display: { ...revealed.display, draw: undefined, stage: 'pregame', revision: 9 } });
+  t.mock.timers.tick(30000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 2);
+  assert.ok(requests.every(r => !r.method || r.method === 'GET'));
+});

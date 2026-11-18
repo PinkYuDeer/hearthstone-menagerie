@@ -10,6 +10,7 @@ interface Visit extends Session {
   controller: AbortController;
   stop?: () => void;
   timer?: ReturnType<typeof setTimeout>;
+  deadline?: ReturnType<typeof setTimeout>;
   sequence: number;
   backoff: number;
   uncertain: Map<string, Action>;
@@ -51,6 +52,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     visit?.controller.abort();
     visit?.stop?.();
     clearTimeout(visit?.timer);
+    clearTimeout(visit?.deadline);
     batch(() => {
       display.value = null;
       registrations.value = [];
@@ -69,12 +71,36 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     });
   }
 
+  // A reveal/refresh deadline can change an action without a room mutation or SSE edge.
+  // Read once at that server-relative time (works even if the browser clock is wrong); never synthesize an action.
+  function scheduleRead(visit: Visit, page: PublicRoomPage) {
+    clearTimeout(visit.deadline);
+    const draw = page.display.draw;
+    if (!draw?.nextChangeAt) return;
+    const delay = Date.parse(draw.nextChangeAt) - Date.parse(draw.serverNow);
+    if (!Number.isFinite(delay) || delay <= 0) return;
+    visit.deadline = setTimeout(() => {
+      visit.deadline = undefined;
+      if (active !== visit) return;
+      const start = visit.sequence;
+      api.read(visit.roomId, visit).then(({ room }) => accept(visit, room, start)).catch((cause: unknown) => {
+        if (active !== visit) return;
+        if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500) unavailable(message(cause));
+        else reconnect(visit);
+      });
+    }, delay + 30);
+  }
+
   function accept(visit: Visit, page: PublicRoomPage, start: number) {
     if (active !== visit || visit.roomId !== page.display.roomId) return;
-    const revision = display.peek()?.revision ?? -1;
+    const before = display.peek();
+    const revision = before?.revision ?? -1;
     // A push may include a presence change without advancing the room. Don't roll it back with an older in-flight read/write response.
     if (page.display.revision < revision || page.display.revision === revision && start < visit.sequence) return;
+    if (page.display.revision === revision && before?.draw && page.display.draw
+      && Date.parse(page.display.draw.serverNow) < Date.parse(before.draw.serverNow)) return;
     visit.sequence++;
+    scheduleRead(visit, page);
     batch(() => {
       update(display, page.display);
       update(registrations, page.registrations);
@@ -85,6 +111,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
   function reconnect(visit: Visit) {
     if (active !== visit || visit.timer !== undefined) return;
     visit.stop?.();
+    clearTimeout(visit.deadline);
     visit.stop = undefined;
     connection.value = 'reconnecting';
     visit.timer = setTimeout(() => {

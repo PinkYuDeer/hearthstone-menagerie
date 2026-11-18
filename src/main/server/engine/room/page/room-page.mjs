@@ -1,3 +1,4 @@
+import { drawRegistrations } from './draw.mjs';
 import { rosterRegistrations } from './roster.mjs';
 import { draftRegistrations } from './draft.mjs';
 import { setupRegistrations } from './setup.mjs';
@@ -19,6 +20,11 @@ import { factRegistrations } from './fact-registrations.mjs';
  * @param {import('./public-page.js').PageViewer} viewer
  * @returns {import('./public-page.js').PublicRoomPage} */
 export function roomPage(room, viewer, offer, options, lookupCommand) {
+  if (room.meta.phase === 'draw') {
+    const at = options.now?.() ?? new Date().toISOString();
+    const simulated = options.demoAnimalRefreshEnabled ? options.demoAnimalRefreshNow?.() : undefined;
+    options = { ...options, now: () => at, ...(simulated !== undefined && { demoAnimalRefreshNow: () => simulated }) };
+  }
   const control = pagePhaseControl(room, viewer, options, lookupCommand);
   if (offer('transfer_god') && room.meta.phase !== 'finished') {
     const candidates = room.roster.judges.filter(person => person.name !== room.roster.god?.name && canReceiveGodSeat(room, person.name));
@@ -30,6 +36,7 @@ export function roomPage(room, viewer, offer, options, lookupCommand) {
     ...rosterRegistrations(room, viewer, offer, options),
     ...setupRegistrations(room, viewer, offer, options),
     ...draftRegistrations(room, viewer, offer, options),
+    ...drawRegistrations(room, viewer, offer, options),
     ...selectionRegistrations(room, viewer, offer, options),
     ...declarationRegistrations(room, viewer, offer, options),
     ...executionRegistrations(room, viewer, offer, options),

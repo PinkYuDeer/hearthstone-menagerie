@@ -1,0 +1,250 @@
+{
+  "display": {
+    "stage": "draw",
+    "roomId": "page-id-1",
+    "gameNumber": 1,
+    "viewingAs": {
+      "role": "player",
+      "playerId": "page-id-2"
+    },
+    "participants": [
+      {
+        "id": "page-id-2",
+        "name": "GuardPlayer0#1001",
+        "seat": 1,
+        "number": 1,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-3",
+        "name": "GuardPlayer1#1001",
+        "seat": 2,
+        "number": 2,
+        "connected": true,
+        "animalKey": "weasel",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-4",
+        "name": "GuardPlayer2#1001",
+        "seat": 3,
+        "number": null,
+        "connected": false,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-5",
+        "name": "GuardPlayer3#1001",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-6",
+        "name": "GuardPlayer4#1001",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-7",
+        "name": "GuardPlayer5#1001",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-8",
+        "name": "GuardPlayer6#1001",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-9",
+        "name": "GuardPlayer7#1001",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "draw": {
+      "startedAt": "2026-11-17T12:00:00.000Z",
+      "revealAt": "2026-11-17T12:00:07.200Z",
+      "serverNow": "2026-11-17T12:00:07.200Z",
+      "nextChangeAt": null,
+      "pool": [
+        "deer",
+        "weasel",
+        "mouse",
+        "fox",
+        "cat",
+        "rabbit",
+        "spider",
+        "mandarin-duck",
+        "elephant",
+        "turtle",
+        "parrot",
+        "bear",
+        "skunk",
+        "viper",
+        "pangolin",
+        "goshawk",
+        "wolf",
+        "panda",
+        "hedgehog",
+        "peacock",
+        "owl",
+        "rooster",
+        "flamingo",
+        "pufferfish",
+        "dog",
+        "koi"
+      ],
+      "readinessRequired": true,
+      "seats": [
+        {
+          "playerId": "page-id-2",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-3",
+          "confirmed": true,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-4",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-5",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-6",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-7",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-8",
+          "confirmed": false,
+          "refreshedAt": null
+        },
+        {
+          "playerId": "page-id-9",
+          "confirmed": false,
+          "refreshedAt": null
+        }
+      ],
+      "refresh": {
+        "balance": 9,
+        "remaining": 5,
+        "opensAt": "2026-11-17T12:00:07.200Z",
+        "reason": null,
+        "simulated": false
+      }
+    },
+    "symbiosis": {
+      "id": "god-page-id-1",
+      "name": "GuardJudge#1001",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "judge-page-id-1",
+        "name": "GuardJudge#1001"
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "id": "draw:ready:page-id-2",
+      "kind": "declaration",
+      "title": "确认本人准备就绪",
+      "subject": {
+        "playerId": "page-id-2"
+      },
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "confirm_draw_animal",
+        "payload": {
+          "playerId": "page-id-2",
+          "expectedAnimalKey": "deer",
+          "ready": true
+        }
+      }
+    },
+    {
+      "id": "draw:refresh:page-id-2",
+      "kind": "declaration",
+      "title": "刷新本人动物",
+      "subject": {
+        "playerId": "page-id-2"
+      },
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "refresh_animal",
+        "payload": {
+          "expectedAnimalKey": "deer"
+        }
+      },
+      "confirmation": "确认消耗 1 枚刷新币，随机更换本局动物？本次不能撤销。"
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}
