@@ -71,3 +71,14 @@ test('R1.5 原始帧证明：真实提取器在去重前拒绝九人重复坏帧
   applyFrame(players, { complete: false });
   assert.equal(fact(s).state, 'unknown');
 });
+
+test('R1.5 初始化榜：开局全员并列第 1 的榜只是缺证，同回合之后排好序的榜照常成立', () => {
+  const tied = board().map(row => ({ ...row, value: { ...row.value, leaderboardPlace: 1 } }));
+  const alone = setup();
+  apply(alone, tied);
+  assert.equal(fact(alone).state, 'unknown');
+  assert.equal(fact(alone).reason, 'leaderboard_initialising');
+  const sorted = setup();
+  apply(sorted, [...tied, ...board().map(row => ({ ...row, seq: 2 }))]);
+  assert.equal(fact(sorted).state, 'known');
+});

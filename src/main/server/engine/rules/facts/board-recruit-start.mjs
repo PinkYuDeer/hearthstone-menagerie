@@ -18,8 +18,13 @@ function boardValue(room, gameRound, value) {
   const ids = (room.roster.players ?? []).map(row => row.id);
   if (ids.length !== 8 || new Set(ids).size !== 8) return unknown('eight_player_roster_required');
   if (value.some(row => !ids.includes(row.playerId) || !integer(row.place, 1, 8) || !integer(row.health, -1_000_000, 1_000_000)
-    || row.dead !== undefined && row.dead !== (row.health <= 0)) || new Set(value.map(row => row.playerId)).size !== 8
-    || new Set(value.map(row => row.place)).size !== 8) return conflict('invalid_atomic_board');
+    || row.dead !== undefined && row.dead !== (row.health <= 0)) || new Set(value.map(row => row.playerId)).size !== 8)
+    return conflict('invalid_atomic_board');
+  // Before the game first sorts the heroes it shows them all tied (round 1 puts all eight at place 1). That board
+  // says nothing about the order yet: it is missing evidence, and a later sorted board still counts.
+  const places = new Set(value.map(row => row.place));
+  if (places.size === 1) return unknown('leaderboard_initialising');
+  if (places.size !== 8) return conflict('invalid_atomic_board');
   const players = value.map(({ playerId, place, health }) => ({ playerId, place, health })).sort((a, b) => a.playerId.localeCompare(b.playerId));
   if (!players.some(row => row.health > 0)) return conflict('no_living_player');
   return known({ gameRound, phase: 'recruit', boundary: 'round_start', players }, 'board');
