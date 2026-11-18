@@ -1,0 +1,158 @@
+.finished-page {
+  --finish-accent: color-mix(in srgb, var(--gold, #b69b49) 45%, var(--play-ink));
+}
+.finished-page .phase-panel {
+  min-width: 0;
+}
+.finished-hero {
+  border-block-start: .25rem solid var(--finish-accent);
+}
+.finished-kicker {
+  font-size: .85rem;
+  font-weight: 650;
+  color: var(--finish-accent);
+}
+.finished-page .finished-hero h2, .finished-page .finished-hero h3 {
+  margin-block: .35rem;
+}
+.finished-winners {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+  list-style: none;
+  padding: 0;
+  margin-block: .4rem;
+}
+.finished-winners > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem;
+}
+.finished-winners strong {
+  font-size: clamp(1.25rem, 3.3vw, 2rem);
+}
+.finished-winners span {
+  color: var(--finish-accent);
+  font-weight: 650;
+}
+.finished-outcome, .finished-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem 1rem;
+  margin-top: .75rem;
+}
+.finished-outcome > span {
+  color: var(--muted, GrayText);
+  font-variant-numeric: tabular-nums;
+}
+.finished-tabs {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: .3rem;
+  padding: .25rem;
+  overflow-x: auto;
+  border-block-end: 1px solid var(--play-line);
+  margin-block-end: .75rem;
+}
+.finished-tabs button, .finished-overtime button {
+  min-height: 2.55rem;
+  border: 1px solid var(--play-line);
+  background: var(--play-soft);
+  color: var(--play-ink);
+  border-radius: .4rem;
+}
+.finished-tabs [role="tab"] {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.finished-tabs [aria-selected="true"] {
+  border-color: var(--finish-accent);
+  font-weight: 700;
+  box-shadow: inset 0 -.18rem var(--finish-accent);
+}
+.finished-history [role="tabpanel"][hidden] {
+  display: none;
+}
+.finished-history .phase-table-wrap {
+  max-width: 100%;
+}
+.finished-history .phase-table :is(td, th) {
+  vertical-align: top;
+}
+.finished-totals thead th {
+  white-space: nowrap;
+}
+.finished-history .phase-table tbody tr:nth-child(even), .finished-history .phase-table thead {
+  background: var(--play-soft);
+}
+.finished-identities ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .6rem;
+  list-style: none;
+  margin-top: .6rem;
+  padding: 0;
+}
+.finished-identities li {
+  min-width: 0;
+  border: 1px solid var(--play-line);
+  border-radius: .5rem;
+  padding: .75rem;
+}
+.finished-identities h4 {
+  margin: 0;
+}
+.finished-identities li > div, .finished-overtime button {
+  margin: .4rem .4rem 0 0;
+}
+/* Final score and place stay in view on a phone. Other frozen fields wrap below instead of shrinking the player's name. */
+@media (max-width: 40rem) {
+  .finished-history .phase-table {
+    display: block;
+  }
+  .finished-history .phase-table caption {
+    display: block;
+  }
+  .finished-history .phase-table thead {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .finished-history .phase-table tbody {
+    display: block;
+  }
+  .finished-history .phase-table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "name name place total";
+    padding: .5rem;
+    gap: .45rem .3rem;
+    border-bottom: 1px solid var(--play-line);
+  }
+  .finished-history .phase-table :is(th[scope="row"], td) {
+    padding: .12rem;
+    min-width: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .finished-history :is(.final-name, .score-name) {
+    grid-area: name;
+  }
+  .finished-history :is(.final-place, .score-place) {
+    grid-area: place;
+  }
+  .finished-history :is(.final-total, .score-total) {
+    grid-area: total;
+  }
+  .finished-history td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    font-size: .78rem;
+    color: var(--muted, GrayText);
+  }
+}

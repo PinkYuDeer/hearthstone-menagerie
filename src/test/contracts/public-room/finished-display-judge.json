@@ -1,0 +1,378 @@
+{
+  "display": {
+    "roomId": "room",
+    "stage": "finished",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "gameNumber": 2,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "rabbit",
+        "bans": [],
+        "placement": 1,
+        "total": 18
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": 2,
+        "total": 18
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [],
+        "placement": 3,
+        "total": 12
+      }
+    ],
+    "symbiosis": {
+      "id": "GOD",
+      "name": "Judge",
+      "animalKey": "wolf",
+      "boundPlayerId": "C",
+      "total": 12
+    },
+    "standings": [
+      {
+        "id": "A",
+        "rank": 1,
+        "total": 18
+      },
+      {
+        "id": "B",
+        "rank": 1,
+        "total": 18
+      },
+      {
+        "id": "GOD",
+        "rank": 3,
+        "total": 12
+      }
+    ],
+    "finished": {
+      "winnerIds": [
+        "A",
+        "B"
+      ],
+      "highestById": {
+        "A": 9,
+        "B": 9,
+        "GOD": 6
+      }
+    },
+    "history": [
+      {
+        "gameNumber": 1,
+        "scores": [
+          {
+            "participantId": "A",
+            "placement": 1,
+            "base": 9,
+            "skill": 0,
+            "adjustment": 0,
+            "penalty": 0,
+            "total": 9,
+            "details": [],
+            "note": ""
+          },
+          {
+            "participantId": "B",
+            "placement": 2,
+            "base": 7,
+            "skill": 0,
+            "adjustment": 2,
+            "penalty": 0,
+            "total": 9,
+            "details": [],
+            "correctionNote": "已确认的修正",
+            "note": "已确认的修正"
+          },
+          {
+            "participantId": "GOD",
+            "placement": 3,
+            "base": 6,
+            "skill": 0,
+            "adjustment": 0,
+            "penalty": 0,
+            "total": 6,
+            "details": [],
+            "note": ""
+          }
+        ],
+        "identities": [
+          {
+            "id": "A",
+            "kind": "player",
+            "name": null,
+            "animalKey": "chameleon",
+            "formAnimalKey": "electric-eel",
+            "copiedAnimalKey": null,
+            "boundPlayerId": null
+          },
+          {
+            "id": "B",
+            "kind": "player",
+            "name": null,
+            "animalKey": "parrot",
+            "formAnimalKey": null,
+            "copiedAnimalKey": "cat",
+            "boundPlayerId": null
+          },
+          {
+            "id": "C",
+            "kind": "player",
+            "name": null,
+            "animalKey": "cat",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": null
+          },
+          {
+            "id": "GOD",
+            "kind": "god",
+            "name": "首局裁判",
+            "animalKey": "wolf",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": "C"
+          }
+        ],
+        "referees": [
+          {
+            "name": "Judge",
+            "role": "auxiliary"
+          },
+          {
+            "name": "首局裁判",
+            "role": "god"
+          }
+        ]
+      },
+      {
+        "gameNumber": 2,
+        "scores": [
+          {
+            "participantId": "A",
+            "placement": 1,
+            "base": 9,
+            "skill": 0,
+            "adjustment": 0,
+            "penalty": 0,
+            "total": 9,
+            "details": [],
+            "note": ""
+          },
+          {
+            "participantId": "B",
+            "placement": 2,
+            "base": 7,
+            "skill": 0,
+            "adjustment": 2,
+            "penalty": 0,
+            "total": 9,
+            "details": [],
+            "correctionNote": "已确认的修正",
+            "note": "已确认的修正"
+          },
+          {
+            "participantId": "GOD",
+            "placement": 3,
+            "base": 6,
+            "skill": 0,
+            "adjustment": 0,
+            "penalty": 0,
+            "total": 6,
+            "details": [],
+            "note": ""
+          }
+        ],
+        "identities": [
+          {
+            "id": "A",
+            "kind": "player",
+            "name": null,
+            "animalKey": "rabbit",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": null
+          },
+          {
+            "id": "B",
+            "kind": "player",
+            "name": null,
+            "animalKey": "fox",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": null
+          },
+          {
+            "id": "C",
+            "kind": "player",
+            "name": null,
+            "animalKey": "deer",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": null
+          },
+          {
+            "id": "GOD",
+            "kind": "god",
+            "name": "Judge",
+            "animalKey": "wolf",
+            "formAnimalKey": null,
+            "copiedAnimalKey": null,
+            "boundPlayerId": "C"
+          }
+        ],
+        "referees": [
+          {
+            "name": "Judge",
+            "role": "god"
+          }
+        ]
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "id": "settle:choice:add_overtime",
+      "kind": "settlement",
+      "title": "追加一局",
+      "confirmation": "确认在已完赛房间追加一局？已归档成绩不会改变。",
+      "status": "available",
+      "subject": {},
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "add_overtime",
+        "payload": {}
+      }
+    },
+    {
+      "subject": {
+        "gameNumber": 2,
+        "playerId": "A",
+        "gameRound": 8,
+        "participant": {
+          "kind": "player",
+          "id": "A"
+        }
+      },
+      "blocking": null,
+      "id": "settle:fact:2:frozen-25:read",
+      "title": "第 2 局 · 真实击杀（已确认）：裁判内部审核备注",
+      "kind": "fact-record",
+      "status": "completed",
+      "command": null,
+      "form": {
+        "type": "object",
+        "properties": {
+          "fact": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "kill",
+                  "health_loss",
+                  "armor_loss"
+                ],
+                "title": "事实类型",
+                "optionLabels": {
+                  "kill": "真实击杀",
+                  "health_loss": "实际扣血",
+                  "armor_loss": "实际扣甲"
+                }
+              },
+              "subjectId": {
+                "type": "string",
+                "choicesFrom": "participants",
+                "title": "击杀者或损失者"
+              },
+              "targetId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "choicesFrom": "participants",
+                "title": "被击杀者（击杀必填）或伤害来源"
+              },
+              "gameRound": {
+                "type": "integer",
+                "title": "游戏回合",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "value": {
+                "type": "integer",
+                "title": "实际损失；击杀填 1",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "occurrence": {
+                "type": "integer",
+                "title": "同轮第几次；击杀填 1",
+                "minimum": 1,
+                "maximum": 99
+              },
+              "note": {
+                "type": "string",
+                "title": "事实说明（结算公开时可见）",
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "type",
+              "subjectId",
+              "gameRound",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "fact"
+        ],
+        "additionalProperties": false
+      },
+      "values": {
+        "fact": {
+          "type": "kill",
+          "subjectId": "A",
+          "targetId": "B",
+          "gameRound": 8,
+          "value": 1,
+          "occurrence": 1,
+          "note": "公开补充事实"
+        }
+      }
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

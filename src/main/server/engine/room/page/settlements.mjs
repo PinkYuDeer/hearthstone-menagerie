@@ -65,7 +65,7 @@ function supplements(room, viewer, offer, archived = false) {
     const privateView = actor.isJudge || actor.playerId != null && author === actor.playerId;
     if (!privateView && !((archived || room.meta.phase === 'settlement') && status === 'approved')) continue;
     const fact = factFields(claim.fact);
-    const subject = { playerId: fact.subjectId, gameRound: fact.gameRound, participant: { kind: 'player', id: author } };
+    const subject = { ...(archived && { gameNumber: number }), playerId: fact.subjectId, gameRound: fact.gameRound, participant: { kind: 'player', id: author } };
     const identity = `${prefix}:${claim.id}`, fixed = { factId: claim.id, version: claim.version };
     const reviewNote = privateView && typeof decision.review?.note === 'string' ? decision.review.note : '';
     const title = `第 ${number} 局 · ${names[fact.type]}（${states[status]}）${reviewNote ? `：${reviewNote}` : ''}`;
@@ -103,7 +103,7 @@ function achievements(room, viewer, offer, archived = false) {
     if (!achievementOwner(viewer, playerId)) continue;
     const report = reports.find(row => factPlayerId(row) === playerId), input = report && factInput(report);
     const cap = input?.coinCap, state = report && factReviewState(report), valid = knownCoinCap(cap);
-    const fixed = { playerId, roundNumber }, subject = { playerId }, prefix = `settle:cap:${roundNumber}:${playerId}`;
+    const fixed = { playerId, roundNumber }, subject = { playerId, ...(archived && { gameNumber: roundNumber }) }, prefix = `settle:cap:${roundNumber}:${playerId}`;
     const canReport = editable && offer('report_achievement', fixed);
     if (!report && !canReport) continue;
     output.push({ id: prefix, kind: 'fact-record', subject, blocking: null, title: `第 ${roundNumber} 局 · 完赛铸币上限（${states[state] ?? '可选登记'}）`,
@@ -150,7 +150,8 @@ function settlementChoices(room, viewer, offer, options, lookupCommand) {
       if (error instanceof RoomError && error.status < 500) continue;
       throw error;
     }
-    output.push({ id: `settle:choice:${type}`, kind: 'settlement', title, confirmation, status: 'available',
+    output.push({ id: `settle:choice:${type}`, kind: 'settlement', title,
+      confirmation: type === 'add_overtime' && room.meta.phase === 'finished' ? '确认在已完赛房间追加一局？已归档成绩不会改变。' : confirmation, status: 'available',
       subject: {}, blocking: null, form: empty, command: { type, payload: {} } });
   }
   return output;

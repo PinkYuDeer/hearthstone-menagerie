@@ -31,7 +31,12 @@ export interface PlayingDisplay {
   battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null }[];
   notices: string[];
 }
+export interface ArchiveIdentity {
+  id: string; kind: 'player' | 'god'; name: string | null; animalKey: string | null;
+  formAnimalKey: string | null; copiedAnimalKey: string | null; boundPlayerId: string | null;
+}
 export interface PageDisplay {
+  finished?: { winnerIds: string[]; highestById: Record<string, number | null> };
   draw?: { startedAt: string | null; revealAt: string | null; serverNow: string; nextChangeAt: string | null;
     pool: string[]; readinessRequired: boolean; seats: { playerId: string; confirmed: boolean; refreshedAt: string | null }[];
     refresh: { balance: number | null; remaining: number; opensAt: string | null; reason: string | null; simulated: boolean } | null };
@@ -50,7 +55,8 @@ export interface PageDisplay {
     bans: string[]; placement: number | null; total: number }[];
   referees: { id: string; name: string }[];
   symbiosis: { id: string; name: string; animalKey: string | null; boundPlayerId: string | null; total: number } | null;
-  scores: PageScore[]; history: { gameNumber: number; scores: PageScore[] }[];
+  scores: PageScore[]; history: { gameNumber: number; scores: PageScore[]; identities?: ArchiveIdentity[];
+    referees?: { name: string; role: 'god' | 'auxiliary' | null }[] }[];
 }
 export interface PageForm extends Schema {
   properties?: Record<string, PageForm>; items?: PageForm; additionalProperties?: boolean | PageForm;
@@ -59,7 +65,7 @@ export interface PageForm extends Schema {
 export interface PageRegistration {
   id: string; kind: RegistrationKind; title: string; status: 'required' | 'available' | 'waiting' | 'completed';
   form: PageForm; values?: DataObject; command: PageCommand | null;
-  subject: { seat?: number; playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string;
+  subject: { gameNumber?: number; seat?: number; playerId?: string; animalKey?: string; useId?: string; gameRound?: number; factKind?: string;
     participant?: { kind: string; id: string } };
   blocking: string | null; confirmation?: string;
 }

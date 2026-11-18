@@ -1,9 +1,10 @@
+import { Finished } from './phases/finished';
 import { Draw } from './phases/draw';
 import { ArenaHall } from './hall/arena-hall';
 import { Lobby } from './phases/lobby';
 import { SeatAction } from './components/seat-action';
 import { Draft } from './phases/draft';
-import { RoomHeader, roomStageLabels } from './components/room-header';
+import { RoomHeader } from './components/room-header';
 import { Pregame } from './phases/pregame';
 import { Settlement } from './phases/settlement';
 import { Postgame } from './phases/postgame';
@@ -12,36 +13,17 @@ import type { PageDisplay } from './types';
 import { RoomCatalog } from './components/animal-card';
 import { RoomActions } from './components/room-actions';
 import { Playing } from './phases/playing';
-import { RegistrationList } from './registrations/list';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
-const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
-  lobby: Lobby, draw: Draw, ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
+const phases: Record<PageDisplay['stage'], ComponentType<PhaseProps>> = {
+  lobby: Lobby, draw: Draw, ban: Draft, pick: Draft, pregame: Pregame,
+  playing: Playing, postgame: Postgame, settlement: Settlement, finished: Finished,
 };
 const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',
 };
-
-function StagePreview(props: PhaseProps) {
-  const { display, control, submit, busy } = props;
-  return <>
-    <section aria-label="本局选手"><h2>本局选手</h2>
-      <ul class="room-roster">{display.participants.map(person => <li key={person.id}>
-        <span>{person.name}{person.id === display.viewingAs.playerId ? '（我）' : ''}</span>
-        <small>{person.placement ? `第 ${person.placement} 名 · ` : ''}累计 {person.total} 分</small>
-      </li>)}</ul>
-    </section>
-    <RegistrationList {...props} />
-    {control && <footer aria-label="阶段推进">
-      {control.blockers.length > 0 && <ul>{control.blockers.map(message => <li key={message}>{message}</li>)}</ul>}
-      {control.command && <button disabled={busy} onClick={() => {
-        if (control.command) void submit(control.command).catch(() => undefined);
-      }}>进入{control.next ? roomStageLabels[control.next] : '下一阶段'}</button>}
-    </footer>}
-  </>;
-}
 
 export function RoomApp({ client, reference, chooseIdentity }: { client: Client; reference: string; chooseIdentity: boolean }) {
   const display = client.display.value;
@@ -60,7 +42,7 @@ export function RoomApp({ client, reference, chooseIdentity }: { client: Client;
   const entries = seatWork.length ? rows.filter(row => !row.id.startsWith('roster:')) : rows;
   const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value,
     submit: client.submit, upload: client.upload };
-  const Phase = phases[display.stage] ?? StagePreview;
+  const Phase = phases[display.stage];
   return <>
     <RoomHeader display={display} connectionLabel={connections[client.connection.value]} />
     {error && <p role="alert">{error}</p>}

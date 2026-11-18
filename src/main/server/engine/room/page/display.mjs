@@ -1,3 +1,4 @@
+import { archiveDetails, archivedScoreFields, finishedDisplay } from './finished-display.mjs';
 import { drawDisplay } from './draw.mjs';
 import { lobbyDisplay } from './roster.mjs';
 import { draftDisplay } from './draft.mjs';
@@ -31,17 +32,17 @@ function publicName(room, player) {
 /** Confirmation of a crowd pick applies only to that game and that exact pick. */
 function visibleDraft(draft, stage, gameNumber, id, privileged, archived) {
   if (!draft || stage === 'lobby') return { animalKey: null, bans: [] };
-  const pick = text(draft.picks[id]);
-  const locked = draft.banConfirmations[id] === true;
-  const ready = draft.pickConfirmations[id];
-  const publicPick = stage === 'draw' && Boolean(draft.drawConfirmations[id])
+  const pick = text(draft.picks?.[id]);
+  const locked = draft.banConfirmations?.[id] === true;
+  const ready = draft.pickConfirmations?.[id];
+  const publicPick = stage === 'draw' && Boolean(draft.drawConfirmations?.[id])
     || stage === 'ban' && locked
     || stage === 'pick' && (locked || ready?.roundNumber === gameNumber && ready?.animalKey === pick);
   const revealed = archived || afterDraft.has(stage);
   const showBans = privileged || revealed || (stage === 'ban' || stage === 'pick') && locked;
   return {
     animalKey: privileged || revealed || publicPick ? pick : null,
-    bans: showBans ? (draft.bans[id] ?? []).filter(value => typeof value === 'string') : [],
+    bans: showBans ? (draft.bans?.[id] ?? []).filter(value => typeof value === 'string') : [],
   };
 }
 
@@ -90,11 +91,12 @@ export function pageDisplay(room, viewer, options = {}) {
   // A converted/abandoned room can be closed without confirming its current game.
   // Never fall back from a missing archive to live picks, bindings, ranks or score previews.
   const archive = finished ? confirmedRound(room) : null;
-  const draft = finished ? archive?.records.draft : current.records.draft;
+  const draft = finished ? archive?.records?.draft : current.records.draft;
   const revealed = stage === 'settlement' || Boolean(archive);
   const showPrivate = !finished && judge || revealed;
   const history = room.games.flatMap(game => typeof game.number === 'number' && game.confirmedAt
-    ? [{ gameNumber: game.number, scores: scoreRows(game.results, game.godResult, true) }] : []);
+    ? [{ gameNumber: game.number, scores: scoreRows(game.results, game.godResult, true, row => archivedScoreFields(game, row)),
+      ...archiveDetails(game) }] : []);
   const scores = finished ? history.find(game => game.gameNumber === meta.gameNumber)?.scores ?? []
     : stage === 'settlement' ? scoreRows(current.skillResults, current.godResult, true, row => settlementScoreFields(room, viewer, row, options.ruleSet))
     : judge ? scoreRows(current.skillResults, current.godResult) : [];
@@ -123,7 +125,8 @@ export function pageDisplay(room, viewer, options = {}) {
     plannedGames: meta.plannedGames ?? null,
     revision: meta.revision ?? 0,
     viewingAs,
-    standings: rankedStandings(room),
+    standings: finished && !history.some(game => game.scores.some(row => row.total !== null)) ? [] : rankedStandings(room),
+    ...(finished && { finished: finishedDisplay(room) }),
     ...(['ban', 'pick'].includes(stage) && { draft: draftDisplay(room) }),
     ...(stage === 'draw' && { draw: drawDisplay(room, viewer, options) }),
     ...(stage === 'lobby' && { lobby: lobbyDisplay(room) }),
