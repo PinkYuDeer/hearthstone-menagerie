@@ -3,6 +3,7 @@ import { hallPath } from '../hall/routes';
 import { RoomApp } from '../room-app';
 import { endDemoControl, type createDemoClient } from './client';
 import type { DemoControl } from './types';
+import '../styles/demo.css';
 
 type Client = ReturnType<typeof createDemoClient>;
 
@@ -24,7 +25,7 @@ export function DemoApp({ client }: { client: Client }) {
   </section>;
   const focused = client.registrations.value.find(row => row.id === lesson.focusId);
   return <>
-    <section class="hall-panel" aria-label="演示引导">
+    <section class="hall-panel demo-panel" aria-label="演示引导">
       <h1>{lesson.title}</h1>
       <div aria-live="polite"><p>{lesson.message}</p>
         {focused && <p>本步登记：{focused.title}</p>}
