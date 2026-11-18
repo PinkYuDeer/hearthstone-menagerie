@@ -1,7 +1,6 @@
 name: Generated event schema
 on:
-  push:
-    branches: [beta]
+  # 2026-11-18 用户定：重构期间不在 push 时自动跑，集中提 PR 时再跑。
   pull_request:
     branches: [beta]
   workflow_dispatch:

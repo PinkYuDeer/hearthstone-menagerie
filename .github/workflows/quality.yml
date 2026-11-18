@@ -1,7 +1,6 @@
 name: Node 26 quality
 on:
-  push:
-    branches: [master, beta]
+  # 2026-11-18 用户定：重构期间不在 push 时自动跑，集中提 PR 时再跑；以本机结果为准。
   pull_request:
     branches: [master, beta]
   workflow_dispatch:
