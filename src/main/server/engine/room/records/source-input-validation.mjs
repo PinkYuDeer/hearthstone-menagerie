@@ -94,7 +94,7 @@ const snapshotValues = {
   combatResults: shape({ ...Object.fromEntries(Object.entries(snapshotCommon).filter(([name]) => name !== 'source')),
     ...fields('pairingScope outcome', nt), ...fields('healthLost armorLost damageApplied attackValue damageCap', nn),
     ...fields('attackerEntityId defenderEntityId', nn), lethal: nb, ghost: nb, issues: strings,
-    source: shape(fields('kind evidence', text)), perspective: shape({ isSpectating: nb, source: nt, watchedPlayerId: nt }), resultBoundaryProven: boolean }),
+    source: shape(fields('kind evidence', text)), perspective: shape({ isSpectating: nb, source: nt, watchedPlayerId: nt }) }),
   outcomes: shape({ ...snapshotCommon, rank: integer, ...fields('placementStatus playState terminalEvidence', nt), eliminated: nb, final: nb,
     eliminationRound: integer, outcomeEvidence: strings,
     settlement: nullable(shape({ id: text, observationRound: integer,

@@ -1,7 +1,6 @@
 import { bindGamePlayer, classifySource, websitePlayerId } from "./classification.mjs";
 import { canonicalJson, contentHash } from "./store.mjs";
 import { ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
-import { actualBattleValue, combatResultBoundaryValue } from "./battle-claims.mjs";
 import { memoryCombatRows } from "./extractors.mjs";
 
 // Server-only evidence. This is deliberately independent of declarations,
@@ -274,14 +273,6 @@ function sanitizeCombat(value, result, env, missing) {
         missing.push('perspective.watchedPlayerId:unbound');
     }
   }
-  // Validation uses original numeric IDs and exact Core source proof. Keep an
-  // incomplete observation, rather than manufacturing actual loss or a tie.
-  if (!actualBattleValue({ kind: value.kind, gameRound: env.round, phase: env.phase, payload: value }))
-    missing.push('actual:unproven');
-  // Computed from the original payload, never copied from a client flag. A
-  // ghost result can close recruitment without proving damage to a live rival.
-  result.resultBoundaryProven = !!combatResultBoundaryValue({ kind: value.kind,
-    gameRound: env.round, phase: env.phase, payload: value });
 }
 
 function sanitizeOpeningPlayers(value, result, env, missing) {

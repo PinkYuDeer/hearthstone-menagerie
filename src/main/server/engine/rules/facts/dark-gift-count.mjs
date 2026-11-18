@@ -1,5 +1,6 @@
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factPlayerId } from '#server/engine/rules/shared/fact-records.mjs';
+import { combatResultProven } from '#server/engine/rules/facts/battle-result.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -30,9 +31,9 @@ function recruitStart(record, gameRound) {
 function combatEnd(record, gameRound) {
   const v = record.value;
   if (v.kind !== 'combat_result') return null;
-  const known = record.phase === 'combat' && v.resultBoundaryProven === true
+  const known = record.phase === 'combat' && combatResultProven(record, gameRound)
     && record.playerId === v.localPlayerId && record.sourceContext.intervalId != null
-    && !(record.missing ?? []).some(issue => issue !== 'actual:unproven');
+    && !(record.missing ?? []).length;
   return { key: { playerId: record.playerId, gameRound }, state: known ? 'known' : 'unknown', value: null,
     intervalId: record.sourceContext.intervalId ?? null };
 }

@@ -1,6 +1,6 @@
 import { clockObservation } from "./clock-claims.mjs";
 
-import { actualBattleValue } from "./battle-claims.mjs";
+import { actualBattleValue } from '#server/engine/rules/facts/battle-result.mjs';
 import { contentHash } from "./store.mjs";
 import { nativeWarbandRows } from "./native-warband.mjs";
 
