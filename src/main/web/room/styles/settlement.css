@@ -1,0 +1,158 @@
+.settlement-page {
+  --settle-accent: color-mix(in srgb, var(--gold, #b58d37) 48%, var(--play-ink));
+}
+.settle-intro, .settle-archive {
+  border-block-start: .25rem solid var(--settle-accent);
+}
+.settle-intro nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem 1rem;
+  margin-block-start: .7rem;
+}
+.settle-kicker {
+  color: var(--settle-accent);
+  font-size: .84rem;
+  font-weight: 650;
+}
+.settlement-page .phase-panel > h2 + *, .settle-intro h2 {
+  margin-block-start: .5rem;
+}
+.settlement-page .phase-table-wrap {
+  max-width: 100%;
+  border: 1px solid var(--play-line);
+  border-radius: .5rem;
+}
+.settlement-page .phase-table {
+  min-width: 35rem;
+}
+.settlement-page .phase-table caption {
+  padding: .5rem .65rem;
+}
+.settlement-page .phase-table thead, .settlement-page .phase-table tbody tr:nth-child(even) {
+  background: var(--play-soft);
+}
+.settlement-page .phase-table :is(th, td):not(:first-child) {
+  white-space: nowrap;
+  text-align: end;
+}
+.settlement-page .phase-table th[scope="row"] {
+  font-weight: 500;
+}
+.settlement-page .phase-table :is(summary, button) {
+  cursor: pointer;
+}
+.settlement-page .phase-table th ul {
+  margin: .5rem 0;
+  padding-inline-start: 1.1rem;
+}
+.settlement-page .phase-table summary small {
+  font-weight: 400;
+}
+.settle-referees {
+  margin-top: .65rem;
+  font-size: .9rem;
+}
+.settlement-page .phase-panel button {
+  border: 1px solid var(--play-line);
+  border-radius: .4rem;
+  color: var(--play-ink);
+  background: var(--play-soft);
+}
+.settlement-page .settle-primary {
+  min-height: 2.75rem;
+  margin-top: .6rem;
+  border-color: var(--settle-accent);
+  background: var(--settle-accent);
+  color: var(--play-surface);
+  font-weight: 650;
+}
+.settlement-page button:disabled {
+  opacity: .65;
+}
+.settle-preview .phase-totals, .settle-queue ul {
+  margin-block-end: 0;
+}
+.settle-queue ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: .5rem;
+}
+.settle-queue li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .8rem;
+}
+.settle-queue li > span {
+  color: var(--muted, GrayText);
+  font-size: .9rem;
+}
+.settle-alternatives {
+  border-inline-start: .2rem solid var(--settle-accent);
+  padding-inline-start: .85rem;
+  margin-block-start: .75rem;
+}
+@media (max-width: 36rem) {
+  .settle-queue li {
+    display: grid;
+    justify-items: start;
+  }
+  .settlement-page .phase-table th, .settlement-page .phase-table td {
+    padding-inline: .45rem;
+  }
+}
+/* One semantic score table at every size. The same cells become a compact scorecard on small screens. */
+@media (max-width: 40rem) {
+  .settlement-page .phase-table {
+    min-width: 0;
+  }
+  .settlement-page .phase-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .settlement-page .phase-table tbody {
+    display: block;
+  }
+  .settlement-page .phase-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "person person rank total";
+    align-items: start;
+    border-top: 1px solid var(--play-line);
+    padding: .5rem;
+    gap: .45rem .2rem;
+  }
+  .settlement-page .phase-table :is(th[scope="row"], td) {
+    min-width: 0;
+    border: 0;
+    padding: .15rem;
+    text-align: start;
+    white-space: normal;
+  }
+  .settlement-page .score-name {
+    grid-area: person;
+  }
+  .settlement-page .score-place {
+    grid-area: rank;
+  }
+  .settlement-page .score-total {
+    grid-area: total;
+  }
+  .settlement-page .phase-table td[data-label]::before {
+    display: block;
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: .78rem;
+  }
+  .settlement-page .score-actions {
+    grid-column: 1 / -1;
+  }
+  .settlement-page .score-actions:empty {
+    display: none;
+  }
+}

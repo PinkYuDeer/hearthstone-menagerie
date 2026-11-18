@@ -1,0 +1,190 @@
+{
+  "display": {
+    "stage": "settlement",
+    "viewingAs": {
+      "role": "player",
+      "playerId": "B"
+    },
+    "gameNumber": 2,
+    "plannedGames": 2,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "cat",
+        "bans": [],
+        "placement": 2,
+        "total": 9
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": 1,
+        "total": 7
+      }
+    ],
+    "history": [
+      {
+        "gameNumber": 1,
+        "scores": [
+          {
+            "participantId": "A",
+            "placement": 1,
+            "base": 9,
+            "skill": 0,
+            "adjustment": 0,
+            "penalty": 0,
+            "total": 9,
+            "details": [],
+            "note": ""
+          }
+        ]
+      }
+    ],
+    "symbiosis": {
+      "id": "GOD",
+      "name": "Judge",
+      "animalKey": "skunk",
+      "boundPlayerId": "B",
+      "total": 0
+    },
+    "scores": [
+      {
+        "participantId": "A",
+        "placement": 2,
+        "base": 7,
+        "skill": 0,
+        "adjustment": 0,
+        "penalty": 0,
+        "total": 7,
+        "details": [],
+        "note": ""
+      },
+      {
+        "participantId": "B",
+        "placement": 1,
+        "base": 9,
+        "skill": 0,
+        "adjustment": 3,
+        "penalty": -3,
+        "total": 9,
+        "details": [],
+        "correctionNote": "已核实的裁判加分",
+        "penalties": [
+          {
+            "label": "禁止升级酒馆",
+            "gameRound": 2,
+            "delta": -3
+          }
+        ],
+        "note": "已核实的裁判加分"
+      },
+      {
+        "participantId": "GOD",
+        "placement": 1,
+        "base": 9,
+        "skill": 0,
+        "adjustment": 3,
+        "penalty": -3,
+        "total": 9,
+        "details": [],
+        "correctionNote": "已核实的裁判加分",
+        "note": "已核实的裁判加分"
+      }
+    ],
+    "standings": [
+      {
+        "id": "A",
+        "rank": 1,
+        "total": 9
+      },
+      {
+        "id": "B",
+        "rank": 2,
+        "total": 7
+      },
+      {
+        "id": "GOD",
+        "rank": 9,
+        "total": 0
+      }
+    ],
+    "settlement": {
+      "previewStandings": [
+        {
+          "id": "B",
+          "rank": 1,
+          "total": 16
+        },
+        {
+          "id": "A",
+          "rank": 2,
+          "total": 16
+        },
+        {
+          "id": "GOD",
+          "rank": 5,
+          "total": 9
+        }
+      ],
+      "rolls": [],
+      "referees": [
+        {
+          "name": "第一位裁判",
+          "role": "auxiliary"
+        },
+        {
+          "name": "Judge",
+          "role": "god"
+        }
+      ]
+    }
+  },
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  },
+  "registrations": [
+    {
+      "id": "settle:cap:2:B",
+      "kind": "fact-record",
+      "subject": {
+        "playerId": "B"
+      },
+      "blocking": null,
+      "title": "第 2 局 · 完赛铸币上限（可选登记）",
+      "status": "available",
+      "form": {
+        "type": "object",
+        "properties": {
+          "coinCap": {
+            "type": "integer",
+            "title": "完赛时的实际铸币上限（仅本人和裁判可见）",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "coinCap"
+        ],
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "report_achievement",
+        "payload": {
+          "playerId": "B",
+          "roundNumber": 2
+        }
+      }
+    }
+  ]
+}

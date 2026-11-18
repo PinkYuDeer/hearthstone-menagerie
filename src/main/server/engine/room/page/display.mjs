@@ -2,7 +2,7 @@
 import { gameNameEvidence } from '#server/tournament/room-game-names.mjs';
 import { postgameDisplay } from './postgame-display.mjs';
 import { playingDisplay } from './playing-display.mjs';
-import { standingStats, compareStanding } from '#server/engine/standings.mjs';
+import { rankedStandings, settlementDisplay, settlementScoreFields } from './settlement-display.mjs';
 import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
 
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
@@ -15,16 +15,6 @@ const afterDraft = new Set(['pregame', 'playing', 'postgame', 'settlement']);
 const publicPlacements = new Set(['playing', 'postgame', 'settlement']);
 const text = value => typeof value === 'string' ? value : null;
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
-
-function standings(room) {
-  const stats = standingStats(room);
-  const ids = Object.keys(stats).sort((a, b) => compareStanding(stats[b], stats[a]));
-  let rank = 0;
-  return ids.map((id, i) => {
-    if (!i || compareStanding(stats[id], stats[ids[i - 1]])) rank = i + 1;
-    return { id, rank, total: stats[id].total };
-  });
-}
 
 function publicName(room, player) {
   const choice = player.gameNameDisplay;
@@ -53,7 +43,7 @@ function visibleDraft(draft, stage, gameNumber, id, privileged, archived) {
 }
 
 /** The score breakdown is public at settlement; evidence keys and review history never are. */
-function scoreRows(results, godResult) {
+function scoreRows(results, godResult, revealSources = false, extras = (_row) => ({})) {
   return [...(results ?? []), ...(godResult ? [godResult] : [])].map(row => ({
     participantId: row.playerId,
     placement: number(row.rank),
@@ -62,8 +52,13 @@ function scoreRows(results, godResult) {
     adjustment: number(row.adjustment),
     penalty: number(row.penaltyScore),
     total: number(row.finalScore),
-    details: (row.trace ?? []).flatMap(({ label, delta }) => typeof label === 'string' && Number.isFinite(delta)
-      ? [{ label, delta }] : []),
+    details: (row.trace ?? []).flatMap(item => {
+      if (typeof item.label !== 'string' || !Number.isFinite(item.delta)) return [];
+      const sourceId = item.actorType === 'god' ? item.ownerId : item.sourceId;
+      return [{ label: item.label, delta: item.delta, ...(revealSources && text(sourceId) && { sourceId }),
+        ...(revealSources && text(item.animalKey) && { animalKey: item.animalKey }) }];
+    }),
+    ...extras(row),
     note: text(row.note) ?? '',
   }));
 }
@@ -96,9 +91,10 @@ export function pageDisplay(room, viewer, options = {}) {
   const revealed = stage === 'settlement' || Boolean(archive);
   const showPrivate = !finished && judge || revealed;
   const history = room.games.flatMap(game => typeof game.number === 'number' && game.confirmedAt
-    ? [{ gameNumber: game.number, scores: scoreRows(game.results, game.godResult) }] : []);
+    ? [{ gameNumber: game.number, scores: scoreRows(game.results, game.godResult, true) }] : []);
   const scores = finished ? history.find(game => game.gameNumber === meta.gameNumber)?.scores ?? []
-    : showPrivate ? scoreRows(current.skillResults, current.godResult) : [];
+    : stage === 'settlement' ? scoreRows(current.skillResults, current.godResult, true, row => settlementScoreFields(room, viewer, row, options.ruleSet))
+    : judge ? scoreRows(current.skillResults, current.godResult) : [];
   const rankings = finished ? archive?.rankings : judge || publicPlacements.has(stage) ? current.rankings : null;
   const participants = roster.players.map(player => {
     const owner = viewingAs.playerId !== null && viewingAs.playerId === player.id;
@@ -124,9 +120,10 @@ export function pageDisplay(room, viewer, options = {}) {
     plannedGames: meta.plannedGames ?? null,
     revision: meta.revision ?? 0,
     viewingAs,
-    standings: standings(room),
+    standings: rankedStandings(room),
     ...(stage === 'playing' && { playing: playingDisplay(room, viewer, options) }),
     ...(stage === 'postgame' && { postgame: postgameDisplay(room, options.ruleSet) }),
+    ...(stage === 'settlement' && { settlement: settlementDisplay(room, options.ruleSet) }),
     resultConflicts: judge ? resultConflicts(current.ruleProjection?.lifecycle?.physicalConflicts) : [],
     participants,
     referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '' })),

@@ -1,3 +1,4 @@
+import { Settlement } from './phases/settlement';
 import { Postgame } from './phases/postgame';
 import type { ComponentType } from 'preact';
 import type { PageDisplay } from './types';
@@ -9,7 +10,9 @@ import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
-const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = { playing: Playing, postgame: Postgame };
+const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
+  playing: Playing, postgame: Postgame, settlement: Settlement,
+};
 const stages: Record<PageDisplay['stage'], string> = {
   lobby: '等候入座', draw: '抽签', ban: '依次选禁', pick: '选角', pregame: '赛前准备',
   playing: '对局中', postgame: '局后核对', settlement: '结算', finished: '已完赛',

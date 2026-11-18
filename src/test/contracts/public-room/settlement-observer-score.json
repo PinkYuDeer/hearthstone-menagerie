@@ -13,11 +13,15 @@
         "details": [
           {
             "label": "蜣螂·酒馆清道夫·等级：终点酒馆等级 3 本",
-            "delta": 1.5
+            "delta": 1.5,
+            "sourceId": "sample-2",
+            "animalKey": "dung-beetle"
           },
           {
             "label": "蜣螂·酒馆清道夫·投票：3/5 票认定在推粪球",
-            "delta": 2
+            "delta": 2,
+            "sourceId": "sample-2",
+            "animalKey": "dung-beetle"
           }
         ],
         "note": "蜣螂·酒馆清道夫·等级：终点酒馆等级 3 本；蜣螂·酒馆清道夫·投票：3/5 票认定在推粪球"

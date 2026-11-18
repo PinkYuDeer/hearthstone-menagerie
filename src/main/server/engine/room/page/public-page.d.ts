@@ -10,7 +10,8 @@ export interface PhaseControl {
 export interface PageScore {
   participantId: string; placement: number | null; base: number | null; skill: number | null; adjustment: number | null;
   penalty: number | null; total: number | null;
-  details: { label: string; delta: number }[]; note: string;
+  details: { label: string; delta: number; sourceId?: string; animalKey?: string }[]; note: string;
+  correctionNote?: string; penalties?: { label: string; gameRound: number | null; delta: number }[];
 }
 interface PlacementMeasurement { playerId: string; rank: number | null; gameRound: number }
 export type ResultConflict = { code: 'winner_eliminated'; playerId: string; rank: number; gameRound: number }
@@ -34,6 +35,8 @@ export interface PageDisplay {
   standings: { id: string; rank: number; total: number }[];
   playing?: PlayingDisplay;
   postgame?: { rolls: { id: string; dice: number[] }[] };
+  settlement?: { previewStandings: PageDisplay['standings'] | null; referees: { name: string; role: 'god' | 'auxiliary' }[];
+    rolls: { id: string; dice: number[] }[] };
   resultConflicts: ResultConflict[];
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;

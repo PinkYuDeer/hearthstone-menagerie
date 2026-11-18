@@ -61,7 +61,7 @@ function ready(room, payload) {
 }
 /** Referees are a role snapshot record. It is the same union the old commit captured. */
 /** @param {DraftRoom} room */
-function roundReferees(room) {
+export function roundReferees(room) {
   const referees = [...(room.current.records.decisions.referees ?? [])];
   for (const judge of room.roster?.judges ?? []) {
     if (!referees.some(referee => referee.name === judge.name)) referees.push({ id: judge.id, name: judge.name,

@@ -1,4 +1,6 @@
 import '../styles/phase-results.css';
+import type { ComponentChildren } from 'preact';
+import { AnimalCard } from './animal-card';
 import type { PageDisplay, PageScore, ResultConflict } from '../types';
 
 type NameFor = (id: string) => string;
@@ -29,20 +31,47 @@ export function ResultWarning({ conflicts, name, workHref }: { conflicts: Result
   </aside>;
 }
 
-export function ScoreSheet({ rows, name, label }: { rows: PageScore[]; name: NameFor; label: string }) {
+interface ScoreSheetProps {
+  rows: PageScore[];
+  name: NameFor;
+  label: string;
+  extraCell?: (row: PageScore) => ComponentChildren;
+  animalKeyFor?: (row: PageScore) => string | null;
+}
+
+function ScoreDetail({ row, name, animalKey }: { row: PageScore; name: NameFor; animalKey?: string | null }) {
+  const hasDetails = row.details.length || row.penalties?.length || row.note || row.correctionNote || animalKey;
+  if (!hasDetails) return <>{name(row.participantId)}</>;
+  return <details>
+    <summary>{name(row.participantId)}</summary>
+    {animalKey && <AnimalCard animalKey={animalKey} />}
+    {row.details.length > 0 && <ul aria-label="技能计分明细">{row.details.map((item, i) => <li key={i}>
+      {item.label}：{score(item.delta)}
+      {item.sourceId && <small> · 来源：{name(item.sourceId)}</small>}
+      {item.animalKey && item.animalKey !== animalKey && <AnimalCard animalKey={item.animalKey} />}
+    </li>)}</ul>}
+    {!!row.penalties?.length && <ul aria-label="违规扣分明细">{row.penalties.map((item, i) => <li key={i}>
+      {item.label}{item.gameRound !== null && ` · 第 ${item.gameRound} 回合`}：{score(item.delta)}
+    </li>)}</ul>}
+    {row.note && row.note !== row.correctionNote && <p>{row.note}</p>}
+    {row.correctionNote && <p>裁判修正说明：{row.correctionNote}</p>}
+  </details>;
+}
+
+export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor }: ScoreSheetProps) {
   return <div class="phase-table-wrap" tabIndex={0} role="region" aria-label={label}>
     <table class="phase-table">
       <caption>{label}</caption>
-      <thead><tr>{['选手 / 明细', '名次', '基础', '技能', '修正', '罚分', '本局'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
+      <thead><tr>{['选手 / 明细', '名次', '基础', '技能', '修正', '罚分', '本局'].map(title => <th scope="col" key={title}>{title}</th>)}
+        {extraCell && <th scope="col">操作</th>}
+      </tr></thead>
       <tbody>{rows.map(row => <tr key={row.participantId}>
-        <th scope="row">{row.details.length || row.note ? <details>
-          <summary>{name(row.participantId)}</summary>
-          {row.details.length > 0 && <ul>{row.details.map((item, i) => <li key={i}>{item.label}：{score(item.delta)}</li>)}</ul>}
-          {row.note && <p>{row.note}</p>}
-        </details> : name(row.participantId)}</th>
-        <td>{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
-        <td>{score(row.base)}</td><td>{score(row.skill)}</td><td>{score(row.adjustment)}</td>
-        <td>{score(row.penalty)}</td><td><strong>{score(row.total)}</strong></td>
+        <th scope="row" class="score-name"><ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} /></th>
+        <td class="score-place" data-label="名次">{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
+        <td data-label="基础">{score(row.base)}</td><td data-label="技能">{score(row.skill)}</td>
+        <td data-label="修正">{score(row.adjustment)}</td>
+        <td data-label="罚分">{score(row.penalty)}</td><td class="score-total" data-label="本局积分"><strong>{score(row.total)}</strong></td>
+        {extraCell && <td class="score-actions">{extraCell(row)}</td>}
       </tr>)}</tbody>
     </table>
   </div>;
