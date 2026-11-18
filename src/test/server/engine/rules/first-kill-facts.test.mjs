@@ -83,6 +83,23 @@ test('kill.first: automatic prefix and roster proof → closure belongs only to 
   assert.deepEqual(first(prefix(embedded)).value.alivePlayerIds, ['A', 'B']);
 });
 
+// Basis: without a kill the rooster can only have killed until it left; the postgame checklist stops at the earlier of game
+// end and its own elimination, so the fact must ask for coverage over that same range (walkthrough 2026-11-18).
+test('kill.first no trigger: the coverage window closes at the earlier of game end and its own elimination', () => {
+  const cases = [
+    { death: null, window: until(20) },
+    { death: 6, window: until(6) },
+  ];
+  for (const { death, window } of cases) {
+    const builder = authored();
+    if (death !== null) builder.record('eliminationRound', { playerId: 'A' }, { gameRound: death }, { id: 'death:A' });
+    const candidate = first(builder, 'observe');
+    assert.equal(candidate.candidate.noTrigger, true);
+    assert.deepEqual(candidate.candidate.window, window);
+    assert.equal(candidate.candidate.ready, true);
+  }
+});
+
 test('kill.first: manual round-end inference → one shared boundary; actual later death overrides placement inference', () => {
   const builder = prefix(kill(kill(authored(), 'H', null), 'F', null)
     .record('eliminationRound', { playerId: 'G' }, { gameRound: 9 }, { id: 'later:G' }));

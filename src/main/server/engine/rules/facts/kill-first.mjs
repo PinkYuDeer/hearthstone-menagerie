@@ -35,7 +35,13 @@ function firstKill(room, key = {}, context = {}) {
   if (!(room.roster.players ?? []).some(player => player.id === subject)) throw new TypeError('Invalid first-kill subject');
   const terminal = context.get('game.terminal', { kind: 'rules' });
   const gameWindow = terminal.state === 'known' ? until(terminal.value) : whole();
+  // Without a kill the subject can only have killed until it left: the window closes at the earlier of game end
+  // and its own elimination round. The postgame checklist reads this window instead of computing its own.
+  const ownDeath = context.get('eliminationRound', { playerId: subject });
+  const ends = [terminal, ownDeath].filter(fact => fact.state === 'known').map(fact => fact.value);
+  const noTriggerWindow = ends.length ? until(Math.min(...ends)) : whole();
   const observed = context.observe('kill', gameWindow), refs = [...(observed.refs ?? []), ...(terminal.refs ?? [])];
+  if (ownDeath.state === 'known') refs.push(...(ownDeath.refs ?? []));
   const all = observed.items.filter(item => item.state === 'known');
   for (const { value } of all) if (!value || !integer(value.gameRound) || value.killerId === value.victimId
     || [value.killerId, value.victimId].some(id => !(room.roster.players ?? []).some(player => player.id === id)))
@@ -43,8 +49,8 @@ function firstKill(room, key = {}, context = {}) {
   const kills = all.filter(item => item.value.lethal === true && item.value.killerId === subject)
     .sort((a, b) => a.value.gameRound - b.value.gameRound || String(a.value.id).localeCompare(String(b.value.id)));
   const firstRound = kills[0]?.value.gameRound, first = kills.filter(item => item.value.gameRound === firstRound);
-  let coverageWindow = gameWindow, prefixRequired = false;
-  const candidate = { window: gameWindow, noTrigger: !kills.length, ready: false };
+  let coverageWindow = noTriggerWindow, prefixRequired = false;
+  const candidate = { window: noTriggerWindow, noTrigger: !kills.length, ready: false };
   const finish = outcome => ({ ...withRefs(outcome, [...refs, ...(outcome.refs ?? [])]), candidate });
   if (terminal.state === 'conflict') return finish(terminal);
   const unresolved = observed.items.find(item => item.state === 'conflict') ?? observed.items.find(item => item.state !== 'known');
@@ -101,7 +107,7 @@ function firstKill(room, key = {}, context = {}) {
       return finish(conflict('rooster_first_kill_roster_conflict', observed.source));
     value.alivePlayerIds = normalized[0];
   }
-  candidate.ready = (terminal.state === 'known' || prefixRequired) && !!coverageWindow;
+  candidate.ready = (ends.length > 0 || prefixRequired) && !!coverageWindow;
   // Candidate discovery is a pure observation; settlement independently reads the existing proof.
   if (context.mode !== 'observe' && (!kills.length || prefixRequired)) {
     const proof = context.coverage('kill.coverage', coverageWindow, { playerId: subject, metric: 'kills' });

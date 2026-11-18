@@ -370,7 +370,8 @@ export default defineAnimal({
     const work = [combatReviewObligation(activation, ctx, {
       first: { state: first.state, value: first.value },
       review,
-      window: activation.window,
+      window: first.candidate?.noTrigger && first.candidate.window
+        ? intersect(activation.window, first.candidate.window) : activation.window,
       terminal: terminal.value,
       subjectDeath: (death => death.state === 'known' ? death.value : null)(ctx.timeline.eliminationRound(subject)),
     })];
