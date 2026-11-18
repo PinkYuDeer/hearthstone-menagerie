@@ -118,7 +118,7 @@ function crowdPickPlayers(room) {
   return room.roster.players.filter(player => !(room.current.lockedPickIds ?? []).includes(player.id));
 }
 /** @param {DraftRoom} room */
-function crowdPickReady(room, playerId) {
+export function crowdPickReady(room, playerId) {
   const ready = room.current.records.draft.pickConfirmations?.[playerId];
   return !!ready && ready.roundNumber === room.meta?.gameNumber && ready.animalKey === room.current.records.draft.picks[playerId];
 }
@@ -134,17 +134,64 @@ function command(type, authority, validate, write, advance) {
       return { patch: roomRecordPatch(previous, work) };
     }, ...(advance ? { advance } : {}) };
 }
+/** The actor was authenticated by the room boundary. The same seat check is used for display and admission. */
+export function draftSeat(room, actor, stage, requestedId) {
+  phase(room, stage);
+  const current = room.current;
+  if (stage === 'ban' && room.meta.gameNumber < 2) fail('本局不是依次选禁阶段', 409);
+  const own = actor.role === 'player' && room.roster.players.find(p => p.id === actor.playerId && activePlayer(p));
+  if (actor.role !== 'judge' && !own) fail('请先以选手身份加入本房间', 403);
+  if (own && requestedId && requestedId !== own.id) fail('只能提交自己的选择', 403);
+  const id = own ? own.id : requestedId ?? (stage === 'ban' ? current.draftTurnId : current.pickOrder.find(p => !current.records.draft.picks[p]));
+  playerById(room, id);
+  if (stage === 'ban') {
+    if (!current.banOrder.includes(id)) fail('本局没有该选手的选禁轮次', 403);
+    if (current.records.draft.banConfirmations[id]) fail('该选手已确认，动物选择与禁用已锁定', 409);
+    if (current.draftTurnId !== id) fail('请等待前一名选手完成选择与禁用', 409);
+  } else {
+    if (!current.pickOrder.includes(id)) fail('本局没有该选手的选角资格', 403);
+    if (current.lockedPickIds.includes(id)) fail('选禁阶段确认的动物已锁定', 409);
+  }
+  return id;
+}
+
+/** Player forms exclude public locks, never signal another seat's private choice by removing it from a menu.
+ * Admission (and the judge's full view) always includes the real holders and resolves priority there. */
+export function draftPoolPolicy(room, stage, playerId, publicOnly = false) {
+  const current = room.current, draft = current.records.draft;
+  const banned = new Set(Object.entries(draft.bans).filter(([id]) => (stage !== 'ban' || id !== playerId)
+    && (!publicOnly || draft.banConfirmations[id])).flatMap(([, bans]) => bans));
+  const holders = new Map(Object.entries(draft.picks).filter(([id]) => id !== playerId
+    && (!publicOnly || draft.banConfirmations[id] || stage === 'pick' && crowdPickReady(room, id))).map(([id, key]) => [key, id]));
+  const priority = current.pickOrder.indexOf(playerId);
+  const refusal = key => {
+    if (banned.has(key)) return '该角色已被禁用';
+    const holder = holders.get(key);
+    if (!holder) return null;
+    if (stage === 'ban' || current.lockedPickIds.includes(holder)) return '该角色已在选禁阶段锁定';
+    const other = current.pickOrder.indexOf(holder);
+    return other < 0 || priority >= other ? '该选择未能保留，请重新选择' : null;
+  };
+  return { holders, refusal };
+}
+
+// A room revision may advance because a different seat moved. New page forms protect only their own previous choice;
+// the executor independently checks the supplied game number + phase, and priority is tested against current committed choices.
+function checkDraftBasis(room, playerId, payload) {
+  const draft = room.current.records.draft;
+  if (Object.hasOwn(payload, 'expectedAnimalKey') && payload.expectedAnimalKey !== (draft.picks[playerId] ?? null)
+    || Object.hasOwn(payload, 'expectedBans') && (!Array.isArray(payload.expectedBans)
+      || payload.expectedBans.length !== (draft.bans[playerId] ?? []).length
+      || payload.expectedBans.some((key, i) => key !== draft.bans[playerId][i]))
+    || Object.hasOwn(payload, 'expectedReady') && payload.expectedReady !== crowdPickReady(room, playerId)) {
+    fail('这名选手的选择已变化，请刷新后重试', 409);
+  }
+}
+
 /** @param {DraftRoom} room */
 function stageDraft(room, payload, ctx) {
-  phase(room, 'ban');
-  if (/** @type {number} */ (room.meta?.gameNumber) < 2) fail('本局不是依次选禁阶段', 409);
-  const own = ctx.actor.role === 'judge' ? null : ownPlayer(room, ctx);
-  const playerId = own ? own.id : payload.playerId ?? room.current.draftTurnId;
-  if (own && payload.playerId && payload.playerId !== own.id) fail('只能提交自己的动物选择与禁用', 403);
-  playerById(room, playerId);
-  if (!room.current.banOrder.includes(playerId)) fail('本局没有该选手的选禁轮次', 403);
-  if (room.current.records.draft.banConfirmations[playerId]) fail('该选手已确认，动物选择与禁用已锁定', 409);
-  if (room.current.draftTurnId !== playerId) fail('请等待前一名选手完成选择与禁用', 409);
+  const playerId = draftSeat(room, ctx.actor, 'ban', payload.playerId);
+  checkDraftBasis(room, playerId, payload);
   if (payload.confirmed !== undefined && typeof payload.confirmed !== 'boolean') fail('选禁确认须为布尔值');
   const animalKey = payload.animalKey == null ? null : selectedAnimal(room, payload.animalKey);
   const expected = room.current.banOrder.indexOf(playerId) + 1;
@@ -152,35 +199,29 @@ function stageDraft(room, payload, ctx) {
   const roles = payload.roles.map(role => selectedAnimal(room, role));
   if (new Set(roles).size !== roles.length) fail('禁用角色不能重复');
   if (animalKey != null && roles.includes(animalKey)) fail('不能禁用自己选择的动物', 409);
-  const otherBans = Object.entries(room.current.records.draft.bans).filter(([id]) => id !== playerId).flatMap(([, value]) => value);
-  const otherPicks = Object.entries(room.current.records.draft.picks).filter(([id]) => id !== playerId).map(([, value]) => value);
-  if (animalKey != null && otherBans.includes(animalKey)) fail('该角色已被禁用', 409);
-  if (animalKey != null && otherPicks.includes(animalKey)) fail('该角色已由前一名选手锁定', 409);
-  if (roles.some(role => otherBans.includes(role))) fail('该角色已被其他选手禁用', 409);
-  if (roles.some(role => otherPicks.includes(role))) fail('不能禁用其他选手已锁定的动物', 409);
+  const { refusal } = draftPoolPolicy(room, 'ban', playerId);
+  for (const key of [...roles, ...(animalKey === null ? [] : [animalKey])]) {
+    const reason = refusal(key);
+    if (reason) fail(reason, 409);
+  }
   if (payload.confirmed && (animalKey == null || roles.length !== expected)) fail(`请先选择 1 个动物并禁用 ${expected} 个动物，再确认`, 409);
   return { playerId, animalKey, roles };
 }
 /** @param {DraftRoom} room */
 function pick(room, payload, ctx) {
-  phase(room, 'pick');
-  const own = ctx.actor.role === 'judge' ? null : ownPlayer(room, ctx);
-  const playerId = own ? own.id : payload.playerId ?? room.current.pickOrder.find(id => !room.current.records.draft.picks[id]);
-  if (own && payload.playerId && payload.playerId !== own.id) fail('只能选择自己的角色', 403);
-  playerById(room, playerId);
-  const priority = room.current.pickOrder.indexOf(playerId);
-  if (priority < 0) fail('本局没有该选手的选角资格', 403);
-  if (room.current.lockedPickIds.includes(playerId)) fail('选禁阶段确认的动物已锁定', 409);
+  const playerId = draftSeat(room, ctx.actor, 'pick', payload.playerId);
+  checkDraftBasis(room, playerId, payload);
   if (payload.animalKey === null) return { playerId, animalKey: null, holderId: null };
   const animalKey = selectedAnimal(room, payload.animalKey);
-  if (Object.values(room.current.records.draft.bans).flat().includes(animalKey)) fail('该角色已被禁用', 409);
-  const holderId = Object.entries(room.current.records.draft.picks).find(([id, role]) => id !== playerId && role === animalKey)?.[0];
-  if (holderId) {
-    if (room.current.lockedPickIds.includes(holderId)) fail('该角色已在选禁阶段锁定', 409);
-    const holderPriority = room.current.pickOrder.indexOf(holderId);
-    if (holderPriority < 0 || priority >= holderPriority) fail('该角色已由优先级更高的选手选择', 409);
-  }
-  return { playerId, animalKey, holderId };
+  const { holders, refusal } = draftPoolPolicy(room, 'pick', playerId);
+  const reason = refusal(animalKey);
+  if (reason) fail(reason, 409);
+  return { playerId, animalKey, holderId: holders.get(animalKey) };
+}
+
+/** @param {DraftRoom} room */
+export function canConfirmPick(room, id) {
+  return crowdPickPlayers(room).some(player => player.id === id) && !!room.current.records.draft.picks[id];
 }
 
 /** The confirmation dialog and advance validator must show and check the very same crowd. */
@@ -250,9 +291,8 @@ export const DRAFT_COMMANDS = [
   command('confirm_pick_animal', ['player'], (room, payload, ctx) => {
     phase(room, 'pick'); const own = ownPlayer(room, ctx);
     if (payload.playerId && payload.playerId !== own.id) fail('只能确认自己准备就绪', 403);
-    if (!crowdPickPlayers(room).some(player => player.id === own.id)) fail('本阶段无需确认众选准备就绪', 409);
+    if (!canConfirmPick(room, own.id)) fail('本阶段尚不能确认众选准备就绪', 409);
     if (payload.draftRound !== room.meta?.gameNumber) fail('众选局次已变化，请重新确认', 409);
-    if (!room.current.records.draft.picks[own.id]) fail('请先选择本局动物再准备就绪', 409);
     if (payload.expectedAnimalKey !== room.current.records.draft.picks[own.id]) fail('当前动物已变化，请重新确认', 409);
   }, (room, payload, ctx) => {
     const own = ownPlayer(room, ctx); room.current.records.draft.pickConfirmations ??= {};

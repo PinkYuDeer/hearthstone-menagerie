@@ -1,3 +1,4 @@
+import { Draft } from './phases/draft';
 import { RoomHeader, roomStageLabels } from './components/room-header';
 import { Pregame } from './phases/pregame';
 import { Settlement } from './phases/settlement';
@@ -13,7 +14,7 @@ import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
 const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
-  pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
+  ban: Draft, pick: Draft, pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
 };
 const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',

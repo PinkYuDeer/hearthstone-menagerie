@@ -32,6 +32,8 @@ export interface PlayingDisplay {
   notices: string[];
 }
 export interface PageDisplay {
+  draft?: { turnId: string | null; pool: string[]; order: { playerId: string; priority: number;
+    banCount: number; status: 'waiting' | 'choosing' | 'locked' | 'ready' }[] };
   standings: { id: string; rank: number; total: number }[];
   playing?: PlayingDisplay;
   postgame?: { rolls: { id: string; dice: number[] }[] };

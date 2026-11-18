@@ -1,3 +1,4 @@
+import { draftDisplay } from './draft.mjs';
 /** Read-only page view: project named public leaves, never clone a room, receipt or trace. */
 import { gameNameEvidence } from '#server/tournament/room-game-names.mjs';
 import { postgameDisplay } from './postgame-display.mjs';
@@ -121,6 +122,7 @@ export function pageDisplay(room, viewer, options = {}) {
     revision: meta.revision ?? 0,
     viewingAs,
     standings: rankedStandings(room),
+    ...(['ban', 'pick'].includes(stage) && { draft: draftDisplay(room) }),
     ...(stage === 'playing' && { playing: playingDisplay(room, viewer, options) }),
     ...(stage === 'postgame' && { postgame: postgameDisplay(room, options.ruleSet) }),
     ...(stage === 'settlement' && { settlement: settlementDisplay(room, options.ruleSet) }),

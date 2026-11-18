@@ -7,6 +7,9 @@ interface Reference {
   name: string;
   skill: string;
   brief: string;
+  when?: string;
+  rules?: string;
+  note?: string;
 }
 interface Photo {
   id: number;
@@ -42,10 +45,15 @@ export function RoomCatalog({ children }: { children: ComponentChildren }) {
   </Catalog.Provider>;
 }
 
-export function AnimalCard({ animalKey }: { animalKey: string | null }) {
+/** Look up an explicitly public room choice in the already loaded catalog; never manufacture a role from a key. */
+export function useCatalogAnimal(animalKey: string | null) {
   const animals = useContext(Catalog);
+  return animalKey === null ? undefined : animals.get(animalKey);
+}
+
+export function AnimalCard({ animalKey }: { animalKey: string | null }) {
+  const card = useCatalogAnimal(animalKey);
   if (!animalKey) return <span>身份未公开</span>;
-  const card = animals.get(animalKey);
   if (!card) return <span>图鉴资料加载中</span>;
   return <details class="room-animal-card">
     <summary>

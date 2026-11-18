@@ -1,0 +1,108 @@
+.draft-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: .7rem;
+  background: var(--white, Canvas);
+  color: var(--ink, CanvasText);
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .65rem;
+  overflow-wrap: anywhere;
+}
+.draft-choice-card[data-selected] {
+  border-color: var(--green, Highlight);
+}
+.draft-choice-card[data-banned] {
+  border-color: var(--red, GrayText);
+  border-style: dashed;
+}
+.draft-choice-card > header, .draft-choice-actions {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .3rem .5rem;
+}
+.draft-choice-card > header small {
+  margin-inline-start: auto;
+  color: var(--muted, GrayText);
+}
+.draft-choice-card .draft-choice-stage {
+  flex: 1;
+}
+#room-app .draft-choice-face {
+  display: block;
+  inline-size: 100%;
+  height: 100%;
+  padding: .5rem;
+  border: 0;
+  border-radius: .5rem;
+  background: var(--paper, Canvas);
+  color: inherit;
+  text-align: start;
+  white-space: normal;
+  line-height: 1.45;
+}
+.draft-choice-front:not([hidden]), .draft-choice-back:not([hidden]) {
+  display: grid;
+  align-content: start;
+  gap: .4rem;
+  block-size: 13rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.draft-choice-card [hidden] {
+  display: none;
+}
+.draft-choice-front img {
+  display: block;
+  width: 100%;
+  block-size: 6rem;
+  object-fit: cover;
+  border-radius: .35rem;
+}
+.draft-choice-back {
+  white-space: pre-line;
+}
+.draft-choice-actions {
+  align-items: stretch;
+}
+#room-app .draft-choice-actions button {
+  padding: .4rem .55rem;
+  min-height: 2.5rem;
+  background: var(--white, Canvas);
+  color: inherit;
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .35rem;
+}
+#room-app .draft-choice-actions [aria-pressed="true"] {
+  background: var(--gold-light, Canvas);
+  border-color: currentColor;
+}
+.draft-choice-toggle {
+  margin-inline-start: auto;
+}
+.draft-choice-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .draft-choice-front:not([hidden]), .draft-choice-back:not([hidden]) {
+    animation: draft-choice-reveal .18s ease-out;
+    transform-origin: center;
+  }
+}
+@keyframes draft-choice-reveal {
+  from {
+    transform: perspective(45rem) rotateY(-8deg);
+    opacity: .55;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}

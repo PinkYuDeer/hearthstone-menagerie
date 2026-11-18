@@ -1,0 +1,342 @@
+{
+  "display": {
+    "stage": "ban",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "gameNumber": 2,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 9
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 7
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 6
+      },
+      {
+        "id": "D",
+        "name": "D",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 5
+      },
+      {
+        "id": "E",
+        "name": "E",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 4
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 3
+      },
+      {
+        "id": "G",
+        "name": "G",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 2
+      },
+      {
+        "id": "H",
+        "name": "H",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [
+          "cat"
+        ],
+        "placement": null,
+        "total": 1
+      }
+    ],
+    "draft": {
+      "turnId": "H",
+      "order": [
+        {
+          "playerId": "H",
+          "priority": 1,
+          "banCount": 1,
+          "status": "choosing"
+        },
+        {
+          "playerId": "G",
+          "priority": 2,
+          "banCount": 2,
+          "status": "waiting"
+        },
+        {
+          "playerId": "F",
+          "priority": 3,
+          "banCount": 3,
+          "status": "waiting"
+        },
+        {
+          "playerId": "E",
+          "priority": 4,
+          "banCount": 0,
+          "status": "waiting"
+        },
+        {
+          "playerId": "D",
+          "priority": 5,
+          "banCount": 0,
+          "status": "waiting"
+        },
+        {
+          "playerId": "C",
+          "priority": 6,
+          "banCount": 0,
+          "status": "waiting"
+        },
+        {
+          "playerId": "B",
+          "priority": 7,
+          "banCount": 0,
+          "status": "waiting"
+        },
+        {
+          "playerId": "A",
+          "priority": 8,
+          "banCount": 0,
+          "status": "waiting"
+        }
+      ],
+      "pool": [
+        "deer",
+        "cat",
+        "rabbit",
+        "mouse",
+        "fox",
+        "turtle",
+        "koi",
+        "bear",
+        "spider",
+        "viper",
+        "panda",
+        "elephant",
+        "owl",
+        "skunk",
+        "peacock"
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "subject": {
+        "playerId": "H"
+      },
+      "kind": "declaration",
+      "id": "draft:stage:H",
+      "title": "暂存选择与禁用",
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {
+          "animalKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "本局动物",
+            "enum": [
+              "deer",
+              "cat",
+              "rabbit",
+              "mouse",
+              "fox",
+              "turtle",
+              "koi",
+              "bear",
+              "spider",
+              "viper",
+              "panda",
+              "elephant",
+              "owl",
+              "skunk",
+              "peacock",
+              null
+            ],
+            "optionLabels": {
+              "deer": "小鹿",
+              "cat": "小猫",
+              "rabbit": "兔子",
+              "mouse": "鼠鼠",
+              "fox": "狐狸",
+              "turtle": "乌龟",
+              "koi": "锦鲤",
+              "bear": "熊",
+              "spider": "蜘蛛",
+              "viper": "蝮蛇",
+              "panda": "熊猫",
+              "elephant": "大象",
+              "owl": "猫头鹰",
+              "skunk": "臭鼬",
+              "peacock": "孔雀",
+              "null": "暂不选择"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "title": "禁用动物",
+            "items": {
+              "type": "string",
+              "title": "禁用",
+              "enum": [
+                "deer",
+                "cat",
+                "rabbit",
+                "mouse",
+                "fox",
+                "turtle",
+                "koi",
+                "bear",
+                "spider",
+                "viper",
+                "panda",
+                "elephant",
+                "owl",
+                "skunk",
+                "peacock"
+              ],
+              "optionLabels": {
+                "deer": "小鹿",
+                "cat": "小猫",
+                "rabbit": "兔子",
+                "mouse": "鼠鼠",
+                "fox": "狐狸",
+                "turtle": "乌龟",
+                "koi": "锦鲤",
+                "bear": "熊",
+                "spider": "蜘蛛",
+                "viper": "蝮蛇",
+                "panda": "熊猫",
+                "elephant": "大象",
+                "owl": "猫头鹰",
+                "skunk": "臭鼬",
+                "peacock": "孔雀"
+              }
+            },
+            "minItems": 0,
+            "maxItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "animalKey",
+          "roles"
+        ],
+        "description": "暂存后仍可更改；选择和禁用不能是同一动物。"
+      },
+      "values": {
+        "animalKey": "deer",
+        "roles": [
+          "cat"
+        ]
+      },
+      "command": {
+        "type": "stage_draft",
+        "payload": {
+          "playerId": "H",
+          "draftPhase": "ban",
+          "draftRound": 2,
+          "expectedAnimalKey": "deer",
+          "expectedBans": [
+            "cat"
+          ],
+          "confirmed": false
+        }
+      }
+    },
+    {
+      "subject": {
+        "playerId": "H"
+      },
+      "kind": "declaration",
+      "id": "draft:lock:H",
+      "title": "锁定本次选择与禁用",
+      "status": "required",
+      "blocking": "锁定后才能继续选禁",
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "stage_draft",
+        "payload": {
+          "playerId": "H",
+          "draftPhase": "ban",
+          "draftRound": 2,
+          "expectedAnimalKey": "deer",
+          "expectedBans": [
+            "cat"
+          ],
+          "animalKey": "deer",
+          "roles": [
+            "cat"
+          ],
+          "confirmed": true
+        }
+      },
+      "confirmation": "确认锁定已暂存的选择与禁用？本阶段不能撤销。"
+    }
+  ],
+  "control": {
+    "next": "pick",
+    "command": null,
+    "blockers": [
+      "请等待第八、第七、第六名依次确认选择与禁用"
+    ]
+  }
+}

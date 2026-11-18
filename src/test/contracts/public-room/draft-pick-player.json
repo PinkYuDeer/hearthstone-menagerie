@@ -1,0 +1,290 @@
+{
+  "display": {
+    "stage": "pick",
+    "viewingAs": {
+      "role": "player",
+      "playerId": "E"
+    },
+    "gameNumber": 2,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 9
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 7
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 6
+      },
+      {
+        "id": "D",
+        "name": "D",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 5
+      },
+      {
+        "id": "E",
+        "name": "E",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": "viper",
+        "bans": [],
+        "placement": null,
+        "total": 4
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": "turtle",
+        "bans": [
+          "koi",
+          "bear",
+          "spider"
+        ],
+        "placement": null,
+        "total": 3
+      },
+      {
+        "id": "G",
+        "name": "G",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": "rabbit",
+        "bans": [
+          "mouse",
+          "fox"
+        ],
+        "placement": null,
+        "total": 2
+      },
+      {
+        "id": "H",
+        "name": "H",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [
+          "cat"
+        ],
+        "placement": null,
+        "total": 1
+      }
+    ],
+    "draft": {
+      "turnId": null,
+      "order": [
+        {
+          "playerId": "H",
+          "priority": 1,
+          "banCount": 1,
+          "status": "locked"
+        },
+        {
+          "playerId": "G",
+          "priority": 2,
+          "banCount": 2,
+          "status": "locked"
+        },
+        {
+          "playerId": "F",
+          "priority": 3,
+          "banCount": 3,
+          "status": "locked"
+        },
+        {
+          "playerId": "E",
+          "priority": 4,
+          "banCount": 0,
+          "status": "choosing"
+        },
+        {
+          "playerId": "D",
+          "priority": 5,
+          "banCount": 0,
+          "status": "choosing"
+        },
+        {
+          "playerId": "C",
+          "priority": 6,
+          "banCount": 0,
+          "status": "choosing"
+        },
+        {
+          "playerId": "B",
+          "priority": 7,
+          "banCount": 0,
+          "status": "choosing"
+        },
+        {
+          "playerId": "A",
+          "priority": 8,
+          "banCount": 0,
+          "status": "choosing"
+        }
+      ],
+      "pool": [
+        "deer",
+        "cat",
+        "rabbit",
+        "mouse",
+        "fox",
+        "turtle",
+        "koi",
+        "bear",
+        "spider",
+        "viper",
+        "panda",
+        "elephant",
+        "owl",
+        "skunk",
+        "peacock"
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "subject": {
+        "playerId": "E"
+      },
+      "kind": "declaration",
+      "id": "draft:pick:E",
+      "title": "更改本局动物",
+      "status": "completed",
+      "blocking": null,
+      "command": {
+        "type": "pick",
+        "payload": {
+          "playerId": "E",
+          "draftPhase": "pick",
+          "draftRound": 2,
+          "expectedAnimalKey": "viper",
+          "expectedReady": false
+        }
+      },
+      "form": {
+        "type": "object",
+        "properties": {
+          "animalKey": {
+            "type": "string",
+            "title": "本局动物",
+            "enum": [
+              "viper",
+              "panda",
+              "elephant",
+              "owl",
+              "skunk",
+              "peacock"
+            ],
+            "optionLabels": {
+              "viper": "蝮蛇",
+              "panda": "熊猫",
+              "elephant": "大象",
+              "owl": "猫头鹰",
+              "skunk": "臭鼬",
+              "peacock": "孔雀"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "animalKey"
+        ],
+        "description": "多人同时选择时，以提交时的真实优先级决定。"
+      },
+      "values": {
+        "animalKey": "viper"
+      }
+    },
+    {
+      "subject": {
+        "playerId": "E"
+      },
+      "kind": "declaration",
+      "id": "draft:clear:E",
+      "title": "撤回本局选择",
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "pick",
+        "payload": {
+          "playerId": "E",
+          "draftPhase": "pick",
+          "draftRound": 2,
+          "expectedAnimalKey": "viper",
+          "expectedReady": false,
+          "animalKey": null
+        }
+      }
+    },
+    {
+      "subject": {
+        "playerId": "E"
+      },
+      "kind": "declaration",
+      "id": "draft:ready:E",
+      "title": "确认本人准备就绪",
+      "status": "required",
+      "blocking": "等待本人准备或裁判明确确认名单",
+      "form": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "command": {
+        "type": "confirm_pick_animal",
+        "payload": {
+          "playerId": "E",
+          "draftPhase": "pick",
+          "draftRound": 2,
+          "expectedAnimalKey": "viper",
+          "ready": true
+        }
+      }
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

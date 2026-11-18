@@ -8,8 +8,8 @@ import { confirmEntryNotices } from '#test/server/support/room.mjs';
 import { publicRoomSample, contractRoom } from '#test/server/support/public-room-contract.mjs';
 
 // The bot supplies a player's answers, not the command coordinates. Those must come from the viewer's list.
-// Draft/refresh operate seats and the animal pool rather than registering a fact or skill.
-const setupCommands = new Set(['choose_god_role', 'stage_draft', 'pick', 'confirm_pick_animal', 'confirm_draw_animal', 'refresh_animal']);
+// First-game draw/refresh have their own stage. Later drafts are edited and explicitly locked via the public forms.
+const setupCommands = new Set(['confirm_draw_animal', 'refresh_animal']);
 function submittedForm(page, intent) {
   const match = page.registrations.find(({ command }) => command?.type === intent.type
     && Object.entries(command.payload).every(([key, value]) => !(key in intent) || isDeepStrictEqual(value, intent[key])));
@@ -53,6 +53,12 @@ function botRoom() {
       const room = bots.room(id, judge.token);
       const plan = bots.plan(room, judge.token) ?? bots.judgePlan(room, judge.token);
       if (!plan) return false;
+      if (plan.payload.type === 'stage_draft' && plan.payload.confirmed) {
+        const page = engine.getRoomPage(id, plan.token);
+        const draft = submittedForm(page, { ...plan.payload, confirmed: false });
+        engine.action(id, plan.token, { ...draft, revision: page.display.revision });
+        bots.invalidated(id);
+      }
       if (!setupCommands.has(plan.payload.type)) plan.payload = submittedForm(engine.getRoomPage(id, plan.token), plan.payload);
       bots.applyPlan(id, judge.token, plan, room);
       return true;
