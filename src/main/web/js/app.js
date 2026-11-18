@@ -14,7 +14,7 @@ function animalInteractionMarkup(role) {
   const rules = window.ZooInteractionDisplay.texts(role);
   const index = role.id === 'god' ? 'GOD' : String(role.id).padStart(2, '0');
   const skillLink = role.id === 'god' ? '#god-role' : `#role-${id}`;
-  const reflectionLink = role.key === 'skunk' ? '<a href="#reflection-rules">臭鼬反弹 · 逐动物规则表 ↗</a>' : '';
+  const reflectionLink = role.interactionTags?.reflector ? `<a href="#reflection-rules">${name}${escapeHTML(role.skill)} · 逐动物规则表 ↗</a>` : '';
   return `<details class="animal-interaction-item" id="animal-interaction-${id}">
     <summary><span class="interaction-identity"><span class="interaction-index">${index}</span>
       <strong>${name}</strong><span class="interaction-skill">${escapeHTML(role.skill)}</span></span>

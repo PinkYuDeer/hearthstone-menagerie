@@ -1,3 +1,4 @@
+import './styles/base.css';
 import { render } from 'preact';
 import { tabRoomToken } from './identity';
 import { RoomApp } from './room-app';

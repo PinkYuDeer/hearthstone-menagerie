@@ -1,0 +1,137 @@
+@charset "UTF-8";
+
+:root {
+  color-scheme: light;
+  --ink: #0b1732;
+  --ink-soft: #172743;
+  --paper: #f2f5f9;
+  --white: #fff;
+  --gold: #edcb70;
+  --gold-light: #fbf5e4;
+  --muted: #657188;
+  --line: #dfe5ee;
+  --line-strong: #c9d2e1;
+  --blue: #285bc1;
+  --green: #267456;
+  --red: #ae3b46;
+  --radius: 14px;
+  --ease: cubic-bezier(.2, .65, .3, 1);
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  overflow-x: clip;
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  color: var(--ink);
+  background: var(--paper);
+  font: 16px/1.65 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea {
+  font: inherit;
+  border-radius: 7px;
+  -webkit-tap-highlight-color: transparent;
+}
+button, a {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  color: inherit;
+  cursor: pointer;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+input, select, textarea {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}
+input:not([type="radio"]):not([type="checkbox"]), select, textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 13px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  transition: border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+input:not([type="radio"]):not([type="checkbox"]):hover, select:hover, textarea:hover {
+  border-color: #a9b6cb;
+}
+input::placeholder, textarea::placeholder {
+  color: #8590a4;
+  opacity: 1;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #285bc112;
+}
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--ink);
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 0;
+}
+textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+fieldset {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+legend {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+h1, h2, h3, p {
+  margin: 0;
+}
+h1, h2, h3 {
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+h1 {
+  font-size: clamp(27px, 2.7vw, 36px);
+  letter-spacing: -.9px;
+}
+h2 {
+  font-size: 23px;
+  letter-spacing: -.5px;
+}
+h3 {
+  font-size: 17px;
+}
+small {
+  font-size: 12px;
+}
+[hidden] {
+  display: none !important;
+}
+::selection {
+  color: var(--ink);
+  background: var(--gold);
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+:disabled {
+  cursor: not-allowed;
+}

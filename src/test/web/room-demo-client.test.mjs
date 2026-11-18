@@ -23,7 +23,7 @@ function snapshot(revision = 5, demo = {}, roomId = id) {
 const created = (page, secret = token) => reply({ ...page, session: { token: secret } }, 201);
 
 async function setup(t, respond) {
-  const { window } = roomDom(t, 'http://localhost/arena-next?demo=judge');
+  const { window } = roomDom(t, 'http://localhost/arena?demo=judge');
   const { createDemoClient, endDemoControl } = await loadRoomModule(t, 'demo/client.ts');
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (path, init) => {
@@ -53,7 +53,7 @@ test('创建与恢复只用本标签页的演示凭据；离页只释放资源�
   await client.start('judge');
   assert.deepEqual(calls[0].json, { mode: 'judge' });
   assert.equal(calls[0].headers.has('Authorization'), false);
-  assert.equal(window.location.href, 'http://localhost/arena-next?demo=' + id);
+  assert.equal(window.location.href, 'http://localhost/arena?demo=' + id);
   assert.equal(window.sessionStorage.getItem(storageKey(id)), token);
   assert.equal(client.display.value.roomId, id);
   assert.deepEqual(client.registrations.value, page.room.registrations);

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks';
+import { hallPath } from '../hall/routes';
 
 interface InviteProps {
   roomId: string;
@@ -7,7 +8,7 @@ interface InviteProps {
 
 // Build a new URL, not a copy of the current URL: neither a viewer query nor a session fragment belongs in an invitation.
 function linkToRoom(reference: string) {
-  const link = new URL('/arena-next', window.location.origin);
+  const link = new URL(hallPath, window.location.origin);
   link.searchParams.set('room', reference);
   return link.href;
 }

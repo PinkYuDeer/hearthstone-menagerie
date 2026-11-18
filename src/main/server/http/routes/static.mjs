@@ -133,7 +133,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
       json(response, 405, { error: '请求方法不支持' });
       return true;
     }
-    // Existing homepage, manual and tournament consumers retain their
+    // Existing homepage, manual and catalog consumers retain their
     // synchronous globals while reading the same catalog as animal details.
     if (path === '/js/roles.js') {
       if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
@@ -145,8 +145,8 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     let pathname;
     try {
       pathname = decodeURIComponent(path === '/'
-        ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html')
-        : path === '/arena-next' ? '/room-next/index.html' : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html'
+        ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/index.html')
+        : path === '/arena' ? '/room-next/index.html' : path === '/catalog' ? '/catalog.html'
         : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
         : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path);
     } catch { throw new RoomError('路径无效'); }

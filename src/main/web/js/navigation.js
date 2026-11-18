@@ -168,7 +168,7 @@
       if (ownProfilePage()) profileLink.setAttribute('aria-current', 'page');
       else profileLink.removeAttribute('aria-current');
       const identityPage = label.dataset.identityPage === undefined
-        ? ['/arena', '/tournament.html'].includes(location.pathname) && new URLSearchParams(location.search).get('identity') === 'choose'
+        ? location.pathname === '/arena' && new URLSearchParams(location.search).get('identity') === 'choose'
         : label.dataset.identityPage === 'true';
       const roleButton = menu.querySelector('[data-account-role]');
       if (identityPage) roleButton.setAttribute('aria-current', 'page');

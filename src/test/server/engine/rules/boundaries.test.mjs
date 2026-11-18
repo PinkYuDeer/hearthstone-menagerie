@@ -359,7 +359,7 @@ test('CLI scans a synthetic workspace → failures exit nonzero and a corrected 
   assert.equal(run().status, 0);
 });
 
-test('animal literal scan discovers names without evaluating definitions and covers server, companion and scripts', async t => {
+test('animal literal scan discovers names without evaluating definitions and covers server, companion, pages and scripts', async t => {
   const root = await fixture(t);
   await put(root, 'src/main/server/engine/rules/animals/newcomer.mjs',
     'throw new Error("must not execute");\nexport const key="newcomer";');
@@ -377,13 +377,17 @@ test('animal literal scan discovers names without evaluating definitions and cov
   await put(root, 'src/main/server/migrations/example.mjs', 'export const key="newcomer";');
   await put(root, 'src/test/example.test.mjs', 'export const key="newcomer";');
   await put(root, 'src/main/web/example.js', 'export const key="newcomer";');
+  await put(root, 'src/main/web/room/card.tsx', 'export const Card = () => <p data-key="x">{"newcomer"}</p>;');
+  await put(root, 'src/main/web/room/pointer.ts', 'export const mouse = (e: PointerEvent) => e.pointerType === "newcomer";');
+  await put(root, 'src/main/web/assets/catalog.js', 'export const key="newcomer";');
+  await put(root, 'src/main/web/js/roles.js', 'window.key="newcomer";');
   const report = await checkRulesBoundaries({ root });
   assert.deepEqual([...new Set(report.findings.map(row => row.rule))], ['animal-key-location']);
   assert.deepEqual(report.findings.map(row => row.file).sort(), [
     'scripts/dev/feature.mjs', 'src/main/companion/Feature.cs', 'src/main/companion/Raw.cs',
     'src/main/server/engine/rules/animals/other.mjs',
     'src/main/server/feature.d.mts', 'src/main/server/feature.d.ts',
-    'src/main/server/feature.mjs', 'src/main/server/template.mjs',
+    'src/main/server/feature.mjs', 'src/main/server/template.mjs', 'src/main/web/example.js', 'src/main/web/room/card.tsx',
   ]);
 });
 

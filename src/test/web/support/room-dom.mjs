@@ -56,7 +56,7 @@ export async function loadRoomModule(t, entry) {
 }
 
 /** Install one Window per Node test; restore every previous global descriptor, including read-only Node globals. */
-export function roomDom(t, url = 'http://localhost/arena-next') {
+export function roomDom(t, url = 'http://localhost/arena') {
   const win = new Window({ url, settings: { disableCSSFileLoading: true, disableJavaScriptFileLoading: true } });
   const root = win.document.createElement('div');
   win.document.body.append(root);

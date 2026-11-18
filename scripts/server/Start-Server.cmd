@@ -20,8 +20,8 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Formal tournament: http://127.0.0.1:4175/tournament.html
-echo Public tournament: https://test.pinkyudeer.asia/tournament.html
+echo Formal tournament: http://127.0.0.1:4175/arena
+echo Public tournament: https://test.pinkyudeer.asia/arena
 echo The server runs in the background. Port 4173 is protected by the restart checks.
 pause
 exit /b 0

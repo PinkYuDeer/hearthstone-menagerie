@@ -92,3 +92,9 @@
   outline: .18rem solid Highlight;
   outline-offset: .2rem;
 }
+.score-total {
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

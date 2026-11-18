@@ -82,13 +82,13 @@ test('history is paged separately from current rooms; links never treat a room r
   const link = new URL(dom.root.querySelector('li a').href);
   assert.equal(dom.root.querySelectorAll('li').length, 1);
   assert.equal(link.origin, dom.window.location.origin);
-  assert.equal(link.pathname, '/arena-next');
+  assert.equal(link.pathname, '/arena');
   assert.equal(link.searchParams.get('room'), history[40].id);
   assert.equal(link.searchParams.has('token'), false);
 });
 
 test('identity chooser only: a logged-in account cannot type another name, select an uncertified referee or fetch the target room', async t => {
-  const dom = roomDom(t, 'http://localhost/arena-next?identity=choose&room=SHORT1');
+  const dom = roomDom(t, 'http://localhost/arena?identity=choose&room=SHORT1');
   const { ArenaHall } = await loadRoomModule(t, 'hall/arena-hall.tsx');
   const pending = Promise.withResolvers(), calls = [], decided = Promise.withResolvers();
   t.mock.method(globalThis, 'fetch', async (path, options) => {

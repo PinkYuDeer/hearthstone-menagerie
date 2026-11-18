@@ -208,12 +208,13 @@ test('custom symbiosis default text follows the same explicit parameter as the a
   assert.match(generatedInteractionEntries(definition, { animals: [definition], params }).find(row => row.id === 'symbiosis.window').text,
     /首局默认从第 6 回合/);
 });
-test('public catalog combines generated text and authored supplements with only six policy values and four plain display flags', () => {
+test('public catalog combines generated text and authored supplements with only six policy values and five plain display flags', () => {
   const definition = animal('test-signal', {}, { catalog: { id: 100, name: '虚构信使', skill: '信号',
     interactions: ['补充：本能力仍需真实证据。'], photo: { id: 100, src: 'test.webp' } } });
-  const role = publicCatalog({ animals: [definition, shield, mirror, plating, copier] }).roles.find(row => row.id === 100);
+  const roles = publicCatalog({ animals: [definition, shield, mirror, plating, copier] }).roles, role = roles.find(row => row.id === 100);
   assert.deepEqual(role.interactionPolicies, defaultPolicies);
-  assert.deepEqual(role.interactionTags, { immunity: true, reflection: true, copy: true, armor: true });
+  assert.deepEqual(role.interactionTags, { immunity: true, reflection: true, copy: true, armor: true, reflector: false });
+  assert.equal(roles.find(row => row.id === 102).interactionTags.reflector, true);
   assert.equal(role.interactions.at(-1), definition.catalog.interactions[0]);
   assert.match(role.interactions.join(' '), /虚构immunity使「测试immunity」/);
   assert.equal(JSON.stringify(role).includes('params'), false);

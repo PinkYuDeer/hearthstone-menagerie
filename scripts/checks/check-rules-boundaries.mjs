@@ -451,8 +451,8 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
   }
   let ast, context;
   try {
-    ast = declaration ? tsParser.parse(source, { filePath: file, sourceType: 'module', loc: true, range: true })
-      : parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true, range: true });
+    ast = declaration || /\.tsx?$/.test(file) ? tsParser.parse(source, { filePath: file, sourceType: 'module', loc: true, range: true,
+      jsx: file.endsWith('.tsx') }) : parse(source, { ecmaVersion: 'latest', sourceType: 'module', loc: true, range: true });
   } catch (error) {
     // The Node syntax gate excludes declarations, so their parse failures must
     // fail here instead of silently bypassing the animal-key check.
@@ -468,8 +468,8 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
     return posix.dirname(target) === animalsDirectory && target.endsWith('.mjs')
       && discoveredKeys.has(posix.basename(target, '.mjs'));
   };
-  walk(ast, node => {
-    if (node.type === 'Literal' || node.type === 'TemplateLiteral') checkKey(node, literal(node));
+  walk(ast, (node, ancestors) => {
+    if ((node.type === 'Literal' || node.type === 'TemplateLiteral') && !pointerKind(node, ancestors.at(-1))) checkKey(node, literal(node));
     if (declaration && ['TSPropertySignature', 'TSMethodSignature', 'PropertyDefinition', 'MethodDefinition'].includes(node.type)
       && !node.computed && node.key?.type === 'Identifier') checkKey(node.key, propertyKey(node));
     // Older conversion exemptions apply only to literal data. Indirect identity
@@ -495,6 +495,13 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
   return findings;
 }
 
+/** Page data and vendor bundles are not page source; the catalog script is generated from the animal files. */
+const WEB_DATA = new Set(['src/main/web/assets', 'src/main/web/data', 'src/main/web/vendor']);
+const WEB_CATALOG = 'src/main/web/js/roles.js';
+/** `event.pointerType === 'mouse'` names a DOM input device, not an animal. */
+const pointerKind = (node, parent) => parent?.type === 'BinaryExpression' && ['===', '!=='].includes(parent.operator)
+  && [parent.left, parent.right].some(side => side !== node && (side.type === 'Identifier' ? side.name : key(side)) === 'pointerType');
+
 const isConversionSource = file => /(?:^|\/)(?:migrations|conversions)\//.test(file)
   || /^scripts\/(?:maintenance|dev)\/(?:[^/]+\/)*convert-[^/]+\.mjs$/.test(file);
 
@@ -507,12 +514,14 @@ export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
     for (const entry of entries) {
       const file = `${directory}/${entry.name}`;
       if (entry.isSymbolicLink()) findings.push({ file, rule: 'unsafe-source', message: 'Checked sources must be regular files and directories.' });
-      else if (entry.isDirectory() && !['node_modules', 'bin', 'obj'].includes(entry.name)) await visit(file);
-      else if (entry.isFile() && /\.(?:[cm]?js|cs|d\.(?:ts|mts))$/.test(file)) files.push(file);
+      else if (entry.isDirectory() && !['node_modules', 'bin', 'obj'].includes(entry.name) && !WEB_DATA.has(file)) await visit(file);
+      else if (entry.isFile() && /\.(?:[cm]?js|cs|d\.(?:ts|mts))$/.test(file) && file !== WEB_CATALOG) files.push(file);
+      else if (entry.isFile() && file.startsWith('src/main/web/') && /\.tsx?$/.test(file)) files.push(file);
     }
   }
   await visit('src/main/server');
   await visit('src/main/companion');
+  await visit('src/main/web');
   await visit('scripts');
   const discoveredKeys = new Set(files.filter(file => file.startsWith(`${animalsDirectory}/`)
     && !file.slice(animalsDirectory.length + 1).includes('/') && file.endsWith('.mjs'))

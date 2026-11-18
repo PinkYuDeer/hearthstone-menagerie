@@ -86,3 +86,17 @@
     padding-inline: .35rem;
   }
 }
+.room-heading {
+  align-items: center;
+  margin-bottom: 24px;
+}
+@media (max-width: 680px) {
+  .room-heading {
+    gap: 15px;
+  }
+}
+@media (max-width: 430px) {
+  .room-heading h1 {
+    font-size: 25px;
+  }
+}

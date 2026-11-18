@@ -1,5 +1,5 @@
 // Identity/room references are always query values, never navigation destinations.
-export const hallPath = '/arena-next';
+export const hallPath = '/arena';
 
 export function hallUrl(reference = '', choose = false, history = false) {
   const params = new URLSearchParams();

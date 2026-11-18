@@ -18,11 +18,9 @@ async function fixture(t) {
     await writeFile(join(webRoot, name), text);
   }
   await put('index.html', '<main>Existing</main>');
-  await put('tournament.html', '<main>Legacy</main>');
   await put('js/navigation.js', '/* site request adapter */');
   await put('js/theme.js', 'document.documentElement.dataset.theme = "light";');
   await put('css/theme.css', ':root { color-scheme: light dark }');
-  await put('css/tournament.css', ':root { --paper: white }');
   await put('room/main.tsx', "import './style.css'; import { text } from './state'; document.getElementById('room-app')!.textContent = text;");
   await put('room/state.ts', "export const text: string = 'first-build';");
   await put('room/style.css', 'main { padding: 1rem }');
@@ -56,10 +54,10 @@ test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，
   await assert.rejects(load('/js/../room/state.ts'), { status: 404 });
 });
 
-test('build-only：同一 esbuild 函数进入不可变发布包；不发布 TS/TSX、不切换指针、不改变旧 arena', async t => {
+test('build-only：同一 esbuild 函数进入不可变发布包；不发布 TS/TSX、不切换指针、不改变其他页面', async t => {
   const f = await fixture(t), releaseRoot = join(f.root, 'pages');
   const release = await publishRelease({ repo: f.root, releaseRoot, id: 'fixture-room',
-    entries: ['index.html', 'tournament.html', 'room-next/index.html'], buildOnly: true, skipSmoke: true });
+    entries: ['index.html', 'room-next/index.html'], buildOnly: true, skipSmoke: true });
   const read = name => readFile(join(release.directory, name), 'utf8');
   const html = await read('room-next/index.html'), name = jsFile(html), js = await read('room-next/' + name);
   assert.ok(js.includes('first-build'));
@@ -67,6 +65,6 @@ test('build-only：同一 esbuild 函数进入不可变发布包；不发布 TS/
   assert.ok(release.files.some(file => file.path === 'room-next/' + name && file.immutable));
   assert.ok(!release.files.some(file => file.path.startsWith('room/') || /\.tsx?$/.test(file.path)));
   assert.ok(!html.includes('/room-next/app.js'));
-  assert.equal(await read('tournament.html'), '<main>Legacy</main>');
+  assert.equal(await read('index.html'), '<main>Existing</main>');
   assert.ok(!(await readdir(releaseRoot)).includes('pointer.json'));
 });

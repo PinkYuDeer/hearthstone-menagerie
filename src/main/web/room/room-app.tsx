@@ -1,6 +1,7 @@
 import { Finished } from './phases/finished';
 import { Draw } from './phases/draw';
 import { ArenaHall } from './hall/arena-hall';
+import { hallUrl } from './hall/routes';
 import { Lobby } from './phases/lobby';
 import { SeatAction } from './components/seat-action';
 import { Draft } from './phases/draft';
@@ -35,7 +36,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   if (!display || !control) return <section aria-live="polite">
     <h1>赛事房间</h1>
     <p>{error || '正在读取房间…'}</p>
-    {error && <><a href="/arena-next?identity=choose">返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}
+    {error && <><a href={hallUrl('', true)}>返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}
   </section>;
   const viewer = display.viewingAs;
   const scope = `${display.roomId}:${viewer.role}:${viewer.playerId ?? ''}:${display.gameNumber}`;

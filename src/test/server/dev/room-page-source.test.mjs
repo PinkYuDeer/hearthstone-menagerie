@@ -7,11 +7,11 @@ import { roomPageFindings } from '#scripts/checks/room-page-source.mjs';
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const room = 'src/main/web/room/';
-test('new room sources: 140 Unicode characters, no file line limit, no change to old page rules', () => {
+test('new room sources: 140 Unicode characters, no file line limit, other pages unaffected', () => {
   const exact = '/*' + '🌱'.repeat(136) + '*/';
   const source = [...Array(801).fill(exact), exact + ' '].join('\r\n');
   assert.deepEqual(roomPageFindings(`${room}styles/play.css`, source).map(({ line, rule }) => [line, rule]), [[802, 'room-line-width']]);
-  assert.deepEqual(roomPageFindings('src/main/web/js/tournament/playing.js', 'a(); b();' + source), []);
+  assert.deepEqual(roomPageFindings('src/main/web/js/account.js', 'a(); b();' + source), []);
 });
 
 test('statement count follows real TS/TSX syntax and CSS declaration boundaries', () => {

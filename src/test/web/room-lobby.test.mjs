@@ -5,7 +5,7 @@ import { loadRoomModule, roomDom, roomSample } from '#test/web/support/room-dom.
 // The room already exists; hall navigation, sign-in and creation are covered by their own consumer tests.
 for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: public seats and invite, and only the delivered options`, async t => {
   const { display, registrations, control } = roomSample(`lobby-display-${role}`);
-  const dom = roomDom(t, 'http://localhost/arena-next?room=demo&viewer=private-stream#private-fragment'), { Lobby } = await loadRoomModule(t, 'phases/lobby.tsx');
+  const dom = roomDom(t, 'http://localhost/arena?room=demo&viewer=private-stream#private-fragment'), { Lobby } = await loadRoomModule(t, 'phases/lobby.tsx');
   const sent = [];
   const model = { standings: [], scores: [], history: [], resultConflicts: [], referees: [], symbiosis: null, ...display };
   dom.mount(Lobby, { display: model, registrations, control, busy: false, submit: async command => { sent.push(command); } });
@@ -25,7 +25,7 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   assert.ok(invitation);
   const url = new URL(invitation.querySelector('input[aria-label="同站邀请链接"]').value);
   assert.equal(url.origin, dom.window.location.origin);
-  assert.equal(url.pathname, '/arena-next');
+  assert.equal(url.pathname, '/arena');
   assert.equal(url.hash, '', 'a shareable invite never copies the current session fragment');
   assert.deepEqual([...url.searchParams], [['room', display.lobby.joinCode ?? display.roomId]], 'an invite shares only the room reference');
   const gate = section('阶段推进');

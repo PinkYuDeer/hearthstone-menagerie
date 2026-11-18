@@ -27,8 +27,8 @@ function Choice({ animalKey, label, status, selected = false, banned = false, mo
   const stage = mode === 'stage';
   const canAct = Boolean(onSelect || (stage && onBan));
   function mouseInput(e: MouseEvent) {
-    const kind = ('pointerType' in e && e.pointerType) || pointer.current;
-    if (kind) return kind === 'mouse';
+    const pointerType = ('pointerType' in e && e.pointerType) || pointer.current;
+    if (pointerType) return pointerType === 'mouse';
     return !window.matchMedia('(hover: none), (pointer: coarse)').matches;
   }
   function activate(e: JSX.TargetedMouseEvent<HTMLButtonElement>) {

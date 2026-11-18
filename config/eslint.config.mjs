@@ -79,7 +79,6 @@ export default [
   { files: ['src/main/server/**/*.mjs', 'scripts/**/*.mjs', 'config/**/*.mjs'], languageOptions: { globals: Object.fromEntries(Object.getOwnPropertyNames(globalThis).map(name => [name, 'readonly'])) }, rules: { 'no-undef': 'error' } },
   { files: nodeFiles, languageOptions: { globals: Object.fromEntries(Object.getOwnPropertyNames(globalThis).map(name => [name, 'readonly'])) }, rules },
   { files: ['scripts/dev/native-effects/bake-locked-hand.mjs'], languageOptions: { globals: { ...browserGlobals, NativeKeywordRenderer: 'readonly' } } },
-  { files: ['src/main/web/js/tournament/**/*.js'], languageOptions: { globals: browserGlobals }, rules },
   {
     files: ['src/main/server/engine/rules/**/*.{mjs,ts,mts}'],
     plugins: { declarations: { rules: { safety: declarationSafety } } },

@@ -92,14 +92,15 @@ export function generatedInteractionEntries(animal, { animals = [], constraints 
   return entries;
 }
 
-/** Only these plain policy values and four display flags cross the public
- * boundary; hooks, grant implementations and private parameters never do. */
+/** Only these plain policy values and five display flags cross the public
+ * boundary; hooks, grant implementations and private parameters never do.
+ * `reflector` marks an animal that reflects other skills, so pages can link the reflection table. */
 export function publicInteractionDescription(animal, options = {}) {
   const policies = Object.fromEntries(policyKeys.map(key => [key, animal.interactions[key]]));
   return {
     interactions: [...generatedInteractionEntries(animal, options).map(entry => entry.text), ...(animal.catalog.interactions ?? [])],
     interactionPolicies: policies,
     interactionTags: { immunity: policies.immunity !== 'none', reflection: policies.reflection !== 'none',
-      copy: policies.copy === 'allowed', armor: policies.armor !== 'none' },
+      copy: policies.copy === 'allowed', armor: policies.armor !== 'none', reflector: animal.intercept?.slot === 'reflection' },
   };
 }

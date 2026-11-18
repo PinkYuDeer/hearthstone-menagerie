@@ -6,11 +6,10 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertReleaseId, readReleasePointer, readReleaseManifest } from "./state.mjs";
 import { readTree, buildRelease, writeReleaseTree, verifyVersionDirectory } from "./build.mjs";
-import { bundleTournamentModules } from "./bundle.mjs";
 import { buildRoomWeb } from './room-web.mjs';
 
 export const DEFAULT_REPO = layout.repositoryRoot;
-export const DEFAULT_ENTRIES = ['index.html', 'tournament.html', 'profile.html'];
+export const DEFAULT_ENTRIES = ['index.html', 'room-next/index.html', 'profile.html'];
 
 export function smoke(repo) {
   const result = process.platform === 'win32'
@@ -91,8 +90,7 @@ export async function publishRelease(rawOptions = {}) {
     const page = await buildRoomWeb({ root: options.repo, webRoot: options.sourceRoot });
     for (const [name, bytes] of page.files) source.set('room-next/' + name, bytes);
   }
-  const bundled = await bundleTournamentModules(source);
-  const built = buildRelease(bundled, { id, commit: options.commit ?? gitCommit(options.repo), entries: options.entries });
+  const built = buildRelease(source, { id, commit: options.commit ?? gitCommit(options.repo), entries: options.entries });
   if (options.dryRun) return { dryRun: true, ...built.manifest };
   return withReleaseLock(options.releaseRoot, async () => {
     const staging = path.join(options.releaseRoot, 'staging', id), destination = path.join(options.releaseRoot, 'versions', id);
