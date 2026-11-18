@@ -1,0 +1,98 @@
+{
+  "display": {
+    "stage": "playing",
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": "goshawk",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "resultConflicts": [],
+    "standings": [
+      {
+        "id": "A",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "rank": 1,
+        "total": 0
+      }
+    ],
+    "playing": {
+      "clock": {
+        "gameRound": 4,
+        "phase": "recruit"
+      },
+      "symbiosisStatus": null,
+      "stage": {
+        "kind": "in_game",
+        "gameRound": 4
+      },
+      "observedAt": null,
+      "observedRound": null,
+      "seats": [
+        {
+          "playerId": "A",
+          "skill": "未发动",
+          "coinCap": null,
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": null,
+          "armor": null,
+          "tavernTier": null,
+          "place": null,
+          "board": null
+        },
+        {
+          "playerId": "B",
+          "skill": "无需发动",
+          "coinCap": null,
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": true,
+          "hero": null,
+          "health": null,
+          "armor": null,
+          "tavernTier": null,
+          "place": null,
+          "board": null
+        }
+      ],
+      "choices": [],
+      "party": null,
+      "battles": [],
+      "notices": []
+    }
+  },
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

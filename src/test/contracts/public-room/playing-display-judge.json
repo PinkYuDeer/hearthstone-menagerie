@@ -1,0 +1,147 @@
+{
+  "display": {
+    "stage": "playing",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": "goshawk",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "resultConflicts": [
+      {
+        "code": "winner_eliminated",
+        "playerId": "A",
+        "rank": 1,
+        "gameRound": 4
+      }
+    ],
+    "standings": [
+      {
+        "id": "A",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "rank": 1,
+        "total": 0
+      }
+    ],
+    "playing": {
+      "clock": {
+        "gameRound": 4,
+        "phase": "recruit"
+      },
+      "symbiosisStatus": null,
+      "stage": {
+        "kind": "in_game",
+        "gameRound": 4
+      },
+      "observedAt": "2026-11-07T12:10:00.000Z",
+      "observedRound": 4,
+      "seats": [
+        {
+          "playerId": "A",
+          "skill": "未发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 1,
+          "board": null
+        },
+        {
+          "playerId": "B",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": true,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 2,
+          "board": {
+            "gameRound": 3,
+            "state": "known",
+            "count": 0
+          }
+        }
+      ],
+      "choices": [
+        {
+          "playerId": "B",
+          "category": "trinket",
+          "status": "offered",
+          "gameRound": 4,
+          "candidates": [
+            "待识别卡牌 T_PRIVATE_TRINKET"
+          ],
+          "selected": []
+        }
+      ],
+      "party": {
+        "observedAt": "2026-11-07T12:10:00.000Z",
+        "members": [
+          {
+            "playerId": "A",
+            "name": "A",
+            "ready": true,
+            "status": "leader",
+            "rating": 3200
+          }
+        ]
+      },
+      "battles": [],
+      "notices": []
+    }
+  },
+  "control": {
+    "next": "settlement",
+    "command": null,
+    "blockers": [
+      "物理名次、实际淘汰回合或终局互相矛盾，请先核对原登记",
+      "请先登记完整名次",
+      "请先完成当前规则推导",
+      "请先登记真实终局回合",
+      "当前结算事实尚未完整，不能进入空结算"
+    ]
+  }
+}

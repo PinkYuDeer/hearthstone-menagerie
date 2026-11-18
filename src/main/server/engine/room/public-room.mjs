@@ -2,14 +2,11 @@
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { ruleFactForms } from '#server/engine/rule-fact-actions.mjs';
 import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
-import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
+import { abilitySource, definitionForRole, grantsAbilities, selectedAbility, pageRole, publicCopiedAnimalKey, knowsParticipantAbility,
+  publicSkillStates, visibleDuckBindings, canReadPlayingNotice } from '#server/engine/room/ability-display.mjs';
 import { immunityGrants } from '#server/engine/rules/interactions/immunity.mjs';
-import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
-import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
-import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
-import { animalForUse, symbiosisWindow, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { declarationAvailable, isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
-import { collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
+import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
+import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { visibleRegistrationRequirement, visibleRegistrationRecord } from '#server/engine/room/registration-visibility.mjs';
 import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
 import { projectAbilityInputs } from '#server/engine/rules/adapters/ability-input-projection.mjs';
@@ -134,19 +131,10 @@ function projectSettlementFacts(room, section, viewer, { revealed = false } = {}
       createdAt, updatedAt, review, visibility: 'confirmed' }];
   });
 }
-const validAnimal = value => { try { animalKeyOf(value); return true; } catch { return false; } };
-const grantsAbilities = (key, options = {}) => validAnimal(key) && isGrantProvider(key, options);
 const requestKind = request => request.kind;
-const definitionForRole = (role, options = {}) => {
-  try { return animalDefinitionFor(role, options); } catch { return null; }
-};
 const declarationDefinition = (room, source, options = {}) => {
   try { return definitionForRole(animalForUse(room, abilitySource(room, source), options), options); } catch { return null; }
 };
-const selectedAbility = (room, source, options = {}) => {
-  try { return resolveSelectedAbility(room, abilitySource(room, source), options); } catch { return null; }
-};
-
 function pageMeta(room, { summary = false } = {}) {
   const settings = room.meta?.settings, { orderBasis, ...pageSettings } = settings ?? {}, testMode = room.meta?.testMode;
   return {
@@ -301,15 +289,6 @@ function selected(value, fields) {
   return Object.fromEntries(fields.filter(key => value[key] !== undefined).map(key => [key, structuredClone(value[key])]));
 }
 
-function publicCopiedAnimalKey(room, request, options = {}) {
-  if (!request || request.actorType === 'god' || request.status !== 'approved'
-    || request.kind !== 'copy') return null;
-  const provider = selectedAbility(room, request, options);
-  if (provider == null || !isGrantProvider(provider, options)) return null;
-  const roleId = request.payload?.copiedAnimalKey;
-  return validAnimal(roleId) && definitionForRole(roleId, options)?.interactions.copy !== 'forbidden' ? roleId : null;
-}
-
 export function ownsSkill(request, viewer) {
   return request != null && request.actorType !== 'god' && !!viewer.playerId && request.playerId === viewer.playerId;
 }
@@ -433,18 +412,6 @@ function projectSkill(room, request, viewer, confirmed, revealed, options = {}) 
   }, request, viewer);
 }
 
-function knowsParticipantAbility(room, participant, viewer, revealed, options) {
-  const god = participant.id === room.roster?.god?.id;
-  const selectedRole = god ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[participant.id];
-  const copy = pageSkills(room, options).find(request => request.status === 'approved'
-    && request.kind === 'copy' && (god
-      ? request.actorType === 'god' && request.ownerId === participant.id
-      : request.actorType !== 'god' && request.playerId === participant.id));
-  return revealed || viewer.isJudge || viewer.playerId === participant.id
-    || !god && (!definitionForRole(selectedRole, options)?.selection && !grantsAbilities(selectedRole, options)
-      || publicCopiedAnimalKey(room, copy, options) != null);
-}
-
 function privatePreparation(preparation, room, viewer, revealed, options) {
   if (!preparation || viewer.isJudge || revealed) return preparation;
   const hidden = new Set([...(room.roster.players ?? []), room.roster?.god].filter(Boolean).filter(person => {
@@ -476,61 +443,6 @@ function privatePreparation(preparation, room, viewer, revealed, options) {
     'settlementPendingCount', 'settlementReady', 'hasPostgame', 'ready'])
     if (Object.hasOwn(preparation, field)) preparation[field] = null;
   return preparation;
-}
-
-function publicSkillStates(room, viewer = {}, revealed = false, options = {}) {
-  const result = {}, instances = deriveGrants(room, options);
-  const stage = ({ pregame: 'pre', playing: 'during', postgame: 'post' })[room.meta?.phase];
-  for (const participant of [...room.roster.players, room.roster?.god].filter(Boolean)) {
-    const god = participant.id === room.roster?.god?.id;
-    const requests = pageSkills(room, options).filter(request => god ? request.actorType === 'god' : request.actorType !== 'god' && request.playerId === participant.id);
-    const selectedRole = god ? room.current.records.draft.godAnimalKey : room.current.records.draft.picks?.[participant.id];
-    const copy = requests.find(request => request.status === 'approved' && request.kind === 'copy');
-    const source = { animalKey: selectedRole, playerId: god ? room.current.god?.boundPlayerId : participant.id,
-      ...(god ? { actorType: 'god', ownerId: participant.id } : {}) };
-    const effective = selectedAbility(room, source, options);
-    const roleId = copy?.payload?.copiedAnimalKey ?? publicCopiedAnimalKey(room, copy, options) ?? effective;
-    const definition = definitionForRole(roleId, options);
-    const hasSelection = !!definitionForRole(selectedRole, options)?.selection;
-    const knowsAbility = knowsParticipantAbility(room, participant, viewer, revealed, options);
-    // A hidden form must not be inferable from its ready/passive/special state.
-    if (hasSelection && !knowsAbility) {
-      result[participant.id] = { status: 'private', label: '技能状态保密' };
-      continue;
-    }
-    if (hasSelection && effective == null) {
-      result[participant.id] = { status: 'pending', label: '等待形态确认' };
-      continue;
-    }
-    const passive = definition ? isPassiveAnimal(definition) : false;
-    let status;
-    if (requests.some(request => request.status === 'pending')) status = 'pending';
-    else if (requests.some(request => request.status === 'approved' && request.kind !== 'copy')
-      || passive && instances.some(instance => instance.animalKey === roleId && instance.owner === participant.id
-        && (god ? instance.origin === 'symbiosis' : instance.origin !== 'symbiosis')
-        && ['active', 'pendingBinding'].includes(instance.state))) status = 'approved';
-    else {
-      const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
-      const canDeclare = !!stage && !passive && definition?.declare?.stages.includes(stage)
-        && declarationAvailable(definition, { origin: god ? 'symbiosis' : 'native',
-          fromRound: god ? symbiosisWindow(room, options.params).from : 1 })
-        && !(god && room.meta?.phase !== 'pregame' && !subjectId);
-      status = canDeclare ? room.meta?.phase === 'playing' ? 'unused' : 'ready' : 'unnecessary';
-    }
-    const awaitingAcknowledgement = room.meta?.phase === 'pregame' && requests.some(request => request.status === 'approved' && collaborationAwaitingAcknowledgement(request, room.current.obligations));
-    if (awaitingAcknowledgement) status = 'pending';
-    let label = awaitingAcknowledgement ? '等待目标确认收到' : { pending: '待裁判确认', approved: '已经发动', ready: '等待发动', unused: '未发动', unnecessary: '无需发动' }[status];
-    if (status === 'approved' && god && !room.current.god?.boundPlayerId) label = '等待共生';
-    else if (passive && knowsAbility && status === 'approved') label = room.meta?.phase === 'pregame' ? '无需发动' : '已生效';
-    if (knowsAbility && definition?.records?.skillState) {
-      const subjectId = god ? room.current.god?.boundPlayerId : participant.id;
-      const state = definition.records.skillState(room, null, { god, subjectId });
-      status = state.status;
-      label = state.label;
-    }
-    result[participant.id] = { status, label, ...(hasSelection && knowsAbility ? { effectiveAnimalKey: roleId } : {}) };
-  }
-  return result;
 }
 
 function damageReportSource(room, report, options = {}) {
@@ -571,36 +483,6 @@ function projectAchievementReports(reports, viewer) {
   // awards are produced separately from these source values and review history.
   return (reports ?? []).filter(report => viewer.isJudge || !!viewer.playerId && report.playerId === viewer.playerId)
     .map(report => ({ ...structuredClone(report), visibility: 'full' }));
-}
-
-function visibleDuckBindings(room, viewer, revealed, options = {}) {
-  const playerIds = new Set(room.roster.players.map(player => player.id));
-  const seen = new Set();
-  const result = [];
-  const addBindings = (sourceRoom, publicRelationships, allowedBindings = null) => {
-    for (const request of pageSkills(sourceRoom, options)) {
-      if (request.status !== 'approved' || request.kind === 'copy' || request.effectStatus === 'ineffective') continue;
-      const sourceId = request.playerId, targetId = request.payload?.targetId;
-      if (!playerIds.has(sourceId) || !playerIds.has(targetId) || sourceId === targetId) continue;
-      if (allowedBindings && !allowedBindings.has(JSON.stringify([sourceId, targetId]))) continue;
-      try {
-        if (definitionForRole(pageRole(sourceRoom, request, options), options)?.finalize?.slot !== 'share') continue;
-        if (request.actorType === 'god' && sourceRoom.current.god?.boundPlayerId !== sourceId) continue;
-        if (sourceRoom.current.duckBindings == null) continue;
-        if (!sourceRoom.current.duckBindings.some(binding => binding.playerIds.includes(sourceId) && binding.playerIds.includes(targetId))) continue;
-      } catch { continue; }
-      if (!viewer.isJudge && !publicRelationships && viewer.playerId !== sourceId && viewer.playerId !== targetId) continue;
-      const key = JSON.stringify([sourceId, targetId].sort());
-      if (seen.has(key)) continue;
-      seen.add(key);
-      result.push({ playerIds: [sourceId, targetId] });
-    }
-  };
-  addBindings(room, revealed);
-  // Duck pairings are a current-round visual effect. Once settlement confirms
-  // the round, nextRound() clears declaration receipts and the old pairing must not
-  // leak into the following ban, pick, or pregame screens.
-  return result;
 }
 
 export function projectIngestCompanion(formal, viewer, options = {}) {
@@ -805,7 +687,7 @@ function projectVisibleRoom(room, viewer = {}, cloneSource = room, options = {})
   result.current.combatReports = (result.current.combatReports ?? []).filter(report => viewer.isJudge || revealed || report.playerId === viewer.playerId).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   result.current.battleReports = (result.current.battleReports ?? []).filter(report => viewer.isJudge || revealed || report.actorType !== 'god' && report.ownerId === viewer.playerId && ownRequestIds.has(report.skillRequestId)).map(report => ({ ...structuredClone(report), visibility: 'full' }));
   if (!viewer.isJudge && !revealed) {
-    result.current.notices = (room.current.notices ?? []).filter(notice => notice.survivingPlayerIds != null ? notice.targetIds?.includes(viewer.playerId) : ownRequestIds.has(notice.requestId)).map(notice => {
+    result.current.notices = (room.current.notices ?? []).filter(notice => canReadPlayingNotice(notice, viewer, ownRequestIds)).map(notice => {
       const safe = structuredClone(notice);
       delete safe.reflectionRequestIds;
       delete safe.reflectionLayers;
@@ -994,19 +876,6 @@ function recordSnapshot(room) {
     return request;
   });
   return result;
-}
-function abilitySource(room, request) {
-  if (request?.id == null) return request;
-  return declarationUses(room).find(use => use.id === request.id)
-    ?? declarationReview(room, request.id)?.abilityRef ?? null;
-}
-function pageRole(room, request, options = {}) {
-  const uses = declarationUses(room).filter(use => use.id === request.id);
-  const resolved = uses.length === 1 ? resolveDeclarationIdentity(room, uses[0], options)
-    : resolveAbilityReferenceIdentity(room, declarationReview(room, request), options);
-  if (uses.length > 1 || resolved.diagnostics.length || !resolved.identity?.animalKey || resolved.identity.relationState)
-    throw new TypeError('Public ability requires an exact historical S or J identity');
-  return resolved.identity.animalKey;
 }
 function pageReview(review) {
   return { ...clone(selected(review, ['id', 'payload', 'status', 'resolvedAt', 'approvedAt', 'judgeNote', 'judgeUpdates',

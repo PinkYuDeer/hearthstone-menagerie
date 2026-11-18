@@ -1,3 +1,4 @@
+import { canReceiveGodSeat } from '#server/engine/room/commands/room-roster.mjs';
 import { observationRegistrations } from './observations.mjs';
 import { battleRegistrations } from './battles.mjs';
 import { reviewRegistrations } from './reviews.mjs';
@@ -16,6 +17,11 @@ import { factRegistrations } from './fact-registrations.mjs';
  * @returns {import('./public-page.js').PublicRoomPage} */
 export function roomPage(room, viewer, offer, options, lookupCommand) {
   const control = pagePhaseControl(room, viewer, options, lookupCommand);
+  if (offer('transfer_god') && room.meta.phase !== 'finished') {
+    const candidates = room.roster.judges.filter(person => person.name !== room.roster.god?.name && canReceiveGodSeat(room, person.name));
+    if (candidates.length) control.actions = candidates.map(({ id, name }) => ({ id: `transfer:${id}`, title: `移交上帝身份给${name}`,
+      confirmation: `将上帝积分席位交给${name}，已得积分保留。确认移交？`, command: { type: 'transfer_god', payload: { judgeName: name } } }));
+  }
   const observations = observationRegistrations(room, viewer, offer, options);
   const registrations = [
     ...selectionRegistrations(room, viewer, offer, options),

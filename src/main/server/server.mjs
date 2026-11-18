@@ -124,6 +124,7 @@ export async function createServer(options = {}) {
     refreshCoinBalanceAfterSpend: (player, room, cost) => refreshCoinBalances?.afterSpend(player, room, cost),
   } : {};
   const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver, observationRepository,
+    pagePresence: (room, viewer) => pagePresence(room, viewer),
     getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
       ?? cardCatalogRegistry.getVerifiedCardCatalog,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
@@ -214,7 +215,7 @@ export async function createServer(options = {}) {
   const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.roomStates(),
     now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   const projectLiveStage = createIngestLiveStageProjector({ now: options.ingestCompanionNow });
-  const { actorForToken, viewerFor, viewRoom, refreshRoomProjection } = createRoomView({ storedRoom,
+  const { actorForToken, viewerFor, viewRoom, refreshRoomProjection, pagePresence } = createRoomView({ storedRoom,
     session: token => engine.session(token), isJudge: (room, actor) => engine.isJudge(room, actor),
     getRoom: (id, token) => engine.getRoom(id, token), getPrivateRoom: id => engine.getPrivateRoom(id),
     companionSelections: id => ingestCompanionPresence.selections(id),

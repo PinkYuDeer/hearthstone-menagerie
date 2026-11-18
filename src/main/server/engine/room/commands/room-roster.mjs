@@ -351,6 +351,7 @@ function withdrawForRefresh(use, request, ctx, playerId) {
   Object.assign(request, { status: 'rejected', resolvedAt: ctx.at, evidenceRequired: false });
   use.withdrawal = { active: true, at: ctx.at, actor: withdrawnBy, reason: 'animal_refresh' };
 }
+export const canReceiveGodSeat = (room, name) => !!room.roster.god && (room.roster.judges ?? []).some(judge => judge.name === name);
 const entrants = ['observer', 'player', 'judge'];
 export const ROOM_ROSTER_COMMANDS = [
   command('join', entrants, join), command('rejoin', entrants, rejoin),
@@ -362,7 +363,7 @@ export const ROOM_ROSTER_COMMANDS = [
   }),
   command('transfer_god', ['judge'], (room, payload) => {
     const name = cleanName(payload.judgeName);
-    if (!room.roster?.god || !(room.roster.judges ?? []).some(judge => judge.name === name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
+    if (!room.roster.god || !canReceiveGodSeat(room, name)) fail('只能把上帝积分席位交给已进入本房间的裁判', 409);
     room.roster.god.name = name;
   }),
   command('rename_room', ['judge'], (room, payload) => { room.meta.title = cleanTitle(payload.title); }),

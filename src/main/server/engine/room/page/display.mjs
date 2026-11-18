@@ -1,5 +1,7 @@
 /** Read-only page view: project named public leaves, never clone a room, receipt or trace. */
 import { gameNameEvidence } from '#server/tournament/room-game-names.mjs';
+import { playingDisplay } from './playing-display.mjs';
+import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
 
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
@@ -12,6 +14,16 @@ const afterDraft = new Set(['pregame', 'playing', 'postgame', 'settlement']);
 const publicPlacements = new Set(['playing', 'postgame', 'settlement']);
 const text = value => typeof value === 'string' ? value : null;
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function standings(room) {
+  const stats = standingStats(room);
+  const ids = Object.keys(stats).sort((a, b) => compareStanding(stats[b], stats[a]));
+  let rank = 0;
+  return ids.map((id, i) => {
+    if (!i || compareStanding(stats[id], stats[ids[i - 1]])) rank = i + 1;
+    return { id, rank, total: stats[id].total };
+  });
+}
 
 function publicName(room, player) {
   const choice = player.gameNameDisplay;
@@ -68,9 +80,9 @@ function resultConflicts(rows = []) {
 
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
- * @param {object} [_options]
+ * @param {object} [options]
  * @returns {PageDisplay} */
-export function pageDisplay(room, viewer, _options = {}) {
+export function pageDisplay(room, viewer, options = {}) {
   const { meta, roster, current } = room;
   const stage = meta.phase;
   const judge = viewer.role === 'judge';
@@ -111,6 +123,8 @@ export function pageDisplay(room, viewer, _options = {}) {
     plannedGames: meta.plannedGames ?? null,
     revision: meta.revision ?? 0,
     viewingAs,
+    standings: standings(room),
+    ...(stage === 'playing' && { playing: playingDisplay(room, viewer, options) }),
     resultConflicts: judge ? resultConflicts(current.ruleProjection?.lifecycle?.physicalConflicts) : [],
     participants,
     referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '' })),

@@ -19,7 +19,7 @@ export function publicCatalog({ animals = loadAllAnimals(), constraints, params 
   const recent = new Set(releases.slice(-3));
   const display = interactionDisplayCatalog(ordered, { constraints, params });
   const roles = ordered.map(animal => {
-    const role = { ...publicFields(animal.catalog, catalogFields),
+    const role = { ...publicFields(animal.catalog, catalogFields), key: animal.key,
       ...publicInteractionDescription(animal, { animals: ordered, constraints, params }),
       interactionDisplay: display.descriptions.get(animal.catalog.id) };
     if (!recent.has(role.changedVersion)) role.status = '';

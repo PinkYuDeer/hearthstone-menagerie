@@ -106,6 +106,7 @@ src/main/web/room/
 
 - [ ] **任务 3. 逐个阶段写新页面**（每个阶段一个提交，按下面的顺序）
   - 范围：`src/main/web/room/`、`src/test/web/`。
+  - 补充范围：对局中可见的采集状态和同分排序由服务端共用投影提供；图鉴产物带原有的稳定键，卡片不用另建动物对照表。
   - 顺序：playing（对局中登记，最复杂，先做）→ postgame → settlement → pregame → draft → lobby、draw、finished。
   - 每个阶段的做法：
     1. 这个阶段的登记按任务 1 的清单画，一种登记一个 `registrations/<种类>.tsx`；

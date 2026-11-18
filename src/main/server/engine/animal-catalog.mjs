@@ -15,8 +15,7 @@ export const catalogAnimalKey = id => Number.isSafeInteger(id) ? animalsById.get
 export const catalogAnimalId = key => animalsByKey.get(key)?.catalog.id ?? null;
 export const catalogAnimalName = id => Number.isSafeInteger(id) ? animalsById.get(id)?.catalog.name ?? null : null;
 
-/** The server and fixtures share the generator's public-data boundary. Keys are
- * added once here for the server DTO; browser generation retains its own shape. */
+/** The room and encyclopedia use the same published identities. */
 export function createAnimalCatalogSeed({ animals = catalogAnimals } = {}) {
   const data = publicCatalog({ animals });
   const definitions = new Map(animals.map(animal => [animal.catalog.id, animal]));
@@ -24,15 +23,15 @@ export function createAnimalCatalogSeed({ animals = catalogAnimals } = {}) {
       || data.roles.length !== animals.length || new Set(data.roles.map(role => role.id)).size !== data.roles.length) {
     throw new Error('动物目录须与当前规则版本及角色清单保持一致');
   }
-  const roles = data.roles.map(role => {
+  const roles = data.roles;
+  for (const role of roles) {
     const definition = definitions.get(role.id);
-    if (!Number.isSafeInteger(role.id) || role.id < 1 || definition?.catalog.name !== role.name
+    if (!Number.isSafeInteger(role.id) || role.id < 1 || definition?.catalog.name !== role.name || definition.key !== role.key
         || !['title', 'skill', 'effect', 'brief', 'when', 'rules'].every(key => typeof role[key] === 'string' && role[key].trim())
         || !Array.isArray(role.interactions) || !role.interactions.every(value => typeof value === 'string')) {
       throw new Error(`动物目录资料不完整：${role.id}`);
     }
-    return { ...role, key: definition.key };
-  });
+  }
   if (Object.keys(data.globals).some(key => !/^ZOO_[A-Z_]+$/.test(key))) throw new Error('动物目录包含不支持的全局字段');
   return { roles, globals: data.globals,
     sourceHash: createHash('sha256').update(canonicalText({ ...data, roles })).digest('hex') };

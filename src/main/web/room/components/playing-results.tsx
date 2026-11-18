@@ -1,0 +1,66 @@
+import type { PageDisplay, PageScore, ResultConflict } from '../types';
+
+type NameFor = (id: string) => string;
+const score = (value: number | null) => value === null ? '—' : String(value);
+
+function conflictMessage(row: ResultConflict, name: NameFor) {
+  switch (row.code) {
+    case 'winner_eliminated':
+      return `${name(row.playerId)}登记为冠军，同时登记在第 ${row.gameRound} 回合淘汰。`;
+    case 'elimination_after_terminal':
+      return `${name(row.playerId)}登记在第 ${row.gameRound} 回合淘汰，晚于第 ${row.terminalRound} 回合终局。`;
+    case 'elimination_order_disagrees': {
+      const measurement = (part: typeof row.earlier) => {
+        const rank = part.rank === null ? '名次未定' : `第 ${part.rank} 名`;
+        return `${name(part.playerId)}（${rank}，第 ${part.gameRound} 回合淘汰）`;
+      };
+      return `${measurement(row.earlier)}比${measurement(row.later)}更早淘汰，名次与淘汰顺序矛盾。`;
+    }
+  }
+}
+
+export function ResultWarning({ conflicts, name }: { conflicts: ResultConflict[]; name: NameFor }) {
+  if (!conflicts.length) return null;
+  return <aside class="playing-warning" role="alert" aria-label="名次登记矛盾">
+    <h3>名次或淘汰回合有矛盾</h3>
+    <ul>{conflicts.map(row => <li key={JSON.stringify(row)}>{conflictMessage(row, name)}</li>)}</ul>
+    <a href="#playing-work">前往登记清单，更正原登记</a>
+  </aside>;
+}
+
+function ScoreSheet({ rows, name, label }: { rows: PageScore[]; name: NameFor; label: string }) {
+  return <div class="playing-table-wrap" tabIndex={0} role="region" aria-label={label}>
+    <table class="playing-table">
+      <caption>{label}</caption>
+      <thead><tr>{['选手 / 明细', '名次', '基础', '技能', '修正', '罚分', '本局'].map(title => <th scope="col" key={title}>{title}</th>)}</tr></thead>
+      <tbody>{rows.map(row => <tr key={row.participantId}>
+        <th scope="row">{row.details.length || row.note ? <details>
+          <summary>{name(row.participantId)}</summary>
+          {row.details.length > 0 && <ul>{row.details.map((item, i) => <li key={i}>{item.label}：{score(item.delta)}</li>)}</ul>}
+          {row.note && <p>{row.note}</p>}
+        </details> : name(row.participantId)}</th>
+        <td>{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
+        <td>{score(row.base)}</td><td>{score(row.skill)}</td><td>{score(row.adjustment)}</td>
+        <td>{score(row.penalty)}</td><td><strong>{score(row.total)}</strong></td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}
+
+export function PlayingScores({ display, name }: { display: PageDisplay; name: NameFor }) {
+  const { scores, history, symbiosis, standings } = display;
+  return <section class="playing-panel" aria-label="赛事积分" id="playing-scores">
+    <h2>赛事积分</h2>
+    <p class="playing-help">累计积分只计已确认的对局。</p>
+    <ol class="playing-totals" aria-label="累计积分">{standings.map(person => <li key={person.id}>
+      <span><small>第 {person.rank} 名</small> {person.id === symbiosis?.id && '上帝 · '}{name(person.id)}</span>
+      <strong>{person.total} 分</strong>
+    </li>)}</ol>
+    {scores.length > 0 && <details class="playing-disclosure">
+      <summary>本局积分预览（未结算）</summary><ScoreSheet rows={scores} name={name} label="按当前登记计算的本局积分" />
+    </details>}
+    {history.map(game => <details key={game.gameNumber} class="playing-disclosure">
+      <summary>第 {game.gameNumber} 局 · 已确认成绩</summary><ScoreSheet rows={game.scores} name={name} label={`第 ${game.gameNumber} 局积分明细`} />
+    </details>)}
+  </section>;
+}

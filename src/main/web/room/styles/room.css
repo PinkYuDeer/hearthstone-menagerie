@@ -48,3 +48,16 @@
   outline: 3px solid Highlight;
   outline-offset: 2px;
 }
+
+.room-animal-card summary {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  cursor: pointer;
+}
+.room-animal-card img {
+  width: 3.75rem;
+  height: 3.75rem;
+  object-fit: cover;
+  border-radius: .45rem;
+}

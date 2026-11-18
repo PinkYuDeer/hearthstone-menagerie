@@ -3,7 +3,10 @@ import type { DataObject, Schema, RegistrationKind } from '../../rules/declarati
 
 export interface PageViewer { role: 'judge' | 'player' | 'observer'; id: string; playerId?: string; name?: string }
 export interface PageCommand { type: string; payload: DataObject }
-export interface PhaseControl { next: DecisionPhase | null; command: PageCommand | null; blockers: string[] }
+export interface PhaseControl {
+  next: DecisionPhase | null; command: PageCommand | null; blockers: string[];
+  actions?: { id: string; title: string; confirmation: string; command: PageCommand }[];
+}
 export interface PageScore {
   participantId: string; placement: number | null; base: number | null; skill: number | null; adjustment: number | null;
   penalty: number | null; total: number | null;
@@ -13,7 +16,23 @@ interface PlacementMeasurement { playerId: string; rank: number | null; gameRoun
 export type ResultConflict = { code: 'winner_eliminated'; playerId: string; rank: number; gameRound: number }
   | ({ code: 'elimination_after_terminal'; terminalRound: number } & PlacementMeasurement)
   | { code: 'elimination_order_disagrees'; earlier: PlacementMeasurement; later: PlacementMeasurement };
+export interface PlayingDisplay {
+  clock: { gameRound: number; phase: string } | null;
+  stage: { kind: string; gameRound: number | null } | null;
+  observedAt: string | null; observedRound: number | null; symbiosisStatus: string | null;
+  seats: { playerId: string; skill: string | null; effectiveAnimalKey: string | null; partners: string[];
+    coinCap: { gameRound: number | null; amount: number | null; state: string; final: boolean } | null;
+    companionConnected: boolean | null; hero: string | null; health: number | null; armor: number | null;
+    tavernTier: number | null; place: number | null; board: { gameRound: number; count: number | null;
+      state: 'known' | 'unknown' | 'conflict' } | null }[];
+  choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[] }[];
+  party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
+  battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null }[];
+  notices: string[];
+}
 export interface PageDisplay {
+  standings: { id: string; rank: number; total: number }[];
+  playing?: PlayingDisplay;
   resultConflicts: ResultConflict[];
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;

@@ -1,0 +1,126 @@
+.reg-list {
+  --reg-line: color-mix(in srgb, CanvasText 24%, Canvas);
+  --reg-muted: color-mix(in srgb, CanvasText 76%, Canvas);
+  --reg-tint: color-mix(in srgb, Highlight 6%, Canvas);
+  color: CanvasText;
+  min-inline-size: 0;
+}
+.reg-list h3 {
+  margin: 0 0 .6rem;
+  font-size: 1.05rem;
+}
+.reg-list h3 small {
+  color: var(--reg-muted);
+  margin-inline-start: .4rem;
+  font-weight: 400;
+}
+.reg-card {
+  background: Canvas;
+  border: 1px solid var(--reg-line);
+  border-radius: .6rem;
+  margin-block: .4rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 1rem;
+}
+.reg-card[data-status="required"] {
+  border-inline-start: .25rem solid Highlight;
+}
+.reg-card summary {
+  cursor: pointer;
+  padding: .65rem .85rem;
+  border-radius: inherit;
+}
+.reg-card summary:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+.reg-card summary:hover, .reg-card[open] > summary {
+  background: var(--reg-tint);
+}
+.reg-line {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem .65rem;
+  max-inline-size: calc(100% - 1.5rem);
+  vertical-align: top;
+}
+.reg-category, .reg-status {
+  font-size: .82rem;
+  color: var(--reg-muted);
+}
+.reg-status {
+  border: 1px solid var(--reg-line);
+  border-radius: 1rem;
+  padding-inline: .5rem;
+}
+.reg-title {
+  font-size: 1rem;
+}
+.reg-teaser, .reg-blocking, .reg-subject {
+  display: block;
+  margin-block-start: .25rem;
+  color: var(--reg-muted);
+  font-size: .9rem;
+}
+.reg-blocking {
+  font-weight: 600;
+  color: CanvasText;
+}
+.reg-body {
+  border-block-start: 1px solid var(--reg-line);
+  padding: .75rem 1rem;
+}
+.reg-body fieldset {
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.reg-body fieldset fieldset {
+  border-inline-start: 2px solid var(--reg-line);
+  padding-inline-start: .85rem;
+  margin-block-end: .55rem;
+}
+.reg-body label, .reg-body legend {
+  font-weight: 600;
+}
+.reg-body input, .reg-body select, .reg-body button {
+  margin-block: .2rem .6rem;
+}
+.reg-body small {
+  color: var(--reg-muted);
+  display: block;
+}
+.reg-body p, .reg-body dl, .reg-body dd {
+  margin: 0;
+}
+.reg-body p + form, .reg-body p + dl, .reg-values + p {
+  margin-block-start: .5rem;
+}
+.reg-values {
+  display: grid;
+  gap: .4rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+.reg-values dt, .reg-readonly {
+  font-size: .875rem;
+  color: var(--reg-muted);
+}
+.reg-body [role="group"] {
+  border: 1px solid var(--reg-line);
+  border-radius: .4rem;
+  padding: .65rem;
+}
+.reg-body [role="group"] button {
+  margin-inline-end: .5rem;
+}
+@media (max-width: 30rem) {
+  .reg-body, .reg-card summary {
+    padding-inline: .65rem;
+  }
+  .reg-body input:not([type="checkbox"]), .reg-body select {
+    inline-size: 100%;
+  }
+}

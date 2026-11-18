@@ -8,7 +8,7 @@ const original = JSON.parse(await readFile(new URL('./fixtures/original-public-c
 const originalIds = new Set(original.roles.map(role => role.id));
 const originalAnimals = () => loadAllAnimals().filter(animal => originalIds.has(animal.catalog.id));
 
-test('generated catalog preserves every original field except planned interaction text and explicit policy display fields', () => {
+test('generated catalog preserves every original field including photos and rules while publishing stable room keys and interaction policy display', () => {
   const photos = new Map(original.photos.map(photo => [photo.id, photo]));
   const animals = originalAnimals().map(animal => ({ ...animal, catalog: {
     ...animal.catalog, photo: { ...animal.catalog.photo, src: photos.get(animal.catalog.id).src },
@@ -19,6 +19,8 @@ test('generated catalog preserves every original field except planned interactio
     assert.deepEqual(role.interactionPolicies, definition.interactions);
     assert.ok(role.interactions.length >= 6);
     assert.ok(definition.catalog.interactions.every(text => role.interactions.includes(text)));
+    assert.equal(role.key, definition.key);
+    delete role.key;
     delete role.interactionPolicies; delete role.interactionTags; delete role.interactionDisplay;
     role.interactions = original.roles.find(row => row.id === role.id).interactions;
   }
@@ -68,7 +70,7 @@ test('public field allowlists never expose executable definitions, params, recor
   const data = publicCatalog({ animals: [input] });
   assert.equal(Object.hasOwn(data.roles[0], 'hidden'), false);
   assert.equal(Object.hasOwn(data.roles[0], 'photo'), false);
-  assert.equal(Object.hasOwn(data.roles[0], 'key'), false);
+  assert.equal(data.roles[0].key, animal.key);
   assert.equal(Object.hasOwn(data.photos[0], 'token'), false);
   assert.equal(JSON.stringify(data).includes('private'), false);
   data.roles[0].name = 'modified';
