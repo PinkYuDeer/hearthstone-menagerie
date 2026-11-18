@@ -19,28 +19,28 @@ let operation = 0;
 const record = (s, input) => s.act('record_rule_fact', { ...input, operationId: `manual-fact-operation-${++operation}` });
 
 test('R1.5 事实表单作用域：新修订不能使前一局或attempt排队的登记写入当前局', () => {
-  const s = sourceScenario('deer', 'native'), before = structuredClone(s.room);
+  const s = sourceScenario('deer', 'native'), before = structuredClone(s.stored().room);
   for (const expectedScope of [
-    { roomId: s.room.id, roomRound: s.room.roundNumber - 1, attemptId: null },
-    { roomId: s.room.id, roomRound: s.room.roundNumber, attemptId: 'previous-attempt' },
+    { roomId: s.roomId, roomRound: s.stored().game - 1, attemptId: null },
+    { roomId: s.roomId, roomRound: s.stored().game, attemptId: 'previous-attempt' },
   ]) assert.throws(() => record(s, { ...fact(s), expectedScope }), error => error.status === 409);
-  assert.deepEqual(s.room, before);
+  assert.deepEqual(s.stored().room, before);
 });
 
 test('R1.5 通用事实：无专用动物也可登记 → 原生、复制和共生查询共享同一实际对位', () => {
   const s = sourceScenario('deer', 'native');
   record(s, fact(s));
-  const facts = createRoomFacts(s.stored().room), before = structuredClone(s.room);
+  const facts = createRoomFacts(s.stored().room), before = structuredClone(s.stored().room);
   for (const requestId of ['native-use', 'copy-use', 'symbiosis-use']) {
     const shared = facts.restrict(['opponent.actual'], { requestId, subjectId: s.id(0) });
     const row = shared.get('opponent.actual', { playerId: s.id(0), gameRound: 4 });
     assert.equal(row.source, 'human');
     assert.equal(row.value.opponentId, s.id(1));
-    assert.equal(row.refs[0].identity.factId, s.room.current.ruleFacts[0].id);
+    assert.equal(row.refs[0].identity.factId, s.stored().facts.entries[0].id);
     assert.equal(shared.list('opponent.actual', at(4)).value.length, 1);
   }
-  assert.deepEqual(s.room, before);
-  assert.deepEqual(s.room.current.battleReports, []);
+  assert.deepEqual(s.stored().room, before);
+  assert.deepEqual(s.stored().reports('battleClaims'), []);
 });
 
 test('R1.5 开战阵容：只登记数量，是否上场随从由同一基础事实推导', () => {
@@ -59,7 +59,7 @@ test('R1.5 开战阵容：只登记数量，是否上场随从由同一基础事
       assert.equal(observed.state, 'known');
       assert.equal(observed.value.length, 1);
       assert.equal(observed.value[0].present, false);
-      assert.ok(observed.refs.some(ref => ref.identity.factId === s.room.current.ruleFacts[0].id));
+      assert.ok(observed.refs.some(ref => ref.identity.factId === s.stored().facts.entries[0].id));
     }
   }
   assert.throws(() => record(s, { kind: 'minion.play', key, value: { count: 1, cannotPlay: false } }),
@@ -86,14 +86,14 @@ test('R1.5 黑赐：逐回合基础次数推导累计，缺一回合不声称完
 
 test('R1.5 通用事实：重复请求幂等；更正、撤回及过期版本 → 历史保留且当前查询更新', () => {
   const s = sourceScenario('deer', 'native');
-  const payload = { type: 'record_rule_fact', ...fact(s), operationId: 'manual-fact-replay-operation', revision: s.room.revision };
-  s.engine.action(s.room.id, s.judge.token, payload);
-  const revision = s.room.revision;
-  s.engine.action(s.room.id, s.judge.token, payload);
-  assert.equal(s.room.revision, revision);
-  assert.throws(() => s.engine.action(s.room.id, s.judge.token, { ...payload,
+  const payload = { type: 'record_rule_fact', ...fact(s), operationId: 'manual-fact-replay-operation', revision: s.stored().revision };
+  s.engine.action(s.roomId, s.judge.token, payload);
+  const revision = s.stored().revision;
+  s.engine.action(s.roomId, s.judge.token, payload);
+  assert.equal(s.stored().revision, revision);
+  assert.throws(() => s.engine.action(s.roomId, s.judge.token, { ...payload,
     value: { opponentId: s.id(2), ghost: false } }), error => error.status === 409);
-  const row = s.room.current.ruleFacts[0];
+  const row = s.stored().facts.entries[0];
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: row.key,
     value: { opponentId: s.id(2), ghost: true }, note: '更正实际幽灵对位', operationId: 'manual-fact-revise-operation' });
   assert.equal(createRoomFacts(s.stored().room).get('opponent.actual', row.key).value.opponentId, s.id(2));
@@ -101,18 +101,18 @@ test('R1.5 通用事实：重复请求幂等；更正、撤回及过期版本 �
     note: '过期撤回', operationId: 'manual-fact-stale-operation' }), error => error.status === 409);
   s.act('withdraw_rule_fact', { factId: row.id, version: 2, note: '撤回错误观察', operationId: 'manual-fact-withdraw-operation' });
   assert.equal(createRoomFacts(s.stored().room).get('opponent.actual', row.key).state, 'unknown');
-  assert.deepEqual(s.room.current.ruleFacts[0].history.map(item => item.status), ['accepted', 'accepted', 'withdrawn']);
+  assert.deepEqual(s.stored().facts.entries[0].history.map(item => item.status), ['accepted', 'accepted', 'withdrawn']);
 });
 
 test('R1.5 事实坐标：声明requestId、冒充自动来源、其他选手和派生回执 → 拒绝且不改变房间', () => {
-  const s = sourceScenario('deer', 'native'), before = structuredClone(s.room);
+  const s = sourceScenario('deer', 'native'), before = structuredClone(s.stored().room);
   for (const input of [
     { ...fact(s), key: { ...fact(s).key, requestId: 'pretend-use' } },
     { ...fact(s), source: 'ingest_auto' },
     { ...fact(s), value: { opponentId: 'outside-player', ghost: false } },
     { kind: 'execution.confirmed', key: {}, value: { confirmed: true } },
   ]) assert.throws(() => record(s, input), error => error.status === 400);
-  assert.deepEqual(s.room, before);
+  assert.deepEqual(s.stored().room, before);
 });
 
 test('R1.5 回合与淘汰：人工实际时钟与无战斗淘汰 → 可读基础事实，不产生战报或回执', () => {
@@ -132,15 +132,16 @@ test('R1.5 HTTP四视角：仅房间裁判能补录并看到通用私密事实�
   const s = sourceScenario('deer', 'native'), h = await httpFixture(t, s);
   assert.equal((await h.act('record_rule_fact', { ...fact(s), operationId: 'manual-http-denied-operation' }, s.players[0])).status, 403);
   assert.equal((await h.act('record_rule_fact', { ...fact(s), operationId: 'manual-http-accepted-operation' })).status, 200);
+  // The page lists a recorded fact as a judge correction row and offers each manual fact form to the judge only.
+  const facts = page => page.registrations.filter(row => row.id.startsWith('fact:'));
   const judge = await h.view(s.judge);
-  assert.equal(judge.current.ruleFacts.length, 1);
-  assert.ok(judge.ruleFactForms.some(form => form.kind === 'opponent.actual'));
-  assert.equal(judge.current.ruleFactOperations, undefined);
+  assert.equal(facts(judge).filter(row => row.id.endsWith(':edit')).length, 1);
+  assert.ok(facts(judge).some(row => row.subject.factKind === 'opponent.actual' && row.command.type === 'record_rule_fact'));
+  assert.equal(JSON.stringify(judge).includes('ruleFactOperations'), false);
   for (const actor of [s.players[0], s.players[2], undefined]) {
     const view = await h.view(actor);
-    assert.deepEqual(view.current.ruleFacts, []);
-    assert.deepEqual(view.ruleFactForms, []);
-    assert.equal(view.current.ruleFactOperations, undefined);
+    assert.deepEqual(facts(view), []);
+    assert.equal(JSON.stringify(view).includes('ruleFactOperations'), false);
   }
 });
 
@@ -176,7 +177,7 @@ test('R1.5 更正物理坐标：移动回合后不复活旧击杀，撤回后恢
   const s = sourceScenario('deer', 'native'); s.start();
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 4 });
   record(s, { kind: 'kill', key: { victimId: s.id(7), gameRound: 4 }, value: { killerId: s.id(1), lethal: true } });
-  const row = s.room.current.ruleFacts[0];
+  const row = s.stored().facts.entries[0];
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: { victimId: s.id(7), gameRound: 5 },
     value: row.value, note: '实际死亡发生在下一回合', operationId: 'manual-move-kill-coordinates' });
   const facts = createRoomFacts(s.stored().room);
@@ -217,13 +218,13 @@ test('R1.5 击杀基础事实：真实致死同时提供淘汰回合，更正淘
 test('R1.5 同一物理击杀：通用人工更正覆盖旧来源 → 列表仅计一次并保留原始事件', () => {
   const s = sourceScenario('deer', 'native'); s.start();
   s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 4 });
-  const old = structuredClone(s.room.current.combatEvents);
+  const old = structuredClone(s.stored().reports('combatEvents'));
   record(s, { kind: 'kill', key: { victimId: s.id(7), gameRound: 4 }, value: { killerId: s.id(1), lethal: true } });
   const rows = createRoomFacts(s.stored().room).observe('kill', at(4));
   assert.equal(rows.value.length, 1);
   assert.equal(rows.value[0].killerId, s.id(1));
   assert.equal(createRoomFacts(s.stored().room).observe('kill', at(4), { killerId: s.id(1) }).value.length, 1);
-  assert.deepEqual(s.room.current.combatEvents, old);
+  assert.deepEqual(s.stored().reports('combatEvents'), old);
 });
 
 test('R1.5 实际观察：通用存活事实供狗读取 → 正常获得本回合奖励', () => {
@@ -258,11 +259,11 @@ test('R1.5 scope：同局首次伴侣gameUuid关联 → 既有裁判事实继续
     roomRound: stored(privateRoom).game, revision: stored(privateRoom).revision, gameUuid: 'first-link-game',
     attemptId: stored(privateRoom).observations.attempt?.id ?? null, players: stored(privateRoom).players }, sources: [] }));
   assert.equal(s.stored().observations.scope.gameUuid, 'first-link-game');
-  const row = s.room.current.ruleFacts[0];
+  const row = s.stored().facts.entries[0];
   assert.equal(createRoomFacts(s.stored().room).get('opponent.actual', row.key).state, 'known');
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: row.key,
     value: { opponentId: s.id(2), ghost: false }, note: '首次关联后更正', operationId: 'manual-fact-after-first-link' });
-  assert.equal(s.room.current.ruleFacts[0].version, 2);
+  assert.equal(s.stored().facts.entries[0].version, 2);
 });
 
 test('R1.5 覆盖与投影：相邻完整范围可合并，规则派生名次覆盖人工原始名次', () => {
@@ -306,7 +307,7 @@ test('R1.5 战斗结束护甲人工入口：登记终局回合护甲 → 武；�
   assert.ok(missing.needs.some(need => need.query.kind === 'armor.terminal'));
   record(s, { kind: 'armor.terminal', key: { playerId: s.id(0), gameRound: 8 }, value: { armor: 5 } });
   assert.ok(deriveScores(rules, s.stored().room).effects.some(effect => effect.key.includes(':wu:')));
-  const fact = s.room.current.ruleFacts.find(row => row.kind === 'armor.terminal');
+  const fact = s.stored().facts.entries.find(row => row.kind === 'armor.terminal');
   s.act('withdraw_rule_fact', { factId: fact.id, version: fact.version, note: '撤回终局护甲', operationId: 'armor-manual-withdraw' });
   const withdrawn = deriveScores(rules, s.stored().room);
   assert.equal(withdrawn.effects.some(effect => effect.key.includes(':wu:')), false);

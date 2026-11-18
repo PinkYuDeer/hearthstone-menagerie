@@ -13,8 +13,7 @@ import { projectRoomLiveStage } from '#server/ingest/integration/ingest-live-sta
 import { projectRoomMatchmaking } from '#server/ingest/integration/ingest-matchmaking.mjs';
 import { coinCapEvidencePatch, projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { sourceActiveCombatEvents, effectiveCombatEvents, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
-import { settlementReviewCurrentValue } from '#server/ingest/settlement/ingest-settlement-display.mjs';
-import { gameNameEvidence, validateGameNameChoice, projectRoomGameNames } from '#server/tournament/room-game-names.mjs';
+import { gameNameEvidence, validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
@@ -116,8 +115,6 @@ test('game name evidence keeps original whitespace, partial/null absence, strict
   assert.deepEqual(validateGameNameChoice(f.value, stored(f.value).players[0], { mode: 'game', ...names.A }, fail), { mode: 'game', ...names.A });
   assert.throws(() => validateGameNameChoice(f.value, stored(f.value).players[0], { playerId: 'B', mode: 'game', ...names.A }, fail), { status: 403 });
   assert.throws(() => validateGameNameChoice(f.value, stored(f.value).players[0], { mode: 'game', gameName: 'changed', evidenceFactId: 'original-name-proof' }, fail), { status: 409 });
-  assert.deepEqual(projectRoomGameNames(names, { playerId: 'A' }).A, names.A);
-  assert.deepEqual(projectRoomGameNames(names, { playerId: 'B' }).A, { gameName: names.A.gameName });
 });
 
 test('live stage and matchmaking close only from the selected typed context and real evidence, not a prior room scope', () => {
@@ -223,16 +220,4 @@ test('review validates the actual automatic-only pool, preserves callable bounda
   assert.throws(() => cmd.validate(value, { ...payload, evidenceDigest: 'f'.repeat(64) }, ctx), { status: 409 });
   value.observationInputs = { ...f.boundary, selectedSnapshotAdmission: null };
   assert.throws(() => cmd.validate(value, payload, ctx), { status: 409 });
-});
-
-test('settlement current-value projection exposes only finite candidate fields and never substitutes a current declaration', () => {
-  const value = room();
-  stored(value).declarations.uses.push({ id: 'viper-original', payload: { gameRound: 10, targetRank: 2, targetId: 'B' } });
-  stored(value).decisions.declarationReviews.push({ id: 'viper-original', viperTargetProof: {
-    lastRevision: { updateId: 'original-revision', binding: { gameRound: 10, targetRank: 2, targetId: 'C' } } } });
-  assert.deepEqual(settlementReviewCurrentValue(value, { requirement: 'viper_target', requestId: 'viper-original',
-    currentValue: { hitIndex: 0, gameRound: 10, targetRank: 2, targetId: 'B', evidence: 'original' } }),
-  { requestId: 'viper-original', hitIndex: 0, gameRound: 10, targetRank: 2, targetId: 'B' });
-  assert.equal(settlementReviewCurrentValue(value, { requirement: 'viper_target', currentValue: { gameRound: 10, targetRank: 2, targetId: 'B' } }), undefined);
-  assert.equal(settlementReviewCurrentValue(value, { requirement: 'unknown', currentValue: 4 }), undefined);
 });

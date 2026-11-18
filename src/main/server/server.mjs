@@ -216,21 +216,20 @@ export async function createServer(options = {}) {
   const ingestCompanionPresence = createIngestCompanionPresence({ rooms: () => engine.roomStates(),
     now: options.ingestCompanionNow, ttlMs: options.ingestCompanionTtlMs });
   const projectLiveStage = createIngestLiveStageProjector({ now: options.ingestCompanionNow });
-  const { actorForToken, viewerFor, viewRoom, refreshRoomProjection, pagePresence } = createRoomView({ storedRoom,
+  const { actorForToken, viewerFor, pagePresence } = createRoomView({
     session: token => engine.session(token), isJudge: (room, actor) => engine.isJudge(room, actor),
-    getRoom: (id, token) => engine.getRoom(id, token), getPrivateRoom: id => engine.getPrivateRoom(id),
     companionSelections: id => ingestCompanionPresence.selections(id),
     companionConnections: id => ingestCompanionPresence.connections(id),
     companionParty: id => ingestCompanionPresence.party(id),
     companionMatchmaking: id => ingestCompanionPresence.matchmaking(id),
-    projectLiveStage, betaTestRoomsEnabled, refreshCoinsEnabled });
+    projectLiveStage });
   // Every change is pushed immediately; only bursts inside this gap are merged.
   const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 250 : 0);
   const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
   const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
-  const roomStreams = createRoomStreams({ storedRoom, actorForToken, viewerFor, refreshRoomProjection,
+  const roomStreams = createRoomStreams({ storedRoom, actorForToken,
     getRoomPage: (id, token) => engine.getRoomPage(id, token),
-    getRoom: (id, token) => engine.getRoom(id, token), accountLive: request => accountHttp.live(request), bearer,
+    accountLive: request => accountHttp.live(request), bearer,
     onConnected: (id, actor, response) => roomPresence.connected(id, actor, response),
     onDisconnected: (id, actor, response) => roomPresence.disconnected(id, actor, response),
     clearRoomPresence: id => roomPresence.clearRoomPresence(id),
@@ -322,7 +321,7 @@ export async function createServer(options = {}) {
     } });
   const roomHttp = createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid: UUID, transaction,
     hasAccountName: name => accounts.findByName(name), refreshCoins, prepareCardCatalogs, loadRuleEvidence,
-    viewRoom, viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
+    viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
     grantRoomAchievements, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile });
   const staticRoutes = createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
     refreshCoinsEnabled, getPort: () => server.address()?.port ?? options.port ?? 4173,

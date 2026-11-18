@@ -11,7 +11,7 @@ function scenario() {
   const judge = engine.createSession({ role: 'judge', name: 'RollbackJudge#1' });
   const room = engine.createRoom(judge.token, { title: 'Rollback persistence' });
   const player = engine.createSession({ role: 'player', name: 'RollbackPlayer#1' });
-  return { engine, room, judge, players: [player] };
+  return { engine, roomId: room.id, judge, players: [player] };
 }
 
 test('room save failure restores memory and returns the original error', async t => {

@@ -47,17 +47,18 @@ function finishStages(f) {
 
 test('first-game draw commits real random number/animal records once and transitions with at most two derivations', () => {
   const f = setup(), before = f.calls(), randomBefore = f.randomCalls();
-  const drawn = f.act(f.judge, 'begin_ban', { operationId: 'draft-first-operation-0001' });
+  f.act(f.judge, 'begin_ban', { operationId: 'draft-first-operation-0001' });
+  const drawn = stored(f.raw());
   assert.equal(drawn.phase, 'draw'); assert.equal(f.calls() - before, 2);
   assert.equal(new Set(drawn.players.map(player => player.number)).size, 8);
-  const keys = Object.values(drawn.current.picks).map(role => animalKeyOf(role));
+  const keys = Object.values(drawn.draft.picks).map(role => animalKeyOf(role));
   assert.equal(new Set(keys).size, 8); assert.equal(keys.includes('lion'), false); assert.equal(keys.includes('monkey'), false);
-  assert.deepEqual(drawn.current.pickOrder, []); assert.deepEqual(drawn.current.banOrder, []);
-  assert.deepEqual(drawn.current.lockedPickIds, []); assert.equal(drawn.current.draftTurnId, null);
+  assert.deepEqual(drawn.live.pickOrder, []); assert.deepEqual(drawn.live.banOrder, []);
+  assert.deepEqual(drawn.live.lockedPickIds, []); assert.equal(drawn.live.draftTurnId, null);
   const randomAfter = f.randomCalls(); assert.ok(randomAfter > randomBefore);
   f.act(f.judge, 'begin_ban', { operationId: 'draft-first-operation-0001' });
   assert.equal(f.randomCalls(), randomAfter, 'exact replay never reshuffles');
-  const pre = f.act(f.judge, 'advance'); assert.equal(pre.phase, 'pregame');
+  f.act(f.judge, 'advance'); assert.equal(stored(f.raw()).phase, 'pregame');
   const unused = available(f)[0], rawBeforeChoice = f.raw(), counts = f.calls();
   f.act(f.judge, 'choose_god_role', { animalKey: unused });
   const after = f.raw(); assert.equal(stored(after).draft.godAnimalKey, unused);
@@ -84,7 +85,8 @@ test('first draw readiness enforces shared reveal deadline, real owner confirmat
     f.act(session, 'confirm_draw_animal', { expectedAnimalKey: stored(f.raw()).draft.picks[player.id] });
   }
   assert.throws(() => f.act(f.judge, 'draw'), { status: 409 });
-  assert.equal(f.act(f.judge, 'advance').phase, 'pregame');
+  f.act(f.judge, 'advance');
+  assert.equal(stored(f.raw()).phase, 'pregame');
 });
 
 test('latest sequential order derives from frozen score records; only current turn can confirm one/two/three bans', () => {
@@ -121,7 +123,8 @@ test('crowd picks preserve staged locks, priority takeover clears stale ready, e
   const waiting = stored(f.raw()).live.pickOrder.slice(3), before = f.engine.serialize();
   assert.throws(() => f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting.slice(1) }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
-  assert.equal(f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting }).phase, 'pregame');
+  f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting });
+  assert.equal(stored(f.raw()).phase, 'pregame');
   assert.deepEqual(stored(f.raw()).decisions.pickReadinessOverride.playerIds, waiting);
 });
 
@@ -132,7 +135,8 @@ test('locked eight-player roster survives a released seat through judge advance 
   f.act(session, 'leave');
   const raw = f.raw(), archived = structuredClone(stored(raw).games), waiting = stored(raw).players.filter(player => !stored(raw).live.lockedPickIds.includes(player.id)).map(player => player.id);
   assert.equal(stored(raw).players.length, 8); assert.equal(stored(raw).players.find(player => player.id === leaver).seat, null);
-  assert.equal(f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting }).phase, 'pregame');
+  f.act(f.judge, 'advance', { skipPickReadyPlayerIds: waiting });
+  assert.equal(stored(f.raw()).phase, 'pregame');
   const chosen = available(f)[0];
   f.act(f.judge, 'choose_god_role', { animalKey: chosen });
   assert.equal(stored(f.raw()).draft.godAnimalKey, chosen);
@@ -148,6 +152,6 @@ test('God choice is an authenticated input only; ordinary animals cannot duplica
   assert.throws(() => f.act(f.judge, 'choose_god_role', { animalKey: -1 }), { status: 400 });
   assert.deepEqual(f.engine.serialize(), state);
   const calls = f.calls(), saved = f.engine.serialize();
-  f.engine.getRoom(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.serialize();
+  f.engine.getRoomPage(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.serialize();
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), saved);
 });

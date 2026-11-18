@@ -49,7 +49,7 @@ describeAnimal(weasel, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { targetId: 'B' }, { id: 'private-steal' }),
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }],
   withdrawal: [{ recordId: 'steal', expected: { state: 'ready', results: { A: { skillScore: 0 }, B: { skillScore: 0 } } } }],
 });
 

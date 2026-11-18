@@ -68,9 +68,12 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
   assert.equal(createRoomFacts(after).get('armor.initial', { playerId: 'A' }).value, 8);
   assert.equal(automaticCoinCapReports(after)[0].coinCap, 25); assert.equal(automaticCoinCapReports(after)[0].playerId, 'A');
   assert.equal(createRoomFacts(after).get('game.clock').value.gameRound, 4);
-  const publicRoom = f.engine.getRoom('room', 'player-B');
-  assert.equal(JSON.stringify(publicRoom).includes(snapshot.digest), false);
-  assert.equal(JSON.stringify(publicRoom).includes('coinCap":25'), false);
+  // A's private coin cap reaches the judge's page but not another player's; no page names the sealed snapshot.
+  const pageFor = token => f.engine.getRoomPage('room', token);
+  const capOfA = page => page.display.playing?.seats.find(row => row.playerId === 'A')?.coinCap?.amount ?? null;
+  assert.equal(capOfA(pageFor('judge')), 25);
+  assert.equal(capOfA(pageFor('player-B')), null);
+  for (const token of ['judge', 'player-B']) assert.equal(JSON.stringify(pageFor(token)).includes(snapshot.digest), false, token);
 });
 
 test('reconcileRules exact replay and older source watermark: zero derivations and no revision/history change; repeated reads are pure', () => {
@@ -78,7 +81,12 @@ test('reconcileRules exact replay and older source watermark: zero derivations a
   f.engine.reconcileRules('room', first); const calls = f.calls(), before = f.engine.serialize();
   assert.equal(f.engine.reconcileRules('room', first).changed, false);
   assert.equal(f.engine.reconcileRules('room', seal(f.input, [recruit(3)])).changed, false);
-  for (let index = 0; index < 3; index++) { f.engine.getRoom('room', 'judge'); f.engine.getRoom('room', 'player-A'); f.raw(); f.engine.serialize(); }
+  for (let index = 0; index < 3; index++) {
+    f.engine.getRoomPage('room', 'judge');
+    f.engine.getRoomPage('room', 'player-A');
+    f.raw();
+    f.engine.serialize();
+  }
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
 });
 
@@ -87,7 +95,7 @@ test('reconcileRules trusted clock: rabbit declaration3/effect4 → active then 
   f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(window(f).state, 'active'); assert.equal(window(f).gameRound, 3);
   const before = f.engine.serialize(), calls = f.calls();
-  f.engine.getRoom('room', 'judge'); f.engine.getRoom('room', 'player-B');
+  f.engine.getRoomPage('room', 'judge'); f.engine.getRoomPage('room', 'player-B');
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
   events.push(recruit(4)); f.engine.reconcileRules('room', seal(f.input, events));
   assert.equal(f.calls() - calls, 1); assert.equal(window(f).state, 'active'); assert.equal(window(f).gameRound, 4);

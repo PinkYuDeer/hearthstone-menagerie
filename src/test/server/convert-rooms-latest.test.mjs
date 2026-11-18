@@ -58,14 +58,14 @@ async function database(t) {
     CREATE TABLE discussion_topics (id TEXT PRIMARY KEY, animal_id INTEGER, title TEXT);`);
   seedObservationSources(createObservationRepository({ db }), [...observationDocuments(waiting.engine), ...observationDocuments(playing.engine)]);
   const insert = db.prepare('INSERT INTO rooms VALUES (?, ?)');
-  insert.run(playing.room.id, JSON.stringify(persistentRoom(playing.stored().room)));
+  insert.run(playing.roomId, JSON.stringify(persistentRoom(playing.stored().room)));
   const disbanded = persistentRoom(waiting.stored().room);
   disbanded.meta.phase = 'disbanded'; disbanded.current.rankings = []; disbanded.totals = {};
   db.prepare('INSERT INTO account_match_history VALUES (?, ?)').run('old-room', JSON.stringify({ ...disbanded, id: 'old-room' }));
   db.prepare('INSERT INTO accounts VALUES (?, ?)').run('a1', 'Player#1');
   db.prepare('INSERT INTO discussion_topics VALUES (?, ?, ?)').run('t1', 12, '臭鼬');
   db.close();
-  return { path, playing: playing.room.id,
+  return { path, playing: playing.roomId,
     backupRoot: join(directory, 'backups'), reportRoot: join(directory, 'reports') };
 }
 const read = path => {

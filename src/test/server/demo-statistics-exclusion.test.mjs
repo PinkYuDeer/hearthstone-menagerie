@@ -50,6 +50,6 @@ test('演示局不进入账号统计、动物统计和上帝服务：演示引�
   const response = await fetch(`http://127.0.0.1:${server.address().port}/api/demo/rooms`, { method: 'POST' });
   assert.equal(response.status, 201);
   const created = await response.json();
-  assert.ok(created.room?.id);
+  assert.ok(created.room?.display?.roomId);
   assert.deepEqual([...server.tournamentEngine.roomIds()], [], 'the demo room lives only in its isolated engine');
 });

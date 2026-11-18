@@ -90,8 +90,7 @@ const suite = describeAnimal(owl, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'B' },
     baseline: () => base().pick('A', 'owl').request('A', { gameRound: boundary }, { id: 'private-dream', stage: 'pre' }),
-    assert: projection => assert.equal(projection.current.skills.length, 1),
-    forbiddenPaths: ['current.skills.*.payload.gameRound'] }],
+    forbiddenPaths: ['registrations.*.values.payload.gameRound'] }],
   withdrawal: [{ recordId: 'dream', expected: { state: 'ready', results: { A: { skillScore: 0 }, C: { skillScore: 0 } } } },
     { recordId: `battle:${boundary + 1}`, expected: result => {
       assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);

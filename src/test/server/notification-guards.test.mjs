@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceScenario, declare, rank, confirmOpenNotices } from '#test/server/support/room.mjs';
+import { sourceScenario, declare, rank, collaborationOf, collaborationIn } from '#test/server/support/room.mjs';
 import { httpFixture } from '#test/server/support/http.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
@@ -13,8 +13,14 @@ import { stored } from '#test/server/support/room-builder.mjs';
 // not carried over by the new layer (table B “不搬”, deferred to stage 10).
 const fact = (s, kind, key, value, suffix) => s.act('record_rule_fact', {
   kind, key, value, operationId: `notification-guard-${suffix}` });
-const notice = (s, q) => s.room.current.notices.find(row => row.requestId === q.id);
-const skill = (s, q) => s.room.current.skills.find(row => row.id === q.id);
+const notice = (s, q) => s.stored().live.notices.find(row => row.requestId === q.id);
+// The live execution state the rules derived for the declaration, with its delivered collaboration.
+/** The same read on an engine restored from the saved state. */
+const reloaded = (engine, s, q) => {
+  const saved = stored(engine.getPrivateRoom(s.roomId));
+  return { ...saved.execution(q.id), collaboration: collaborationIn(saved, q.id), notices: saved.live.notices, revision: saved.revision };
+};
+const skill = (s, q) => ({ ...s.stored().execution(q.id), collaboration: collaborationOf(s, q.id) });
 const deliver = (s, q) => { try { s.act('notify_skill', { requestId: q.id }); } catch (error) { if (error.status !== 409) throw error; } };
 const notifyAndAck = (s, q, seat) => { deliver(s, q); s.act('acknowledge_skill_collaboration', { requestId: q.id }, s.players[seat]); };
 // A late command may be rejected or idempotent; either way it must not create a
@@ -35,11 +41,11 @@ test('G09 fox public facts: recruit preview notifies no execution; actual pairin
   assert.equal(notice(s, q).awaitingActualOpponent, true);
   assert.equal(skill(s, q).collaboration, undefined);
   const h = await httpFixture(t, s);
-  assert.ok((await h.view(s.judge)).current.notices.some(row => row.requestId === q.id));
-  const own = (await h.view(s.players[0])).current.notices.find(row => row.requestId === q.id);
-  assert.equal(Object.hasOwn(own, 'reflectionLayers'), false);
-  for (const view of [await h.view(s.players[2]), await h.view()])
-    assert.equal(view.current.notices.some(row => row.requestId === q.id), false);
+  // The page shows a live notice as its summary, only to the judge and the declaring player.
+  const shown = view => view.display.playing.notices.includes(notice(s, q).summary);
+  assert.equal(shown(await h.view(s.judge)), true);
+  assert.equal(shown(await h.view(s.players[0])), true);
+  for (const view of [await h.view(s.players[2]), await h.view()]) assert.equal(shown(view), false);
   fact(s, 'opponent.actual', key, { opponentId: s.id(1), ghost: false }, 'actual-opponent');
   assert.equal(notice(s, q).awaitingActualOpponent, undefined);
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
@@ -65,15 +71,14 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
   try { s.act('confirm_skill_notification', { requestId: q.id, allPlayersInformed: true }); }
   catch (error) { assert.equal(error.status, 409); }
   assert.equal(notice(s, q), undefined);
-  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
-  const saved = room.current.skills.find(row => row.id === q.id);
+  const loaded = createTestEngine(s.engine.serialize()), saved = reloaded(loaded, s, q);
   assert.equal(saved.foxWindow?.closed, true);
   assert.deepEqual(saved.collaboration?.acknowledgedPlayerIds, closed.collaboration?.acknowledgedPlayerIds);
   assert.deepEqual(saved.collaboration?.completedPlayerIds, closed.collaboration?.completedPlayerIds);
-  assert.equal(room.current.notices.some(row => row.requestId === q.id), false);
-  try { loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
-    requestId: q.id, revision: room.revision }); } catch (error) { assert.equal(error.status, 409); }
-  assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration?.acknowledgedPlayerIds ?? [],
+  assert.equal(saved.notices.some(row => row.requestId === q.id), false);
+  try { loaded.action(s.roomId, s.players[1].token, { type: 'acknowledge_skill_collaboration',
+    requestId: q.id, revision: saved.revision }); } catch (error) { assert.equal(error.status, 409); }
+  assert.deepEqual(reloaded(loaded, s, q).collaboration?.acknowledgedPlayerIds ?? [],
     closed.collaboration?.acknowledgedPlayerIds ?? []);
   rank(s); s.act('finish_game');
   assert.deepEqual(skill(s, q).collaboration?.acknowledgedPlayerIds, closed.collaboration?.acknowledgedPlayerIds);
@@ -94,18 +99,17 @@ for (const acknowledged of [false, true]) test(`G09 same-turn complete with real
   assert.equal(closed.collaboration?.completedAt, before.collaboration?.completedAt);
   assert.equal(closed.executionConfirmed, before.executionConfirmed);
   expectNoNewReceipt(s, q, 1);
-  const loaded = createTestEngine(s.engine.serialize()), room = loaded.getRoom(s.room.id, s.judge.token);
-  const reloaded = room.current.skills.find(row => row.id === q.id);
-  assert.deepEqual(reloaded.collaboration?.acknowledgements?.map(row => row.playerId),
+  const loaded = createTestEngine(s.engine.serialize()), saved = reloaded(loaded, s, q);
+  assert.deepEqual(saved.collaboration?.acknowledgements?.map(row => row.playerId),
     closed.collaboration?.acknowledgements?.map(row => row.playerId));
-  assert.equal(room.current.notices.some(row => row.requestId === q.id), false);
-  try { loaded.action(room.id, s.players[1].token, { type: 'acknowledge_skill_collaboration',
-    requestId: q.id, revision: room.revision }); } catch (error) { assert.equal(error.status, 409); }
-  assert.deepEqual(room.current.skills.find(row => row.id === q.id).collaboration?.acknowledgedPlayerIds ?? [],
+  assert.equal(saved.notices.some(row => row.requestId === q.id), false);
+  try { loaded.action(s.roomId, s.players[1].token, { type: 'acknowledge_skill_collaboration',
+    requestId: q.id, revision: saved.revision }); } catch (error) { assert.equal(error.status, 409); }
+  assert.deepEqual(reloaded(loaded, s, q).collaboration?.acknowledgedPlayerIds ?? [],
     closed.collaboration?.acknowledgedPlayerIds ?? []);
   const order = [1, 3, 2, 0, 4, 5, 6, 7];
   rank(s, order, Object.fromEntries(order.slice(1).map(seat => [seat, 4]))); s.act('finish_game');
-  assert.ok(['postgame', 'settlement'].includes(s.room.phase));
+  assert.ok(['postgame', 'settlement'].includes(s.stored().phase));
 });
 
 test('G09 authoritative terminal fact closes same-turn notice; correcting its endpoint reopens without losing real receipts', () => {
@@ -115,7 +119,7 @@ test('G09 authoritative terminal fact closes same-turn notice; correcting its en
   fact(s, 'game.terminal', { kind: 'rules' }, { gameRound: 4 }, 'terminal-only-close');
   assert.equal(notice(s, q), undefined);
   assert.equal(skill(s, q).foxWindow?.closed, true);
-  const terminal = s.room.current.ruleFacts.find(row => row.kind === 'game.terminal');
+  const terminal = s.stored().facts.entries.find(row => row.kind === 'game.terminal');
   s.act('withdraw_rule_fact', { factId: terminal.id, version: terminal.version, note: '终局登记错误，当前仍在第四回合',
     operationId: 'notification-guard-terminal-reopen' });
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
@@ -123,7 +127,7 @@ test('G09 authoritative terminal fact closes same-turn notice; correcting its en
   notifyAndAck(s, q, 1);
   const receipts = structuredClone(skill(s, q).collaboration.acknowledgements);
   fact(s, 'game.clock', {}, { gameRound: 4, phase: 'complete' }, 'complete-correction-close');
-  const clock = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
+  const clock = s.stored().facts.entries.find(row => row.kind === 'game.clock');
   s.act('revise_rule_fact', { factId: clock.id, version: clock.version, key: {}, value: { gameRound: 4, phase: 'recruit' },
     note: '更正为实际招募阶段', operationId: 'notification-guard-clock-reopen' });
   assert.ok(notice(s, q));
@@ -154,7 +158,7 @@ test('G10 rabbit manual clock: unknown → active → expired; only window recei
   assert.equal(notice(s, q).receiptWindow.receiptRequired, true);
   notifyAndAck(s, q, 3);
   const acknowledgements = structuredClone(skill(s, q).collaboration.acknowledgements);
-  const clock = s.room.current.ruleFacts.find(row => row.kind === 'game.clock');
+  const clock = s.stored().facts.entries.find(row => row.kind === 'game.clock');
   s.act('revise_rule_fact', { factId: clock.id, version: clock.version, key: {}, value: { gameRound: 5, phase: 'recruit' },
     note: '演示已到第五回合', operationId: 'notification-guard-rabbit-expired' });
   assert.equal(notice(s, q).receiptWindow.state, 'expired');
@@ -165,28 +169,3 @@ test('G10 rabbit manual clock: unknown → active → expired; only window recei
   assert.deepEqual(skill(s, q).collaboration.acknowledgements, acknowledgements);
 });
 
-test('G20/G21 notification HTTP views: private engine segments stay judge-only until settlement reveals them', async t => {
-  const s = sourceScenario('fox', 'native'); s.start();
-  const q = declare(s, { gameRound: 3, effectiveRound: 4 });
-  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'private-actual');
-  const h = await httpFixture(t, s);
-  const privateFields = ['reflectionRequestIds', 'reflectionLayers', 'restrictionReversals', 'executionEffects'];
-  const judged = (await h.view(s.judge)).current.notices.find(row => row.requestId === q.id);
-  assert.ok(judged.effectSegments.length > 0);
-  const own = (await h.view(s.players[0])).current.notices.find(row => row.requestId === q.id);
-  for (const name of privateFields) assert.equal(Object.hasOwn(own, name), false, name);
-  for (const view of [await h.view(s.players[2]), await h.view()])
-    assert.equal(view.current.notices.some(row => row.requestId === q.id), false);
-  notifyAndAck(s, q, 1);
-  rank(s); confirmOpenNotices(s); s.act('finish_game');
-  if (s.room.phase === 'postgame') {
-    const waiting = stored(s.engine.getPrivateRoom(s.room.id)).live.postgamePreparation?.waitingIds ?? [];
-    s.act('prepare_settlement', waiting.length ? { skipPostgamePlayerIds: waiting } : {});
-  }
-  const revealed = await httpFixture(t, s);
-  for (const view of [await revealed.view(s.judge), await revealed.view(s.players[0]), await revealed.view(s.players[2]), await revealed.view()]) {
-    const shown = view.current.notices.find(row => row.requestId === q.id);
-    assert.ok(shown, 'the closed notice becomes visible at settlement');
-    assert.deepEqual(shown.effectSegments, judged.effectSegments);
-  }
-});

@@ -47,7 +47,7 @@ describeAnimal(deer, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { targetId: 'B' }, { id: 'private-link' }),
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }],
   withdrawal: [{ recordId: 'link', expected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
 });
 

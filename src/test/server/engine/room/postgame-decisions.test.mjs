@@ -36,7 +36,7 @@ function pandaRoom(withUse = false) {
 function submitted(f) {
   f.act('submit_settlement_fact', { operationId: 'postgame-supplement-operation-01',
     fact: { type: 'health_loss', subjectId: 'A', targetId: 'B', gameRound: 10, value: 7, note: 'actual observed damage' } }, 'player-A');
-  return f.engine.getRoom('room', 'judge').current.settlementFacts[0];
+  return stored(raw(f)).reports('settlementClaims')[0];
 }
 
 test('early end is a separate exact-candidate human decision with scope and append-only withdrawal history', () => {
@@ -101,7 +101,7 @@ test('settlement supplement retains authentic player submitter, injected identit
   assert.equal(stored(raw(f)).decisions.reportReviews.settlementClaims[0].review.actor.role, 'judge');
   f.act('revise_settlement_fact', { factId: fact.id, version: 2, fact: { ...fact.fact, value: 9 }, operationId: 'postgame-revise-operation-0001' }, 'player-A');
   f.act('withdraw_settlement_fact', { factId: fact.id, version: 3, note: 'withdraw wrong occurrence', operationId: 'postgame-withdraw-operation-01' }, 'player-A');
-  const saved = f.engine.getRoom('room', 'judge').current.settlementFacts[0];
+  const saved = stored(raw(f)).reports('settlementClaims')[0];
   assert.deepEqual(saved.history.map(row => row.version), [1, 2, 3, 4]);
   assert.deepEqual(saved.history.map(row => row.fact.value), [7, 7, 9, 9]); assert.equal(saved.status, 'withdrawn');
 });

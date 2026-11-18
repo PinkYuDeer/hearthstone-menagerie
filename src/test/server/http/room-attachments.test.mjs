@@ -36,7 +36,7 @@ async function fixture(t) {
     storedRoom: id => engine.storedRoom(id), isJudge: (room, actor) => engine.isJudge(room, actor),
     ownedPlayer: (room, actor) => engine.ownedPlayer(room, actor), viewerFor };
   const attachments = await createRoomAttachments(capabilities);
-  const upload = (actor = s.players[0]) => attachments.storeAttachment(s.room.id, actor.token, skill.id,
+  const upload = (actor = s.players[0]) => attachments.storeAttachment(s.roomId, actor.token, skill.id,
     '证据.png', 'image/png', image);
   return { root, s, skill, attachments, capabilities, upload };
 }
@@ -73,11 +73,11 @@ test('附件存储：公开动作产生申请后校验提交者，落盘重载�
   const f = await fixture(t);
   const { s, skill, attachments } = f;
   assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
-  assert.equal(attachments.uploadContext(s.room.id, s.players[0].token, skill.id).uploadedBy.playerId, s.id(0));
-  assert.equal(attachments.uploadContext(s.room.id, s.judge.token, skill.id).uploadedBy.role, 'judge');
-  assert.throws(() => attachments.uploadContext(s.room.id, s.players[2].token, skill.id), { status: 403 });
-  assert.throws(() => attachments.uploadContext(s.room.id, s.players[0].token, 'bad-request'), { status: 400 });
-  assert.throws(() => attachments.uploadContext(s.room.id, s.players[0].token, randomUUID()), { status: 404 });
+  assert.equal(attachments.uploadContext(s.roomId, s.players[0].token, skill.id).uploadedBy.playerId, s.id(0));
+  assert.equal(attachments.uploadContext(s.roomId, s.judge.token, skill.id).uploadedBy.role, 'judge');
+  assert.throws(() => attachments.uploadContext(s.roomId, s.players[2].token, skill.id), { status: 403 });
+  assert.throws(() => attachments.uploadContext(s.roomId, s.players[0].token, 'bad-request'), { status: 400 });
+  assert.throws(() => attachments.uploadContext(s.roomId, s.players[0].token, randomUUID()), { status: 404 });
   const before = s.engine.serialize();
   const uploaded = await f.upload();
   assert.equal(s.stored().receipts.declarationReceipts.some(row => row.id === skill.id), false);
@@ -86,7 +86,7 @@ test('附件存储：公开动作产生申请后校验提交者，落盘重载�
   assert.equal(uploaded.createdAt, undefined);
   assert.deepEqual(await readFile(attachments.attachmentFile(attachments.getAttachment(uploaded.id))), image);
   const loaded = await createRoomAttachments(f.capabilities);
-  const room = s.engine.storedRoom(s.room.id);
+  const room = s.engine.storedRoom(s.roomId);
   assert.deepEqual(loaded.attachmentResolver(room, s.players[0], skill, [uploaded.id]), [uploaded]);
   assert.deepEqual(loaded.attachmentResolver(room, s.judge, skill, [uploaded.id]), [uploaded]);
   assert.throws(() => loaded.attachmentResolver(room, s.players[2], skill, [uploaded.id]), { status: 403 });
@@ -104,12 +104,12 @@ test('附件原子写：metadata替换失败不发布内存记录，并清理新
   const metadata = join(f.root, 'metadata.json');
   const backup = join(f.root, 'metadata-test-backup.json');
   const saved = await readFile(metadata, 'utf8');
-  const beforeFiles = await readdir(join(f.root, f.s.room.id));
+  const beforeFiles = await readdir(join(f.root, f.s.roomId));
   await rename(metadata, backup);
   await mkdir(metadata);
   await assert.rejects(f.upload());
-  assert.deepEqual(await readdir(join(f.root, f.s.room.id)), beforeFiles);
-  assert.deepEqual((await readdir(f.root)).sort(), [f.s.room.id, 'metadata-test-backup.json', 'metadata.json'].sort());
+  assert.deepEqual(await readdir(join(f.root, f.s.roomId)), beforeFiles);
+  assert.deepEqual((await readdir(f.root)).sort(), [f.s.roomId, 'metadata-test-backup.json', 'metadata.json'].sort());
   assert.deepEqual(f.attachments.getAttachment(original.id), JSON.parse(saved).attachments[original.id]);
   await rm(metadata, { recursive: true });
   await rename(backup, metadata);
@@ -129,5 +129,5 @@ test('附件队列：同一申请并发上传在共享队列内重检16张上限
   assert.equal(rejected[0].reason.status, 409);
   const state = JSON.parse(await readFile(join(f.root, 'metadata.json'), 'utf8'));
   assert.equal(Object.keys(state.attachments).length, 16);
-  assert.equal((await readdir(join(f.root, f.s.room.id))).length, 16);
+  assert.equal((await readdir(join(f.root, f.s.roomId))).length, 16);
 });

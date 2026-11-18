@@ -43,14 +43,14 @@ export async function httpFixture(t, scenario, { authenticated = false, options 
     const data = await response.json();
     return { status: response.status, data, cookie: response.headers.getSetCookie().find(value => value.startsWith('zoo_account='))?.split(';')[0] };
   }
-  const id = scenario.room.id;
+  const id = scenario.roomId;
   async function view(actor) {
     const r = await request(`/api/rooms/${id}`, { actor });
     assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.room;
   }
   async function act(type, payload = {}, actor = scenario.judge) {
     const room = await view(actor);
-    return request(`/api/rooms/${id}/actions`, { actor, body: { ...payload, type, revision: room.revision } });
+    return request(`/api/rooms/${id}/actions`, { actor, body: { ...payload, type, revision: room.display.revision } });
   }
   async function register(actor, inviteCode) {
     const bootstrap = inviteCode ?? JSON.parse(await readFile(join(directory, 'developer-invite.json'), 'utf8')).code;

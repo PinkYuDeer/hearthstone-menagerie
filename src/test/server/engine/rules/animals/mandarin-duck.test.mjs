@@ -81,7 +81,7 @@ describeAnimal(mandarinDuck, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().request('A', { targetId: 'B' }, { id: 'private-pair', stage: 'pre' }),
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }],
   withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'grant', expected: result => finals(result, { A: 8, B: 8, C: 6 }) },
     { opponents: [parrot], baseline: copied, recordId: 'pair', expected: result => finals(result, { A: 9, B: 6.5, C: 6.5 }) }],
 });

@@ -375,7 +375,7 @@ export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   return { actions, waiting };
 }
 export function advanceFormalRoom(engine, id, options = {}, runServer) {
-  const actions = [], result = waiting => ({ room: engine.getRoom(id), advanced: actions.length > 0, actions, waiting });
+  const actions = [], result = waiting => ({ advanced: actions.length > 0, actions, waiting });
   let room = engine.storedRoom(id);
   if (!room.meta?.settings?.automaticReferee) return result({ code: 'automatic_referee_disabled', reason: '当前房间未启用自动流程' });
   const accepted = acceptFormalDeclarations(engine, id, options, runServer);

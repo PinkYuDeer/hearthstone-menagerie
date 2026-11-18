@@ -4,7 +4,7 @@ import { contractRoom, publicRoomSample } from '#test/server/support/public-room
 
 test('裁判按本局清单登记、更正和撤回实际回合；本人和旁观者没有裁判表单', () => {
   const s = contractRoom();
-  const roomId = s.room.id;
+  const roomId = s.roomId;
   const forms = token => s.engine.getRoomPage(roomId, token).registrations.filter(row => row.subject.factKind === 'game.clock');
   const clock = () => forms(s.judge.token);
   const send = (entry, fields, operationId) => s.act(entry.command.type, { ...entry.command.payload, ...fields, operationId });

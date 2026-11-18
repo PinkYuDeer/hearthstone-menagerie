@@ -110,11 +110,10 @@ test('canonical operation without a lock never falls back to old payload dice or
   assert.ok(derived.needs.some(need => need.query.kind === 'lock.dice'));
 });
 
-for (const failure of ['random', 'derive', 'render']) test(`failed ${failure} leaves no dice, declaration or replay ledger committed`, () => {
+for (const failure of ['random', 'derive']) test(`failed ${failure} leaves no dice, declaration or replay ledger committed`, () => {
   let armed = false, calls = 0;
   const extra = failure === 'random' ? { randomInt: () => { calls++; return 6; } }
-    : failure === 'derive' ? { derive: (set, input) => { if (armed) throw new Error('synthetic-derive-failure'); return deriveScores(set, input); } }
-      : { publicRoom: room => { if (armed) throw new Error('synthetic-render-failure'); return structuredClone(room); } };
+    : { derive: (set, input) => { if (armed) throw new Error('synthetic-derive-failure'); return deriveScores(set, input); } };
   const f = setup([1, 4], extra), before = f.engine.serialize(); armed = true;
   assert.throws(() => f.act(f.players[0], 'request_skill', { payload: {}, operationId }), failure === 'random' ? /随机|骰子/ : /synthetic-/);
   assert.deepEqual(f.engine.serialize(), before);

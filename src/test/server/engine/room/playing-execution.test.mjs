@@ -136,13 +136,5 @@ test('rabbit window changes only after a real clock-fact command; stale window d
     note: 'actual next recruitment observed', operationId: 'clock-window-operation-0001' });
   const state = f.engine.serialize(), calls = f.calls();
   assert.throws(() => f.act(owned(f, row), 'acknowledge_skill_collaboration', { requestId: f.requestId }), { status: 409 });
-  f.engine.getRoom(f.room.id); f.engine.serialize(); assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), state);
-});
-
-test('failed return rolls back true delivery receipts and actor events as one transaction', () => {
-  let armed = false;
-  const f = setup('cat', { publicRoom: room => { if (armed) throw new Error('synthetic-return-failure'); return structuredClone(room); } });
-  const before = f.engine.serialize(); armed = true;
-  assert.throws(() => f.act(f.judge, 'notify_skill', { requestId: f.requestId }), /synthetic-return-failure/);
-  assert.deepEqual(f.engine.serialize(), before);
+  f.engine.getRoomPage(f.room.id); f.engine.serialize(); assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), state);
 });

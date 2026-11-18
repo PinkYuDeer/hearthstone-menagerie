@@ -32,7 +32,7 @@ for (const kind of ['armor.initial', 'eliminationRound', 'tavern.affordability']
 
 test('R1.5 physical facts share coordinates across uses; moving a correction retires its previous coordinates', () => {
   const s = sourceScenario('deer', 'native');
-  const initialArmorByPlayer = Object.fromEntries(s.room.players.map(({ id }) => [id, 0]));
+  const initialArmorByPlayer = Object.fromEntries(s.stored().players.map(({ id }) => [id, 0]));
   const cases = [
     { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer }, nextKey: {},
       nextValue: { initialArmorByPlayer: { ...initialArmorByPlayer, [s.id(0)]: 3 } } },
@@ -45,7 +45,7 @@ test('R1.5 physical facts share coordinates across uses; moving a correction ret
   for (const [index, item] of cases.entries()) {
     s.act('record_rule_fact', { kind: item.kind, key: item.key, value: item.value,
       operationId: `source-boundary-record-${index}` });
-    const row = s.room.current.ruleFacts.at(-1);
+    const row = s.stored().facts.entries.at(-1);
     const facts = createRoomFacts(s.stored().room), expected = facts.get(item.kind, item.key);
     for (const requestId of ['native-use', 'copied-use', 'symbiosis-use']) {
       const shared = facts.restrict([item.kind], { requestId });

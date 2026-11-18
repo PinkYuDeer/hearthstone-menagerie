@@ -33,7 +33,7 @@ export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION
           const ticked = tickTestBotRoom(engine, engine.storedRoom(id));
           if (!bound && !ticked) { testBotIdle.set(id, key); return NO_MUTATION; }
           testBotIdle.delete(id);
-          return engine.getRoom(id);
+          return engine.storedRoom(id);
         }, updated => { if (updated) publish(updated); }, { trackSessions: true })
           .catch(error => console.error('test bot tick failed', error.message));
       }

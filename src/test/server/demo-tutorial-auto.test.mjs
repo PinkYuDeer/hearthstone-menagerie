@@ -16,9 +16,9 @@ test('automatic demo polls its observer to a finished three-round room', () => {
   const finished = stored(f.raw());
   assert.equal(finished.phase, 'finished');
   assert.equal(finished.games.length, 3);
-  const snapshot = f.read().room;
-  assert.equal(snapshot.demo.mode, 'auto');
-  assert.equal(snapshot.demo.observer?.viewLabel, '辅助裁判');
-  assert.equal(snapshot.demo.observer?.canNext, false);
+  assert.equal(f.read().demo.mode, 'auto');
+  const observer = f.entry.observer.snapshot();
+  assert.equal(observer.viewLabel, '辅助裁判');
+  assert.equal(observer.canNext, false);
   assert.equal(f.entry.graduation, null, 'automatic demonstration never grants a certificate');
 });

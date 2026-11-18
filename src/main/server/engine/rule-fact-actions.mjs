@@ -84,8 +84,3 @@ export function applyRuleFactAction(room, payload, context, fail, { now = () => 
     { id: payload.operationId, actorKey: operation.actorKey, digest: operation.fingerprint, factId: record.id }];
   return { changed: true, factId: record.id };
 }
-
-export function ruleFactForms(viewer) {
-  return viewer.isJudge ? FACT_DEFINITIONS.filter(fact => fact.manual).map(fact => ({ kind: fact.kind,
-    title: fact.manual.title, lifecycle: fact.lifecycle, boundary: fact.boundary, fields: clone(fact.manual.fields) })) : [];
-}

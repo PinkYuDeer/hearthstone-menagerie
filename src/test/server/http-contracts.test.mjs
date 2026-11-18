@@ -10,30 +10,36 @@ test('G19/G20/G21 HTTP four views: hidden targets and private coin caps; changed
   const h = await httpFixture(t, s);
   const judgeView = await h.view(s.judge), ownView = await h.view(s.players[0]);
   const otherView = await h.view(s.players[2]), spectatorView = await h.view();
-  assert.equal(judgeView.current.skills.find(x => x.id === q.id).payload.targetId, s.id(3));
-  assert.equal(ownView.current.skills.find(x => x.id === q.id).payload.targetId, s.id(3));
+  // The declared target appears only in the declaration rows of its owner and the judge.
+  const target = view => JSON.stringify(view.registrations.filter(row => row.subject.useId === q.id)).includes(`"targetId":"${s.id(3)}"`);
+  assert.equal(target(judgeView), true);
+  assert.equal(target(ownView), true);
   for (const view of [otherView, spectatorView]) {
-    assert.equal(view.current.skills.find(x => x.id === q.id)?.payload, undefined);
-    assert.equal(view.current.god.borrowedAnimalKey, undefined);
-    assert.equal(view.judgeSessionToken, undefined);
-    assert.ok(view.players.every(p => !p.sessionToken));
+    assert.equal(target(view), false);
+    assert.equal(view.display.symbiosis?.animalKey ?? null, null);
+    assert.equal(JSON.stringify(view).includes('sessionToken'), false);
   }
-  assert.equal((await h.act('start_game', { skipPregamePlayerIds: s.room.current.preparation.waitingIds })).status, 200);
+  assert.equal((await h.act('start_game', { skipPregamePlayerIds: s.stored().live.preparation.waitingIds })).status, 200);
   for (const [index, seat] of [1, 3, 2, 0, 4, 5, 6, 7].entries()) {
     assert.equal((await h.act('rank', { rank: index + 1, playerId: s.id(seat) })).status, 200);
     if (index) assert.equal((await h.act('set_elimination_round', { playerId: s.id(seat), gameRound: 20 })).status, 200);
   }
   assert.equal((await h.act('finish_game')).status, 200);
   for (const [seat, coinCap] of [[0, 18], [1, 99]]) assert.equal((await h.act('report_achievement', { playerId: s.id(seat), coinCap })).status, 200);
-  assert.equal((await h.view(s.judge)).current.achievementReports.length, 2);
-  assert.deepEqual((await h.view(s.players[0])).current.achievementReports.map(r => r.coinCap), [18]);
-  assert.deepEqual((await h.view(s.players[2])).current.achievementReports, []);
-  assert.deepEqual((await h.view()).current.achievementReports, []);
+  // A coin cap is shown only to its own player and the judge.
+  const caps = view => view.registrations.filter(row => row.id.startsWith('settle:cap:') && !row.id.endsWith(':review'))
+    .flatMap(row => row.values ? [row.values.coinCap] : []);
+  assert.equal(caps(await h.view(s.judge)).length, 2);
+  assert.deepEqual(caps(await h.view(s.players[0])), [18]);
+  assert.deepEqual(caps(await h.view(s.players[2])), []);
+  assert.deepEqual(caps(await h.view()), []);
   assert.equal((await h.act('report_achievement', { coinCap: 19 }, s.players[0])).status, 200);
-  const changed = (await h.view(s.judge)).current.achievementReports.find(r => r.playerId === s.id(0));
-  assert.equal(changed.status, 'pending');
-  assert.equal((await h.act('resolve_achievement_report', { reportId: changed.id, reportRevision: changed.revision - 1, approved: true })).status, 409);
-  assert.equal((await h.act('resolve_achievement_report', { reportId: changed.id, reportRevision: changed.revision, approved: true })).status, 200);
+  const judgePage = await h.view(s.judge), cap = `settle:cap:${judgePage.display.gameNumber}:${s.id(0)}`;
+  assert.equal(judgePage.registrations.find(row => row.id === cap).status, 'waiting');
+  const changed = judgePage.registrations.find(row => row.id === `${cap}:review`).command.payload;
+  const stale = { ...changed, reportRevision: changed.reportRevision - 1, approved: true };
+  assert.equal((await h.act('resolve_achievement_report', stale)).status, 409);
+  assert.equal((await h.act('resolve_achievement_report', { ...changed, approved: true })).status, 200);
 });
 
 test('G22 HTTP helper judge cannot impersonate God owner to declare borrowed ability', async t => {
@@ -49,9 +55,10 @@ test('G19/G16 HTTP confirmed real rooster round grants five-virtues and golden-m
   const s = sourceScenario('rooster', 'native'); s.start();
   // Passive rooster has no skills[] row; the public judge view exposes the
   // synthetic execution root used by the postgame attestation commands.
-  const q = { id: s.room.current.postgamePreparation.combatChecks
+  const q = { id: s.stored().live.postgamePreparation.combatChecks
     .find(check => check.playerId === s.id(0) && check.animalKey === 'rooster').skillRequestId };
-  s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 10, alivePlayerIds: s.room.players.filter(p => p.id !== s.id(7)).map(p => p.id) });
+  const alivePlayerIds = s.stored().players.filter(p => p.id !== s.id(7)).map(p => p.id);
+  s.act('record_combat', { killerId: s.id(0), victimId: s.id(7), gameRound: 10, alivePlayerIds });
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'courage', gameRound: 9, opponentId: s.id(1), selfHealth: 10, opponentHealth: 20, damage: 10 });
   rank(s, [0, 1, 2, 3, 4, 5, 6, 7]); s.act('set_elimination_round', { playerId: s.id(7), gameRound: 10 });
   s.act('finish_game');

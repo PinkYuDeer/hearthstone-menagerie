@@ -61,7 +61,7 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
         assert.equal(plan.payload.type, 'draw');
         const payload = { ...plan.payload, operationId: drawOperationId, revision: stored(room).revision };
         const response = engine.action(id, plan.token, payload), committed = engine.checkpoint(), after = live.counts();
-        assert.equal(response.phase, 'draw');
+        assert.equal(stored(engine.storedRoom(id)).phase, 'draw');
         assert.ok(after.draws > counts.draws, 'the first draw actually consumes random choices');
         assert.deepEqual(engine.action(id, plan.token, payload), response);
         assert.deepEqual(engine.checkpoint(), committed);
@@ -73,8 +73,8 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
 
     const saved = persistentInputs(engine), cold = deterministic(seed);
     const rebuilt = new RoomEngine(JSON.parse(JSON.stringify(saved)), cold.options);
-    const views = current => [current.getPrivateRoom(id), current.getRoom(id, judge.token),
-      current.getRoom(id, players[0].token), current.getRoom(id)];
+    const views = current => [current.getPrivateRoom(id), current.getRoomPage(id, judge.token),
+      current.getRoomPage(id, players[0].token), current.getRoomPage(id)];
     assert.deepEqual(persistentInputs(rebuilt), saved);
     assert.deepEqual(views(rebuilt), views(engine));
     assert.equal(cold.counts().derives, 1, 'one active projection rebuild, no read-induced derivation');

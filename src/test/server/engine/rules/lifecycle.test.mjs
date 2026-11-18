@@ -83,7 +83,7 @@ test('lifecycle G14/G15: real review and current waiver permit settlement and co
   const approved = derive(s), preparation = projectPreparation(raw(s), approved, 'post', { isJudge: true });
   // 新层公开 DTO current.postgamePreparation 由同一 kernel 投影产生；旧 postgame.mjs
   // 只服务旧引擎，阶段08删除，不再作为新层对照。
-  compareProgress(preparation, s.room.current.postgamePreparation);
+  compareProgress(preparation, s.stored().live.postgamePreparation);
   const payload = { skipPostgamePlayerIds: preparation.waitingIds };
   assert.equal(evaluateLifecycleAction(raw(s), approved, 'prepare_settlement', payload).ok, true);
   // Pure shadow transaction output is handed to the next derivation; the real
@@ -196,7 +196,7 @@ test('G14/G24 pending supplemental fact → preparation allowed, archive confirm
   s.act('submit_settlement_fact', { operationId: 'pending-fact-operation-0001',
     fact: { type: 'health_loss', subjectId: s.id(0), targetId: s.id(1), gameRound: 10, value: 3 } }, s.players[0]);
   assert.equal(evaluateLifecycleAction(raw(s), derive(s), 'prepare_settlement',
-    { skipPostgamePlayerIds: s.room.current.postgamePreparation.waitingIds }).ok, true);
+    { skipPostgamePlayerIds: projectPreparation(raw(s), derive(s), 'post', { isJudge: true }).waitingIds }).ok, true);
   s.prepare();
   for (const action of ['confirm_settlement', 'add_overtime']) {
     const gate = evaluateLifecycleAction(raw(s), derive(s), action);

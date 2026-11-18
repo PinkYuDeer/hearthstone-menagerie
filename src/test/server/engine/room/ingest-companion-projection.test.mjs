@@ -46,23 +46,20 @@ test('sealed companion evidence projects roster/battles into the web room withou
   const result = f.engine.reconcileRules('room', snapshot, { roomEvent: roomEvent('projection-event-seal-1') });
   assert.equal(result.changed, true);
   assert.equal(stored(f.raw()).revision, 11);
-  const view = f.engine.getRoom('room', 'judge'), formal = view.formalCompanion;
-  assert.ok(formal.rosterStatus, 'roster status is projected from the sealed snapshot');
-  assert.equal(formal.rosterStatus.gameRound, 8);
-  const byId = new Map(formal.rosterStatus.players.map(row => [row.playerId, row]));
+  // The judge's page shows the sealed roster and battles in its playing display.
+  const playing = f.engine.getRoomPage('room', 'judge').display.playing;
+  assert.equal(playing.observedRound, 8, 'roster status is projected from the sealed snapshot');
+  const byId = new Map(playing.seats.map(row => [row.playerId, row]));
   assert.equal(byId.get('A').health, 30);
   assert.equal(byId.get('H').health, 12);
   assert.equal(byId.get('A').armor, 0);
-  assert.equal(byId.get('A').gameRank, 1);
-  assert.equal(byId.get('B').eliminated, true);
-  assert.equal(formal.battles['4:A'].opponentPlayerId, 'B');
-  assert.equal(formal.battles['4:A'].result, 'win');
-  assert.equal(formal.battles['4:A'].damage, 5);
-  // Retired registration lists keep their public shape as empty projections.
-  assert.deepEqual(formal.requirements, []);
-  assert.deepEqual(formal.registrations, []);
-  // The display projection is read-only: repeated web reads never bump revision.
-  f.engine.getRoom('room', 'judge'); f.engine.getRoom('room', 'player-A'); f.raw();
+  assert.equal(byId.get('A').place, 1);
+  const battle = playing.battles.find(row => row.gameRound === 4 && row.playerId === 'A');
+  assert.equal(battle.opponentId, 'B');
+  assert.equal(battle.result, 'win');
+  assert.equal(battle.damage, 5);
+  // The page is read-only: repeated web reads never bump revision.
+  f.engine.getRoomPage('room', 'judge'); f.engine.getRoomPage('room', 'player-A'); f.raw();
   assert.equal(stored(f.raw()).revision, 11);
 });
 
@@ -76,9 +73,9 @@ test('a newer sealed companion batch updates the web room with exactly one deriv
   f.engine.reconcileRules('room', second, { roomEvent: roomEvent('projection-event-seal-2', 2) });
   assert.equal(f.calls() - calls, 1);
   assert.equal(stored(f.raw()).revision, revision + 1);
-  const rows = f.engine.getRoom('room', 'judge').formalCompanion.rosterStatus;
-  assert.equal(rows.gameRound, 3);
-  assert.equal(rows.players.find(row => row.playerId === 'A').health, 20);
+  const playing = f.engine.getRoomPage('room', 'judge').display.playing;
+  assert.equal(playing.observedRound, 3);
+  assert.equal(playing.seats.find(row => row.playerId === 'A').health, 20);
   // Exact replay of the admitted event is a no-op for the web room too.
   const frozen = f.engine.serialize();
   assert.equal(f.engine.reconcileRules('room', second, { roomEvent: roomEvent('projection-event-seal-2', 2) }).changed, false);

@@ -7,15 +7,16 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   const f = fixture();
   f.action({ type: 'demo_mode', mode: 'test' });
   assert.equal(f.entry.paused, true);
-  const initial = f.read().room;
-  assert.equal(initial.demo.mode, 'test');
+  assert.equal(f.read().demo.mode, 'test');
+  const observer = () => { f.read(); return f.entry.observer.snapshot(); };
+  const initial = observer();
   f.action({ type: 'demo_observer_step', direction: 1 });
-  const forward = f.read().room;
-  assert.ok(forward.demo.observer.stepIndex > initial.demo.observer.stepIndex);
-  assert.equal(forward.demo.observer.canPrevious, true);
+  const forward = observer();
+  assert.ok(forward.stepIndex > initial.stepIndex);
+  assert.equal(forward.canPrevious, true);
   f.action({ type: 'demo_observer_step', direction: -1 });
-  const back = f.read().room;
-  assert.ok(back.demo.observer.stepIndex < forward.demo.observer.stepIndex, 'back restores the checkpoint');
+  const back = observer();
+  assert.ok(back.stepIndex < forward.stepIndex, 'back restores the checkpoint');
   f.action({ type: 'demo_observer_view', playerId: 'judge' });
 
   const { entry } = f, { controller } = entry, id = f.id, token = f.token;
@@ -23,13 +24,15 @@ test('test view navigates forward/back, changes drawn animals and keeps the post
   controller.act(id, token, { type: 'draw' });
   f.clock.now += 20_000;
   controller.invalidated(id);
-  const draw = f.read().room;
+  f.read();
+  const draw = stored(f.raw());
   assert.equal(draw.phase, 'draw');
   const playerId = draw.players.find(player => player.number === 1)?.id ?? draw.players[0].id;
-  const previous = draw.current.picks[playerId];
+  const previous = draw.draft.picks[playerId];
   const chosen = previous === 'lion' ? 'elephant' : 'lion';
   f.action({ type: 'demo_observer_pick', playerId, animalKey: chosen });
-  assert.equal(f.rooms.read(id, token).room.current.picks[playerId], chosen, 'draw-time animal change persists');
+  f.read();
+  assert.equal(stored(f.raw()).draft.picks[playerId], chosen, 'draw-time animal change persists');
 
   for (let guard = 0; guard < 8; guard++) {
     const plan = controller.drawReadyPlan(f.raw());

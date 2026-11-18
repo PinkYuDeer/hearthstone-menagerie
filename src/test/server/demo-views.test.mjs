@@ -10,18 +10,19 @@ import { stored } from '#test/server/support/room-builder.mjs';
  * and blast casualties now come from the public pufferfish notice (the former
  * pufferfishEndedRound / pufferfishAutomaticEliminations), cross-checked
  * against the physical elimination projection. */
-function assertPufferBoard(view, rawRoom) {
-  const notice = (view.current.notices ?? []).find(row => row.animalKey === 'pufferfish'
+function assertPufferBoard(rawRoom) {
+  const room = stored(rawRoom);
+  const notice = (room.live.notices ?? []).find(row => row.animalKey === 'pufferfish'
     && Number.isFinite(row.effectiveFromRound) && Array.isArray(row.targetIds));
   if (!notice) return false;
   const deathRound = notice.effectiveFromRound;
-  const physical = (stored(rawRoom).live.ruleProjection?.physicalEliminations ?? [])
+  const physical = (room.live.ruleProjection?.physicalEliminations ?? [])
     .find(row => row.playerId === notice.sourceId);
   assert.equal(physical?.outcome?.value, deathRound, 'the death round is the recorded physical elimination round');
-  const board = (view.current.ruleFacts ?? []).find(fact => fact.kind === 'board.recruitStart'
+  const board = (room.facts.entries ?? []).find(fact => fact.kind === 'board.recruitStart'
     && Number(fact.key?.gameRound) === deathRound + 1);
   assert.ok(board, 'the demo records the physical next-recruit board, not blast casualties');
-  const deaths = (view.current.combatEvents ?? []).filter(event => event.lethal !== false && event.gameRound <= deathRound);
+  const deaths = room.reports('combatEvents').filter(event => event.lethal !== false && event.gameRound <= deathRound);
   for (const event of deaths) {
     assert.equal(board.value.players.find(row => row.playerId === event.victimId)?.health, 0);
   }
@@ -38,6 +39,7 @@ function assertPufferBoard(view, rawRoom) {
 test('G18 demo public driver → three archived rounds including postgame checks and score previews', () => {
   const f = driver({ plannedRounds: 3 });
   const real = f.engine.createRoom(f.judge.token, { title: 'real room remains untouched' });
+  const realBefore = structuredClone(f.engine.storedRoom(real.id));
   f.act('draw');
   f.act('advance');
   let visitedPostgame = false, checkedPufferBoard = false, steps = 0;
@@ -53,30 +55,30 @@ test('G18 demo public driver → three archived rounds including postgame checks
     const settled = f.raw();
     if (stored(settled).phase === 'settlement') {
       assert.equal(stored(settled).live.skillResults.length, 8);
-      checkedPufferBoard ||= assertPufferBoard(f.view(), settled);
+      checkedPufferBoard ||= assertPufferBoard(settled);
     }
   }
-  const view = f.view();
-  const finished = stored(f.raw());
-  assert.equal(view.phase, 'finished');
-  assert.equal(view.rounds.length, 3);
+  const finished = stored(f.raw()), games = finished.games;
+  assert.equal(finished.phase, 'finished');
+  assert.equal(games.length, 3);
   assert.equal(visitedPostgame, true);
   assert.equal(checkedPufferBoard, true);
-  assert.ok(view.rounds.every(round => round.results.length === 8));
-  assert.ok(view.rounds.every(round => round.results.every(result => Number.isFinite(result.finalScore))));
+  assert.ok(games.every(round => round.results.length === 8));
+  assert.ok(games.every(round => round.results.every(result => Number.isFinite(result.finalScore))));
 
   // Automatic God binding regression: rounds two and three bind from the scores
   // of completed rounds only, and the finished room reads the frozen archive.
-  const players = new Set([...view.players, ...(view.formerPlayers ?? [])].map(player => player.id));
-  for (const round of view.rounds) {
-    assert.ok(players.has(round.god.boundPlayerId), `round ${round.number} archived God belongs to a real player`);
-    assert.equal(round.god.boundPlayerId, round.godResult.boundPlayerId, 'archived binding matches its settlement result');
+  const players = new Set([...finished.players, ...(finished.formerPlayers ?? [])].map(player => player.id));
+  // An archived game keeps its manual binding decision; the settled binding is its God result.
+  const manualBinding = round => round.records.decisions.godBinding ?? null;
+  for (const round of games) {
+    assert.ok(players.has(round.godResult.boundPlayerId), `round ${round.number} archived God belongs to a real player`);
   }
-  assert.ok(view.rounds[0].god.manualBinding, 'first-round binding is the demo referee fallback record');
-  assert.equal(view.rounds[1].god.manualBinding, null, 'later rounds bind automatically without a manual record');
-  assert.equal(view.rounds[2].god.manualBinding, null);
-  assert.equal(finished.binding.boundPlayerId, view.rounds.at(-1).god.boundPlayerId,
+  assert.ok(manualBinding(games[0]), 'first-round binding is the demo referee fallback record');
+  assert.equal(manualBinding(games[1]), null, 'later rounds bind automatically without a manual record');
+  assert.equal(manualBinding(games[2]), null);
+  assert.equal(finished.binding.boundPlayerId, games.at(-1).godResult.boundPlayerId,
     'the finished derivation reads the archived binding');
 
-  assert.deepEqual(f.engine.getRoom(real.id), real);
+  assert.deepEqual(f.engine.storedRoom(real.id), realBefore);
 });

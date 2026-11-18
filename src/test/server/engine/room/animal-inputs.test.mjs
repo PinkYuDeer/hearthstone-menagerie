@@ -30,7 +30,7 @@ function fixture({ invalidUse = false } = {}) {
     basis: context => ({ voters: [...stored(context.room).live.rankings.slice(0, 4).sort().map(id => ({ kind: 'player', id })),
       { kind: 'god', id: 'G' }] }),
   };
-  const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {},
+  const definition = { key: 'cat', archetype: 'declaredScore', status: 'released', uses: [], params: {}, catalog: { skill: 'Ballot' },
     declare: { stages: ['pre'], charges: 1, schema: { type: 'object', properties: {}, additionalProperties: false } },
     interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none', armor: 'none', copy: 'allowed', symbiosis: 'window' },
     registrations: [registration, { ...registration, id: 'private', visibility: 'judge' }],
@@ -56,7 +56,7 @@ function fixture({ invalidUse = false } = {}) {
 
 test('registered animal input: real player authority, schema and immutable callback context guard an append-only correction', () => {
   const f = fixture();
-  const first = f.action({ operationId: 'input-operation-0001' });
+  f.action({ operationId: 'input-operation-0001' });
   const saved = stored(f.engine.getPrivateRoom('room')).facts.abilityInputs;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].payload.vote, true);
@@ -65,8 +65,6 @@ test('registered animal input: real player authority, schema and immutable callb
   f.action({ operationId: 'input-operation-0001', revision: revision - 1 });
   assert.equal(stored(f.engine.getPrivateRoom('room')).revision, revision);
   assert.equal(stored(f.engine.getPrivateRoom('room')).facts.abilityInputs.length, 1);
-  assert.equal((first.current?.abilityInputs ?? first.abilityInputs ?? []).length, 1);
-  assert.equal((first.current?.abilityInputs ?? first.abilityInputs)[0].payload.vote, true);
   f.action({ payload: { vote: false }, operationId: 'input-operation-0002' }, 'judge');
   const corrected = stored(f.engine.getPrivateRoom('room')).facts.abilityInputs;
   assert.equal(corrected.length, 2);
@@ -89,6 +87,9 @@ test('registered animal input: real player authority, schema and immutable callb
   assert.deepEqual(f.engine.serialize(), before);
 });
 
+// Whether a page shows any recorded ballot answer.
+const votesShown = page => page.registrations.some(row => row.values?.payload && Object.hasOwn(row.values.payload, 'vote'));
+
 test('registered animal input: invalid active source fails; qualified inputs survive real settlement archive and private projection', () => {
   const invalid = fixture({ invalidUse: true });
   assert.throws(() => invalid.action(), { status: 409 });
@@ -96,14 +97,15 @@ test('registered animal input: invalid active source fails; qualified inputs sur
   assert.throws(() => f.action({ instanceId: 'native:other:cat' }), { status: 409 });
   f.action({ registrationId: 'private' }, 'judge');
   const snapshot = f.engine.serialize();
-  assert.equal(f.engine.getRoom('room', 'observer').current.abilityInputs?.length ?? 0, 0);
+  assert.equal(votesShown(f.engine.getRoomPage('room', 'judge')), true);
+  assert.equal(votesShown(f.engine.getRoomPage('room', 'observer')), false);
   assert.deepEqual(f.engine.serialize(), snapshot);
   f.engine.action('room', 'judge', { type: 'confirm_settlement', revision: f.engine.roomRevision('room') });
   const finished = f.engine.getPrivateRoom('room');
   assert.equal(stored(finished).phase, 'finished');
   assert.equal(stored(finished).games[0].records.facts.abilityInputs.length, 1);
   assert.deepEqual(stored(finished).games[0].records.facts.abilityInputs[0].payload, { vote: true });
-  assert.equal(f.engine.getRoom('room', 'observer').rounds[0].abilityInputs?.length ?? 0, 0);
+  assert.equal(votesShown(f.engine.getRoomPage('room', 'observer')), false);
 });
 
 test('registered animal inputs retain original F audit, scope and basis beside their exact activation identity', () => {

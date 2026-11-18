@@ -27,19 +27,17 @@ test('G18 targeted God ability settles under automatic binding without a stale t
     assert.ok(plan, `no demo plan at ${room.game}:${room.phase} (${f.controller.waiting(current)})`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
   }
-  const view = f.view();
   const finished = stored(f.raw());
   assert.ok(chosenAnimalKey);
-  assert.equal(view.phase, 'finished');
-  assert.equal(view.rounds.length, 2);
-  const round = view.rounds[1];
-  assert.equal(round.god.borrowedAnimalKey, chosenAnimalKey);
-  assert.equal(round.god.manualBinding, null, 'round two binds automatically');
-  assert.equal(round.god.boundPlayerId, round.godResult.boundPlayerId, 'archived binding matches the settlement result');
-  assert.equal(finished.binding.boundPlayerId, round.god.boundPlayerId, 'finished projection keeps the archived binding');
-  const players = new Set(view.players.map(player => player.id));
-  assert.ok(players.has(round.god.boundPlayerId));
-  const godUse = (round.skills ?? []).find(use => use.actorType === 'god' && use.animalKey === chosenAnimalKey);
+  assert.equal(finished.phase, 'finished');
+  assert.equal(finished.games.length, 2);
+  const round = finished.games[1], boundPlayerId = round.godResult.boundPlayerId;
+  assert.equal(round.records.draft.godAnimalKey, chosenAnimalKey);
+  assert.equal(round.records.decisions.godBinding ?? null, null, 'round two binds automatically');
+  assert.equal(finished.binding.boundPlayerId, boundPlayerId, 'finished projection keeps the archived binding');
+  const players = new Set(finished.players.map(player => player.id));
+  assert.ok(players.has(boundPlayerId));
+  const godUse = round.records.declarations.uses.find(use => use.actorType === 'god' && use.animalKey === chosenAnimalKey);
   assert.ok(godUse?.payload?.targetId, 'the targeted God ability was declared with a real target');
   assert.ok(players.has(godUse.payload.targetId));
 });

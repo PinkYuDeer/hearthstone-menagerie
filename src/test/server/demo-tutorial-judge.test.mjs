@@ -13,9 +13,8 @@ test('judge tutorial entry and three-round graduation', () => {
   assert.equal(finished.phase, 'finished');
   assert.equal(finished.games.length, 3);
   assert.ok(result.visitedPostgame, 'the judge tutorial covers the postgame review');
-  const snapshot = f.rooms.snapshot(f.entry);
-  assert.equal(snapshot.demo.mode, 'judge');
-  assert.equal(snapshot.demo.graduation?.id, 'judge_tutorial');
+  assert.equal(f.read().demo.mode, 'judge');
+  assert.equal(f.entry.graduation?.id, 'judge_tutorial');
   assert.equal(f.graduates.length, 1);
 });
 

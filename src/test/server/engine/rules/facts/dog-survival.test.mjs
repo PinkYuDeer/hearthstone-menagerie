@@ -61,7 +61,9 @@ test('survival qualification: current player report → private pending evidence
   const pending = report(g, 4, { hasIceBlock: undefined }, g.actors[0]);
   assert.equal(Object.hasOwn(pending, 'hasIceBlock'), false);
   assert.equal(read(g).items[0].state, 'unknown');
-  assert.equal(projectRoom(g.room(), { playerId: g.ids[2] }).current.battleReports.some(row => row.id === pending.id), false);
+  // The pending report reaches the judge's page but not another player's.
+  assert.equal(JSON.stringify(projectRoom(g.room(), { isJudge: true })).includes(pending.id), true);
+  assert.equal(JSON.stringify(projectRoom(g.room(), { playerId: g.ids[2] })).includes(pending.id), false);
   g.action(g.judge, 'resolve_skill_battle', { reportId: pending.id, approved: true });
   const clear = report(g, 6, { hasIceBlock: false });
   assert.equal(clear.hasIceBlock, false); assert.equal(Object.hasOwn(pending, 'hasIceBlock'), false);

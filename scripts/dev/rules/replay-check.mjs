@@ -313,7 +313,7 @@ function prepareReplayRoom(engine, game) {
   act('draw');
   act('advance');
   act('choose_god_role', { animalKey: replayGodAnimal });
-  act('start_game', { skipPregamePlayerIds: engine.getRoom(room.id, judge.token).current.preparation.waitingIds });
+  act('start_game', { skipPregamePlayerIds: engine.getPrivateRoom(room.id).current.preparation.waitingIds });
   return { id: room.id, ownId, knownPlayers: identity.players.length, judge };
 }
 

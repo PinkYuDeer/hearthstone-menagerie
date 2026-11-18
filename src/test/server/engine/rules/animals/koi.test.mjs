@@ -46,7 +46,7 @@ describeAnimal(koi, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().request('A', {}, { id: 'private-roll', stage: 'post', randomValues: [0, 2] }),
-    forbiddenPaths: ['current.skills.*.payload.dice'] }],
+    forbiddenPaths: ['registrations.*.values.payload'] }],
   withdrawal: [{ recordId: 'roll', expected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
 });
 

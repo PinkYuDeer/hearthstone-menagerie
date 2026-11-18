@@ -1,10 +1,9 @@
-import { animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
 import { projectRoomSelections } from '#server/ingest/integration/ingest-selection-previews.mjs';
 import { projectRoomParty } from '#server/ingest/integration/ingest-party-roster.mjs';
 import { projectRoomMatchmaking } from '#server/ingest/integration/ingest-matchmaking.mjs';
 
-export function createRoomView({ storedRoom, session, isJudge, getRoom, getPrivateRoom, companionSelections, companionConnections,
-  companionParty, companionMatchmaking, projectLiveStage, betaTestRoomsEnabled, refreshCoinsEnabled }) {
+export function createRoomView({ session, isJudge, companionSelections, companionConnections,
+  companionParty, companionMatchmaking, projectLiveStage }) {
   function actorForToken(token) {
     return token ? session(token) : null;
   }
@@ -18,15 +17,7 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
     return { isJudge: judge, playerId: player?.id ?? null, token: actor.token ?? null };
   }
 
-  function viewRoom(id, token) {
-    const privateRoom = storedRoom(id), actor = actorForToken(token);
-    const viewer = viewerFor(privateRoom, actor);
-    // The command layer already projects visibility (including private
-    // attachment token URLs); only presence/live overlays are added here.
-    const projected = getRoom(id, token ?? null);
-    return refreshRoomProjection(projected, id, viewer);
-  }
-
+  /** Companion presence lives outside the room record; the page's playing display reads it here. */
   function pagePresence(room, viewer) {
     const id = room.id;
     const selections = companionSelections(id);
@@ -41,26 +32,5 @@ export function createRoomView({ storedRoom, session, isJudge, getRoom, getPriva
     return { connections, party, selectionPreviews, matchmaking, liveStage };
   }
 
-  function refreshRoomProjection(projected, id, viewer) {
-    const room = getPrivateRoom(id);
-    const { connections, party, selectionPreviews, matchmaking, liveStage } = pagePresence(room, viewer);
-    if (connections.length) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, connections };
-    if (party) projected.formalCompanion = { ...projected.formalCompanion, party };
-    if (selectionPreviews) projected.formalCompanion = { ...projected.formalCompanion, selectionPreviews };
-    if (matchmaking) projected.formalCompanion = { ...projected.formalCompanion, matchmaking };
-    if (liveStage) projected.formalCompanion = { ...projected.formalCompanion, enabled: true, liveStage };
-    if (betaTestRoomsEnabled && viewer.isJudge && room.meta?.phase === 'lobby' && !room.meta?.testRoom) projected.testBotsAvailable = true;
-    if (refreshCoinsEnabled && viewer.playerId && !room.meta?.testRoom?.enabled) {
-      projected.animalRefresh = animalRefreshAvailability(storedRoom(id), viewer.playerId);
-    }
-    // Receipts are an internal retry contract; only their owner needs the key.
-    for (const receipt of projected.current?.animalRefreshes ?? []) {
-      if (receipt.playerId !== viewer.playerId) delete receipt.operationId;
-      // A collision would disclose God's private preselection to the player.
-      if (!viewer.isJudge) delete receipt.godSelectionReset;
-    }
-    return projected;
-  }
-
-  return { actorForToken, viewerFor, viewRoom, refreshRoomProjection, pagePresence };
+  return { actorForToken, viewerFor, pagePresence };
 }

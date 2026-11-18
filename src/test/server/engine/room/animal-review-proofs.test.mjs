@@ -251,16 +251,16 @@ for (const origin of ['declaration', 'registration']) {
 
 const commands = [...PREGAME_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_DECISION_COMMANDS];
 const raw = f => f.engine.getPrivateRoom('room');
-function assertPublicProofBoundary(f, requestId, actionDto = null) {
-  const before = f.engine.serialize(), storedReview = declarationReview(raw(f), requestId);
-  const bytes = JSON.stringify(storedReview.judgeUpdates);
-  for (const dto of [actionDto, f.engine.getRoom('room', 'player-A'), f.engine.getRoom('room', 'judge')].filter(Boolean)) {
-    const shown = dto.current.skills.find(row => row.id === requestId);
-    assert.ok(shown, 'the existing declaration DTO must remain visible');
-    for (const key of ['pandaRulingProof', 'viperTargetProof', 'reviewAuthority']) assert.equal(own(shown, key), false, key);
-    assert.equal(shown.autoAccepted, storedReview.reviewAuthority === 'system');
-    assert.equal(shown.status, storedReview.status);
-    assert.equal(JSON.stringify(shown.judgeUpdates), bytes);
+// The proofs are internal review records: no page shows them, and reading the pages changes nothing.
+function assertPublicProofBoundary(f, requestId) {
+  const before = f.engine.serialize();
+  assert.ok(declarationReview(raw(f), requestId));
+  for (const token of ['player-A', 'judge']) {
+    const page = JSON.stringify(f.engine.getRoomPage('room', token));
+    if (token === 'judge') assert.ok(page.includes(requestId), 'the judge page still shows the declaration');
+    for (const key of ['pandaRulingProof', 'viperTargetProof', 'reviewAuthority', 'judgeUpdates']) {
+      assert.equal(page.includes(key), false, `${token} ${key}`);
+    }
   }
   assert.deepEqual(f.engine.serialize(), before);
 }
@@ -272,40 +272,41 @@ test('real Viper pregame revision/resolve/withdraw and later playing confirmatio
   const use = declarationUses(raw(f))[0], original = declarationReview(raw(f), use.id);
   assert.equal(own(original, 'viperTargetProof'), false);
   let auditBytes = JSON.stringify(original.judgeUpdates), auditLength = original.judgeUpdates.length;
-  let dto = f.act('revise_skill', { requestId: use.id, version: 0, payload: { gameRound: 7, targetRank: 3 } }, 'player-A');
+  f.act('revise_skill', { requestId: use.id, version: 0, payload: { gameRound: 7, targetRank: 3 } }, 'player-A');
   let review = declarationReview(raw(f), use.id);
   assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: false, lastRevision: { recordId: review.judgeUpdates.at(-1).id } });
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, auditLength)), auditBytes);
-  assertPublicProofBoundary(f, use.id, dto);
+  assertPublicProofBoundary(f, use.id);
   auditBytes = JSON.stringify(review.judgeUpdates); auditLength = review.judgeUpdates.length;
-  dto = f.act('resolve_skill', { requestId: use.id, approved: true, payload: { gameRound: 8, targetRank: 4 }, note: 'original human supplement' });
+  f.act('resolve_skill', { requestId: use.id, approved: true, payload: { gameRound: 8, targetRank: 4 },
+    note: 'original human supplement' });
   review = declarationReview(raw(f), use.id);
   assert.equal(review.judgeUpdates.at(-1).kind, 'request_revision');
   assert.deepEqual(review.viperTargetProof.lastRevision, { recordId: review.judgeUpdates.at(-1).id });
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, auditLength)), auditBytes);
-  assertPublicProofBoundary(f, use.id, dto);
+  assertPublicProofBoundary(f, use.id);
   const revision = clone(review.viperTargetProof.lastRevision), beforeWithdrawal = f.engine.serialize();
   assert.throws(() => f.act('confirm_viper_target', { requestId: use.id, payload: { targetId: 'B' } }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), beforeWithdrawal);
   const proof = clone(review.viperTargetProof);
   auditBytes = JSON.stringify(review.judgeUpdates); auditLength = review.judgeUpdates.length;
-  dto = f.act('withdraw_skill', { requestId: use.id }, 'player-A');
+  f.act('withdraw_skill', { requestId: use.id }, 'player-A');
   review = declarationReview(raw(f), use.id);
   assert.deepEqual(review.viperTargetProof, proof); assert.equal(review.status, 'rejected');
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, auditLength)), auditBytes);
   assert.equal(review.judgeUpdates.at(-1).kind, 'withdrawal');
-  assertPublicProofBoundary(f, use.id, dto);
+  assertPublicProofBoundary(f, use.id);
   // Branch from the actual approved record into a saved playing carrier. The
   // confirmation command has never been legal in pregame, nor withdrawal in playing.
   const playing = clone(beforeWithdrawal); setStored(playing.rooms.room, 'phase', 'playing'); f.engine.restore(playing);
   review = declarationReview(raw(f), use.id);
   auditBytes = JSON.stringify(review.judgeUpdates); auditLength = review.judgeUpdates.length;
-  dto = f.act('confirm_viper_target', { requestId: use.id, payload: { targetId: 'B' } });
+  f.act('confirm_viper_target', { requestId: use.id, payload: { targetId: 'B' } });
   review = declarationReview(raw(f), use.id);
   assert.deepEqual(review.viperTargetProof, { explicitTargetHistory: true, lastRevision: revision });
   assert.equal(review.payload.targetId, 'B'); assert.equal(review.judgeUpdates.at(-1).kind, 'viper_target_confirmation');
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, auditLength)), auditBytes);
-  assertPublicProofBoundary(f, use.id, dto);
+  assertPublicProofBoundary(f, use.id);
   const confirmed = f.engine.serialize();
   assert.throws(() => f.act('withdraw_skill', { requestId: use.id }, 'player-A'), { status: 409 });
   assert.deepEqual(f.engine.serialize(), confirmed);
@@ -323,20 +324,20 @@ function pandaInput(anchor) {
 
 test('real Panda adjudication updates its original J anchor, including explicit [] proof, without creating passive S', () => {
   const f = setup(commands, {}, pandaInput(true)), before = declarationReview(raw(f), 'original-passive-anchor');
-  const firstDto = f.act('adjudicate_panda', { requestId: before.id, payload: {
+  f.act('adjudicate_panda', { requestId: before.id, payload: {
     overrides: [{ playerId: 'B', delta: -1, reason: 'actual earlier elimination' }], simultaneousPlayerIds: ['C'] } });
   let review = declarationReview(raw(f), before.id);
   assert.deepEqual(review.pandaRulingProof, { recordId: review.judgeUpdates.at(-1).id });
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, before.judgeUpdates.length)), JSON.stringify(before.judgeUpdates));
-  assertPublicProofBoundary(f, before.id, firstDto);
+  assertPublicProofBoundary(f, before.id);
   const auditBytes = JSON.stringify(review.judgeUpdates), count = review.judgeUpdates.length;
-  const emptyDto = f.act('adjudicate_panda', { requestId: before.id, payload: { overrides: [], simultaneousPlayerIds: [] } });
+  f.act('adjudicate_panda', { requestId: before.id, payload: { overrides: [], simultaneousPlayerIds: [] } });
   review = declarationReview(raw(f), before.id);
   assert.deepEqual(review.payload, { overrides: [], simultaneousPlayerIds: [] });
   assert.deepEqual(review.pandaRulingProof, { recordId: review.judgeUpdates.at(-1).id });
   assert.equal(JSON.stringify(review.judgeUpdates.slice(0, count)), auditBytes);
   assert.deepEqual(declarationUses(raw(f)), []); assert.equal(stored(raw(f)).decisions.declarationReviews.length, 1);
-  assertPublicProofBoundary(f, before.id, emptyDto);
+  assertPublicProofBoundary(f, before.id);
 });
 
 test('native Panda without an existing J anchor records actual rule history only, never synthetic J or S', () => {
@@ -347,7 +348,10 @@ test('native Panda without an existing J anchor records actual rule history only
   assert.equal(history.length, 1); assert.equal(history[0].kind, 'panda_adjudication');
   assert.deepEqual(history[0].overrides, []); assert.deepEqual(history[0].simultaneousPlayerIds, []);
   const before = f.engine.serialize();
-  for (const token of ['player-A', 'judge']) assert.deepEqual(f.engine.getRoom('room', token).current.skills, []);
+  for (const token of ['player-A', 'judge']) {
+    const declarations = f.engine.getRoomPage('room', token).registrations.filter(row => row.subject.useId);
+    assert.deepEqual(declarations, [], token);
+  }
   assert.deepEqual(f.engine.serialize(), before);
 });
 
@@ -370,8 +374,7 @@ test('review record boundary accepts only owned extensions and hides future inte
   g.act('edit_review', { fields: { futureReviewProof: { recordId: 'future-original' } } });
   assert.deepEqual(declarationReview(raw(g), 'original-passive-anchor').futureReviewProof, { recordId: 'future-original' });
   for (const token of ['judge', 'player-A', 'observer']) {
-    const dto = g.engine.getRoom('room', token).current.skills.find(row => row.id === 'original-passive-anchor');
-    assert.equal(own(dto, 'futureReviewProof'), false);
+    assert.equal(JSON.stringify(g.engine.getRoomPage('room', token)).includes('futureReviewProof'), false, token);
   }
 });
 

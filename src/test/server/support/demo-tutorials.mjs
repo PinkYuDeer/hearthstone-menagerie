@@ -14,14 +14,14 @@ export function fixture({ seed = 29, accountId = null } = {}) {
     onGraduate: (id, mode) => { const graduation = { id: mode === 'judge' ? 'judge_tutorial' : 'player_tutorial',
       mode, earnedAt: new Date(clock.now).toISOString(), version: 1 }; graduates.push(graduation); return graduation; } });
   const created = rooms.create({ accountId });
-  const entry = rooms.rooms.get(created.room.id);
+  const entry = rooms.rooms.get(created.room.display.roomId);
   // Fast-forward variants skip the fixed teaching draw so every mode drives the
   // same deterministic animal set; entry lessons still use the public actions.
   entry.engine.tutorialExamples = false;
   // The controller owns a per-revision private-room cache; external room
   // actions and poll snapshots invalidate it so each test step copies at most once.
   const raw = () => entry.controller.privateRoom(entry.roomId);
-  const view = () => entry.engine.getRoom(entry.roomId, entry.session.token);
+  const view = () => entry.engine.getRoomPage(entry.roomId, entry.session.token);
   const action = (payload, account = accountId ?? undefined) => {
     const result = rooms.action(entry.roomId, entry.session.token, payload, account);
     entry.controller.invalidated(entry.roomId);
@@ -70,17 +70,18 @@ export function fastForward(f, { stopBefore = null } = {}) {
 }
 
 export function entryLessons(f, mode) {
-  const first = f.read().room;
+  // The page carries the guide only as its controls; the lesson state is read from the demo's own guide.
+  const first = f.read(), guide = () => f.entry.guide.peek(f.id);
   assert.equal(first.demo.mode, mode);
-  assert.equal(first.demo.guide?.kind, 'orientation');
-  f.action({ type: 'demo_next', guideKey: first.demo.guide.key });
-  const next = f.read().room;
+  assert.equal(guide()?.kind, 'orientation');
+  f.action({ type: 'demo_next', guideKey: guide().key });
+  const next = f.read();
   if (mode === 'player') {
-    assert.equal(next.demo.guide.step, 'seats');
-    f.action({ type: 'join', seat: 1, revision: next.revision });
+    assert.equal(guide().step, 'seats');
+    f.action({ type: 'join', seat: 1, revision: next.room.display.revision });
     assert.ok(f.entry.viewerPlayerId, 'the visitor joined a real seat');
   } else {
-    assert.equal(next.demo.guide.step, 'fill');
+    assert.equal(guide().step, 'fill');
   }
   return next;
 }

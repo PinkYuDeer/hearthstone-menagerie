@@ -54,7 +54,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
       try {
         await transaction(id, () => {
           engine.action(id, token, { type: 'restart_beta_game', revision: engine.roomRevision(id) });
-          return engine.getRoom(id);
+          return engine.storedRoom(id);
         }, result => publish(result));
         // Then the judge's "确认赛前准备，进入游戏" with the current not-yet-used
         // list, so the room waits for matchmaking again. Any other open
@@ -64,7 +64,7 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
             const room = engine.storedRoom(id);
             const skipped = room.current?.preparation?.waitingIds;
             engine.action(id, token, { type: 'start_game', revision: room.meta.revision, ...(skipped ? { skipPregamePlayerIds: skipped } : {}) });
-            return engine.getRoom(id);
+            return engine.storedRoom(id);
           }, result => publish(result));
         } catch (error) { blocked = String(error?.message ?? error); }
       } finally { engine.deleteSession(token); }

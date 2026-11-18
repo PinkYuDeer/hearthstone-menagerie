@@ -40,8 +40,9 @@ test('a complete round-eight board auto-binds the last place and the bound playe
   assert.equal(stored(raw).live.ruleProjection.god.boundAtGameRound, 8);
   assert.deepEqual(stored(raw).live.ruleProjection.god.alivePlayerIds, f.ids.slice(0, 5));
   assert.deepEqual(stored(raw).live.ruleProjection.god.pendingEvidence, []);
-  const publicView = f.engine.getRoom('room', 'player-H');
-  assert.equal(publicView.current.god.bindingStatus, 'bound');
+  // The page names the bound player to the judge only.
+  assert.equal(f.engine.getRoomPage('room', 'judge').display.symbiosis.boundPlayerId, 'H');
+  const publicView = f.engine.getRoomPage('room', 'player-H');
   assert.ok(stored(raw).live.notices.some(notice => notice.requestId === 'god-use' && notice.targetIds.includes('H')));
   assert.equal(JSON.stringify(publicView).includes('pendingEvidence'), false);
 });
@@ -81,7 +82,7 @@ test('a corrected round-eight board moves the automatic binding and re-opens not
   assert.deepEqual(notifyGenerations(raw), [2, 2, 2, 2, 2, 2, 2, 2]);
   assert.ok(Object.values(stored(raw).live.obligations).filter(row => row.useId === 'god-use' && row.kind === 'notify')
     .every(row => row.state === 'open'));
-  assert.equal(f.engine.getRoom('room', 'player-A').current.god.bindingStatus, 'bound');
+  assert.equal(f.engine.getRoomPage('room', 'judge').display.symbiosis.boundPlayerId, 'A');
 });
 
 test('a later game binds by total score and never by the first game board', () => {

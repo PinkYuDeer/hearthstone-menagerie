@@ -1,8 +1,6 @@
 import { createSseTransport } from '#server/http/sse-transport.mjs';
 
-const SSE_TOKEN_MARKER = '__zoo_sse_token__';
-
-export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForToken, viewerFor, refreshRoomProjection, accountLive, bearer,
+export function createRoomStreams({ getRoomPage, storedRoom, actorForToken, accountLive, bearer,
   onConnected, onDisconnected, clearRoomPresence, ssePublishIntervalMs = 0,
   maxSseBufferBytes = 512 * 1024, maxSsePendingEvents = 8 }) {
   if (!Number.isSafeInteger(maxSseBufferBytes) || maxSseBufferBytes < 1) throw new Error('SSE 缓冲上限须为正整数');
@@ -22,16 +20,9 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
     sseProjectionCache.delete(roomId);
   }
 
-  function streamViewerKey(room, token) {
-    const actor = actorForToken(token);
-    const viewer = viewerFor(storedRoom(room.id), actor);
-    return { viewer, key: viewer.isJudge ? 'judge' : viewer.playerId ? `player:${viewer.playerId}` : 'observer' };
-  }
-
-  function streamPayload(room, token, page) {
-    // Referee actions depend on the actual God owner, not just the "judge" role.
-    // New projections contain no session tokens; never substitute marker text into their content.
-    const { viewer, key } = page ? { key: `page:${token ?? ''}` } : streamViewerKey(room, token);
+  function streamPayload(room, token) {
+    // Page projections contain no session tokens; the tabs of one session share a serialization.
+    const key = token ?? '';
     const streamVersion = `${room.revision}:${auxiliaryVersion(room.id)}`;
     let roomCache = sseProjectionCache.get(room.id);
     if (!roomCache || roomCache.revision !== streamVersion) {
@@ -39,26 +30,13 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
       sseProjectionCache.set(room.id, roomCache);
     }
     let data = roomCache.views.get(key);
-    if (page) {
-      if (!data) {
-        const projected = getRoomPage(room.id, token ?? null);
-        data = JSON.stringify({ room: projected });
-        // A newly connected tab must get the current reveal clock and offers even at the same room revision.
-        if (projected.display?.stage !== 'draw') roomCache.views.set(key, data);
-      }
-      return data;
-    }
     if (!data) {
-      // The token is only needed in private attachment URLs. Cache the marker
-      // for all tabs of the same viewer and restore their own token on wire.
-      const projectedRoom = getRoom(room.id, token ?? null);
-      const projected = refreshRoomProjection(projectedRoom, room.id, viewer);
+      const projected = getRoomPage(room.id, token ?? null);
       data = JSON.stringify({ room: projected });
-      if (token) data = data.replaceAll(token, SSE_TOKEN_MARKER);
-      roomCache.views.set(key, data);
+      // A newly connected tab must get the current reveal clock and offers even at the same room revision.
+      if (projected.display?.stage !== 'draw') roomCache.views.set(key, data);
     }
-    if (!token) return data;
-    return data.replaceAll(SSE_TOKEN_MARKER, token);
+    return data;
   }
 
   function dropStream(roomId, response) {
@@ -87,7 +65,7 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
       dropStream(state.roomId, state.response);
       return;
     }
-    const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token, state.page)}\n\n`;
+    const body = `id: ${room.revision}\ndata: ${streamPayload(room, state.token)}\n\n`;
     const accepted = (state.output ?? state.response).write(body);
     state.lastRevision = room.revision;
     state.lastAuxiliary = auxiliaryVersion(room.id);
@@ -154,7 +132,6 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
   function open(request, response, id, url) {
     const token = bearer(request) ?? request.roomToken ?? url.searchParams.get('token');
     const actor = actorForToken(token);
-    const page = url.searchParams.get('view') === 'page';
     const transport = createSseTransport(request, response);
     response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no',
@@ -162,12 +139,10 @@ export function createRoomStreams({ getRoom, getRoomPage, storedRoom, actorForTo
     response.flushHeaders();
     if (!streams.has(id)) streams.set(id, new Map());
     const streamState = { roomId: id, response, ...transport, token, authorized: () => accountLive(request),
-      slow: false, pendingEvents: 0, page, latestRoom: page ? { id, revision: storedRoom(id).meta.revision } : getRoom(id),
+      slow: false, pendingEvents: 0, latestRoom: { id, revision: storedRoom(id).meta.revision },
       lastRevision: null, drainAttached: false, closed: false };
     streams.get(id).set(response, streamState);
     if (actor) onConnected(id, actor, response);
-    // Preserve the initial getRoom authorization/error behavior above while
-    // sharing the same serialized visibility projection as later broadcasts.
     const lastEventId = Number(request.headers['last-event-id']);
     if (Number.isSafeInteger(lastEventId) && lastEventId === streamState.latestRoom.revision) {
       streamState.lastRevision = lastEventId;

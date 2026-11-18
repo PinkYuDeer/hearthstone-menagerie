@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runCommand } from '#server/engine/room/command.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
-import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { setup, command, room, sessions, physicalFact, ids } from '#test/server/engine/room/support/fixture.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
@@ -76,14 +75,14 @@ for (const next of [null, 'playing', 'postgame']) test(`advance returning ${next
   f.act(); assert.equal(f.calls.length, next === 'postgame' ? 2 : 1);
   assert.equal(stored(f.engine.getPrivateRoom('room')).phase, next ?? 'playing');
 });
-for (const stage of ['validate', 'write', 'derive', 'advance', 'project', 'return']) test(`original error and whole state survive ${stage} failure`, () => {
+const FAILING_STAGES = ['validate', 'write', 'derive', 'advance', 'project'];
+for (const stage of FAILING_STAGES) test(`original error and whole state survive ${stage} failure`, () => {
   const error = new Error(`failure-${stage}`), c = command('fail');
   let armed = false;
   if (['validate', 'write', 'advance'].includes(stage)) c[stage] = () => { throw error; };
   const options = {};
   if (stage === 'derive') options.derive = (set, r) => { if (armed) throw error; return deriveScores(set, r); };
   if (stage === 'project') options.project = (r, d) => { if (armed) throw error; return projectRoom(r, d); };
-  if (stage === 'return') options.publicRoom = (r, a) => { if (armed) throw error; return publicRoom(r, a); };
   const f = setup([c], options); const before = f.engine.serialize(); armed = true;
   assert.throws(() => f.act('fail', { operationId: 'failed_operation_0001' }), e => e === error);
   assert.deepEqual(f.engine.serialize(), before);
@@ -169,7 +168,8 @@ test('public queries return detached values and execute no derives; restore exac
   assert.equal(stored(engine.getPrivateRoom('archive')).live.pufferfishEndedRound, undefined);
   const snapshot = engine.serialize(); stored(snapshot.rooms.room).decisions.scoreNotes.A = 'not committed';
   stored(engine.getPrivateRoom('room')).decisions.scoreNotes.A = 'not committed';
-  engine.getRoom('room', 'judge').current.notes.A = 'not committed';
+  engine.getRoomPage('room', 'judge').display.title = 'not committed';
+  assert.notEqual(engine.getRoomPage('room', 'judge').display.title, 'not committed');
   engine.session('judge').name = 'not committed';
   assert.equal(stored(engine.serialize().rooms.room).decisions.scoreNotes.A, undefined); assert.equal(engine.session('judge').name, 'Judge');
   assert.equal(count, 0);
@@ -190,18 +190,18 @@ test('real facts + physicalRankings produce scores/notice/preparation without re
   assert.ok(stored(privateRoom).live.preparation); assert.equal(f.calls.length, 1);
   assert.deepEqual(stored(privateRoom).facts.physicalPlacements, ids);
 });
-test('judge/player/observer DTO never exposes raw obligations, private facts, tokens or other player coin caps', () => {
+test('judge/player/observer pages never expose raw obligations, rule projections, tokens or other player coin caps', () => {
   const input = room({ cat: true }); stored(input).facts.achievementClaims = [{ playerId: 'A', coinCap: 99 }];
   setStored(input, 'creator', { name: 'Judge', sessionToken: 'judge' });
   const f = setup([command()], {}, input); f.act();
   assert.equal(stored(f.engine.storedRoom('room')).creator.sessionToken, 'judge');
   for (const token of ['judge', 'player-A', 'player-B', null]) {
-    const dto = f.engine.getRoom('room', token);
-    assert.equal(dto.current.obligationRecords, undefined); assert.equal(dto.current.obligations, undefined);
-    assert.equal(dto.current.ruleProjection, undefined); assert.deepEqual(dto.current.ruleFacts, token === 'judge' ? stored(input).facts.entries : []);
-    assert.equal(dto.roster, undefined); assert.equal(dto.judgeSessionToken, undefined);
-    assert.equal(dto.players.some(row => row.sessionToken), false);
-    assert.deepEqual(dto.current.achievementReports, token === 'judge' || token === 'player-A' ? [{ playerId: 'A', coinCap: 99, visibility: 'full' }] : []);
+    const page = f.engine.getRoomPage('room', token), text = JSON.stringify(page);
+    for (const key of ['obligationRecords', '"obligations"', 'ruleProjection', '"roster"', 'sessionToken', 'judgeSessionToken']) {
+      assert.equal(text.includes(key), false, `${token}: ${key}`);
+    }
+    // The page reads coin caps from the current report records, not this legacy claim list, so no viewer sees it.
+    assert.equal(page.display.playing.seats.find(row => row.playerId === 'A').coinCap?.amount ?? null, null, String(token));
   }
 });
 test('runCommand public entry has the same transaction contract as RoomEngine.action', () => {

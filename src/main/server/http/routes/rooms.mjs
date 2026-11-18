@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { cleanBattleTag, requireBattleTag } from '#server/accounts/battletag.mjs';
-import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from '#server/engine/room/public-room.mjs';
+import { canSubmitSkillEvidence, canViewAttachment, projectAttachment } from '#server/engine/room/attachment-access.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
 import { IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from '#server/http/request-images.mjs';
@@ -13,13 +13,12 @@ import { setStreamCookie } from '#server/http/room-stream-cookie.mjs';
 /** RoomEngine is retained for its existing room commands/authority methods and
  * startJudgeTestBots. Account lookup and archival persistence are narrow callbacks. */
 export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid, transaction, hasAccountName, refreshCoins,
-  prepareCardCatalogs, loadRuleEvidence, viewRoom, viewerFor, actorForToken, synchronizePresence, publish, publishDeletion,
+  prepareCardCatalogs, loadRuleEvidence, viewerFor, actorForToken, synchronizePresence, publish, publishDeletion,
   openEvents, grantRoomAchievements, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile }) {
   const storedRoom = id => engine.storedRoom(id);
 
   return async function handle(request, response, url) {
     const path = url.pathname;
-    const render = url.searchParams.get('view') === 'page' ? (id, token) => engine.getRoomPage(id, token) : viewRoom;
     if (path === '/api/rooms') {
       if (request.method === 'GET') {
         json(response, 200, { rooms: engine.listRooms() });
@@ -29,7 +28,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         requireBattleTag(engine.session(bearer(request)));
         const payload = await bodyJson(request);
         const room = await transaction(() => engine.createRoom(bearer(request), payload), room => synchronizePresence(room.id));
-        json(response, 201, { room: render(room.id, bearer(request)) });
+        json(response, 201, { room: engine.getRoomPage(room.id, bearer(request)) });
         return true;
       }
       json(response, 405, { error: '请求方法不支持' });
@@ -98,9 +97,9 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       const result = await transaction(id, () => {
         if (payload.revision !== engine.roomRevision(id)) throw new RoomError('房间已更新，请核对后重试', 409);
         startJudgeTestBots(engine, id, actor);
-        return engine.getRoom(id);
+        return engine.storedRoom(id);
       }, room => publish(room), { trackSessions: true });
-      json(response, 200, { room: render(id, bearer(request)) });
+      json(response, 200, { room: engine.getRoomPage(id, bearer(request)) });
       return true;
     }
     if (subroute === 'companion' && request.method === 'POST') {
@@ -110,7 +109,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
     }
     if (!subroute && request.method === 'GET') {
       const token = bearer(request) ?? url.searchParams.get('token');
-      const room = render(id, token);
+      const room = engine.getRoomPage(id, token);
       const streamId = setStreamCookie(request, response, id, token);
       json(response, 200, { room, ...(streamId ? { streamId } : {}) });
       return true;
@@ -158,7 +157,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             // Re-run the admitted sealed evidence once after a room command.
             engine.reconcileRules(id, ruleSnapshot, { getVerifiedCardCatalog });
           }
-          return result.deleted ? result : engine.getRoom(id);
+          return result.deleted ? result : engine.storedRoom(id);
         }, result => {
           if (result.deleted) publishDeletion(result.id);
           else {
@@ -182,7 +181,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             archiveRoom(id, archive);
           }
         } });
-        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: render(id, bearer(request)),
+        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: engine.getRoomPage(id, bearer(request)),
           ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
         return true;
       };

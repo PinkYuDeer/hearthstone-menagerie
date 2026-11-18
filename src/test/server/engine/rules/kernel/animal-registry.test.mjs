@@ -52,6 +52,7 @@ test('pure constructor only accepts explicitly supplied arrays, preserves overri
 });
 
 test('real Node loader evaluates only elephant across pure constructor, scenario kit, record policies and deriveGrants', () => {
+  // The page projection is not part of this check: it runs in a real RoomEngine, whose bootstrap loads every animal.
   const script = `
     import { registerHooks } from 'node:module';
     const loaded = new Set();
@@ -65,7 +66,6 @@ test('real Node loader evaluates only elephant across pure constructor, scenario
     const { runPipeline } = await import('#server/engine/rules/kernel/pipeline.mjs');
     const { deriveGrants } = await import('#server/engine/rules/kernel/grants.mjs');
     const { FACT_DEFINITIONS } = await import('#server/engine/rules/facts/catalog.mjs');
-    const { projectPublicRoom } = await import('#test/server/engine/rules/kit/public-projection.mjs');
     const rules = createRuleSet([elephant], {facts: FACT_DEFINITIONS});
     const { registeredRecordFields } = await import('#server/engine/room/records/animal-review-proofs.mjs');
     const emptyFields = registeredRecordFields('combatReviewAudit', {animals: []});
@@ -77,7 +77,6 @@ test('real Node loader evaluates only elephant across pure constructor, scenario
       .rankings(['B','C','D','E','F','G','H','A']).record('eliminationRound', {playerId:'A'}, {gameRound:12});
     const result = runPipeline(game.build(rules));
     deriveGrants(game.persisted(), {animals: rules.animals});
-    projectPublicRoom(game.productRoom(), {playerId:'A'}, result, rules);
     const row = result.settlement.results?.find(row => row.playerId === 'A');
     console.log(JSON.stringify({loaded:[...loaded].sort(),state:result.settlement.state,
       score:row && {rank:row.rank,baseScore:row.baseScore,skillScore:row.skillScore,finalScore:row.finalScore}}));

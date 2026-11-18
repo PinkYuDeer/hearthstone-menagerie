@@ -10,7 +10,7 @@ test('pregame: a judge chooses a legal ability, seated players declare and ackno
   const s = contractRoom({}, { allowedAnimalKeys: [...opening, ...animalKeys.filter(key => !opening.includes(key))] });
   s.act('draw');
   s.act('advance');
-  const id = s.room.id, dom = roomDom(t), { Pregame } = await loadRoomModule(t, 'phases/pregame.tsx');
+  const id = s.roomId, dom = roomDom(t), { Pregame } = await loadRoomModule(t, 'phases/pregame.tsx');
   const pageFor = actor => s.engine.getRoomPage(id, actor?.token);
   const sent = [];
   const mount = actor => {

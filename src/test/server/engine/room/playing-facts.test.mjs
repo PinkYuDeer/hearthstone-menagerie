@@ -158,7 +158,7 @@ test('manual affordability retains actual resources and independent cannot-upgra
   assert.equal(value.canUpgrade, false); assert.equal(value.exceptionAccepted, true); assert.equal(value.shortfall, 7);
   assert.deepEqual(stored(f.raw()).decisions.ruleHistory[0].observation.resources, assessment);
   assert.equal(stored(f.raw()).live.formalExecutionEvidence, undefined);
-  const before = f.engine.serialize(), calls = f.calls(); f.engine.getRoom(f.room.id); f.engine.serialize();
+  const before = f.engine.serialize(), calls = f.calls(); f.engine.getRoomPage(f.room.id); f.engine.serialize();
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
 });
 
@@ -167,17 +167,17 @@ test('登记命令只接收定义中匹配该command的有效声明，不把另�
   s.start();
   const use = declare(s, { gameRound: 10, effectiveRound: 11 });
   const before = s.engine.serialize();
-  const initialArmorByPlayer = Object.fromEntries(s.room.players.map((player, index) => [player.id, index]));
+  const initialArmorByPlayer = Object.fromEntries(s.stored().players.map((player, index) => [player.id, index]));
   assert.throws(() => s.act('declare_hawk_armor', { requestId: use.id,
     payload: { initialArmorByPlayer } }), { status: 409 });
   assert.throws(() => s.act('record_lion_survivor_board', { requestId: use.id, gameRound: 11,
-    players: s.room.players.map((player, index) => ({ playerId: player.id, place: index + 1, health: 30 })),
+    players: s.stored().players.map((player, index) => ({ playerId: player.id, place: index + 1, health: 30 })),
     confirmed: true, note: 'a different fact-record command is not authorized' }), { status: 409 });
   assert.throws(() => s.act('record_formal_upgrade_affordability', { requestId: use.id, playerId: s.id(1),
     gameRound: 11, assessment: {}, acceptedCannotUpgrade: true }), { status: 409 });
   assert.deepEqual(s.engine.serialize(), before);
   s.act('bind_formal_fox_opponent', { requestId: use.id, targetId: s.id(1), gameRound: 11, source: 'manual' });
-  const observed = createRoomFacts(s.engine.getPrivateRoom(s.room.id)).get('opponent.actual', { playerId: s.id(0), gameRound: 11 });
+  const observed = createRoomFacts(s.engine.getPrivateRoom(s.roomId)).get('opponent.actual', { playerId: s.id(0), gameRound: 11 });
   assert.equal(observed.state, 'known');
   assert.equal(observed.value.opponentId, s.id(1));
 });

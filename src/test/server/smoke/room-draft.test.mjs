@@ -11,9 +11,9 @@ function secondGame() {
   s.act('choose_god_role', { animalKey: 'bear' });
   confirmOpenNotices(s);
   s.start();
-  s.act('bind_god', { gameRound: 8, rankings: s.room.players.map(row => row.id) });
+  s.act('bind_god', { gameRound: 8, rankings: s.stored().players.map(row => row.id) });
   settle(s);
-  const { command } = s.engine.getRoomPage(s.room.id, s.judge.token).control;
+  const { command } = s.engine.getRoomPage(s.roomId, s.judge.token).control;
   s.act(command.type, command.payload);
   return s;
 }
@@ -21,7 +21,7 @@ function secondGame() {
 // Exercise both draft phases as one room flow. Use real DOM interactions for a sequential actor, a crowd actor and the referee;
 // for the other players, submit the current page's commands rather than encoding a second copy of the draft rules.
 test('second game: three ordered locks and five personal ready receipts let the judge advance to pregame', async t => {
-  const s = secondGame(), id = s.room.id, dom = roomDom(t), { Draft } = await loadRoomModule(t, 'phases/draft.tsx');
+  const s = secondGame(), id = s.roomId, dom = roomDom(t), { Draft } = await loadRoomModule(t, 'phases/draft.tsx');
   const page = actor => s.engine.getRoomPage(id, actor?.token);
   const sessions = new Map(s.players.map(actor => [page(actor).display.viewingAs.playerId, actor]));
   const write = (actor, command, revision) => s.engine.action(id, actor.token, { ...command.payload, type: command.type, revision });

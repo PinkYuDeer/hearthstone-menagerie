@@ -1,4 +1,4 @@
-/** Shared visibility for live skill labels and links, independent of either page DTO. */
+/** Visibility of live skill labels and links for the page projection and attachment access. */
 import { resolveDeclarationIdentity, resolveAbilityReferenceIdentity } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
@@ -145,8 +145,7 @@ function pageRole(room, request, options = {}) {
   return resolved.identity.animalKey;
 }
 
-export { grantsAbilities, definitionForRole, selectedAbility, abilitySource, pageRole, publicCopiedAnimalKey, knowsParticipantAbility,
-  publicSkillStates, visibleDuckBindings };
+export { abilitySource, publicCopiedAnimalKey, publicSkillStates, visibleDuckBindings };
 
 // Recipients of a general instruction only receive its personal, delivered registration prompt.
 // A live notice itself is visible to judges, its actual owner, or an explicitly addressed blast survivor.

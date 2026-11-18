@@ -24,20 +24,3 @@ export function validateGameNameChoice(room, player, payload, fail) {
 export function sameGameNameChoice(player, choice) {
   return ['mode', 'gameName', 'evidenceFactId'].every(key => player.gameNameDisplay?.[key] === choice[key]);
 }
-
-export function projectRoomGameNames(names, viewer) {
-  return Object.fromEntries(Object.entries(names ?? {}).filter(([, item]) => typeof item?.gameName === 'string')
-    .map(([playerId, item]) => [playerId, { gameName: item.gameName,
-      ...(playerId === viewer.playerId && typeof item.evidenceFactId === 'string'
-        ? { evidenceFactId: item.evidenceFactId } : {}) }]));
-}
-
-export function projectRoomDisplayNames(room, viewer = {}, names = {}) {
-  for (const player of room.players ?? []) {
-    const choice = player.gameNameDisplay, evidence = names[player.id];
-    player.displayName = choice?.mode === 'game' && choice.gameName === evidence?.gameName
-      ? evidence.gameName : player.name;
-    if (player.id !== viewer.playerId) delete player.gameNameDisplay;
-  }
-  return room;
-}

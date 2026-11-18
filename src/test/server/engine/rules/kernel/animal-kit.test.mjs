@@ -93,16 +93,18 @@ const matrix = () => ({ ...scoringInteractionMatrix({ animalKey: 'dog', baseline
   godLater: { status: 'enabled', baseline: () => base().god('dog', { bind: 'A' }),
     expected: { state: 'ready', results: { A: { skillScore: 6 } } } },
 });
+// The target a page shows in the declaration row of one use.
+const declaredTarget = (page, useId) => page.registrations
+  .find(row => row.subject.useId === useId && row.values?.payload)?.values.payload.targetId;
 const privateInput = () => base().pick('B', 'mouse').request('B', { targetId: 'C' }, { id: 'private-use', stage: 'pre' });
 const options = definition => ({ ruleSet: ruleSet(definition), baseline: base, expected,
   dependencies: [{ kind: 'kill', evidenceKinds: ['kill', 'kill.coverage'] }], matrix: matrix(), register: false,
   privacy: [{ id: 'other-viewer', project: projectRoom, viewer: { playerId: 'A' }, opponents: [mouse],
-    baseline: privateInput, forbiddenPaths: ['current.skills.*.payload.targetId'],
-    assert: view => assert.deepEqual(view.current.skillResults, []) },
+    baseline: privateInput, forbiddenPaths: ['registrations.*.values.payload.targetId'] },
   { id: 'owner', project: projectRoom, viewer: { playerId: 'B' }, opponents: [mouse], baseline: privateInput,
-    assert: view => assert.equal(view.current.skills.find(row => row.id === 'private-use').payload.targetId, 'C') },
+    assert: view => assert.equal(declaredTarget(view, 'private-use'), 'C') },
   { id: 'judge', project: projectRoom, viewer: { isJudge: true }, opponents: [mouse], baseline: privateInput,
-    assert: view => assert.equal(view.current.skills.find(row => row.id === 'private-use').payload.targetId, 'C') }],
+    assert: view => assert.equal(declaredTarget(view, 'private-use'), 'C') }],
   withdrawal: [{ recordId: 'hit-c', expected: { state: 'ready', results: { A: { skillScore: 1 } } } }],
 });
 
@@ -294,7 +296,7 @@ test('animal-kit architecture §15.6: privacy callback leaks production private 
   const definition = animal(), config = options(definition);
   config.privacy = [{ project: projectRoom, viewer: { isJudge: true },
     opponents: [mouse], baseline: privateInput,
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }];
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }];
   const suite = describeAnimal(definition, config);
   assert.throws(() => suite.checks.find(row => row.category === 'privacy').run(), assert.AssertionError);
 });

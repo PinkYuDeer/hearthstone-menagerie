@@ -71,8 +71,8 @@ test('active room persistence shares one input-only boundary across import, incr
   inputOnly('incremental commit');
   persistFullState(f.store, f.engine.checkpoint());
   const saved = inputOnly('full write');
-  const views = engine => ({ private: engine.getPrivateRoom(input.id), judge: engine.getRoom(input.id, 'judge'),
-    player: engine.getRoom(input.id, 'player-A'), public: engine.getRoom(input.id) });
+  const views = engine => ({ private: engine.getPrivateRoom(input.id), judge: engine.getRoomPage(input.id, 'judge'),
+    player: engine.getRoomPage(input.id, 'player-A'), public: engine.getRoomPage(input.id) });
   const before = views(f.engine), storedBefore = f.row(input.id);
   assert.equal(storedView(before.private).live.rankings[0], 'A');
   assert.ok(storedView(before.private).live.notices.length > 0);
@@ -119,8 +119,8 @@ test('finished SQLite restart reconstructs all views from frozen results without
   const expected = view().live;
   const f = await sqliteFixture(t, engine);
   await f.transaction(id, () => act('confirm_settlement', { operationId: 'finished-store-confirm' }));
-  const views = server => ({ private: server.getPrivateRoom(id), judge: server.getRoom(id, judge.token),
-    player: server.getRoom(id, players[0].token), observer: server.getRoom(id) });
+  const views = server => ({ private: server.getPrivateRoom(id), judge: server.getRoomPage(id, judge.token),
+    player: server.getRoomPage(id, players[0].token), observer: server.getRoomPage(id) });
   const before = views(engine), storedBefore = f.row(id), stored = JSON.parse(storedBefore);
   assert.equal(storedView(stored).phase, 'finished');
   assert.deepEqual(Object.keys(stored.current), ['records']);
@@ -156,10 +156,11 @@ test('SQLite operation receipts survive a failed save and replay after reopening
   const f = await fixture(t), id = f.first.id;
   const payload = (title, operationId) => ({ type: 'rename_room', title, operationId, revision: f.engine.roomRevision(id) });
   const applied = payload('First committed rename', 'store-rename-applied-01');
+  const title = () => storedView(f.engine.storedRoom(id)).title;
   const first = await f.transaction(id, () => f.engine.action(id, f.judge.token, applied));
-  assert.equal(first.title, applied.title);
+  assert.equal(title(), applied.title);
   assert.equal(first.revision, applied.revision + 1);
-  // Make the currently authorized view visibly different from the original response.
+  // Move the room on, so a replayed answer is visibly the current room and not the original response.
   await f.transaction(id, () => f.act(id, 'rename_room', { title: 'Current committed rename' }));
   const before = f.engine.roomState(id), storedBefore = f.row(id);
   const operations = room => storedView(room).receipts.commandOperations;
@@ -173,8 +174,9 @@ test('SQLite operation receipts survive a failed save and replay after reopening
   }), caught => caught === error);
   assert.deepEqual(f.engine.roomState(id), before, 'failed save must not leave its credentials or command effects in RAM');
   assert.equal(f.row(id), storedBefore, 'failed save must not replace the committed SQL receipt');
-  const current = f.engine.getRoom(id, f.judge.token);
-  assert.notEqual(current.title, first.title);
+  const current = { id, revision: f.engine.roomRevision(id) };
+  assert.notEqual(title(), applied.title);
+  assert.notEqual(current.revision, first.revision);
   assert.deepEqual(await f.transaction(id, () => f.engine.action(id, f.judge.token, applied)), current);
   assert.equal(f.row(id), storedBefore);
   f.close();
@@ -187,13 +189,13 @@ test('SQLite operation receipts survive a failed save and replay after reopening
     const row = () => reopened.db.prepare('SELECT state FROM rooms WHERE id = ?').get(id).state;
     const transact = action => transaction(id, () => engine.action(id, f.judge.token, action));
     const baseline = derives, revision = engine.roomRevision(id);
-    assert.deepEqual(await transact(applied), engine.getRoom(id, f.judge.token));
+    assert.deepEqual(await transact(applied), { id, revision: engine.roomRevision(id) });
     await assert.rejects(transact({ ...applied, revision, title: 'Conflicting reuse' }), { status: 409 });
     assert.equal(derives, baseline);
     assert.equal(engine.roomRevision(id), revision);
     assert.equal(row(), storedBefore);
     const retried = await transact(failed);
-    assert.equal(retried.title, failed.title);
+    assert.equal(storedView(engine.storedRoom(id)).title, failed.title);
     assert.equal(retried.revision, revision + 1);
     assert.equal(derives, baseline + 1);
     assert.deepEqual(operations(JSON.parse(row())).map(entry => entry.id), [applied.operationId, failed.operationId]);
@@ -266,7 +268,7 @@ test('trackSessions persists the renamed player session with its one room and le
 test('persistExtra shares the room/session SQLite transaction; its failure restores global memory and its callback runs only after commit', async t => {
   const f = await fixture(t);
   f.store.db.exec('CREATE TABLE acceptance_extras (value TEXT NOT NULL)');
-  const before = f.engine.checkpoint(), visibleBefore = f.engine.getRoom(f.first.id, f.judge.token);
+  const before = f.engine.checkpoint(), visibleBefore = f.engine.getRoomPage(f.first.id, f.judge.token);
   const rowsBefore = [f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)];
   const error = new Error('persistExtra original error');
   let published = 0;
@@ -281,7 +283,7 @@ test('persistExtra shares the room/session SQLite transaction; its failure resto
   };
   await assert.rejects(f.transaction(null, rename, () => { published++; }, { persistExtra: extra(true) }), thrown => thrown === error);
   assert.deepEqual(f.engine.checkpoint(), before, 'global rollback restores the complete RAM projection');
-  assert.deepEqual(f.engine.getRoom(f.first.id, f.judge.token), visibleBefore);
+  assert.deepEqual(f.engine.getRoomPage(f.first.id, f.judge.token), visibleBefore);
   assert.deepEqual([f.row(f.first.id), f.row(f.second.id), f.session(f.judge.token)], rowsBefore);
   assert.equal(f.reader.prepare('SELECT COUNT(*) AS count FROM acceptance_extras').get().count, 0);
   assert.equal(published, 0);

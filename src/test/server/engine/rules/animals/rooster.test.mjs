@@ -149,7 +149,7 @@ describeAnimal(rooster, { ruleSet, baseline,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => baseline().pick('B', 'mouse').request('B', { targetId: 'E' }, { id: 'private-other', stage: 'pre' }),
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }],
   withdrawal: [{ opponents: [parrot], baseline: copied, recordId: 'copy-rooster', expected: result => {
     assert.equal(result.effects.some(row => row.source.origin === 'copy'), false);
   } }, { recordId: 'courage:5', expected: result => {

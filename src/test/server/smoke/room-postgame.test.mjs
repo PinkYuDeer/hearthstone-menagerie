@@ -13,7 +13,7 @@ function postgame() {
   declare(s, { targetId: s.id(2) }, 'native', 6);
   confirmOpenNotices(s);
   s.start();
-  s.act('bind_god', { gameRound: 8, rankings: s.room.players.map(row => row.id) });
+  s.act('bind_god', { gameRound: 8, rankings: s.stored().players.map(row => row.id) });
   rank(s);
   confirmOpenNotices(s);
   s.act('finish_game');
@@ -21,7 +21,7 @@ function postgame() {
 }
 
 test('postgame: personal attestation and judge approval unlock the ordinary settlement button, not an implicit waiver', async t => {
-  const s = postgame(), owner = s.players[6], id = s.room.id;
+  const s = postgame(), owner = s.players[6], id = s.roomId;
   const read = actor => s.engine.getRoomPage(id, actor?.token);
   const calls = [], dom = roomDom(t), { Postgame } = await loadRoomModule(t, 'phases/postgame.tsx');
   function mount(actor) {

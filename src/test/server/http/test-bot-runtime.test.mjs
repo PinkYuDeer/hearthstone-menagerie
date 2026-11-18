@@ -33,7 +33,7 @@ function fixture(t, { playing = false } = {}) {
     act('draw');
     act('advance');
     act('choose_god_role', { animalKey: 'bear' });
-    act('start_game', { skipPregamePlayerIds: engine.getRoom(room.id, judge.token).current.preparation.waitingIds });
+    act('start_game', { skipPregamePlayerIds: engine.getPrivateRoom(room.id).current.preparation.waitingIds });
   }
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL); CREATE TABLE sessions(token TEXT PRIMARY KEY,state TEXT NOT NULL)');

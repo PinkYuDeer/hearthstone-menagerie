@@ -104,117 +104,27 @@ function inputFor(phase = 'playing') {
   })).payload.value.at(-1), coverageProvenance);
   return { input, observationRepository };
 }
-test('S02-ROOM-2 exact probe: anonymous and nonbound player cannot identify God peacock through an otherwise nonempty battle report', () => {
-  const f = setup([command()], {}, inputFor('playing'));
-  for (const token of [null, 'player-C', 'player-A']) {
-    const dto = f.engine.getRoom('room', token);
-    assert.equal(dto.current.battleReports.some(row => row.id.startsWith('god-battle')), false);
-  }
-});
-const find = (rows, id) => rows.find(row => row.id === id);
-function assertSourcesRemoved(section) {
-  for (const key of ['combatEvents', 'combatReports', 'battleReports', 'damageReports', 'postgameCombatChecks'])
-    for (const row of section[key] ?? []) for (const field of Object.keys(provenance())) assert.equal(row[field], undefined, `${key}.${field}`);
-}
-for (const phase of ['pregame', 'playing', 'postgame']) test(`report privacy ${phase}: God peacock reports cannot bypass hidden skill; real own reports remain visible`, () => {
-  const f = setup([command()], {}, inputFor(phase)), before = f.engine.serialize();
-  const full = f.engine.getPrivateRoom('room');
-  assert.ok(stored(full).live.skillTrace.some(row => row.animalKey === 'peacock' && row.actorType === 'god'), 'real God peacock scored');
-  assert.equal(stored(full).facts.battleClaims.length, 5);
-  for (const token of viewers) {
-    const dto = f.engine.getRoom('room', token), judge = token === 'judge';
-    const owner = token?.slice('player-'.length);
-    assert.deepEqual(dto.current.battleReports.map(row => row.id), judge ? stored(full).facts.battleClaims.map(row => row.id)
-      : owner === 'B' ? ['own-battle'] : []);
-    assert.deepEqual(dto.current.combatReports.map(row => row.id), judge ? ['claim-A', 'claim-B']
-      : owner === 'A' ? ['claim-A'] : owner === 'B' ? ['claim-B'] : []);
-    assert.equal(find(dto.current.damageReports, 'own-damage').visibility, judge || owner === 'C' ? 'full' : 'status');
-    assert.equal(find(dto.current.damageReports, 'god-damage').visibility, judge ? 'full' : 'status');
-    assert.equal(find(dto.current.damageReports, 'misattributed-damage').visibility, judge ? 'full' : 'status');
-    if (!judge) {
-      assert.equal(find(dto.current.damageReports, 'god-damage').playerId, undefined);
-      assert.equal(find(dto.current.damageReports, 'god-damage').entries, undefined);
-      assert.deepEqual(find(dto.current.damageReports, 'own-damage').manualRevisionHistory, owner === 'C'
-        ? stored(full).decisions.reportReviews.damageClaims[0].manualRevisionHistory : undefined);
-      assert.deepEqual(dto.current.combatEvents.map(row => row.id), owner === 'C' ? ['direct-event', 'event-own-damage'] : ['direct-event']);
-      for (const row of dto.current.combatEvents) assert.deepEqual(Object.keys(row).sort(),
-        ['id', 'killerId', 'victimId', 'gameRound', 'damage', 'lethal', 'createdAt'].sort());
+const reportIds = ['god-battle', 'god-damage', 'own-battle', 'claim-A', 'claim-B', 'own-damage', 'misattributed-damage', 'direct-event'];
+const privateMarkers = ['internal-source', 'internal-coverage', 'canonical-key', 'private-note', 'god-use'];
+// Before the archive the page names a report only to the judge and to the report's own subject; a God peacock
+// report never reveals the hidden skill, and replies or raw provenance never reach any page.
+const ownReports = { judge: reportIds, 'player-B': ['own-battle'], 'player-C': ['own-damage'] };
+for (const phase of ['pregame', 'playing', 'postgame', 'settlement'])
+  test(`report privacy ${phase}: each page names only its own reports and never God work, replies or raw provenance`, () => {
+    const f = setup([command()], {}, inputFor(phase)), before = f.engine.serialize();
+    const full = f.engine.getPrivateRoom('room');
+    assert.ok(stored(full).live.skillTrace.some(row => row.animalKey === 'peacock' && row.actorType === 'god'), 'real God peacock scored');
+    assert.equal(stored(full).facts.battleClaims.length, 5);
+    for (const token of viewers) {
+      const text = JSON.stringify(f.engine.getRoomPage('room', token));
+      const expected = phase === 'pregame' ? [] : ownReports[token] ?? [];
+      assert.deepEqual(reportIds.filter(id => text.includes(`"${id}`) || text.includes(`:${id}`)), expected, `${phase}/${token}`);
+      for (const marker of privateMarkers) {
+        assert.equal(text.includes(marker), token === 'judge' && marker === 'god-use', `${phase}/${token}/${marker}`);
+      }
     }
-    assert.equal(dto.current.postgameCombatChecks, undefined);
-    assertSourcesRemoved(dto.current);
-  }
-  assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
-});
-for (const phase of ['pregame', 'playing', 'postgame', 'settlement']) test(`skill evidence ${phase}: nonowner cannot read another participant or judge attachment before confirmation`, () => {
-  const f = setup([command()], {}, inputFor(phase)), before = f.engine.serialize();
-  for (const token of viewers) {
-    const dto = f.engine.getRoom('room', token), god = find(dto.current.skills, 'god-use'), own = find(dto.current.skills, 'own-use');
-    assert.deepEqual(god.replies?.map(row => row.id) ?? [], token === 'judge' ? ['A-reply', 'B-reply', 'judge-reply'] : []);
-    assert.deepEqual(own.replies?.map(row => row.id) ?? [], ['judge', 'player-B'].includes(token) ? ['own-B-reply', 'other-A-reply'] : []);
-    assert.equal(JSON.stringify(dto).includes('canonical-key'), false);
-  }
-  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, 0);
-});
-test('real delivered notification grants collaborators only their own uploaded evidence, not judge evidenceForIds attachments', () => {
-  const input = room({ cat: true, phase: 'playing' });
-  const cat = { id: stored(input).declarations.uses[0].id, replies: [] };
-  stored(input).receipts.declarationReceipts.push(cat);
-  cat.replies = ['B', 'C', null].map(playerId => ({ id: `${playerId ?? 'judge'}-proof`, playerId,
-    role: playerId ? 'player' : 'judge', note: 'private proof', evidenceRevision: 0, evidenceForIds: ['B'],
-    attachments: [{ id: `${playerId ?? 'judge'}-image`, requestId: cat.id,
-      uploadedBy: { role: playerId ? 'player' : 'judge', playerId } }] }));
-  const capability = Symbol('delivery');
-  const deliver = command('delivery', { authority: ['capability:delivery'], recordPaths: [], receipts: true,
-    write: (before, payload, ctx) => ({ receipts: Object.values(ctx.obligations).filter(row => row.kind === 'notify'
-      && row.useId === cat.id).map(({ key, digest, generation, kind }) => ({ key, digest, generation, kind })) }) });
-  const f = setup([deliver], { capabilities: { delivery: capability } }, input);
-  f.act('delivery', {}, null, capability); f.calls.length = 0;
-  const before = f.engine.serialize();
-  for (const token of ['player-B', 'player-C']) {
-    const dto = f.engine.getRoom('room', token), skill = find(dto.current.skills, cat.id);
-    assert.deepEqual(skill.replies.map(reply => reply.id), [`${token.slice(7)}-proof`]);
-    assert.equal(skill.replies[0].attachments.length, 1);
-    assert.equal(skill.evidenceSubmitted, true);
-    assert.equal(JSON.stringify(skill).includes('judge-image'), false);
-  }
-  assert.deepEqual(find(f.engine.getRoom('room', null).current.skills, cat.id).replies ?? [], []);
-  assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
-});
-test('settlement reveals real reports, not private revisions or all unconfirmed attachments; raw source and coverage annotations stay internal', () => {
-  const f = setup([command()], {}, inputFor('settlement')), before = f.engine.serialize();
-  for (const token of viewers) {
-    const dto = f.engine.getRoom('room', token);
-    assert.equal(dto.current.battleReports.length, 5); assert.equal(dto.current.damageReports.length, 3);
-    for (const report of dto.current.damageReports) {
-      assert.equal(report.visibility, 'full');
-      if (token !== 'judge' && !(token === 'player-C' && report.id === 'own-damage')) assert.equal(report.manualRevisionHistory, undefined);
-    }
-    assert.equal(dto.current.postgameCombatChecks, undefined); assertSourcesRemoved(dto.current);
-  }
-  assert.deepEqual(f.engine.serialize(), before); assert.equal(f.calls.length, 0);
-});
-test('confirmed archive exposes referenced evidence and basic battle history without mutating saved records or exposing private source metadata', () => {
-  const f = setup([command()], {}, inputFor('settlement')), saved = f.engine.serialize();
-  const section = stored(saved.rooms.room).live;
-  setStored(saved.rooms.room, 'games', [{ ...structuredClone(section), number: 1, confirmedAt: at, results: structuredClone(section.skillResults) }]);
-  setStored(saved.rooms.room, 'phase', 'finished');
-  stored(saved.rooms.room).receipts.declarationReceipts[0].replies.push({ id: 'temporary-unreferenced', playerId: 'A', role: 'player',
-    note: 'temporary-private-note', attachments: [{ id: 'temporary-image', requestId: 'god-use',
-      uploadedBy: { role: 'player', playerId: 'A' } }] });
-  const frozen = structuredClone(stored(saved.rooms.room).games); f.engine.restore(saved); f.calls.length = 0;
-  const before = f.engine.serialize();
-  for (const token of viewers) {
-    const dto = f.engine.getRoom('room', token);
-    for (const section of [dto.current, dto.rounds[0]]) {
-      assert.equal(find(section.skills, 'god-use').replies.length, token === 'judge' && section === dto.current ? 4 : 3);
-      if (token !== 'judge') assert.equal(JSON.stringify(section.skills).includes('temporary-private-note'), false);
-      assert.equal(find(section.skills, 'own-use').replies.length, 2);
-      assertSourcesRemoved(section);
-      if (token !== 'judge') for (const row of section.combatEvents) assert.equal(row.reportId, undefined);
-    }
-  }
-  assert.deepEqual(f.engine.serialize(), before); assert.deepEqual(stored(before.rooms.room).games, frozen); assert.equal(f.calls.length, 0);
-});
+    assert.equal(f.calls.length, 0); assert.deepEqual(f.engine.serialize(), before);
+  });
 
 test('combat audit policy permits exact retention but rejects additions, changes and removals in both directions', () => {
   const input = room(), path = 'current.records.decisions.reportReviews';

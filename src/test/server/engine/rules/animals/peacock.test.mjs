@@ -81,8 +81,7 @@ const suite = describeAnimal(peacock, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'B' },
     baseline: () => base().pick('A', 'peacock').request('A', payload(7), { id: 'private-screen', stage: 'pre' }),
-    assert: projection => assert.equal(projection.current.skills.length, 1),
-    forbiddenPaths: ['current.skills.*.payload.tribes', 'current.skills.*.payload.gameRounds'] }],
+    forbiddenPaths: ['registrations.*.values.payload.tribes', 'registrations.*.values.payload.gameRounds'] }],
   withdrawal: [{ recordId: 'screen', expected: { state: 'ready', results: { A: { skillScore: 0 }, D: { skillScore: 0 } } } },
     { recordId: 'report:7', expected: result => {
       assert.equal(result.settlement.state, 'blocked'); assert.equal(result.settlement.results, null);

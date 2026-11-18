@@ -8,7 +8,7 @@ function fixture(balance = 9, testRoom = false) {
     betaTestRoomsEnabled: testRoom, ...(testRoom && { formalSettlementGuard() {} }),
     now: () => new Date(time).toISOString(), refreshCoinBalance: () => balance, randomInt: max => max - 1 });
   s.act('draw');
-  const page = who => s.engine.getRoomPage(s.room.id, who?.token);
+  const page = who => s.engine.getRoomPage(s.roomId, who?.token);
   const row = (who, kind, id = '') => page(who).registrations.find(r => r.id === `draw:${kind}${id ? ':' + id : ''}`);
   const send = (who, { command }, data = {}) => s.act(command.type, { ...command.payload, ...data }, who);
   return { s, page, row, send, clock(value) { time = Date.parse(value); } };
@@ -32,7 +32,7 @@ test('抽签与刷新有真实服务端时间窗：定时只读重取，与准�
   assert.equal(page(me).display.draw.nextChangeAt, null);
   assert.deepEqual(s.engine.serialize(), untouched);
   send(other, row(other, 'ready', b));
-  s.engine.expirePlayer(s.room.id, c, offline.token);
+  s.engine.expirePlayer(s.roomId, c, offline.token);
   for (const [role, who] of [['judge', s.judge], ['player', me], ['observer', null]]) {
     const { display, registrations, control } = page(who);
     assert.equal(display.draw.seats.find(seat => seat.playerId === b).confirmed, true);

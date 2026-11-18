@@ -58,12 +58,15 @@ test('damage qualification: explicit no-trigger report → retain raw approval w
   assert.deepEqual(effects(g), []); assert.deepEqual(g.room(), immutable);
 });
 
+// Whether a viewer's page shows the entries of a damage report in any row.
+const entriesShown = page => page.registrations.some(row => Array.isArray(row.values?.entries));
+
 test('damage qualification: approval cannot fill a missing damage amount or physical round', () => {
   const g = publicCombatGame({ picks: { 0: 'hedgehog' } }); g.start(); g.rankings();
   const saved = report(g, [{ gameRound: 1, outcome: 'win' }, { gameRound: 2, outcome: 'tie' }, { killerId: g.ids[7] }], g.actors[0]);
   assert.equal(read(g).items[0].state, 'unknown');
-  const hidden = projectRoom(g.room(), { playerId: g.ids[2] }).current.damageReports.find(row => row.id === saved.id);
-  assert.equal(Object.hasOwn(hidden, 'entries'), false);
+  assert.equal(entriesShown(projectRoom(g.room(), { isJudge: true })), true);
+  assert.equal(entriesShown(projectRoom(g.room(), { playerId: g.ids[2] })), false);
   g.action(g.judge, 'resolve_skunk_damage', { reportId: saved.id, approved: true });
   const before = structuredClone(g.room()), facts = read(g), fact = facts.items.find(row => row.state === 'unknown');
   assert.equal(facts.items.length, 3); assert.equal(facts.items.filter(row => row.state === 'known').length, 2);
@@ -84,8 +87,8 @@ test('damage qualification: current God grant → blank approval remains untimed
   const fact = observed.items.find(row => row.state === 'unknown');
   assert.equal(fact.reason, 'damage_timing_missing'); assert.equal(fact.value, null);
   assert.ok(fact.refs.some(ref => ref.identity.reportId === saved.id));
-  const hidden = projectRoom(g.room(), { playerId: g.ids[3] }).current.damageReports.find(row => row.id === saved.id);
-  assert.equal(Object.hasOwn(hidden, 'entries'), false);
+  assert.equal(entriesShown(projectRoom(g.room(), { isJudge: true })), true);
+  assert.equal(entriesShown(projectRoom(g.room(), { playerId: g.ids[3] })), false);
   assert.deepEqual(effects(g), []);
 });
 

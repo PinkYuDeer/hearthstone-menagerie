@@ -12,7 +12,7 @@ test('playing: the seated player submits a physical placement through the UI; a 
   s.act('choose_god_role', { animalKey: 'bear' });
   confirmOpenNotices(s);
   s.start();
-  const actor = s.players[0], roomId = s.room.id;
+  const actor = s.players[0], roomId = s.roomId;
   const read = token => s.engine.getRoomPage(roomId, token);
   const dom = roomDom(t), { Playing } = await loadRoomModule(t, 'phases/playing.tsx');
   const page = read(actor.token);

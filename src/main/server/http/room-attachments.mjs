@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { RoomError } from '#server/engine/room/engine.mjs';
-import { canSubmitSkillEvidence } from '#server/engine/room/public-room.mjs';
+import { canSubmitSkillEvidence } from '#server/engine/room/attachment-access.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { MAX_ATTACHMENT_SIZE, IMAGE_EXTENSIONS } from '#server/http/request-images.mjs';
 

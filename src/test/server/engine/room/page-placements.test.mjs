@@ -11,7 +11,7 @@ test('实际名次按清单登记，次序与清空同步，裁判能看见冠�
   confirmEntryNotices(s);
   s.start();
   const player = s.players[0], me = s.id(0), judge = s.judge;
-  const page = actor => s.engine.getRoomPage(s.room.id, actor?.token);
+  const page = actor => s.engine.getRoomPage(s.roomId, actor?.token);
   const find = (actor, id) => page(actor).registrations.find(row => row.id === id);
   const send = (actor, row, answers = {}) => s.act(row.command.type, { ...row.command.payload, ...answers }, actor);
   assert.ok(!find(null, 'rank:8'));

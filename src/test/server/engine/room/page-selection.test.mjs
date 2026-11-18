@@ -8,7 +8,7 @@ test('能力候选只给本人和裁判；选手提议后待确认，裁判按�
   const s = contractRoom({}, { allowedAnimalKeys: [animal, ...animalKeys.filter(key => key !== animal)] });
   s.act('draw');
   s.act('advance');
-  const owner = s.players[0], id = s.room.id;
+  const owner = s.players[0], id = s.roomId;
   const selections = token => s.engine.getRoomPage(id, token).registrations.filter(row => row.id.startsWith('form:'));
   const step = (actor, type) => selections(actor.token).find(row => row.command?.type === type);
   const send = (actor, row, fields = {}) => s.act(row.command.type, { ...row.command.payload, ...fields }, actor);

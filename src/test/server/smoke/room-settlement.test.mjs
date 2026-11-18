@@ -12,13 +12,13 @@ function readyForSettlement() {
   s.act('choose_god_role', { animalKey: 'bear' });
   confirmOpenNotices(s);
   s.start();
-  s.act('bind_god', { gameRound: 8, rankings: s.room.players.map(person => person.id) });
+  s.act('bind_god', { gameRound: 8, rankings: s.stored().players.map(person => person.id) });
   settle(s);
   return s;
 }
 
 test('settlement: the judge adjusts one score in the real form, archives once and reopens the identical frozen result', async t => {
-  const s = readyForSettlement(), id = s.room.id, dom = roomDom(t);
+  const s = readyForSettlement(), id = s.roomId, dom = roomDom(t);
   const { Settlement } = await loadRoomModule(t, 'phases/settlement.tsx');
   const read = (engine = s.engine) => engine.getRoomPage(id, s.judge.token);
   const calls = [];

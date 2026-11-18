@@ -143,8 +143,15 @@ export function describeAnimal(definition, { ruleSet = createRuleSet([definition
     assert.equal(typeof entry.project, 'function', 'Privacy contract requires a production projection callback');
     assert.ok(entry.forbiddenPaths?.length || typeof entry.assert === 'function', 'Privacy contract must assert a boundary');
     const builder = builderFor(entry), before = builder.persisted();
-    const projection = entry.project(builder.productRoom(), entry.viewer, evaluate(builder, entry), builder.ruleSet);
-    for (const path of entry.forbiddenPaths ?? []) assert.deepEqual(pathValues(projection, path.split('.')), []);
+    const derivation = evaluate(builder, entry);
+    const projection = entry.project(builder.productRoom(), entry.viewer, derivation, builder.ruleSet);
+    // A hidden path must be real: the judge's projection of the same room shows it.
+    const judge = entry.forbiddenPaths?.length
+      ? entry.project(builder.productRoom(), { isJudge: true }, derivation, builder.ruleSet) : null;
+    for (const path of entry.forbiddenPaths ?? []) {
+      assert.notDeepEqual(pathValues(judge, path.split('.')), [], `the judge sees ${path}`);
+      assert.deepEqual(pathValues(projection, path.split('.')), [], path);
+    }
     entry.assert?.(projection); assert.deepEqual(builder.persisted(), before);
   });
   for (const [index, entry] of withdrawal.entries()) add(`withdrawal:${entry.id ?? index}`, 'withdrawal', () => {

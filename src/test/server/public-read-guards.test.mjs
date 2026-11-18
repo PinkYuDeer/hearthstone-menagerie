@@ -24,7 +24,7 @@ test('G27 公开读取不复制也不改动存储房间；每次输出是调用�
     const tokens = [f.judge.token, ...raw.players.map(player => player.sessionToken).filter(Boolean), null];
     const before = stored();
     for (const token of tokens) {
-      const first = f.engine.getRoom(f.room.id, token), second = f.engine.getRoom(f.room.id, token);
+      const first = f.engine.getRoomPage(f.room.id, token), second = f.engine.getRoomPage(f.room.id, token);
       const firstObjects = objects(first), secondObjects = objects(second);
       for (const value of firstObjects) {
         assert.equal(Object.isFrozen(value), false, `${key}: a public read exposes frozen (stored) data`);
@@ -32,9 +32,9 @@ test('G27 公开读取不复制也不改动存储房间；每次输出是调用�
       }
       const expected = JSON.stringify(second);
       for (const value of firstObjects) if (!Array.isArray(value)) value.__guardWrite = true;
-      first.formalCompanion = { overlay: true }; // the server adds live overlays to its own copy
+      first.display.overlay = true; // a caller may write to its own copy
       assert.equal(JSON.stringify(second), expected, `${key}: writing one read changed another`);
-      assert.equal(JSON.stringify(f.engine.getRoom(f.room.id, token)), expected, `${key}: writing a read changed later reads`);
+      assert.equal(JSON.stringify(f.engine.getRoomPage(f.room.id, token)), expected, `${key}: writing a read changed later reads`);
     }
     assert.equal(stored(), before, `${key}: public reads changed the stored room`);
   };

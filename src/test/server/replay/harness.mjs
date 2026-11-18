@@ -16,11 +16,12 @@ export const seeded = initial => {
 export const frozenCoreHash = sample => createHash('sha256')
   .update(JSON.stringify({ events: sample.events, expected: sample.expected, evidence: sample.evidence })).digest('hex');
 
-/** A semantic output boundary, intentionally independent of the room's record/storage layout. */
+/** The settled games, totals and winners of a stored room, read by name rather than by its storage layout. */
 export function settledOutcome(room) {
-  return { phase: room.phase, games: (room.rounds ?? []).map(round => ({ number: round.number,
+  const saved = stored(room);
+  return { phase: saved.phase, games: (saved.games ?? []).map(round => ({ number: round.number,
     results: clone(round.results), godResult: clone(round.godResult ?? null), skillTrace: clone(round.skillTrace ?? []) })),
-  totals: clone(room.totals), winnerIds: clone(room.winnerIds ?? []) };
+  totals: clone(saved.totals), winnerIds: clone(saved.winnerIds ?? []) };
 }
 
 /** Full dealt identities and confirmed forms from frozen draft records. */
@@ -140,9 +141,8 @@ export function commandRecorder({ seed, events = null } = {}) {
     }
   }
   const engine = new RecordedRoomEngine({}, options);
-  const finalView = () => engine.getRoom(rooms.get('room-01'), [...sessions.values()].find(row => row.role === 'judge').token);
   const finalRecords = () => engine.storedRoom(rooms.get('room-01'));
-  return { engine, sessions, rooms, events: recorded, finalView, finalRecords,
+  return { engine, sessions, rooms, events: recorded, finalRecords,
     evidence: () => [...observations.values()], triggers: () => [...triggers.values()],
     finish: () => {
       if (replay) assert.equal(eventIndex, events.length, 'All frozen commands must be consumed');
@@ -162,8 +162,7 @@ export function replaySample(sample) {
     else throw new Error(`Unknown frozen production call ${event.type}`);
   }
   recorder.finish();
-  const room = recorder.finalView();
-  const actual = settledOutcome(room);
+  const actual = settledOutcome(recorder.finalRecords());
   assert.deepEqual(actual, sample.expected, `${sample.name}: every frozen per-game score item and trace`);
   assert.deepEqual(recorder.evidence(), sample.evidence, `${sample.name}: actual effect evidence`);
   if (sample.triggers) assert.deepEqual(recorder.triggers(), sample.triggers, `${sample.name}: actual trigger/layer evidence`);

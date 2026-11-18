@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { seeded } from '#test/server/support/demo-views.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
+import { stored } from '#test/server/support/room-builder.mjs';
 import { confirmEntryNotices } from '#test/server/support/room.mjs';
 import { publicRoomSample, contractRoom } from '#test/server/support/public-room-contract.mjs';
 
@@ -35,8 +36,8 @@ function botRoom() {
   const players = Array.from({ length: 8 }, (_, index) => {
     const seat = index + 1;
     const { token } = engine.createSession({ name: `选手${seat}#1001`, role: 'player' });
-    const joined = bots.act(id, token, { type: 'join', seat });
-    const playerId = joined.players.find(row => row.seat === seat).id;
+    bots.act(id, token, { type: 'join', seat });
+    const playerId = stored(engine.storedRoom(id)).players.find(row => row.seat === seat).id;
     bots.state(id).bots.set(playerId, token);
     return { id: playerId, token };
   });
@@ -145,7 +146,7 @@ test('未发动名单是裁判单独确认的动作，不能让普通下一步�
   room.act('advance');
   room.act('choose_god_role', { animalKey: 'bear' });
   confirmEntryNotices(room);
-  const id = room.room.id;
+  const id = room.roomId;
   const page = room.engine.getRoomPage(id, room.judge.token);
   assert.equal(page.control.command, null);
   const waiver = page.registrations.find(row => row.command?.type === 'start_game');
@@ -155,5 +156,6 @@ test('未发动名单是裁判单独确认的动作，不能让普通下一步�
     const { name } = page.display.participants.find(player => player.id === playerId);
     assert.ok(waiver.confirmation.includes(name));
   }
-  assert.equal(room.act(type, payload).phase, 'playing');
+  room.act(type, payload);
+  assert.equal(room.stored().phase, 'playing');
 });

@@ -9,7 +9,9 @@ import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createReceiptRecords } from '#server/engine/room/records/receipts.mjs';
 import { createObservationRecords } from '#server/engine/room/records/observations.mjs';
+import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
 
+const CLAIM_HISTORY = ['manualHistory', 'manualRevisionHistory', 'history', 'revisions', 'eventSnapshot'];
 export const DEFAULT_BASE_SCORES = Object.freeze([9, 7, 6, 5, 4, 3, 2, 1]);
 const META = ['revision', 'phase', 'plannedGames', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts'];
 const ROSTER = ['judges', 'god', 'creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange'];
@@ -75,6 +77,23 @@ export function stored(room) {
     get observations() { return room.current?.records?.observations; },
     get binding() { return room.current?.god; },
     get live() { return room.current; },
+    /** Projected cumulative totals and winners; live scores of the current game are `live.skillResults`. */
+    get totals() { return room.totals; },
+    get winnerIds() { return room.winnerIds; },
+    get uses() { return room.current?.records?.declarations?.uses ?? []; },
+    /** One declaration with its review decision and the live execution state the rules derived for it. */
+    use(id) { return room.current?.records?.declarations?.uses?.find(use => use.id === id); },
+    review(id) { return room.current?.records?.decisions?.declarationReviews?.find(review => review.id === id); },
+    execution(id) { return room.current?.ruleProjection?.executionStates?.[id]; },
+    /**
+     * Saved reports of one fact collection (combatEvents, combatClaims, battleClaims, damageClaims …): the participant's
+     * claim with the judge decision recorded against it. History entries describe the measurement and come from the claim.
+     */
+    reports(collection) {
+      return factRecordRows(room, collection).map(({ claim, review, source }) => ({
+        ...(source && !claim ? { id: source.reference.key.id } : {}), ...claim, ...review,
+        ...Object.fromEntries(CLAIM_HISTORY.filter(key => claim?.[key]).map(key => [key, claim[key]])) }));
+    },
   };
 }
 

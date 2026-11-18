@@ -8,7 +8,7 @@ test('first draw: revelation enables a personal receipt and an offline proxy rec
   let clock = Date.parse('2026-11-17T12:00:00Z');
   const s = contractRoom({}, { refreshAnimalEnabled: true, demoAnimalRefreshEnabled: true,
     demoAnimalRefreshNow: () => clock, now: () => new Date(clock).toISOString(), refreshCoinBalance: () => 3 });
-  const { id } = s.room, read = actor => s.engine.getRoomPage(id, actor?.token);
+  const id = s.roomId, read = actor => s.engine.getRoomPage(id, actor?.token);
   const draw = read(s.judge).control.command;
   s.act(draw.type, draw.payload);
   const owner = s.players[0], offline = s.players[7], absent = s.id(7);

@@ -4,17 +4,17 @@ import { extractRound } from '#server/ingest/service/extractors.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 /** Canonical room record, read by name. Public views intentionally hide raw evidence pools. */
-export const storedOf = s => s.stored?.() ?? storedView(s.engine.getPrivateRoom(s.room.id));
+export const storedOf = s => s.stored?.() ?? storedView(s.engine.getPrivateRoom(s.roomId));
 export const roomFacts = s => createRoomFacts(storedOf(s).room);
 
 /** Single new-layer evidence entry. On a room scenario `reconcileRules` is the live
  * sealed entry; on an extraction scenario (support/extraction.mjs) the same
  * admission runs without an engine. Both forward the trusted card catalog. */
 export const applyEvidence = (s, snapshot, options) => s.engine
-  ? s.engine.reconcileRules(s.room.id, snapshot, options) : s.admit(snapshot, options);
+  ? s.engine.reconcileRules(s.roomId, snapshot, options) : s.admit(snapshot, options);
 
 export function bindFactGame(s) {
-  if (s.room.phase === 'pregame') s.start();
+  if (s.stored().phase === 'pregame') s.start();
   // The command layer admits the sealed game scope itself when the first
   // evidence snapshot arrives; no old website projection is involved.
   return;

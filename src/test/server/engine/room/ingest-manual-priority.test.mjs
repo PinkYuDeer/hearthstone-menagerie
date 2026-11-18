@@ -128,18 +128,18 @@ test('R1.5 目录随封印提供：缺目录的同封印重放不重派生；新
   const first = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] })]);
   assert.equal(applyEvidence(s, first).changed, true);
   assert.equal(read(s).state, 'unknown');
-  const revision = s.room.revision;
+  const revision = s.stored().revision;
   // Same seal + catalog is an exact replay: no extraction, no derivation.
   assert.equal(applyEvidence(s, first, { getVerifiedCardCatalog }).changed, false);
   assert.equal(read(s).state, 'unknown');
-  assert.equal(s.room.revision, revision);
+  assert.equal(s.stored().revision, revision);
   // A changed capture is a new upload; its own seal carries the catalog.
   const second = combatBoardSnapshot(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1)], health: 25 })]);
   assert.equal(applyEvidence(s, second, { getVerifiedCardCatalog }).changed, true);
   assert.equal(read(s).state, 'known');
-  const after = s.room.revision;
+  const after = s.stored().revision;
   assert.equal(applyEvidence(s, second).changed, false);
-  assert.equal(s.room.revision, after);
+  assert.equal(s.stored().revision, after);
 });
 test('R1.5 人工阵容共享：幽灵原始阵容保留计数；直接更正计数优先，撤回恢复基础阵容推导', () => {
   const s = setup(), key = { ...query(s), tribes: ['野兽'] };
@@ -285,16 +285,16 @@ test('R1.5 自动事实事务：重放不增修订、旧水位不覆盖；撤销
   const s = setup();
   const snapshot = opponentFactSnapshot(s);
   applyEvidence(s, snapshot);
-  const revision = s.room.revision;
+  const revision = s.stored().revision;
   applyEvidence(s, snapshot);
-  assert.equal(s.room.revision, revision);
+  assert.equal(s.stored().revision, revision);
   apply(s, { throughSeq: 11, captures: [{ opponent: 2 }] });
   applyEvidence(s, snapshot);
   assert.equal(roomFacts(s).get('opponent.next', query(s)).value.opponentId, s.id(2));
   const bad = structuredClone(opponentFactSnapshot(s)); bad.sources[0].throughSeq += 1;
-  const before = structuredClone(s.room);
+  const before = structuredClone(s.stored().room);
   assert.throws(() => applyEvidence(s, bad), error => error.status === 409);
-  assert.deepEqual(s.room, before);
+  assert.deepEqual(s.stored().room, before);
   // 旧上传缺省来源=撤回来源的语义已删除；新层按旧水位拒绝，撤回走显式复核/撤回命令。
   const stale = apply(s, { captures: [] });
   assert.equal(stale.changed, false);
@@ -304,20 +304,20 @@ test('R1.5 自动事实隐私：四个读取视角均不获得原始事实池或
   const s = setup(); apply(s);
   assert.ok(automaticFactPool(storedOf(s).room));
   for (const token of [s.judge.token, s.players[0].token, s.players[1].token, null]) {
-    const room = s.engine.getRoom(s.room.id, token);
-    assert.equal(room.current.ingestFactPool, undefined);
-    assert.equal(room.current.ingestEvidence, undefined);
-    assert.equal(room.current.ingestReviewDecisions, undefined);
+    const page = JSON.stringify(s.engine.getRoomPage(s.roomId, token));
+    for (const field of ['ingestFactPool', 'ingestEvidence', 'ingestReviewDecisions', 'evidenceRefs']) {
+      assert.equal(page.includes(field), false, field);
+    }
   }
 });
 test('R1.5 同封印重放：不重提取、不增修订；事实池是记录不是可编辑缓存（旧“重提取”语义已删除）', () => {
   const s = setup();
   const snapshot = opponentFactSnapshot(s);
   assert.equal(applyEvidence(s, snapshot).changed, true);
-  const room = storedOf(s).room, pool = structuredClone(automaticFactPool(room)), revision = s.room.revision;
+  const room = storedOf(s).room, pool = structuredClone(automaticFactPool(room)), revision = s.stored().revision;
   assert.equal(roomFacts(s).get('opponent.next', query(s)).state, 'known');
   assert.equal(applyEvidence(s, snapshot).changed, false);
-  assert.equal(s.room.revision, revision);
+  assert.equal(s.stored().revision, revision);
   assert.deepEqual(automaticFactPool(storedOf(s).room), pool);
 });
 }
@@ -397,7 +397,7 @@ test('R1.5 初甲跨源矛盾保留；通用人工更正及撤回在全图与单
   const s = setup(), different = frame(); different.payload.players[0].armor = 10;
   applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([frame()]), capture([different])] }));
   assert.equal(fact(s).state, 'conflict');
-  const initialArmorByPlayer = Object.fromEntries(s.room.players.map(player => [player.id, 0]));
+  const initialArmorByPlayer = Object.fromEntries(s.stored().players.map(player => [player.id, 0]));
   s.act('record_rule_fact', { kind: 'armor.initial', key: {}, value: { initialArmorByPlayer }, operationId: 'initial-armor-correct' });
   assert.deepEqual(fact(s).value, initialArmorByPlayer);
   assert.equal(fact(s, { playerId: s.id(0) }).value, 0);
@@ -618,7 +618,7 @@ test('R1.5 范围覆盖：离散回合只查所选回合；人工明确不完整
 test('R1.5 首次击杀：人工单次击杀及窗口外候选都要完整前缀，通用kills覆盖才能闭合', () => {
   const s = setup(), playerId = s.id(0);
   record(s, 'kill', { victimId: s.id(7), gameRound: 4 },
-    { killerId: playerId, lethal: true, alivePlayerIds: s.room.players.slice(0, 7).map(row => row.id) });
+    { killerId: playerId, lethal: true, alivePlayerIds: s.stored().players.slice(0, 7).map(row => row.id) });
   const first = (binding = {}) => roomFacts(s).restrict(['kill.first'], binding).get('kill.first', { playerId });
   assert.equal(first().state, 'unknown');
   assert.equal(first({ grantWindow: from(5) }).state, 'unknown');

@@ -56,7 +56,7 @@ describeAnimal(hedgehog, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => native().pick('B', 'mouse').request('B', { targetId: 'E' }, { id: 'private-other', stage: 'pre' }),
-    forbiddenPaths: ['current.skills.*.payload.targetId'] }],
+    forbiddenPaths: ['registrations.*.values.payload.targetId'] }],
   withdrawal: [{ baseline: native, recordId: 'hit', expected: result => {
     assert.equal(result.settlement.state, 'blocked'); assert.ok(result.needs.some(row => row.query.kind === 'damage'));
     assert.equal(delta(result, 'B'), 0);

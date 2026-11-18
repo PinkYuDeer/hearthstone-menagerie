@@ -210,7 +210,6 @@ export class DemoObserverController {
     this.revealUntil = this.now() + drawHoldMs;
     this.entry.nextAt = this.revealUntil;
     this.index = index;
-    this.entry.snapshotKey = null;
     this.entry.error = '';
     this.entry.lastAction = checkpoint.label;
     this.entry.filling = this.room().meta?.phase === 'lobby' && this.room().roster.players.length < 8;
@@ -225,7 +224,6 @@ export class DemoObserverController {
     } else {
       this.index++;
     }
-    this.entry.snapshotKey = null;
     this.entry.lastAction = label;
   }
 
@@ -305,7 +303,6 @@ export class DemoObserverController {
     this.assertTest();
     if (playerId !== 'judge' && !this.room().roster.players.some(player => player.id === playerId)) throw new RoomError('该选手尚未入座');
     this.view = playerId;
-    this.entry.snapshotKey = null;
   }
 
   chooseAnimal(playerId, animalKey) {
@@ -345,7 +342,6 @@ export class DemoObserverController {
       this.entry.controller.invalidated(this.entry.roomId);
       this.pendingPlan = previousPlan;
       this.entry.paused = wasPaused;
-      this.entry.snapshotKey = null;
       throw error;
     }
   }

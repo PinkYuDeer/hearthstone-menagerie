@@ -8,18 +8,18 @@ import { secondRound, declare, rank } from '#test/server/support/room.mjs';
 // documented pre-share scores, and the settlement projection must expose eight rows.
 const picks = ['mandarin-duck', 'skunk', 'parrot', 'deer', 'mouse', 'monkey', 'fox', 'cat'];
 const bases = [5, 9, 6, 7, 4, 3, 2, 1];
-const final = (s, seat) => s.room.current.skillResults.find(row => row.playerId === s.id(seat)).finalScore;
+const final = (s, seat) => s.stored().live.skillResults.find(row => row.playerId === s.id(seat)).finalScore;
 const exact = (s, seats, expected) => {
   for (const seat of seats) assert.equal(final(s, seat), expected);
 };
 function adjusted(s, changes) {
   for (const [seat, delta] of changes) s.act('adjust', { playerId: s.id(seat), value: delta });
-  assert.equal(s.room.phase, 'settlement');
-  const rows = s.room.current.skillResults;
+  assert.equal(s.stored().phase, 'settlement');
+  const rows = s.stored().live.skillResults;
   assert.equal(rows.length, 8);
   for (const [seat, delta] of changes) {
     const id = s.id(seat);
-    assert.equal(s.room.current.adjustments[id], delta);
+    assert.equal(s.stored().decisions.scoreAdjustments[id], delta);
     assert.equal(rows.find(row => row.playerId === id).adjustment, delta);
   }
   return s;
@@ -55,12 +55,12 @@ test('G03-5 K1 public example 5: outside skunk reflects duck9 with partner1 → 
 test('G03-6 K1 public example 6: skunk10 reflects duck4 with copied partner1 → all25/6', () => {
   const s = pair({ scores: { 0: 4, 1: 10, 2: 1 }, three: true });
   exact(s, [0, 1, 2], 25 / 6);
-  const rewards = s.room.current.skillTrace.filter(row => row.reflectionReward);
+  const rewards = s.stored().live.skillTrace.filter(row => row.reflectionReward);
   assert.equal(rewards.length, 1); assert.equal(rewards[0].delta, -0.5);
 });
 test('G03-7 K1 public reflected turtle: each pass applies its own armor → skunk19/4, turtle35/8', () => {
   const s = pair({ scores: { 0: 4, 1: 10 }, god: 'turtle' });
-  assert.equal(s.room.current.god.boundPlayerId, s.id(0));
+  assert.equal(s.stored().binding.boundPlayerId, s.id(0));
   assert.equal(final(s, 1), 19 / 4); assert.equal(final(s, 0), 35 / 8);
 });
 test('G03-8 K1 public bear member: remove immune member before both means → pair13/4, bear1', () => {
@@ -71,6 +71,6 @@ test('G03-8 K1 public bear member: remove immune member before both means → pa
   declare(s, { mode: 'use', copiedAnimalKey: 'mandarin-duck', targetId: s.id(1) }, 'copy');
   s.start(); rank(s); s.act('finish_game'); s.prepare();
   adjusted(s, [[0, -4], [1, -5], [2, 4]]);
-  assert.equal(s.room.current.god.boundPlayerId, s.id(0));
+  assert.equal(s.stored().binding.boundPlayerId, s.id(0));
   exact(s, [1, 2], 13 / 4); assert.equal(final(s, 0), 1);
 });

@@ -82,10 +82,12 @@ test('demo/tournament driver: allowed-pool room completes three archived rounds'
     assert.ok(plan.payload.animalKey == null || inPool([plan.payload.animalKey]), `off-pool role plan: ${plan.payload.animalKey}`);
     f.controller.applyPlan(f.room.id, f.judge.token, plan, current);
   }
-  const view = f.view(), room = f.raw();
-  assert.equal(view.phase, 'finished');
-  assert.equal(view.rounds.length, 3);
-  const roles = [...view.rounds.flatMap(round => [...Object.values(round.bans ?? {}).flat(), ...Object.values(round.picks ?? {}).filter(Boolean)]),
+  const room = f.raw(), games = stored(room).games;
+  assert.equal(stored(room).phase, 'finished');
+  assert.equal(games.length, 3);
+  const drafts = games.map(round => round.records.draft);
+  const draftRoles = draft => [...Object.values(draft.bans ?? {}).flat(), ...Object.values(draft.picks ?? {}).filter(Boolean)];
+  const roles = [...drafts.flatMap(draftRoles),
     ...Object.values(stored(room).draft.picks).filter(Boolean)];
   assert.ok(inPool(roles), `off-pool archived roles: ${JSON.stringify(roles.filter(role => !POOL.includes(role)))}`);
 });

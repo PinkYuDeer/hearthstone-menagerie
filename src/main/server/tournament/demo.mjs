@@ -40,7 +40,6 @@ export class DemoEngine {
   constructor(state = {}, options = {}) {
     this.tutorialExamples = options.tutorialExamples !== false;
     this.demoOpeningPlayerId = null;
-    this.demoMatchmakingStarts = new Map();
     this.demoAnimalRefreshClockOffset = 0;
     const refreshNow = typeof options.demoAnimalRefreshNow === 'function' ? options.demoAnimalRefreshNow : Date.now;
     this.engine = new RoomEngine(state, {
@@ -56,14 +55,7 @@ export class DemoEngine {
     });
   }
 
-  action(roomId, token, payload = {}, capability = null) {
-    const result = this.engine.action(roomId, token, payload, capability);
-    // The isolated demo timestamps the matchmaking start of a fresh game.
-    if (payload?.type === 'start_game' && result?.phase === 'playing') {
-      this.demoMatchmakingStarts.set(roomId, { roundNumber: result.roundNumber, at: this.animalRefreshNow() });
-    }
-    return result;
-  }
+  action(roomId, token, payload = {}, capability = null) { return this.engine.action(roomId, token, payload, capability); }
   serialize() { return this.engine.serialize(); }
   restore(state) { return this.engine.restore(state); }
   session(token) { return this.engine.session(token); }
@@ -71,7 +63,6 @@ export class DemoEngine {
   createRoom(token, payload = {}) { return this.engine.createRoom(token, payload); }
   listRooms() { return this.engine.listRooms(); }
   resolveRoomId(reference) { return this.engine.resolveRoomId(reference); }
-  getRoom(id, token = null) { return this.engine.getRoom(id, token); }
   getRoomPage(id, token) { return this.engine.getRoomPage(id, token); }
   getPrivateRoom(id) { return this.engine.getPrivateRoom(id); }
   roomState(id) { return this.engine.roomState(id); }

@@ -36,7 +36,7 @@ export function generateExtractionRooms() {
   const rooms = {}, scenarios = {};
   for (const [name, build] of Object.entries(FIXTURES)) {
     const s = unsaved(deterministic, () => { const built = build(); built.start(); return built; });
-    rooms[name] = s.engine.serialize().rooms[s.room.id];
+    rooms[name] = s.engine.serialize().rooms[s.roomId];
     scenarios[name] = s;
   }
   return { rooms, scenarios };

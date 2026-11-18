@@ -4,7 +4,7 @@ import { reject } from '#server/engine/room/authority.mjs';
 import { randomInt } from 'node:crypto';
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { cleanBattleTag } from '#server/accounts/battletag.mjs';
-import { publicRoomSummary } from '#server/engine/room/public-room.mjs';
+import { roomSummary } from '#server/engine/room/page/room-summary.mjs';
 import { ROOM_ROSTER_COMMANDS, activePlayer, cleanName, cleanTitle, integer, emptyCurrent,
   rosterLocked, clearOfflineDeparture, departPlayer, roomRecordPatch, animalRefreshAvailability } from '#server/engine/room/commands/room-roster.mjs';
 
@@ -24,8 +24,10 @@ function privateRoom(state, id) {
   if (!Object.hasOwn(state.rooms, id)) reject('房间不存在', 404);
   return state.rooms[id];
 }
+/** Container commands answer with the room reference; viewers read the page projection separately. */
+const roomReference = room => ({ id: room.id, revision: room.meta.revision });
 function roomResult(id) {
-  return (state, ctx) => ctx.publicRoom(privateRoom(state, id));
+  return state => roomReference(privateRoom(state, id));
 }
 function onePatch(previous, next) {
   return { patch: roomRecordPatch(previous, next), ...(next.meta?.phase !== previous.meta?.phase ? { phase: next.meta?.phase } : {}) };
@@ -129,9 +131,9 @@ const updateSessionIdentity = {
     }
     const nextSessions = Object.fromEntries(Object.entries(state.sessions).filter(([key]) => identityTokens.has(key))
       .map(([key, session]) => [key, { ...session, name: nextName }]));
-    return { sessions: nextSessions, roomPatches, result: (final, resultCtx) => ({
+    return { sessions: nextSessions, roomPatches, result: final => ({
       session: { ...clone(final.sessions[token]), requiresBattleTag: false }, previousName,
-      rooms: changedIds.map(id => resultCtx.publicRoom(final.rooms[id])) }) };
+      rooms: changedIds.map(id => roomReference(final.rooms[id])) }) };
   },
 };
 const expireAuxiliaryJudge = {
@@ -207,7 +209,7 @@ export function resolveRoomId(state, reference) {
   reject('房间不存在', 404);
 }
 export function listRooms(state) {
-  return Object.values(state.rooms).sort((a, b) => (b.meta?.createdAt ?? '').localeCompare(a.meta?.createdAt ?? '')).map(publicRoomSummary);
+  return Object.values(state.rooms).sort((a, b) => (b.meta?.createdAt ?? '').localeCompare(a.meta?.createdAt ?? '')).map(roomSummary);
 }
 export function shuffle(values, randomInt) {
   const result = [...values];

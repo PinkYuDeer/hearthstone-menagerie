@@ -27,7 +27,6 @@ export const TEST_ROOM_EXCEPTIONS = Object.freeze({
   'src/test/server/room-record-conversion-trigger-proofs.test.mjs': 'Converter input is the historical stored shape.',
   'src/test/server/ingest-observation-repository.test.mjs': 'Asserts the saved SQLite row equals an input-only room.',
   'src/test/server/engine/room/playing-projections.test.mjs': 'Coverage decisions have their own current/history record, not a room.',
-  'src/test/server/http/room-view.test.mjs': 'Stubbed getRoom returns a public room for the page.',
   'src/test/server/tournament/allowed-pool-draft.test.mjs': 'Calls the production DemoController.privateRoom(id).',
 });
 

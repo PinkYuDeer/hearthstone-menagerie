@@ -7,7 +7,7 @@ import { createTestEngine } from '#test/server/support/engine.mjs';
 import { room, ids, sessions } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 
-const page = (s, actor) => s.engine.getRoomPage(s.room.id, actor?.token).registrations.filter(row => row.id.startsWith('review:'));
+const page = (s, actor) => s.engine.getRoomPage(s.roomId, actor?.token).registrations.filter(row => row.id.startsWith('review:'));
 const command = (rows, type) => {
   const row = rows.find(item => item.command?.type === type);
   assert.ok(row, `missing review ${type}`);
@@ -28,7 +28,7 @@ test('postgame: actual owner attests to a finite range, judge approves or return
   declare(s, { targetId: s.id(2) }, 'native', 6);
   confirmOpenNotices(s);
   s.start();
-  s.act('bind_god', { gameRound: 8, rankings: s.room.players.map(row => row.id) });
+  s.act('bind_god', { gameRound: 8, rankings: s.stored().players.map(row => row.id) });
   rank(s);
   confirmOpenNotices(s);
   s.act('finish_game');

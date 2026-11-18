@@ -19,7 +19,7 @@ function setup({ seed = 29, clock = Date.parse(at), options = {} } = {}) {
   const room = engine.createRoom(judge.token, { title: 'demo command layer', plannedRounds: 3 });
   const controller = new DemoController(engine, { random });
   for (let seat = 0; seat < 8; seat++) controller.fillSeat(room.id, judge.token);
-  const view = () => engine.getRoom(room.id, judge.token);
+  const view = () => storedView(engine.storedRoom(room.id));
   const act = (type, payload = {}, token = judge.token) => engine.action(room.id, token, { type, revision: engine.roomRevision(room.id), ...payload });
   const advance = milliseconds => { clock += milliseconds; };
   return { engine, judge, room, controller, view, act, advance };
@@ -70,10 +70,10 @@ test('the demo driver runs the whole draft and pre-game through public commands'
 test('an unrelated real room in the same isolated engine never changes', () => {
   const f = setup();
   const real = f.engine.createRoom(f.judge.token, { title: 'real room untouched' });
-  const before = f.engine.getRoom(real.id, f.judge.token);
+  const before = structuredClone(f.engine.storedRoom(real.id));
   openDraw(f);
   drive(f, { limit: 60, until: 'playing' });
-  assert.deepEqual(f.engine.getRoom(real.id, f.judge.token), before);
+  assert.deepEqual(f.engine.storedRoom(real.id), before);
 });
 
 test('planning and reads never derive; commands derive once or twice', () => {

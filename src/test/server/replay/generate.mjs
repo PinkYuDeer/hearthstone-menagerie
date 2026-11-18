@@ -41,8 +41,8 @@ export function generateSample({ seed, mode, plannedRounds = 3, timedCoverage = 
     if (!plan) throw new Error(`${mode}-${seed}: no legal plan at ${stored(room).game}:${stored(room).phase}`);
     controller.applyPlan(first.id, judge.token, plan);
   }
-  const view = recorder.finalView();
-  if (view.phase !== 'finished') throw new Error(`${mode}-${seed}: did not finish in ${steps} steps`);
+  const view = recorder.finalRecords();
+  if (stored(view).phase !== 'finished') throw new Error(`${mode}-${seed}: did not finish in ${steps} steps`);
   recorder.finish();
   const sample = { format: 'production-room-commands/v1', name: timedCoverage ? `coverage-timed-${seed}` : `${mode}-${seed}`, seed, mode,
     origin: { seeds: 'src/test/server/demo-seeds/', engine: 'RoomEngine',

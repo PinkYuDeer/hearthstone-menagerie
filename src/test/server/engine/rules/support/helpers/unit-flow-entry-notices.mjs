@@ -28,7 +28,7 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
   // only, with no skills[] row: deliver it, then let the judge confirm all players
   // informed so the acknowledgement receipts close before pregame->playing.
   const room = engine.getPrivateRoom(roomId);
-  if (stored(room).live.ruleProjection === undefined) return engine.getRoom(roomId);
+  if (stored(room).live.ruleProjection === undefined) return;
   const roots = new Map();
   for (const row of Object.values(stored(room).live.obligations ?? {}))
     if (row.kind === 'acknowledge' && row.state === 'open') {
@@ -39,5 +39,4 @@ export function confirmEntryNotices(engine, roomId, judge, action) {
     act('acknowledge_skill', { requestId });
     act('confirm_skill_notification', { requestId, allPlayersInformed: true });
   }
-  return engine.getRoom(roomId);
 }

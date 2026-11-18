@@ -96,9 +96,10 @@ test('lark/master1107 privacy and missing evidence: hidden target, no notificati
   const owner = projectPublicRoom(room, { playerId: 'A' }, undefined, rules);
   const target = projectPublicRoom(room, { playerId: 'D' }, undefined, rules);
   const judge = projectPublicRoom(room, { isJudge: true }, undefined, rules);
-  assert.equal(owner.current.skills.find(use => use.id === 'song').payload.targetId, 'D');
-  assert.equal(judge.current.skills.find(use => use.id === 'song').payload.targetId, 'D');
-  assert.equal(target.current.skills.find(use => use.id === 'song').payload?.targetId, undefined);
+  const declared = page => page.registrations.find(row => row.subject.useId === 'song' && row.values?.payload)?.values.payload.targetId;
+  assert.equal(declared(owner), 'D');
+  assert.equal(declared(judge), 'D');
+  assert.equal(declared(target), undefined);
   assert.equal(lark.execution, undefined);
   const result = deriveScores(rules, s.withoutFacts('placement.final').productRoom());
   assert.equal(result.settlement.state, 'blocked');

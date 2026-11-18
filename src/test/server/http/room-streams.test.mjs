@@ -35,18 +35,16 @@ function fixture(t, extra = {}) {
   t.mock.method(globalThis, 'clearTimeout', handle => timeouts.delete(handle));
   t.mock.method(Date, 'now', () => now);
   const streams = createRoomStreams({
-    getRoom: (id, token = null) => {
-      calls.push(['get', id, token]);
-      return { ...current, attachmentUrl: token ? `/attachment?token=${token}` : null };
+    // The fake page names the session it was rendered for, so the test can see who got which render.
+    getRoomPage: (id, token = null) => {
+      calls.push(['page', id, token]);
+      return { display: { roomId: id, revision: current.revision, stage: 'playing', overlay, renderedFor: token } };
     },
-    storedRoom: id => { calls.push(['stored', id]); return current; },
+    storedRoom: id => {
+      calls.push(['stored', id]);
+      return buildRoom({ revision: current.revision });
+    },
     actorForToken: token => token ? { token, role: token.startsWith('judge') ? 'judge' : 'player' } : null,
-    viewerFor: (_room, actor) => ({ isJudge: actor?.role === 'judge', playerId: actor?.role === 'player' ? 'owner' : null }),
-    refreshRoomProjection: (projected, id, viewer) => {
-      assert.equal(projected.id, id);
-      calls.push(['overlay', viewer]);
-      return { ...projected, overlay };
-    },
     accountLive: () => authorized, bearer: request => request.bearer,
     onConnected: (...args) => calls.push(['connected', ...args]),
     onDisconnected: (...args) => calls.push(['disconnected', ...args]),
@@ -65,44 +63,46 @@ function fixture(t, extra = {}) {
 }
 
 const payload = response => JSON.parse(response.messages.at(-1).split('data: ')[1]);
+const shown = response => payload(response).room.display;
 
-test('same viewer reuses marker serialization but receives its own token; auxiliary changes invalidate the same revision', t => {
+test('tabs of one session share a page; other viewers render their own; auxiliary changes invalidate the revision', t => {
   const f = fixture(t);
   assert.deepEqual(f.calls, []);
-  const first = f.open('judge-first'), second = f.open('judge-second');
+  const first = f.open('judge-first'), tab = f.open('judge-first'), second = f.open('judge-second');
   assert.equal(first.status, 200);
   assert.equal(first.flushed, true);
   assert.equal(first.headers['X-Accel-Buffering'], 'no');
-  assert.equal(payload(first).room.attachmentUrl, '/attachment?token=judge-first');
-  assert.equal(payload(second).room.attachmentUrl, '/attachment?token=judge-second');
-  assert.equal(second.messages[0].includes('judge-first'), false);
-  assert.equal(f.calls.filter(call => call[0] === 'overlay').length, 1);
+  assert.equal(shown(first).renderedFor, 'judge-first');
+  assert.equal(tab.messages[0], first.messages[0]);
+  assert.equal(shown(second).renderedFor, 'judge-second');
+  const renders = () => f.calls.filter(call => call[0] === 'page').length;
+  assert.equal(renders(), 2);
   f.open('owner-token');
   f.open(null);
-  assert.equal(f.calls.filter(call => call[0] === 'overlay').length, 3);
+  assert.equal(renders(), 4);
   f.streams.publish(f.current());
   assert.equal(first.messages.length, 1);
   f.setOverlay('second');
   f.streams.bumpAuxiliaryVersion('room');
   f.streams.publish(f.current());
-  assert.equal(payload(first).room.overlay, 'second');
+  assert.equal(shown(first).overlay, 'second');
   assert.match(first.messages.at(-1), /^id: 4\n/);
-  assert.equal(f.calls.filter(call => call[0] === 'overlay').length, 6);
+  assert.equal(renders(), 8);
 });
 
 test('open keeps token precedence, initial read and reconnect ordering; slow drain writes latest then caps stalled clients', t => {
   const f = fixture(t, { maxSsePendingEvents: 2, maxSseBufferBytes: 8 });
   const response = f.open('owner-token', { 'last-event-id': '4' }, { roomToken: 'cookie-token' }, '?token=query-token');
-  assert.deepEqual(f.calls.slice(0, 2).map(call => call[0]), ['get', 'connected']);
+  assert.deepEqual(f.calls.slice(0, 2).map(call => call[0]), ['stored', 'connected']);
   assert.equal(response.messages.length, 0);
   f.streams.publish(f.current());
-  assert.equal(payload(response).room.attachmentUrl, '/attachment?token=owner-token');
+  assert.equal(shown(response).renderedFor, 'owner-token');
   response.accepts = false;
   f.streams.publish(f.next(5));
   f.streams.publish(f.next(6));
   response.accepts = true;
   response.emit('drain');
-  assert.equal(payload(response).room.revision, 6);
+  assert.equal(shown(response).revision, 6);
   assert.equal(response.messages.length, 3);
   response.accepts = false;
   f.streams.publish(f.next(7));
@@ -110,19 +110,19 @@ test('open keeps token precedence, initial read and reconnect ordering; slow dra
   assert.equal(response.destroyed, true);
   assert.equal(f.intervals.size, 0);
   const cookie = f.open(null, {}, { roomToken: 'cookie-token' }, '?token=query-token');
-  assert.equal(payload(cookie).room.attachmentUrl, '/attachment?token=cookie-token');
+  assert.equal(shown(cookie).renderedFor, 'cookie-token');
   cookie.writableLength = 9;
   f.streams.publish(f.next(11));
   assert.equal(cookie.destroyed, true);
   const query = f.open(null, {}, {}, '?token=query-token');
-  assert.equal(payload(query).room.attachmentUrl, '/attachment?token=query-token');
+  assert.equal(shown(query).renderedFor, 'query-token');
 });
 
 test('quiet changes publish immediately and bursts merge; heartbeat rechecks auth/backpressure and deletion/close clear resources', t => {
   const f = fixture(t, { ssePublishIntervalMs: 100 });
   const response = f.open('judge-token');
   f.streams.publish(f.next(5));
-  assert.equal(payload(response).room.revision, 5);
+  assert.equal(shown(response).revision, 5);
   f.streams.publish(f.next(6));
   f.streams.publish(f.next(7));
   assert.equal(f.timeouts.size, 1);
@@ -130,7 +130,7 @@ test('quiet changes publish immediately and bursts merge; heartbeat rechecks aut
   f.advance(trailing.delay);
   f.timeouts.delete(trailing);
   trailing.callback();
-  assert.equal(payload(response).room.revision, 7);
+  assert.equal(shown(response).revision, 7);
   const heartbeat = [...f.intervals][0];
   heartbeat.callback();
   assert.equal(response.messages.at(-1), ': keep-alive\n\n');
@@ -158,15 +158,13 @@ test('quiet changes publish immediately and bursts merge; heartbeat rechecks aut
   assert.equal(f.intervals.size, 0);
 });
 
-
-test('新房间事件按真实裁判身份发清单，不和另一位裁判或旧页面共享缓存', t => {
+test('房间事件按真实裁判身份发页面，不和另一位裁判共享缓存', t => {
   const f = fixture(t, { storedRoom: () => buildRoom({ revision: 4 }),
     getRoomPage: (_id, token) => ({ command: token === 'judge-god' ? 'request_god_skill' : null }) });
-  const live = token => f.open(token, {}, {}, '?view=page');
-  const god = live('judge-god'), auxiliary = live('judge-helper'), retired = f.open('judge-god');
+  const god = f.open('judge-god'), auxiliary = f.open('judge-helper'), again = f.open('judge-god', {}, {}, '?view=page');
   assert.equal(payload(god).room.command, 'request_god_skill');
   assert.equal(payload(auxiliary).room.command, null);
-  assert.ok(!Object.hasOwn(payload(retired).room, 'command'));
+  assert.equal(payload(again).room.command, 'request_god_skill', 'the old view switch no longer selects another projection');
   f.streams.publish(buildRoom({ revision: 5 }));
   assert.match(god.messages.at(-1), /^id: 5\n/);
   assert.equal(payload(auxiliary).room.command, null);

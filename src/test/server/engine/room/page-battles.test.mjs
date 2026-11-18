@@ -14,7 +14,7 @@ function playing() {
   s.act('request_skill', { payload: { targetId: s.id(4) } }, s.players[2]);
   confirmEntryNotices(s);
   s.start();
-  const roomId = s.room.id;
+  const roomId = s.roomId;
   function rows(actor) { return s.engine.getRoomPage(roomId, actor?.token).registrations.filter(row => row.id.startsWith('battle:')); }
   const select = (actor, type, fixed = {}) => rows(actor).find(row => row.command?.type === type
     && Object.entries(fixed).every(([key, value]) => row.command.payload[key] === value));

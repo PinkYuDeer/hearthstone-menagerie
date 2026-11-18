@@ -112,12 +112,8 @@ test('reentrant command/restore calls inside injected hooks cannot commit a nest
   const f = setup([c]); engine = f.engine; const before = engine.serialize();
   assert.throws(() => f.act(), /Nested room transactions/); assert.deepEqual(engine.serialize(), before);
 });
-test('query return failures are read-only and prototype names cannot impersonate room/session identities', () => {
-  let armed = false;
-  const f = setup([command()], { publicRoom: r => { if (armed) throw new Error('query render'); return { id: r.id }; } });
-  const before = f.engine.serialize(); armed = true;
-  assert.throws(() => f.engine.getRoom('room'), /query render/);
-  assert.deepEqual(f.engine.serialize(), before);
+test('prototype names cannot impersonate room/session identities', () => {
+  const f = setup([command()]);
   assert.throws(() => f.engine.getPrivateRoom('__proto__'), { status: 404 });
   assert.throws(() => f.engine.session('__proto__'), { status: 403 });
   assert.throws(() => f.engine.action('room', '__proto__', { type: 'record_note', revision: 0 }), { status: 403 });

@@ -9,7 +9,7 @@ function pregame(godAnimalKey, options = {}) {
   s.act('draw');
   s.act('advance');
   s.act('choose_god_role', { animalKey: godAnimalKey });
-  const roomId = s.room.id;
+  const roomId = s.roomId;
   const rows = actor => s.engine.getRoomPage(roomId, actor?.token).registrations;
   const offer = (actor, type, fields = {}) => rows(actor).find(row => row.command?.type === type
     && Object.entries(fields).every(([key, value]) => row.command.payload[key] === value));
@@ -70,7 +70,7 @@ test('局中发动机会由真实战斗时钟与抑制决定，不让玩家看�
   s.act('bind_god', { gameRound: 8, playerId: s.id(7) });
   const setClock = (gameRound, phase) => {
     const row = offer(judge, 'record_rule_fact', { kind: 'game.clock' }) ??
-      s.engine.getRoomPage(s.room.id, judge.token).registrations.find(row => row.command?.type === 'revise_rule_fact'
+      s.engine.getRoomPage(s.roomId, judge.token).registrations.find(row => row.command?.type === 'revise_rule_fact'
         && row.subject.factKind === 'game.clock');
     submit(judge, row, { key: {}, value: { gameRound, phase }, operationId: 'declaration-clock-' + gameRound + phase, note: '时钟核对' });
   };

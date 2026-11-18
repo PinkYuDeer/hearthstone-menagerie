@@ -52,7 +52,7 @@ describeAnimal(monkey, { ruleSet, baseline: native,
   },
   privacy: [{ project: projectRoom, viewer: { playerId: 'C' },
     baseline: () => base().declare('A', { predictions }, { id: 'private-predict' }),
-    forbiddenPaths: ['current.skills.*.payload.predictions'] }],
+    forbiddenPaths: ['registrations.*.values.payload.predictions'] }],
   withdrawal: [{ recordId: 'predict', expected: { state: 'ready', results: { A: { skillScore: 0 } } } }],
 });
 

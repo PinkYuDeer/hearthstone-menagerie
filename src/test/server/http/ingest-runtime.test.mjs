@@ -19,7 +19,7 @@ function fixture(t) {
   scenario.act('advance');
   scenario.act('choose_god_role', { animalKey: 'bear' });
   scenario.start();
-  const engine = scenario.engine, roomId = scenario.room.id;
+  const engine = scenario.engine, roomId = scenario.roomId;
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE rooms(id TEXT PRIMARY KEY,state TEXT NOT NULL); CREATE TABLE sessions(token TEXT PRIMARY KEY,state TEXT NOT NULL)');
   const store = { db };

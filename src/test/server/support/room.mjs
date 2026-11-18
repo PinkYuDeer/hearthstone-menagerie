@@ -4,29 +4,44 @@ import { seedObservationSources } from '#test/server/support/observation-fixture
 import { createTestEngine, roomReader, observationDocuments } from '#test/server/support/engine.mjs';
 import { readonly } from '#server/engine/room/command.mjs';
 import { animalKeys } from '#test/server/support/animals.mjs';
+import { lastLifecycle, missingPostgameDeclarations } from '#server/engine/room/commands/phase-gates.mjs';
+import { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
 const engineOptions = () => ({ randomInt: max => max - 1, allowedAnimalKeys: [...first, ...animalKeys.filter(key => !first.includes(key))] });
 
 function scenarioOver(engine, roomId, judge, players) {
   const reader = roomReader(engine);
-  const scenario = { engine, judge, players, observationRepository: engine.options.observationRepository,
-    // Guard scenarios drive judge commands, so their reads use the judge view:
-    // collaboration, execution state and lion target are projected there while
-    // the anonymous observer view intentionally redacts them.
-    get room() { return reader.room(roomId, judge.token); },
+  const scenario = { engine, judge, players, roomId, observationRepository: engine.options.observationRepository,
     /** Saved records and the live projection, read by name; see room-builder.mjs. */
     stored() { return storedView(reader.privateRoom(roomId)); },
+    /** What one viewer sees: the page projection, the judge's by default. */
+    page(actor = judge) { return reader.page(roomId, actor?.token ?? null); },
     act(type, payload = {}, actor = judge) { return engine.action(roomId, actor.token, { ...payload, type, revision: reader.revision(roomId) }); },
     // Declarations are always enforced (stage 10 kept only the confirmation workflow): the judge
     // starts and settles with the exact list of players who did not declare, as the page does.
-    start() { return scenario.act('start_game', { skipPregamePlayerIds: scenario.room.current.preparation?.waitingIds ?? [] }); },
-    prepare() { return scenario.act('prepare_settlement', { skipPostgamePlayerIds: scenario.room.current.postgamePreparation?.waitingIds ?? [] }); },
-    player(index) { return scenario.room.players.find(player => player.seat === index + 1); },
+    start() { return scenario.act('start_game', { skipPregamePlayerIds: scenario.stored().live.preparation?.waitingIds ?? [] }); },
+    prepare() { return scenario.act('prepare_settlement', { skipPostgamePlayerIds: postgameSkips(scenario.stored().room) }); },
+    player(index) { return scenario.stored().players.find(player => player.seat === index + 1); },
     id(index) { return scenario.player(index).id; },
-    skill(id) { return scenario.room.current.skills.find(skill => skill.id === id); },
   };
   return scenario;
+}
+
+/** The exact owner list prepare_settlement checks: open enforced postgame declarations nobody has submitted. */
+function postgameSkips(room) {
+  return [...new Set(missingPostgameDeclarations(lastLifecycle(room)).map(row => row.content.ownerId))];
+}
+
+/** Review status of a declaration: pending, approved or rejected. */
+export const statusOf = (s, id) => s.stored().review(id)?.status;
+
+/** The delivered collaboration of a declaration, as the rules project it from its obligations. */
+export const collaborationOf = (s, id) => collaborationIn(s.stored(), id);
+/** The same read on any `stored()` view, for example a reloaded engine's room. */
+export function collaborationIn(saved, id) {
+  return projectCollaboration(saved.live.obligations ?? {}, id)
+    ?? saved.receipts.declarationReceipts?.find(row => row.id === id)?.collaboration;
 }
 
 /**
@@ -54,7 +69,8 @@ function savePoint(key, build) {
   if (!saves.has(key)) {
     const s = build();
     (globalThis[SAVE_BUILDERS] ??= new WeakSet()).add(s.engine);
-    saves.set(key, readonly({ state: s.engine.serialize(), observationDocuments: observationDocuments(s.engine), roomId: s.room.id, judge: s.judge, players: s.players }));
+    saves.set(key, readonly({ state: s.engine.serialize(), observationDocuments: observationDocuments(s.engine), roomId: s.roomId,
+      judge: s.judge, players: s.players }));
   }
   const saved = saves.get(key);
   const observationRepository = createObservationRepository();
@@ -81,7 +97,7 @@ export function lobby(settings = {}) {
 
 export function rank(s, order = [1, 3, 2, 0, 4, 5, 6, 7], eliminationRounds = {}) {
   for (const [index, seat] of order.entries()) {
-    if (s.room.current.rankings[index] === s.id(seat)) continue;
+    if (s.stored().live.rankings[index] === s.id(seat)) continue;
     s.act('rank', { rank: index + 1, playerId: s.id(seat) });
   }
   for (const seat of order.slice(1)) s.act('set_elimination_round', { playerId: s.id(seat), gameRound: eliminationRounds[seat] ?? 20 });
@@ -101,7 +117,7 @@ function secondRoundDraft(settings) {
     rank(s, order);
     confirmOpenNotices(s);
     s.act('finish_game');
-    if (s.room.phase === 'postgame') s.prepare();
+    if (s.stored().phase === 'postgame') s.prepare();
     s.act('confirm_settlement');
     return s;
   });
@@ -112,14 +128,19 @@ export function secondRound(picks, god = 'bear', settings = {}) {
   return savePoint(`pregame:${JSON.stringify([picks, god, settings])}`, () => {
     const s = secondRoundDraft(settings);
     const unused = animalKeys.filter(key => !picks.includes(key) && key !== god);
-    while (s.room.phase === 'ban') {
-      const playerId = s.room.current.draftTurnId;
-      const seat = s.room.players.find(player => player.id === playerId).seat - 1;
-      const count = s.room.current.banOrder.indexOf(playerId) + 1;
+    while (s.stored().phase === 'ban') {
+      const playerId = s.stored().live.draftTurnId;
+      const seat = s.stored().players.find(player => player.id === playerId).seat - 1;
+      const count = s.stored().live.banOrder.indexOf(playerId) + 1;
       s.act('stage_draft', { playerId, animalKey: picks[seat], roles: unused.splice(0, count), confirmed: true });
     }
-    for (const [seat, key] of picks.entries()) if (!s.room.current.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), animalKey: key });
-    for (const [seat, key] of picks.entries()) if (!s.room.current.lockedPickIds.includes(s.id(seat))) s.act('confirm_pick_animal', { draftRound: 2, expectedAnimalKey: key }, s.players[seat]);
+    for (const [seat, key] of picks.entries()) {
+      if (!s.stored().draft.picks[s.id(seat)]) s.act('pick', { playerId: s.id(seat), animalKey: key });
+    }
+    for (const [seat, key] of picks.entries()) {
+      if (s.stored().live.lockedPickIds.includes(s.id(seat))) continue;
+      s.act('confirm_pick_animal', { draftRound: 2, expectedAnimalKey: key }, s.players[seat]);
+    }
     s.act('advance');
     s.act('choose_god_role', { animalKey: god });
     return s;
@@ -138,24 +159,25 @@ export function sourceScenario(key, source, settings = {}) {
   return secondRound(picks, god, settings);
 }
 
+/** Declares through the real command, approves a pending review, and returns the saved declaration. */
 export function declare(s, payload, source = 'native', seat = 0, fields = {}) {
-  const before = new Set(s.room.current.skills.map(skill => skill.id));
+  const before = new Set(s.stored().uses.map(use => use.id));
   s.act(source === 'god' ? 'request_god_skill' : 'request_skill', { payload, ...fields }, source === 'god' ? s.judge : s.players[seat]);
-  let skill = s.room.current.skills.find(skill => !before.has(skill.id));
-  if (!skill) throw new Error('Public declaration did not create a request');
-  if (skill.status === 'pending') {
-    try { s.act('resolve_skill', { requestId: skill.id, approved: true }); }
-    catch (error) { if (error.status !== 409) throw error; s.act('acknowledge_skill', { requestId: skill.id }); }
+  const use = s.stored().uses.find(row => !before.has(row.id));
+  if (!use) throw new Error('Declaration did not create a saved use');
+  if (statusOf(s, use.id) === 'pending') {
+    try { s.act('resolve_skill', { requestId: use.id, approved: true }); }
+    catch (error) { if (error.status !== 409) throw error; s.act('acknowledge_skill', { requestId: use.id }); }
   }
-  return s.skill(skill.id);
+  return s.stored().use(use.id);
 }
 
 export function receipts(s, requestId) {
-  const state = s.stored().live.ruleProjection?.executionStates?.[requestId];
-  if (!state?.receiptWindow?.receiptRequired) return;
-  const c = s.skill(requestId).collaboration;
+  if (!s.stored().execution(requestId)?.receiptWindow?.receiptRequired) return;
+  const c = collaborationOf(s, requestId);
   if (!c || c.closedAt || c.completedAt) return;
-  for (let seat = 0; seat < 8; seat++) if (c.playerIds.includes(s.id(seat)) && !s.skill(requestId).collaboration.acknowledgedPlayerIds?.includes(s.id(seat)))
+  const acknowledged = seat => collaborationOf(s, requestId).acknowledgedPlayerIds?.includes(s.id(seat));
+  for (let seat = 0; seat < 8; seat++) if (c.playerIds.includes(s.id(seat)) && !acknowledged(seat))
     s.act('acknowledge_skill_collaboration', { requestId }, s.players[seat]);
 }
 
@@ -171,9 +193,8 @@ export function audience(s, requestId) {
  * referee may start the game; the judge delivers and confirms every open
  * notification obligation instead of waiting for simulated players. */
 export function confirmOpenNotices(s) {
-  for (const request of s.room.current.skills
-    .filter(row => row.automaticReason === 'entry_execution' && row.status === 'pending'))
-    s.act('resolve_skill', { requestId: request.id, approved: true });
+  for (const use of s.stored().uses.filter(row => row.originReason === 'entry_execution' && statusOf(s, row.id) === 'pending'))
+    s.act('resolve_skill', { requestId: use.id, approved: true });
   for (let pass = 0; pass < 5; pass++) {
     const obligations = Object.values(s.stored().live.obligations ?? {})
       .filter(row => ['open', 'completed'].includes(row.state));
@@ -206,8 +227,8 @@ export function complete(s, requestId) {
 export function settle(s, { order, eliminationRounds, afterFinish } = {}) {
   rank(s, order, eliminationRounds);
   confirmOpenNotices(s);
-  if (s.room.phase === 'playing') s.act('finish_game');
+  if (s.stored().phase === 'playing') s.act('finish_game');
   afterFinish?.();
-  if (s.room.phase === 'postgame') s.prepare();
-  return s.room.current.skillResults;
+  if (s.stored().phase === 'postgame') s.prepare();
+  return s.stored().live.skillResults;
 }

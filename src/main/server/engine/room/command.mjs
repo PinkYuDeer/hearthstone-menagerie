@@ -21,7 +21,6 @@ import { authenticate, authenticateViewer, authorize, mayAuthorize, phaseRefusal
   INGEST_CAPABILITY_COMMANDS, authorizeIngestEntry } from '#server/engine/room/authority.mjs';
 import { projectRoom, projectFinishedRoom, assertProjectionPatch, cumulativeTotals } from '#server/engine/room/projection.mjs';
 import { roomPage } from '#server/engine/room/page/room-page.mjs';
-import { publicRoom } from '#server/engine/room/public-room.mjs';
 import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
@@ -103,6 +102,8 @@ export const RECORD_PATHS = Object.freeze(['current', 'meta.gameNumber', 'meta.p
      ...godFields.map(key => `current.god.${key}`)]);
 const writablePath = (command, path) => RECORD_PATHS.includes(path)
   || command.appendArchives === true && ARCHIVE_PATHS.includes(path);
+/** @param {DraftRoom} room */
+const roomReference = room => ({ id: room.id, revision: room.meta.revision });
 const sync = value => {
   if (value && typeof value.then === 'function') throw new TypeError('Room commands must be synchronous');
   return value;
@@ -466,8 +467,6 @@ export function initializeEngine(engine, options = {}) {
   }
   runtimes.set(engine, { state: { sessions: {}, rooms: {}, operations: {} }, commands, capabilities,
     derive: options.derive ?? deriveScores, project: options.project ?? projectRoom,
-    publicRoom: options.publicRoom ?? ((room, actor) => publicRoom(room, actor,
-      { animals: (options.ruleSet ?? RULE_SET).animals, params: (options.ruleSet ?? RULE_SET).params })),
     now: options.now ?? (() => new Date().toISOString()),
     id: options.id ?? randomUUID, randomInt: options.randomInt ?? randomInt,
     token: options.token ?? (() => randomBytes(24).toString('base64url')), observationRepository, catalogProviders: new Map(),
@@ -515,16 +514,10 @@ function patchSessions(previous, changes = {}) {
   }
   return next;
 }
-/** @param {string | { token?: string } | null} [supplied] */
-function readRoom(engine, roomId, supplied = null, privateView = false) {
+/** A detached copy of the stored room with its observation inputs resolved; never shown to a viewer. */
+function readPrivateRoom(engine, roomId) {
   const rt = runtime(engine), room = lookup(rt.state.rooms, roomId); if (!room) reject('房间不存在', 404);
-  if (privateView) return observationRoom(rt, copy(room));
-  const observed = observationRoom(rt, room);
-  const actor = authenticateViewer(rt.state.sessions, room, supplied);
-  // Stored rooms are only ever replaced, never edited in place (every write path
-  // copies first), so the record itself is frozen and projected without a copy.
-  // The projection's single clone is the caller's own mutable output.
-  return sync(rt.publicRoom(readonly(observed), { ...actor, token: typeof supplied === 'string' ? supplied : supplied?.token ?? null }));
+  return observationRoom(rt, copy(room));
 }
 /** Only the authenticated actor reaches the page builder, never the token or the session table.
  * @param {string | {token?:string} | null} [token] */
@@ -539,7 +532,8 @@ export function queryRoomPage(engine, roomId, token = null) {
   // A logged-in player without a seat is still an observer of private match data. Only roster setup needs their session role.
   const sessionToken = typeof token === 'string' ? token : token?.token;
   const rosterSessionRole = sessionToken ? lookup(rt.state.sessions, sessionToken)?.role : null;
-  return roomPage(readonly(observationRoom(rt, room)), actor, offer, { ...rt.options, rosterSessionRole }, lookupCommand);
+  // The page reuses static rule forms; each caller gets its own detached copy.
+  return copy(roomPage(readonly(observationRoom(rt, room)), actor, offer, { ...rt.options, rosterSessionRole }, lookupCommand));
 }
 export function querySession(engine, token) {
   const session = lookup(runtime(engine).state.sessions, token); if (!session) reject('请先选择身份登录', 403); return copy(session);
@@ -601,10 +595,9 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   const prior = operationId && lookup(lookup(rt.state.operations, roomId), operationId);
   const saved = operationId && !prior && findCommandOperation(before, operationId);
   const suppliedToken = typeof supplied === 'string' ? supplied : supplied?.token;
-  const viewer = { ...actor, token: suppliedToken ?? null };
   if (prior || saved) {
     if ((prior ?? saved).digest !== digest) reject('该操作编号已用于其他内容或对局', 409);
-    return prior ? copy(prior.result) : sync(rt.publicRoom(readonly(observationRoom(rt, before)), viewer));
+    return prior ? copy(prior.result) : roomReference(before);
   }
   revision(before, payload);
   const refusal = phaseRefusal(command, before.meta?.phase);
@@ -664,9 +657,8 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
       ...(operationId && digest ? [{ id: operationId, digest }] : [])];
   }
   work.meta = { ...work.meta, revision: committedRevision(before) + 1 };
-  // Rendering and replay-result cloning must also succeed before either commit.
-  const rendered = sync(rt.publicRoom(readonly(observationRoom(rt, work)), viewer));
-  const result = output.result === undefined ? rendered : copy(output.result);
+  // A command answers with the committed room reference; viewers read the page projection.
+  const result = output.result === undefined ? roomReference(work) : copy(output.result);
   const operation = operationId ? { digest, result: copy(result) } : null;
   // Operation results are immutable values: a shallow copy is enough because the
   // prior results are never mutated, only read back through copy(prior.result).
@@ -684,8 +676,7 @@ function containerTransaction(engine, definition, payload) {
   const before = readonly(copy(rt.state));
   const ctx = Object.freeze({ at: rt.now(), id: rt.id, token: rt.token, randomInt: rt.randomInt, options: rt.options,
     observationSources: rt.observationTransaction,
-    session(token) { const found = lookup(before.sessions, token); if (!found) reject('请先选择身份登录', 403); return found; },
-    publicRoom(room, actor = { role: 'observer' }) { return copy(sync(rt.publicRoom(readonly(observationRoom(rt, copy(room))), actor))); } });
+    session(token) { const found = lookup(before.sessions, token); if (!found) reject('请先选择身份登录', 403); return found; } });
   const output = sync(definition.write(before, readonly(copy(payload)), ctx)) ?? {};
   if (Object.keys(output).some(key => !['sessions', 'createRooms', 'removeRooms', 'roomPatches', 'result'].includes(key)))
     throw new TypeError('Invalid container transaction output');
@@ -781,6 +772,6 @@ export function runIngestCommand(engine, roomId, payload, capability, options = 
 export function restoreEngine(engine, state = {}) {
   return exclusive(engine, () => rebuildEngine(engine, state));
 }
-export function queryRoom(engine, roomId, supplied = null, privateView = false) {
-  return exclusive(engine, () => readRoom(engine, roomId, supplied, privateView));
+export function queryPrivateRoom(engine, roomId) {
+  return exclusive(engine, () => readPrivateRoom(engine, roomId));
 }

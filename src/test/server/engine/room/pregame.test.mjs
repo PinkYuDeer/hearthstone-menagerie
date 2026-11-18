@@ -31,7 +31,7 @@ const ids = f => stored(f.raw()).players.map(player => player.id);
 
 test('legal player declaration is automatically approved exactly once without manual review, facts, or synthetic receipts', () => {
   const f = setup(), before = f.raw(), count = f.derives();
-  const dto = f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
+  f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
   const raw = f.raw(), use = declarationUses(raw)[0];
   const review = declarationReview(raw, use);
   assert.equal(review.status, 'approved'); assert.equal(review.reviewAuthority, 'system'); assert.equal(review.approvedAt, at); assert.equal(Object.hasOwn(review, 'autoAccepted'), false); assert.equal(use.payload.targetId, ids(f)[1]);
@@ -42,9 +42,9 @@ test('legal player declaration is automatically approved exactly once without ma
   assert.equal(Object.hasOwn(use, 'targetIds'), false); assert.equal(Object.hasOwn(use, 'summary'), false);
   f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] }, operationId: 'pregame-deer-operation-0001' });
   assert.equal(stored(f.raw()).decisions.declarationReviews.length, 1); assert.equal(f.derives() - count, 1);
-  assert.equal(dto.current.skills[0].id, use.id);
-  assert.equal(dto.current.skills[0].autoAccepted, true);
-  assert.equal(Object.hasOwn(dto.current.skills[0], 'reviewAuthority'), false);
+  const page = f.engine.getRoomPage(f.room.id, f.players[0].token);
+  assert.ok(page.registrations.some(row => row.subject.useId === use.id));
+  assert.equal(JSON.stringify(page).includes('reviewAuthority'), false);
 });
 
 test('pending revision writes its first canonical approval time; later human supplement and withdrawal preserve it', () => {
@@ -82,7 +82,7 @@ test('pending revision writes its first canonical approval time; later human sup
   assert.equal(Object.hasOwn(withdrawn, 'autoAccepted'), false);
 });
 
-test('public declaration DTO derives only the compatibility automatic flag and never exposes reviewAuthority', () => {
+test('the room page never exposes who approved a declaration', () => {
   const f = setup(); f.act(f.players[0], 'request_skill', { payload: { targetId: ids(f)[1] } });
   for (const authority of ['human', 'system']) {
     const saved = f.engine.serialize();
@@ -90,10 +90,8 @@ test('public declaration DTO derives only the compatibility automatic flag and n
     f.engine.restore(saved);
     const before = f.engine.serialize();
     for (const viewer of [null, f.players[0].token, f.players[1].token, f.judge.token]) {
-      const request = f.engine.getRoom(f.room.id, viewer).current.skills[0];
-      if (viewer === f.players[0].token || viewer === f.judge.token)
-        assert.equal(request.autoAccepted, authority === 'system');
-      assert.equal(Object.hasOwn(request, 'reviewAuthority'), false);
+      const page = JSON.stringify(f.engine.getRoomPage(f.room.id, viewer));
+      for (const key of ['reviewAuthority', 'autoAccepted']) assert.equal(page.includes(key), false, key);
     }
     assert.deepEqual(f.engine.serialize(), before);
   }
@@ -192,8 +190,9 @@ test('start_game validates exact missing declarations and audits actual non-use 
   const f = setup(), before = f.engine.serialize();
   assert.throws(() => f.act(f.judge, 'start_game', { skipPregamePlayerIds: [] }), { status: 409 });
   assert.deepEqual(f.engine.serialize(), before);
-  const count = f.derives(), dto = f.act(f.judge, 'start_game', { skipPregamePlayerIds: [ids(f)[0]] });
-  assert.equal(dto.phase, 'playing'); assert.equal(f.derives() - count, 2);
+  const count = f.derives();
+  f.act(f.judge, 'start_game', { skipPregamePlayerIds: [ids(f)[0]] });
+  assert.equal(stored(f.raw()).phase, 'playing'); assert.equal(f.derives() - count, 2);
   assert.deepEqual(stored(f.raw()).decisions.declarationReviews, []);
   const audits = Object.values(stored(f.raw()).decisions.declarationWaivers); assert.equal(audits.length, 1);
   assert.deepEqual(audits[0].playerIds, [ids(f)[0]]);
@@ -227,10 +226,10 @@ test('automatic pregame advance is bounded and requires private exact real readi
   const waiting = f.engine.advanceFormalRoom(f.room.id);
   assert.equal(waiting.advanced, false); assert.equal(waiting.waiting.code, 'pregame_confirmation');
   const result = f.engine.advanceFormalRoom(f.room.id, { pregameReadyPlayerIds: [ids(f)[0]] });
-  assert.equal(result.room.phase, 'playing'); assert.equal(result.advanced, true);
+  assert.equal(stored(f.raw()).phase, 'playing'); assert.equal(result.advanced, true);
   assert.ok(result.actions.includes('start_game')); assert.equal(result.waiting.code, 'game_facts');
   const before = f.engine.serialize(), count = f.derives();
-  f.engine.getRoom(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.serialize();
+  f.engine.getRoomPage(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.serialize();
   assert.equal(f.derives(), count); assert.deepEqual(f.engine.serialize(), before);
 });
 
@@ -253,12 +252,12 @@ test('koi activation records one server lock and publishes the same roll without
   const f = setup('koi'), saved = f.engine.serialize(); setStored(saved.rooms[f.room.id], 'phase', 'postgame'); f.engine.restore(saved);
   const operationId = 'pregame-koi-operation-0001';
   f.act(f.players[0], 'request_skill', { payload: {}, operationId });
-  const raw = f.raw(), own = f.engine.getRoom(f.room.id, f.players[0].token), anonymous = f.engine.getRoom(f.room.id);
+  const raw = f.raw(), own = f.engine.getRoomPage(f.room.id, f.players[0].token), anonymous = f.engine.getRoomPage(f.room.id);
   const roll = stored(raw).declarations.diceRolls[0];
   assert.equal(roll.useId, declarationUses(raw)[0].id); assert.equal(roll.id, operationId);
   assert.deepEqual(roll.dice, [1, 1]);
   assert.equal(stored(raw).receipts.declarationReceipts.find(row => row.id === declarationUses(raw)[0].id).operationId, operationId);
   assert.equal(declarationUses(raw)[0].koiRoll, undefined); assert.equal(declarationUses(raw)[0].payload.dice, undefined);
-  assert.deepEqual(own.current.skills[0].koiRoll.dice, roll.dice);
-  assert.deepEqual(anonymous.current.skills[0].koiRoll, own.current.skills[0].koiRoll);
+  assert.deepEqual(own.display.postgame.rolls.map(row => row.dice), [roll.dice]);
+  assert.deepEqual(anonymous.display.postgame.rolls, own.display.postgame.rolls);
 });

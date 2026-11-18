@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 
-import { sourceScenario, declare, receipts, complete, rank, settle, confirmEntryNotices, confirmOpenNotices, audience } from '#test/server/support/room.mjs';
+import { sourceScenario, declare, receipts, complete, rank, settle, confirmEntryNotices, confirmOpenNotices, audience, statusOf,
+  collaborationOf }
+  from '#test/server/support/room.mjs';
 
 const passive = new Set(['elephant', 'turtle', 'bear', 'panda', 'hedgehog', 'rooster', 'pufferfish', 'dog']);
 const pre = new Set(['mouse', 'deer', 'skunk', 'viper', 'monkey', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'peacock', 'owl', 'flamingo']);
-const score = (s, seat) => s.room.current.skillResults.find(result => result.playerId === s.id(seat));
-const pending = s => s.room.current.skills.filter(skill => skill.status === 'pending');
+const score = (s, seat) => s.stored().live.skillResults.find(result => result.playerId === s.id(seat));
+const pending = s => s.stored().decisions.declarationReviews.filter(review => review.status === 'pending');
 const order = [1, 3, 2, 0, 4, 5, 6, 7];
 
 export function animalCase(key, source) {
@@ -42,29 +44,33 @@ export function animalCase(key, source) {
   };
   if (key === 'parrot') {
     request = declare(s, { mode: 'copy', targetId: s.id(3) }, source);
-    assert.equal(request.payload.copiedAnimalKey, s.room.current.picks[s.id(3)]);
+    const copied = s.stored().review(request.id)?.payload?.copiedAnimalKey ?? request.payload.copiedAnimalKey;
+    assert.equal(copied, s.stored().draft.picks[s.id(3)]);
     // Fixture seat 3 is mouse. Exercise the real copied public grant.
     request = declare(s, { mode: 'use', targetId: s.id(3) }, source);
   } else if (pre.has(key)) request = use(input());
   if (request) receipts(s, request.id);
   confirmEntryNotices(s);
   s.start();
-  if (key === 'pangolin') request = s.room.current.skills.find(skill => skill.status !== 'rejected' && skill.kind !== 'copy'
+  if (key === 'pangolin') request = s.stored().uses.find(skill => statusOf(s, skill.id) !== 'rejected' && skill.kind !== 'copy'
     && skill.animalKey === 'pangolin');
-  if (passive.has(key)) request = s.room.current.skills.find(skill => skill.status === 'approved' && skill.kind !== 'copy' && (isGod ? skill.actorType === 'god' : skill.actorType !== 'god' && skill.playerId === s.id(0)));
+  const ownUse = skill => isGod ? skill.actorType === 'god' : skill.actorType !== 'god' && skill.playerId === s.id(0);
+  const approvedOwn = skill => statusOf(s, skill.id) === 'approved' && skill.kind !== 'copy' && ownUse(skill);
+  if (passive.has(key)) request = s.stored().uses.find(approvedOwn);
   if (['lion', 'cat', 'rabbit', 'fox'].includes(key)) request = use(input());
   if (key === 'lion') {
     const players = order.map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: 30 }));
     assert.throws(() => s.act('record_lion_survivor_board', { requestId: request.id, gameRound: 11, players: players.slice(1), confirmed: true, note: 'controlled test board' }), { status: 400 });
     s.act('record_lion_survivor_board', { requestId: request.id, gameRound: 11, players, confirmed: true, note: 'controlled test board' });
-    assert.equal(s.skill(request.id).lionTargetId, s.id(7));
+    assert.equal(s.stored().execution(request.id).lionTargetId, s.id(7));
   }
   if (key === 'goshawk') {
-    s.act('declare_hawk_armor', { requestId: request.id, payload: { initialArmorByPlayer: Object.fromEntries(s.room.players.map(player => [player.id, player.id === s.id(0) ? 0 : 10])) } });
+    const initialArmorByPlayer = Object.fromEntries(s.stored().players.map(player => [player.id, player.id === s.id(0) ? 0 : 10]));
+    s.act('declare_hawk_armor', { requestId: request.id, payload: { initialArmorByPlayer } });
     s.act('acknowledge_skill', { requestId: request.id });
   }
   if (key === 'fox') {
-    assert.equal(s.skill(request.id).collaboration, undefined);
+    assert.equal(collaborationOf(s, request.id), undefined);
     fact('opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(3), ghost: false }, 'actual-opponent');
   }
   if (key === 'pangolin') {
@@ -74,15 +80,15 @@ export function animalCase(key, source) {
     // The copied ability targets the donor at seat 1; native/god notices exclude
     // their own subject at seat 0.
     const excluded = source === 'copy' ? s.id(1) : s.id(0);
-    const expectedRecipients = s.room.players.filter(p => p.id !== excluded).map(p => p.id);
+    const expectedRecipients = s.stored().players.filter(p => p.id !== excluded).map(p => p.id);
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   } else if (['cat', 'rabbit'].includes(key)) {
     const recipients = audience(s, request.id);
-    const expectedRecipients = s.room.players.map(p => p.id);
+    const expectedRecipients = s.stored().players.map(p => p.id);
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   } else if (['fox', 'goshawk'].includes(key)) {
     const recipients = audience(s, request.id);
-    const expectedRecipients = key === 'fox' ? [s.id(3)] : s.room.players.filter(p => p.id !== s.id(0)).map(p => p.id);
+    const expectedRecipients = key === 'fox' ? [s.id(3)] : s.stored().players.filter(p => p.id !== s.id(0)).map(p => p.id);
     assert.deepEqual([...recipients].sort(), [...expectedRecipients].sort());
   }
   if (key === 'goshawk') fact('game.terminal', { kind: 'rules' }, { gameRound: 20 }, 'terminal');
@@ -106,7 +112,7 @@ export function animalCase(key, source) {
       players: physicalOrder.map((seat, index) => ({ playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30 })) } });
     // The puffer is eliminated by the triggering kill; its explosion projects
     // the post-death leaderboard from the physical next-recruit board alone.
-    assert.equal(s.room.current.rankings.at(-1), s.id(0));
+    assert.equal(s.stored().live.rankings.at(-1), s.id(0));
   } else {
     // Everyone ranked below the victim must have been eliminated by the same
     // round; the higher-ranked killer remains alive for the accepted kill.
@@ -134,18 +140,18 @@ export function animalCase(key, source) {
     if (copied) battle({ skillRequestId: copied.id });
   }
   confirmOpenNotices(s);
-  if (s.room.phase === 'playing') s.act('finish_game');
+  if (s.stored().phase === 'playing') s.act('finish_game');
   if (key === 'koi') request = declare(s, source === 'copy' ? { mode: 'use', copiedAnimalKey: 'koi' } : {},
     source, 0, { operationId: `animal-source-koi-${source}` });
   else if (key === 'weasel') request = use(input());
   if (['turtle', 'skunk'].includes(key)) declare(s, { targetId: s.id(key === 'turtle' ? 0 : 3) }, 'native', 2);
-  if (s.room.phase === 'postgame') {
-    for (const skill of s.room.current.skills.filter(skill => skill.status === 'approved' && skill.kind !== 'copy')) {
+  if (s.stored().phase === 'postgame') {
+    for (const skill of s.stored().uses.filter(skill => statusOf(s, skill.id) === 'approved' && skill.kind !== 'copy')) {
       const effective = skill.payload.copiedAnimalKey ?? skill.animalKey;
       if (['spider', 'rooster'].some(animal => animal === effective)) {
         const trigger = key === 'spider' && skill.id === request.id;
         s.act('submit_postgame_combat_check', { skillRequestId: skill.id, noTrigger: !trigger });
-        if (effective === 'rooster' && s.room.current.rankings[0] === skill.playerId)
+        if (effective === 'rooster' && s.stored().live.rankings[0] === skill.playerId)
           s.act('record_skill_battle', { skillRequestId: skill.id, metric: 'armored_win', gameRound: 20, armor: 0 });
       }
     }
@@ -158,18 +164,18 @@ export function animalCase(key, source) {
       // The projection labels a check by its obligation: armor rows carry the
       // terminal/rank decision, combat rows carry hasTrigger.
       if (check.hasTrigger === undefined) {
-        if (s.room.current.rankings[0] === check.subjectId)
+        if (s.stored().live.rankings[0] === check.subjectId)
           s.act('record_skill_battle', { playerId: check.subjectId, metric: 'armored_win', gameRound: 20, armor: 0 });
         continue;
       }
       if (submitted.has(check.useId)) continue;
       s.act('submit_postgame_combat_check', { skillRequestId: check.useId, noTrigger: !check.hasTrigger });
-      if (s.room.current.rankings[0] === check.subjectId)
+      if (s.stored().live.rankings[0] === check.subjectId)
         s.act('record_skill_battle', { playerId: check.subjectId, metric: 'armored_win', gameRound: 20, armor: 0 });
     }
     s.prepare();
   }
-  assert.equal(s.room.phase, 'settlement');
+  assert.equal(s.stored().phase, 'settlement');
   assert.equal(pending(s).length, 0);
   let expected = ({ elephant: 7, mouse: 7, deer: 7, weasel: 6, skunk: 5.5, monkey: 13, wolf: 7, spider: 6, 'mandarin-duck': 6,
     hedgehog: 5, peacock: 8, owl: 5.5, rooster: 1, flamingo: 6.5, dog: 6, koi: 11, pufferfish: 1 })[key] ?? 5;
@@ -187,11 +193,11 @@ export function animalCase(key, source) {
   if (key === 'mouse') assert.equal(score(s, 3).finalScore, 5);
   if (key === 'mandarin-duck') assert.equal(score(s, 3).finalScore, 6);
   if (key === 'koi') {
-    assert.deepEqual(s.skill(request.id).koiRoll.dice, [6, 6]);
+    assert.deepEqual(s.stored().declarations.diceRolls.find(roll => roll.useId === request.id).dice, [6, 6]);
     assert.throws(() => use({}), { status: 409 });
   }
   if (isGod) {
-    assert.equal(s.room.current.god.boundPlayerId, s.id(0));
-    assert.equal(s.room.current.godResult.finalScore, score(s, 0).finalScore);
+    assert.equal(s.stored().binding.boundPlayerId, s.id(0));
+    assert.equal(s.stored().live.godResult.finalScore, score(s, 0).finalScore);
   }
 }

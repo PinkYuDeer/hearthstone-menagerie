@@ -49,6 +49,9 @@ const copied = () => scenario({ id: 'elephant-copy', ruleSet: rulesFor([parrot])
   .rankings(orderFor(8, 'B')).record('eliminationRound', { playerId: 'B' }, { gameRound: 10 }, { id: 'death:B' });
 const doubled = timing => native({ matchRound: 1, timing, opponents: [parrot] }).god('parrot', { bind: 'A' })
   .request('god', { mode: 'copy', targetId: 'A' }, { id: 'god-elephant-grant', stage: 'pre' });
+// The target a page shows in the declaration row of one use; undefined when the viewer may not see it.
+const declaredTarget = (page, useId) => page.registrations
+  .find(row => row.subject.useId === useId && row.values?.payload)?.values.payload.targetId;
 // Load the real declaration definitions; score projection below still isolates elephant.
 const privateDeclarations = () => native({ opponents: [mouse, flamingo] }).pick('B', 'mouse').pick('C', 'flamingo')
   .declare('B', { targetId: 'D' }, { id: 'private-mouse' })
@@ -89,22 +92,21 @@ const suite = describeAnimal(elephant, {
   },
   privacy: [
     { id: 'other-targets-hidden', baseline: privateDeclarations, project: projectPrivate, viewer: { playerId: 'A' },
-      forbiddenPaths: ['current.skills.*.payload.targetId'],
-      assert: room => assert.deepEqual(room.current.skillResults, []) },
+      forbiddenPaths: ['registrations.*.values.payload.targetId'] },
     { id: 'mouse-owner-only', baseline: privateDeclarations, project: projectPrivate, viewer: { playerId: 'B' },
       assert: room => {
-        assert.equal(room.current.skills.find(row => row.id === 'private-mouse').payload.targetId, 'D');
-        assert.equal(room.current.skills.find(row => row.id === 'private-flamingo').payload, undefined);
+        assert.equal(declaredTarget(room, 'private-mouse'), 'D');
+        assert.equal(declaredTarget(room, 'private-flamingo'), undefined);
       } },
     { id: 'flamingo-owner-only', baseline: privateDeclarations, project: projectPrivate, viewer: { playerId: 'C' },
       assert: room => {
-        assert.equal(room.current.skills.find(row => row.id === 'private-flamingo').payload.targetId, 'E');
-        assert.equal(room.current.skills.find(row => row.id === 'private-mouse').payload, undefined);
+        assert.equal(declaredTarget(room, 'private-flamingo'), 'E');
+        assert.equal(declaredTarget(room, 'private-mouse'), undefined);
       } },
     { id: 'judge-targets-visible', baseline: privateDeclarations, project: projectPrivate, viewer: { isJudge: true },
       assert: room => {
-        assert.equal(room.current.skills.find(row => row.id === 'private-mouse').payload.targetId, 'D');
-        assert.equal(room.current.skills.find(row => row.id === 'private-flamingo').payload.targetId, 'E');
+        assert.equal(declaredTarget(room, 'private-mouse'), 'D');
+        assert.equal(declaredTarget(room, 'private-flamingo'), 'E');
       } },
   ],
   withdrawal: [

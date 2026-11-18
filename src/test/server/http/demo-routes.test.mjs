@@ -49,14 +49,15 @@ async function fixture(t, { authenticated = false } = {}) {
   async function create(options = {}) {
     const result = await request('/api/demo/rooms', { method: 'POST', ...options });
     assert.equal(result.status, 201, JSON.stringify(result.data));
-    const { room, session } = result.data;
-    const path = `/api/demo/rooms/${room.id}`;
+    const { room, demo, session } = result.data;
+    const path = `/api/demo/rooms/${room.display.roomId}`;
+    // Every demo response is the room page with the demo controls beside it.
     async function action(body, extra = {}) {
       const result = await request(`${path}/actions`, { ...options, token: session.token, body, ...extra });
       assert.equal(result.status, 200, JSON.stringify(result.data));
-      return result.data.room;
+      return result.data;
     }
-    return { path, room, token: session.token, action };
+    return { path, room, demo, token: session.token, action };
   }
   return { server, request, register, create };
 }
@@ -64,8 +65,8 @@ async function fixture(t, { authenticated = false } = {}) {
 test('演示HTTP：无body建房、Bearer读写和方法边界保持原响应，未匹配交回后续路由', async t => {
   const h = await fixture(t);
   const d = await h.create();
-  assert.equal(d.room.demo.mode, null);
-  assert.equal((await h.request(d.path, { token: d.token })).data.room.id, d.room.id);
+  assert.equal(d.demo.mode, null);
+  assert.equal((await h.request(d.path, { token: d.token })).data.room.display.roomId, d.room.display.roomId);
   assert.equal((await h.request(`${d.path}?token=${d.token}`)).status, 403);
   assert.equal((await h.request(d.path, { token: 'wrong-token' })).status, 403);
   assert.equal((await h.request('/api/demo/rooms/not-a-uuid', { token: d.token })).status, 404);
@@ -76,8 +77,6 @@ test('演示HTTP：无body建房、Bearer读写和方法边界保持原响应，
   assert.equal((await h.request(`${d.path}/companion`, { token: d.token, body: {} })).status, 404);
   assert.equal((await h.request(`${d.path}/actions`, { token: d.token, body: '{' })).status, 400);
   assert.equal((await h.request(`${d.path}/unknown`, { token: d.token })).status, 404);
-  const modeOnly = await h.create({ body: { mode: 'player' } });
-  assert.equal(modeOnly.room.demo.mode, null, 'create checks eligibility but does not select the view');
   assert.equal((await d.action({ type: 'demo_mode', mode: 'player' })).demo.mode, 'player');
   assert.equal((await h.request('/api/session', { body: { name: 'DemoBoundary#1001', role: 'player' } })).status, 201);
 });
@@ -135,22 +134,25 @@ test('演示HTTP：账号门禁仍先于演示解析，模式资格和账号归�
 
 async function attachmentScenario(h) {
   const d = await h.create();
-  let room = await d.action({ type: 'demo_mode', mode: 'test' });
-  while (room.phase === 'lobby') room = await d.action({ type: 'demo_observer_step', direction: 1 });
-  assert.equal(room.phase, 'draw');
-  const playerId = room.players[0].id;
-  room = await d.action({ type: 'demo_observer_pick', playerId, animalKey: 'fox' });
-  for (let step = 0; step < 4 && room.phase !== 'playing'; step++) {
-    room = await d.action({ type: 'demo_observer_page', direction: 1 });
+  const page = async body => (await d.action(body)).room;
+  let room = await page({ type: 'demo_mode', mode: 'test' });
+  while (room.display.stage === 'lobby') room = await page({ type: 'demo_observer_step', direction: 1 });
+  assert.equal(room.display.stage, 'draw');
+  const playerId = room.display.participants[0].id;
+  room = await page({ type: 'demo_observer_pick', playerId, animalKey: 'fox' });
+  for (let step = 0; step < 4 && room.display.stage !== 'playing'; step++) {
+    room = await page({ type: 'demo_observer_page', direction: 1 });
   }
-  assert.equal(room.phase, 'playing');
-  room = await d.action({ type: 'demo_observer_view', playerId });
-  const before = new Set(room.current.skills.map(skill => skill.id));
-  room = await d.action({ type: 'request_skill', revision: room.revision, payload: { gameRound: 1 } });
-  const skill = room.current.skills.find(item => !before.has(item.id));
-  assert.ok(skill);
+  assert.equal(room.display.stage, 'playing');
+  room = await page({ type: 'demo_observer_view', playerId });
+  // The player's page lists each of its declarations by use ID.
+  const uses = shown => shown.registrations.map(row => row.subject.useId).filter(Boolean);
+  const before = new Set(uses(room));
+  room = await page({ type: 'request_skill', revision: room.display.revision, payload: { gameRound: 1 } });
+  const requestId = uses(room).find(id => !before.has(id));
+  assert.ok(requestId);
   await d.action({ type: 'demo_observer_view', playerId: 'judge' });
-  return { ...d, requestId: skill.id };
+  return { ...d, requestId };
 }
 
 test('演示截图HTTP：共享图片校验、query token读取、GET/HEAD头和跨站拒绝保持原边界', async t => {

@@ -237,10 +237,10 @@ test('actual RoomEngine empty lobby renders public DTO, but a known source or wa
   const engine = new RoomEngine({}, { id: () => `empty-coin-${++id}`, joinCodeRandomInt: () => 0 });
   const judge = engine.createSession({ role: 'judge', name: 'EmptyCoinJudge#1' });
   const created = engine.createRoom(judge.token, { title: 'Canonical empty coin lobby' });
-  assert.equal(created.phase, 'lobby');
+  assert.equal(stored(engine.storedRoom(created.id)).phase, 'lobby');
   assert.deepEqual(automaticCoinCapReports(engine.getPrivateRoom(created.id)), []);
-  const output = engine.getRoom(created.id, judge.token);
-  assert.deepEqual(stored(output).live.achievementReports, []);
+  const output = engine.getRoomPage(created.id, judge.token);
+  assert.deepEqual(output.registrations.filter(row => row.id.startsWith('settle:cap:')), []);
   assert.equal(JSON.stringify(output).includes('observationInputs'), false);
   const repository = createObservationRepository();
   const corrupt = room(); stored(corrupt).observations.scope = null;
@@ -307,5 +307,7 @@ test('actual restart_beta_game starts an empty observation attempt that remains 
   assert.equal(records.attempt.startedAt, secondAt); assert.equal(records.scope, null);
   assert.deepEqual(records.sources, []); assert.deepEqual(records.admissions, []); assert.deepEqual(records.watermarks, {});
   assert.deepEqual(automaticCoinCapReports(after), []);
-  assert.deepEqual(engine.getRoom(input.id, 'judge').current.achievementReports, []);
+  const page = engine.getRoomPage(input.id, 'judge');
+  assert.deepEqual(page.registrations.filter(row => row.id.startsWith('settle:cap:')), []);
+  assert.ok(page.display.playing === undefined || page.display.playing.seats.every(row => row.coinCap === null));
 });

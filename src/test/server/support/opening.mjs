@@ -3,10 +3,11 @@ import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 // Input facts at the authenticated aggregator boundary, not hand-written room
 // business state. The same snapshot builder seals real companion observations.
 export function openingSnapshot(s, { local = 0, opponent = 3, round = 4, count = 2, opponentCount = 7, close = true } = {}) {
-  const room = s.room, sourceId = 'guard-own-capture';
+  const room = s.stored(), sourceId = 'guard-own-capture';
   const accountId = 'guard-paired-account';
-  const context = { roomId: room.id, roomRound: room.roundNumber, gameUuid: 'guard-public-game', revision: room.revision,
-    players: room.players.map((player, index) => ({ ...player, accountId: index === local ? accountId : `guard-account-${index}` })),
+  const context = { roomId: room.id, roomRound: room.game, gameUuid: 'guard-public-game', revision: room.revision,
+    players: room.players.map(({ sessionToken: _token, ...player }, index) =>
+      ({ ...player, accountId: index === local ? accountId : `guard-account-${index}` })),
     bindings: { [sourceId]: Object.fromEntries(room.players.map((p, i) => [i + 1, p.id])) } };
   const rawLocal = local + 1, rawOpponent = opponent + 1;
   const sourceContext = { gameUuid: context.gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: rawLocal, perspectiveOwner: rawLocal, intervalId: 'guard-own' };

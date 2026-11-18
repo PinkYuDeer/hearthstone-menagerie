@@ -48,7 +48,7 @@ export function createIngestRuntime({ engine, store, queueMutation, transaction,
         const currentSnapshot = ingestRuleEvidenceStore.load(room);
         if (currentSnapshot?.digest !== snapshot.digest) return NO_MUTATION;
         const result = engine.reconcileRules(room.id, currentSnapshot, { getVerifiedCardCatalog: catalogs, refreshCatalog: true });
-        return result?.changed ? engine.getRoom(room.id) : NO_MUTATION;
+        return result?.changed ? engine.storedRoom(room.id) : NO_MUTATION;
       }, room => { if (room) publish(room); });
       evaluatedCardCatalogs.set(snapshot.roomId, fingerprint);
     }
@@ -137,7 +137,7 @@ export function createIngestRuntime({ engine, store, queueMutation, transaction,
           if (!plan.admitted.length) continue;
           const result = engine.reconcileRules(roomId, snapshot, { getVerifiedCardCatalog: catalogs,
             roomEvent: ingestRoomEventMetadata(plan.admitted.at(-1)) });
-          if (result?.changed) changed.set(roomId, engine.getRoom(roomId));
+          if (result?.changed) changed.set(roomId, engine.storedRoom(roomId));
         }
         stagedRooms = [...changed.values()];
       },

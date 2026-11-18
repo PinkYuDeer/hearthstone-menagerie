@@ -99,11 +99,11 @@ test('first-game binding writes only the manual observation, validates full rost
   assert.throws(() => f.act('bind_god', { gameRound: 8, rankings: order }, f.players[0]), { status: 403 });
   assert.deepEqual(f.engine.serialize(), before);
   const operationId = 'playing-bind-operation-0001', count = f.count();
-  const result = f.act('bind_god', { gameRound: 8, rankings: order, operationId });
+  f.act('bind_god', { gameRound: 8, rankings: order, operationId });
   const raw = f.raw();
   assert.equal(stored(raw).decisions.godBinding.playerId, order.at(-1));
   assert.deepEqual(stored(raw).decisions.godBinding.rankings, order);
-  assert.equal(result.current.god.boundPlayerId, order.at(-1));
+  assert.equal(stored(raw).binding.boundPlayerId, order.at(-1));
   assert.equal(f.count() - count, 1);
   f.act('bind_god', { gameRound: 8, rankings: order, operationId });
   assert.equal(f.count() - count, 1);

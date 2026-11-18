@@ -1,8 +1,8 @@
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { publicRoom } from '#server/engine/room/public-room.mjs';
-import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
+import { publicSkillStates } from '#server/engine/room/ability-display.mjs';
+import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
@@ -31,37 +31,37 @@ function declare(input, animal, subject = 'A', payload = {}) {
 test('current projector supplies timing lists and a first-game God elephant label from the same known physical death', () => {
   const input = room(); god(input, 'elephant'); stored(input).facts.physicalPlacements = [...ids];
   stored(input).facts.eliminationRounds.D = 12; stored(input).draft.picks.D = 'elephant';
-  const f = create(input), dto = f.engine.getRoom('room', 'judge');
-  assert.ok(Array.isArray(dto.current.timingRequiredPlayerIds));
-  assert.ok(Array.isArray(dto.current.timingMissingPlayerIds));
-  assert.equal(dto.current.skillStates.GOD.label, '已生效');
-  assert.equal(dto.current.god.bindingNotRequired, false);
-  const count = f.calls(), before = f.engine.serialize(); f.engine.getRoom('room'); f.engine.getPrivateRoom('room');
+  const f = create(input), raw = f.raw();
+  assert.ok(Array.isArray(stored(raw).live.timingRequiredPlayerIds));
+  assert.ok(Array.isArray(stored(raw).live.timingMissingPlayerIds));
+  assert.equal(publicSkillStates(raw, { isJudge: true }, false, RULE_SET).GOD.label, '已生效');
+  assert.equal(stored(raw).binding.bindingNotRequired, false);
+  const count = f.calls(), before = f.engine.serialize(); f.engine.getRoomPage('room'); f.engine.getPrivateRoom('room');
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), before);
 });
 
 test('unknown God bear window does not erase known native protection or expose God ownership to observers', () => {
   const input = room(); god(input, 'bear'); stored(input).draft.picks.A = 'bear';
-  const f = create(input), judge = f.engine.getRoom('room', 'judge'), observer = f.engine.getRoom('room');
-  assert.deepEqual(judge.current.skillTargetImmunity, [{ playerId: 'A', fromRound: 1 }]);
-  assert.equal(judge.current.skillTargetImmunityState, 'unknown');
-  assert.ok(judge.current.skillTargetImmunityOutcomes.some(row => row.origin === 'symbiosis' && row.state === 'unknown'));
-  assert.deepEqual(observer.current.skillTargetImmunity, [{ playerId: 'A', fromRound: 1 }]);
-  assert.equal(observer.current.skillTargetImmunityOutcomes, undefined);
+  const f = create(input), judge = stored(f.raw()).live;
+  assert.deepEqual(judge.skillTargetImmunity.map(({ playerId, fromRound }) => ({ playerId, fromRound })),
+    [{ playerId: 'A', fromRound: 1 }]);
+  assert.equal(judge.skillTargetImmunityState, 'unknown');
+  assert.ok(judge.skillTargetImmunityOutcomes.some(row => row.origin === 'symbiosis' && row.state === 'unknown'));
   f.actions('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 12 }, operationId: 'projection-terminal-operation-0001' });
-  const known = f.engine.getRoom('room', 'judge');
-  assert.equal(known.current.skillTargetImmunityState, 'known');
-  assert.ok(known.current.skillTargetImmunity.some(row => row.playerId === 'D' && row.fromRound === 9));
+  const known = stored(f.raw()).live;
+  assert.equal(known.skillTargetImmunityState, 'known');
+  assert.ok(known.skillTargetImmunity.some(row => row.playerId === 'D' && row.fromRound === 9));
 });
 
 test('native duck binding is projected without a terminal score effect and remains private to its pair', () => {
   const input = room(); declare(input, 'mandarin-duck', 'A', { targetId: 'B' });
-  const f = create(input), judge = f.engine.getRoom('room', 'judge'), owner = f.engine.getRoom('room', 'player-A');
-  assert.deepEqual(judge.current.duckBindings, [{ playerIds: ['A', 'B'] }]);
-  assert.equal(judge.current.duckBindingsState, 'known');
-  assert.deepEqual(owner.current.duckBindings, judge.current.duckBindings);
-  assert.deepEqual(f.engine.getRoom('room', 'player-C').current.duckBindings, []);
-  assert.deepEqual(f.engine.getRoom('room').current.duckBindings, []);
+  const f = create(input), partners = token => f.engine.getRoomPage('room', token).display.playing.seats
+    .filter(seat => seat.partners.length).map(seat => [seat.playerId, seat.partners]);
+  assert.equal(stored(f.raw()).live.duckBindingsState, 'known');
+  assert.deepEqual(partners('judge'), [['A', ['B']], ['B', ['A']]]);
+  assert.deepEqual(partners('player-A'), partners('judge'));
+  assert.deepEqual(partners('player-C'), []);
+  assert.deepEqual(partners(null), []);
 });
 
 test('coverage requirements are projected on the command snapshot without rule re-derivation on public reads', () => {
@@ -71,15 +71,9 @@ test('coverage requirements are projected on the command snapshot without rule r
   assert.equal(stored(raw).live.combatCoverageRequirements.length, 1);
   assert.equal(stored(raw).live.combatCoverageRequirements[0].requestId, 'spider-use');
   assert.equal(stored(raw).live.combatCoverageRequirements[0].throughRound, 12);
-  const candidate = stored(raw).live.combatCoverageRequirements[0];
-  const expected = { requestId: candidate.requestId, slot: candidate.slot, metric: candidate.metric,
-    animalKey: candidate.animalKey, fromRound: candidate.fromRound, throughRound: candidate.throughRound,
-    noTrigger: candidate.noTrigger, reason: candidate.reason, canConfirm: false, confirmed: false };
-  assert.deepEqual(f.engine.getRoom('room', 'player-A').current.combatCoverageRequirements, [expected]);
-  assert.deepEqual(f.engine.getRoom('room', 'judge').current.combatCoverageRequirements,
-    [{ ...expected, canConfirm: candidate.canConfirm, digest: candidate.digest }]);
-  assert.deepEqual(f.engine.getRoom('room', 'player-C').current.combatCoverageRequirements, []);
-  assert.deepEqual(f.engine.getRoom('room').current.combatCoverageRequirements, []);
+  const ranges = token => f.engine.getRoomPage('room', token).registrations.filter(row => row.id.startsWith('review:range:'));
+  assert.deepEqual(ranges('judge').map(row => row.subject.useId), ['spider-use']);
+  for (const token of ['player-A', 'player-C', null]) assert.deepEqual(ranges(token), []);
   f.engine.serialize(); assert.equal(f.calls(), count);
 });
 
@@ -91,12 +85,12 @@ test('coverage confirmation requires the exact current physical scope, fingerpri
   stored(saved.rooms.room).decisions.coverageDecisions = { current: { [JSON.stringify([candidate.requestId, candidate.slot])]: {
     ...candidate, id: 'coverage-confirmation', decision: 'confirm', reviewedBy: { role: 'judge', id: 'J' } } }, history: [] };
   f.engine.restore(saved);
-  assert.equal(f.engine.getRoom('room', 'player-A').current.combatCoverageRequirements[0].confirmed, true);
+  assert.equal(stored(f.raw()).live.combatCoverageRequirements[0].confirmed, true);
   for (const [field, value] of [['fingerprint', 'stale'], ['throughRound', 11], ['scope', { ...candidate.scope, attemptId: 'old' }]]) {
     const modified = structuredClone(saved);
     stored(modified.rooms.room).decisions.coverageDecisions.current[JSON.stringify([candidate.requestId, candidate.slot])][field] = value;
     f.engine.restore(modified);
-    assert.equal(f.engine.getRoom('room', 'judge').current.combatCoverageRequirements[0].confirmed, false);
+    assert.equal(stored(f.raw()).live.combatCoverageRequirements[0].confirmed, false);
   }
 });
 
@@ -105,47 +99,8 @@ test('true early terminal projects binding waiver while an old saved conclusion 
   stored(input).draft.picks.A = 'turtle';
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 8 });
   const f = create(input);
-  assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, true);
+  assert.equal(stored(f.raw()).binding.bindingNotRequired, true);
   const current = f.engine.serialize(); stored(current.rooms.room).facts.entries[0].status = 'withdrawn';
   f.engine.restore(current);
-  assert.equal(f.engine.getRoom('room', 'judge').current.god.bindingNotRequired, false);
-});
-
-
-test('public original S and J identity survives a retired copy and never rebinds to a replacement or missing source', () => {
-  const input = room({ phase: 'postgame' }); stored(input).draft.picks.A = 'parrot';
-  const copy = submittedUse({ id: 'old-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
-    payload: { copiedAnimalKey: 'koi' }, withdrawal: { active: true, at } });
-  const replacement = submittedUse({ id: 'new-copy', playerId: 'A', animalKey: 'parrot', kind: 'copy',
-    payload: { copiedAnimalKey: 'lion' } });
-  const use = submittedUse({ id: 'old-use', playerId: 'A', animalKey: 'parrot', kind: 'use',
-    sourceUseId: copy.id, payload: { copiedAnimalKey: 'koi' } });
-  stored(input).declarations.uses.push(copy, replacement, use);
-  stored(input).declarations.diceRolls.push(...['old-use', 'old-review'].map(useId =>
-    ({ id: `dice:${useId}`, useId, dice: [6, 6] })));
-  stored(input).decisions.declarationReviews.push({ id: copy.id, status: 'rejected' },
-    { id: replacement.id, status: 'approved' }, { id: use.id, status: 'approved' },
-    { id: 'old-review', status: 'approved', abilityRef: { animalKey: 'parrot', playerId: 'A',
-      actorType: 'player', sourceUseId: copy.id } });
-  const viewer = { role: 'judge' }, before = structuredClone(input);
-  const read = (value, options) => publicRoom(value, viewer, options).current.skills;
-  for (const id of ['old-use', 'old-review']) {
-    assert.deepEqual(read(input).find(row => row.id === id).koiRoll.dice, [6, 6], id);
-    assert.equal(read(input).find(row => row.id === id).runtimeEffect.animalKey, 'koi', id);
-  }
-  assert.deepEqual(input, before);
-  for (const mutate of [value => stored(value).declarations.uses.splice(0, 1),
-    value => stored(value).declarations.uses[0].playerId = 'B',
-    value => stored(value).declarations.uses.push(structuredClone(copy))]) {
-    const invalid = structuredClone(input); mutate(invalid);
-    for (const id of ['old-use', 'old-review']) {
-      const projected = read(invalid).find(row => row.id === id);
-      assert.equal(projected.koiRoll, undefined, id);
-      assert.equal(projected.runtimeEffect, undefined, id);
-    }
-  }
-  const animals = ['parrot', 'koi', 'lion'].map(key => key === 'koi'
-    ? { ...loadAnimal(key), random: null } : loadAnimal(key));
-  assert.equal(read(input, { animals }).find(row => row.id === use.id).koiRoll, undefined,
-    'explicit definitions remain authoritative, without filling absent metadata from the registry');
+  assert.equal(stored(f.raw()).binding.bindingNotRequired, false);
 });

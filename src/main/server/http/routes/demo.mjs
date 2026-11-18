@@ -24,9 +24,8 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
 
   return async function handle(request, response, url) {
     const path = url.pathname;
-    const page = url.searchParams.get('view') === 'page';
     // Only the unselected room needs to render the account's mode menu.
-    const pageOptions = selected => page ? { modes: selected ? [] : DEMO_MODES.filter(mode => !modeRefusal(request, mode)) } : null;
+    const pageOptions = selected => ({ modes: selected ? [] : DEMO_MODES.filter(mode => !modeRefusal(request, mode)) });
     if (path === '/api/demo/rooms') {
       if (request.method !== 'POST') {
         json(response, 405, { error: '请求方法不支持' });
@@ -36,7 +35,7 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
       const payload = hasBody ? await bodyJson(request) : {};
       if (payload.mode) requireDemoMode(request, payload.mode);
       json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null,
-        mode: page ? payload.mode ?? null : null, page: pageOptions(payload.mode) }));
+        mode: payload.mode ?? null, page: pageOptions(payload.mode) }));
       return true;
     }
 

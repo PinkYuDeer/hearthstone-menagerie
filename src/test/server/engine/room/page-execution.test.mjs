@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRoomAttachments } from '#server/http/room-attachments.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
-import { canViewAttachment } from '#server/engine/room/public-room.mjs';
+import { canViewAttachment } from '#server/engine/room/attachment-access.mjs';
 import { contractRoom, publicRoomSample } from '#test/server/support/public-room-contract.mjs';
 import { confirmOpenNotices, declare, lobby, sourceScenario, unsaved } from '#test/server/support/room.mjs';
 
 function rows(s, who) {
-  return s.engine.getRoomPage(s.room.id, who?.token).registrations.filter(row => row.kind === 'execution');
+  return s.engine.getRoomPage(s.roomId, who?.token).registrations.filter(row => row.kind === 'execution');
 }
 function command(s, who, type, testRow = () => true) {
   const row = rows(s, who).find(item => item.command?.type === type && testRow(item));
@@ -97,14 +97,15 @@ test('screenshot command carries the real upload request and only the addressed 
   assert.equal(upload.subject.useId, skill.id);
   assert.equal(upload.command.payload.requestId, skill.id);
   assert.equal(upload.command.payload.obligationBindings, undefined);
-  assert.throws(() => attachments.uploadContext(s.room.id, outsider.token, upload.subject.useId), { status: 403 });
-  const image = await attachments.storeAttachment(s.room.id, target.token, upload.subject.useId, '例证.png', 'image/png', Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]));
+  assert.throws(() => attachments.uploadContext(s.roomId, outsider.token, upload.subject.useId), { status: 403 });
+  const image = await attachments.storeAttachment(s.roomId, target.token, upload.subject.useId, '例证.png',
+    'image/png', Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]));
   assert.equal(resolved, 0);
   submit(s, target, upload, { attachments: [image.id] });
   assert.equal(resolved, 1);
   assert.equal(rows(s, target).find(row => row.id === upload.id).status, 'completed');
   for (const actor of [target, outsider, null]) {
-    const room = engine.storedRoom(s.room.id);
+    const room = engine.storedRoom(s.roomId);
     assert.equal(canViewAttachment(room, attachments.getAttachment(image.id), viewFor(room, actor)), actor === target);
     assert.ok(!JSON.stringify(rows(s, actor)).includes(image.id));
   }

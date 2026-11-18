@@ -27,7 +27,8 @@ export function roomReader(engine) {
   };
   return {
     revision: id => engine.roomRevision(id),
-    room: (id, token = null) => read(id, `public:${token}`, () => engine.getRoom(id, token)),
+    // Draw pages depend on the clock, so the viewer projection is read fresh each time.
+    page: (id, token = null) => engine.getRoomPage(id, token),
     privateRoom: id => read(id, 'private', () => engine.getPrivateRoom(id)),
   };
 }

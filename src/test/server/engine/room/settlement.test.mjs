@@ -69,7 +69,7 @@ test('real public finish and preparation → confirmation freezes eight results 
   assert.equal(current.totals[f.ids[0]], results.find(row => row.playerId === f.ids[0]).finalScore);
   assert.equal(current.totals[god.playerId], god.finalScore); assert.ok(current.winnerIds.length > 0);
   const archive = JSON.stringify(stored(current).games), snapshot = f.engine.serialize();
-  f.engine.getRoom(f.roomId, f.judge.token); f.engine.getRoom(f.roomId); assert.deepEqual(f.engine.serialize(), snapshot);
+  f.engine.getRoomPage(f.roomId, f.judge.token); f.engine.getRoomPage(f.roomId); assert.deepEqual(f.engine.serialize(), snapshot);
   f.engine.restore(snapshot); assert.equal(JSON.stringify(stored(f.raw()).games), archive);
   assert.deepEqual(stored(f.raw()).games[0].results, results); assert.deepEqual(stored(f.raw()).games[0].godResult, god);
 });
@@ -129,12 +129,12 @@ test('judge adjustment records only its two input leaves and the settlement proj
 test('achievement report and judge resolution keep one human record with revision history and honest rejections', () => {
   const f = game(); f.settle(); const playerId = f.ids[2];
   f.act('report_achievement', { playerId, coinCap: 7, roundNumber: 1 }, f.players[2]);
-  let reports = f.engine.getRoom(f.roomId, f.judge.token).current.achievementReports;
+  let reports = stored(f.engine.getPrivateRoom(f.roomId)).reports('achievementClaims');
   assert.equal(reports.length, 1); assert.equal(reports[0].status, 'pending'); assert.equal(reports[0].revision, 1);
   assert.equal(reports[0].submittedBy.role, 'player'); assert.equal(reports[0].submittedBy.playerId, playerId);
   const reportId = reports[0].id, count = f.calls();
   f.act('resolve_achievement_report', { reportId, reportRevision: 1, approved: true, note: '已核对' });
-  reports = f.engine.getRoom(f.roomId, f.judge.token).current.achievementReports;
+  reports = stored(f.engine.getPrivateRoom(f.roomId)).reports('achievementClaims');
   assert.equal(reports[0].status, 'approved'); assert.equal(reports[0].revision, 2);
   assert.equal(reports[0].resolvedBy.role, 'judge'); assert.equal(reports[0].judgeNote, '已核对');
   assert.equal(reports[0].revisions.length, 1); assert.equal(reports[0].revisions[0].coinCap, 7);
@@ -306,7 +306,7 @@ test('a room restored without its stored projection cannot be validated into a s
 test('a judge reporting an achievement approves it immediately as one human record', () => {
   const f = game(); f.settle(); const playerId = f.ids[5];
   f.act('report_achievement', { playerId, coinCap: 5, roundNumber: 1 });
-  const report = f.engine.getRoom(f.roomId, f.judge.token).current.achievementReports[0];
+  const report = stored(f.engine.getPrivateRoom(f.roomId)).reports('achievementClaims')[0];
   assert.equal(report.status, 'approved'); assert.equal(report.revision, 1);
   assert.equal(report.submittedBy.role, 'judge'); assert.equal(report.resolvedBy.role, 'judge');
 });

@@ -1,4 +1,4 @@
-import { buildRoom, stored, withStored } from '#test/server/support/room-builder.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
@@ -31,6 +31,12 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 
 const animals = [chameleon, deer, mouse, parrot, bear, dog, rooster, skunk];
 const rules = createRuleSet(animals, { facts: FACT_DEFINITIONS, constraints: CONSTRAINT_DEFINITIONS });
+// The form a viewer's page shows in the owner's form-choice row (the row offering exactly the stored options), if any.
+const chosenForm = (room, viewer, ownerId) => {
+  const options = JSON.stringify(stored(room).draft.abilitySelections[ownerId]?.options);
+  const rows = projectPublicRoom(room, viewer, undefined, rules).registrations;
+  return rows.find(row => JSON.stringify(row.form?.properties?.animalKey?.enum) === options)?.values?.animalKey;
+};
 const confirmed = (chosenAnimalKey, actorType = 'player') => ({ animalKey: 'chameleon', actorType,
   options: ['deer', 'dog', 'rooster', 'parrot'], chosenAnimalKey, status: 'confirmed', history: [] });
 function fixture({ native = 'chameleon' } = {}) {
@@ -99,12 +105,11 @@ test('chameleon actual commands: lock once across refresh/reconnect, owner propo
   assert.equal(stored(f.raw()).draft.picks[f.ownerId], 'chameleon');
   assert.equal(stored(f.raw()).draft.abilitySelections[f.ownerId].history.length, 2);
   assert.equal(resolveSelectedAbility(f.raw(), { playerId: f.ownerId }, { animals }), 'deer');
-  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: stored(f.raw()).players[1].id }, undefined, rules).current.abilitySelections, {});
-  assert.ok(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[f.ownerId]);
+  assert.equal(chosenForm(f.raw(), { playerId: stored(f.raw()).players[1].id }, f.ownerId), undefined);
+  assert.equal(chosenForm(f.raw(), { playerId: f.ownerId }, f.ownerId), 'deer');
+  assert.equal(chosenForm(f.raw(), { isJudge: true }, f.ownerId), 'deer');
   const restored = new RoomEngine(f.engine.serialize(), f.options).storedRoom(f.created.id);
   assert.deepEqual(stored(restored).draft.abilitySelections[f.ownerId], stored(f.raw()).draft.abilitySelections[f.ownerId]);
-  assert.ok(projectPublicRoom(withStored(restored, { phase: 'settlement' }), undefined, undefined, rules).current.abilitySelections[f.ownerId]);
 });
 
 test('chameleon actual first-game God choice: available unbound, judge only, host cannot see it, confirmed form keeps round9 window', () => {
@@ -116,8 +121,8 @@ test('chameleon actual first-game God choice: available unbound, judge only, hos
   f.act('confirm_animal_form', { ownerId: godId, animalKey: 'dog' });
   assert.equal(resolveSelectedAbility(f.raw(), { actorType: 'god', ownerId: godId }, { animals }), 'dog');
   assert.equal(stored(f.raw()).draft.godAnimalKey, 'chameleon');
-  assert.deepEqual(projectPublicRoom(f.raw(), { playerId: f.ownerId }, undefined, rules).current.abilitySelections, {});
-  assert.ok(projectPublicRoom(f.raw(), { isJudge: true }, undefined, rules).current.abilitySelections[godId]);
+  assert.equal(chosenForm(f.raw(), { playerId: f.ownerId }, godId), undefined);
+  assert.equal(chosenForm(f.raw(), { isJudge: true }, godId), 'dog');
 });
 
 test('chameleon selected mouse inherits bear immunity and actual skunk reflection, never reflecting the selection itself', () => {

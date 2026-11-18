@@ -85,7 +85,7 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
     value: { players: [1, 2, 3, 4, 5, 6, 7, 0].map((seat, index) => ({
       playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30,
     })) } });
-  assert.equal(s.room.phase, 'playing');
+  assert.equal(s.stored().phase, 'playing');
   assert.equal(s.stored().live.ruleProjection.terminal.state, 'known');
   assert.equal(s.stored().live.ruleProjection.terminal.value, 12);
   const stopped = await f.status();
@@ -93,8 +93,8 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
   assert.equal(stopped.body.webState.uploadRequired, false);
   assert.equal(stopped.body.webState.uploadReason, 'game_finished');
   assert.equal(stopped.body.webState.state, 'in_room');
-  assert.equal(stopped.body.webState.roomId, s.room.id);
-  assert.equal(stopped.body.webState.roomRound, s.room.roundNumber);
+  assert.equal(stopped.body.webState.roomId, s.roomId);
+  assert.equal(stopped.body.webState.roomRound, s.stored().game);
   assert.equal(stopped.body.webState.attemptId, stopped.body.context.attemptId ?? null);
   assert.equal(stopped.body.ack, 1);
   const rejected = await f.upload(2);

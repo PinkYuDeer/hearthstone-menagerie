@@ -4,6 +4,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import { evidenceGame, placementEvidence, recruitmentBoard } from '#test/server/support/ingest-animal-evidence.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
+import { collaborationIn } from '#test/server/support/room.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 
 function companionFact(g, kind, key) {
@@ -135,9 +136,12 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
   }
   {
     const g = evidenceGame('pangolin');
-    for (const request of g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills) for (const playerId of request.collaboration?.playerIds ?? [])
-      if (!request.collaboration.acknowledgedPlayerIds?.includes(playerId))
+    const saved = stored(g.raw());
+    for (const request of saved.uses) {
+      const collaboration = collaborationIn(saved, request.id);
+      for (const playerId of collaboration?.playerIds ?? []) if (!collaboration.acknowledgedPlayerIds?.includes(playerId))
         g.act(g.actors[g.ids.indexOf(playerId)], 'acknowledge_skill_collaboration', { requestId: request.id });
+    }
     g.start(); const target = otherIndex(g), opponent = g.subjectIndex;
     g.apply([g.combatOpening({ gameRound: 1, localPlayerId: target + 1, opponentPlayerId: opponent + 1,
       players: [{ playerId: target + 1, health: 30, armor: 0, tavernTier: 1 },
@@ -154,11 +158,11 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
     const g = evidenceGame('koi'); g.start(); finishPublic(g);
     g.act(g.actors[g.subjectIndex], 'request_skill', { payload: {}, operationId: 'ingest-koi-source-operation-0001' });
     const useId = stored(g.raw()).declarations.uses.at(-1).id;
-    const use = g.engine.getRoom(g.roomId, g.actors[g.subjectIndex].token).current.skills.find(row => row.id === useId);
-    assert.deepEqual(use.koiRoll.dice, [6, 6]); assert.equal(use.koiRoll.source, 'server');
-    const d = g.derive(), score = d.effects.find(effect => effect.source.useId === use.id && effect.kind === 'score');
+    const roll = stored(g.raw()).declarations.diceRolls.find(row => row.useId === useId);
+    assert.deepEqual(roll.dice, [6, 6]); assert.equal(roll.authority, 'server');
+    const d = g.derive(), score = d.effects.find(effect => effect.source.useId === useId && effect.kind === 'score');
     assert.ok(score); assert.equal(score.delta, 6);
-    assert.ok(score.refs.some(ref => ref.kind === 'lock.dice' && ref.source === 'server' && ref.identity.useId === use.id));
+    assert.ok(score.refs.some(ref => ref.kind === 'lock.dice' && ref.source === 'server' && ref.identity.useId === useId));
     assert.deepEqual(g.derive().effects.find(effect => effect.key === score.key), score);
   }
 });

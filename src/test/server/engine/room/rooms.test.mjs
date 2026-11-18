@@ -20,23 +20,25 @@ function setup(extra = {}) {
 }
 
 test('real session → room → join: trusted identities, short code, detached queries and one derivation per changed room', () => {
-  const f = setup(), alice = f.player('Alice#1');
-  assert.equal(f.room.phase, 'lobby'); assert.equal(f.room.workflowVersion, undefined);
-  assert.match(f.room.joinCode, /^[A-Z0-9]{6}$/);
-  assert.equal(f.engine.resolveRoomId(f.room.joinCode.toLowerCase()), f.room.id);
+  const f = setup(), alice = f.player('Alice#1'), created = f.engine.storedRoom(f.room.id);
+  assert.equal(stored(created).phase, 'lobby'); assert.equal(created.workflowVersion, undefined);
+  assert.match(stored(created).joinCode, /^[A-Z0-9]{6}$/);
+  assert.equal(f.engine.resolveRoomId(stored(created).joinCode.toLowerCase()), f.room.id);
   const before = f.calls();
-  const dto = f.act(alice, 'join', { seat: 1, role: 'judge' });
+  const reference = f.act(alice, 'join', { seat: 1, role: 'judge' });
   assert.equal(f.calls() - before, 1);
-  assert.equal(dto.players.length, 1); assert.equal(dto.players[0].name, 'Alice#1');
-  assert.equal(dto.players[0].sessionToken, undefined);
-  assert.equal(stored(f.engine.getPrivateRoom(f.room.id)).players[0].sessionToken, alice.token);
-  assert.deepEqual(dto.totals, { [dto.players[0].id]: 0, [dto.god.id]: 0 });
+  assert.deepEqual(reference, { id: f.room.id, revision: f.engine.roomRevision(f.room.id) });
+  const room = stored(f.engine.getPrivateRoom(f.room.id));
+  assert.equal(room.players.length, 1); assert.equal(room.players[0].name, 'Alice#1');
+  assert.equal(room.players[0].sessionToken, alice.token);
+  assert.equal(JSON.stringify(f.engine.getRoomPage(f.room.id, alice.token)).includes(alice.token), false);
+  assert.deepEqual(room.totals, { [room.players[0].id]: 0, [room.god.id]: 0 });
   const state = f.engine.serialize(), queriesBefore = f.calls();
-  f.engine.getRoom(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.listRooms(); f.engine.serialize();
+  f.engine.getRoomPage(f.room.id); f.engine.getPrivateRoom(f.room.id); f.engine.listRooms(); f.engine.serialize();
   assert.equal(f.calls(), queriesBefore); assert.deepEqual(f.engine.serialize(), state);
   const session = f.engine.session(alice.token); session.name = 'not committed';
   assert.equal(f.engine.session(alice.token).name, 'Alice#1');
-  dto.players[0].name = 'also detached';
+  room.players[0].name = 'also detached';
   assert.equal(stored(f.engine.getPrivateRoom(f.room.id)).players[0].name, 'Alice#1');
 });
 
@@ -72,7 +74,8 @@ test('lobby disconnect releases and remembers a seat; correct token rejoin resto
   assert.equal(f.engine.expirePlayer(f.room.id, original.id, 'stale-token'), null);
   assert.deepEqual(f.engine.serialize(), state);
   const expired = f.engine.expirePlayer(f.room.id, original.id, alice.token);
-  assert.equal(expired.players.length, 0);
+  assert.deepEqual(expired, { id: f.room.id, revision: f.engine.roomRevision(f.room.id) });
+  assert.equal(stored(f.engine.storedRoom(f.room.id)).players.length, 0);
   const departure = stored(f.engine.getPrivateRoom(f.room.id)).offlineDepartures[original.id];
   assert.equal(departure.playerSnapshot.sessionToken, undefined);
   f.act(alice, 'rejoin');
@@ -106,14 +109,6 @@ test('cross-room identity rename is all-or-nothing and updates same-name browser
   assert.equal(result.previousName, 'Alice#1'); assert.equal(result.session.requiresBattleTag, false);
   assert.equal(result.rooms.length, 2); assert.equal(f.engine.session(sameTab.token).name, 'Updated#9');
   assert.deepEqual(Object.values(f.engine.serialize().rooms).map(r => stored(r).players.find(p => p.name === 'Updated#9').id), ids);
-});
-
-test('failed public return rolls back creation/session changes and container state is never exposed mutable', () => {
-  let armed = false;
-  const f = setup({ publicRoom: room => { if (armed) throw new Error('synthetic-render-failure'); return structuredClone(room); } });
-  const before = f.engine.serialize(); armed = true;
-  assert.throws(() => f.engine.createRoom(f.judge.token, { title: 'Must roll back' }), /synthetic-render-failure/);
-  assert.deepEqual(f.engine.serialize(), before);
 });
 
 function fullRoster(f) {
@@ -190,8 +185,8 @@ test('judge companion test start fills only missing seats with atomic private se
 test('synthetic restored draw refresh uses last projection, replays one debit and rejects another player declaration link', () => {
   const f = setup({ refreshAnimalEnabled: true }), sessions = fullRoster(f), before = restorePhase(f, 'draw');
   const own = stored(before).players[0], expectedAnimalKey = stored(before).draft.picks[own.id], operationId = 'room-refresh-operation-0001';
-  const result = f.act(sessions[0], 'refresh_animal', { expectedAnimalKey, operationId });
-  assert.notEqual(result.current.picks[own.id], expectedAnimalKey);
+  f.act(sessions[0], 'refresh_animal', { expectedAnimalKey, operationId });
+  assert.notEqual(stored(f.engine.storedRoom(f.room.id)).draft.picks[own.id], expectedAnimalKey);
   f.act(sessions[0], 'refresh_animal', { expectedAnimalKey, operationId });
   const after = f.engine.getPrivateRoom(f.room.id);
   assert.equal(stored(after).draft.refreshes.length, 1); assert.equal(stored(after).draft.refreshes[0].cost, 1);
@@ -207,7 +202,7 @@ test('synthetic restored draw refresh uses last projection, replays one debit an
 test('join-code entropy stays independent from fixed draft randomness and pure legacy authority helpers are available', () => {
   const f = setup({ joinCodeRandomInt: undefined, randomInt: max => max - 1 });
   const second = f.engine.createRoom(f.judge.token, { title: 'Independent short-code entropy' });
-  assert.notEqual(second.joinCode, f.room.joinCode);
+  assert.notEqual(stored(f.engine.storedRoom(second.id)).joinCode, stored(f.engine.storedRoom(f.room.id)).joinCode);
   assert.equal(f.engine.judge(f.engine.getPrivateRoom(f.room.id), f.engine.session(f.judge.token)), undefined);
   const alice = f.player('AuthorityPlayer#1'); f.act(alice, 'join', { seat: 1 });
   const raw = f.engine.getPrivateRoom(f.room.id);
