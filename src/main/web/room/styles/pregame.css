@@ -1,0 +1,79 @@
+.pregame-page {
+  --review-accent: color-mix(in srgb, var(--gold) 45%, var(--ink));
+  --review-muted: var(--muted, GrayText);
+}
+.pregame-intro {
+  border-block-start: .25rem solid var(--review-accent);
+}
+.pregame-intro h2 {
+  margin-block: .3rem .65rem;
+}
+.pregame-kicker, .pregame-identities h3 small {
+  color: var(--review-accent);
+  font-weight: 650;
+}
+.pregame-kicker, .pregame-seat, .pregame-identities small, .pregame-notices li > span {
+  font-size: .85rem;
+}
+.pregame-intro nav, .pregame-related li, .pregame-notices li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+}
+.pregame-intro nav, .pregame-choice button {
+  margin-block-start: .65rem;
+}
+.pregame-choice button, .pregame-identities button, .pregame-notices button {
+  border: 1px solid var(--play-line);
+  background: var(--play-soft);
+  color: var(--play-ink);
+  border-radius: .4rem;
+  text-align: start;
+}
+.pregame-identities, .pregame-notices ul, .pregame-related ul {
+  list-style: none;
+  margin: .65rem 0 0;
+  padding: 0;
+}
+.pregame-identities {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .65rem;
+}
+.pregame-identities > li {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: .5rem;
+  padding: .8rem;
+  border: 1px solid var(--play-line);
+  border-radius: .5rem;
+}
+.pregame-identities > [data-own] {
+  border-color: var(--review-accent);
+  box-shadow: inset 0 .15rem var(--review-accent);
+}
+.pregame-identities h3 small {
+  margin-inline-start: .4rem;
+}
+.pregame-seat, .pregame-notices li > span, .pregame-related small {
+  color: var(--review-muted);
+}
+.pregame-related summary {
+  cursor: pointer;
+}
+.pregame-related ul, .pregame-notices ul {
+  display: grid;
+  gap: .35rem;
+}
+@media (max-width: 60rem) {
+  .pregame-identities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 36rem) {
+  .pregame-identities {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

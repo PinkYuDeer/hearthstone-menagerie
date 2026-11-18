@@ -1,3 +1,5 @@
+import { RoomHeader, roomStageLabels } from './components/room-header';
+import { Pregame } from './phases/pregame';
 import { Settlement } from './phases/settlement';
 import { Postgame } from './phases/postgame';
 import type { ComponentType } from 'preact';
@@ -11,11 +13,7 @@ import type { createRoomClient } from './state/room';
 
 type Client = ReturnType<typeof createRoomClient>;
 const phases: Partial<Record<PageDisplay['stage'], ComponentType<PhaseProps>>> = {
-  playing: Playing, postgame: Postgame, settlement: Settlement,
-};
-const stages: Record<PageDisplay['stage'], string> = {
-  lobby: '等候入座', draw: '抽签', ban: '依次选禁', pick: '选角', pregame: '赛前准备',
-  playing: '对局中', postgame: '局后核对', settlement: '结算', finished: '已完赛',
+  pregame: Pregame, playing: Playing, postgame: Postgame, settlement: Settlement,
 };
 const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',
@@ -47,7 +45,7 @@ function StagePreview(props: PhaseProps) {
       {control.blockers.length > 0 && <ul>{control.blockers.map(message => <li key={message}>{message}</li>)}</ul>}
       {control.command && <button disabled={busy} onClick={() => {
         if (control.command) void submit(control.command).catch(() => undefined);
-      }}>进入{control.next ? stages[control.next] : '下一阶段'}</button>}
+      }}>进入{control.next ? roomStageLabels[control.next] : '下一阶段'}</button>}
     </footer>}
   </>;
 }
@@ -68,11 +66,7 @@ export function RoomApp({ client, reference }: { client: Client; reference: stri
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage] ?? StagePreview;
   return <>
-    <header class="room-heading">
-      <a href="/arena">对战大厅</a><span role="status">{connections[client.connection.value]}</span>
-      <h1>{display.title || '赛事房间'}</h1>
-      <p>{display.gameNumber ? `第 ${display.gameNumber} 局 · ` : ''}{stages[display.stage]}</p>
-    </header>
+    <RoomHeader display={display} connectionLabel={connections[client.connection.value]} />
     {error && <p role="alert">{error}</p>}
     <RoomCatalog>
       <Phase key={scope} {...props} />

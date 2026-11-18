@@ -5,7 +5,7 @@
 .postgame-intro {
   border-top: .25rem solid var(--review-accent);
 }
-.postgame-intro h2, .postgame-progress h3, .postgame-gate h3 {
+.postgame-intro h2 {
   margin-block: .3rem .65rem;
 }
 .postgame-kicker {
@@ -19,88 +19,17 @@
   gap: .5rem 1rem;
   margin-top: .75rem;
 }
-.postgame-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  align-items: start;
-  gap: 1rem;
-}
-#room-app .postgame-summary > section {
-  min-width: 0;
-  margin: 0;
-}
-.postgame-counts {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .4rem;
-  margin: .85rem 0;
-}
-.postgame-counts > div {
-  padding: .55rem;
-  border-radius: .35rem;
-  border-inline-start: .18rem solid var(--play-line);
-  background: var(--play-soft);
-}
-.postgame-counts > [data-status="required"] {
-  border-color: var(--review-accent);
-}
-.postgame-counts dt {
-  font-size: .8rem;
-  color: var(--review-muted);
-}
-.postgame-counts dd {
-  margin: 0;
-  font-size: 1.3rem;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.postgame-progress h4 {
-  margin: .9rem 0 .45rem;
-}
-.postgame-priorities, .postgame-seats, .postgame-roll-list, .postgame-faces {
+.postgame-seats, .postgame-roll-list, .postgame-faces {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.postgame-priorities {
-  display: grid;
-  gap: .4rem;
-  margin-bottom: .65rem;
-}
-.postgame-priorities > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .25rem .6rem;
-}
-.postgame-priorities > li > span {
-  font-size: .85rem;
-  color: var(--review-muted);
-}
-.postgame-seats button, .postgame-summary button {
+.postgame-seats button {
   border: 1px solid var(--play-line);
   border-radius: .4rem;
   background: var(--play-soft);
   color: var(--play-ink);
   text-align: start;
-}
-.postgame-gate ul {
-  padding-inline-start: 1.4rem;
-  margin-block: .5rem;
-}
-.postgame-summary .postgame-advance {
-  margin-top: .4rem;
-  border-color: var(--review-accent);
-  background: var(--review-accent);
-  color: var(--play-surface);
-}
-.postgame-waiver {
-  border-inline-start: .2rem solid var(--review-accent);
-  padding-inline-start: .8rem;
-  margin-top: .9rem;
-}
-.postgame-waiver button {
-  margin-top: .45rem;
 }
 .postgame-roll-list {
   display: flex;
@@ -168,10 +97,5 @@
       transform: none;
       opacity: 1;
     }
-  }
-}
-@media (max-width: 36rem) {
-  .postgame-counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

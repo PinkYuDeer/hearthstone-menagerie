@@ -1,0 +1,88 @@
+.room-header {
+  color: var(--ink, CanvasText);
+  background: var(--white, Canvas);
+  border: 1px solid var(--line, GrayText);
+  border-radius: 1rem;
+  padding: clamp(.75rem, 3vw, 1.5rem);
+  overflow-wrap: anywhere;
+}
+.room-header .room-header-links, .room-header .room-header-context, .room-header .room-header-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.room-header .room-header-links {
+  gap: .2rem 1.1rem;
+  padding-block-end: .65rem;
+  border-bottom: 1px solid var(--line, GrayText);
+  font-size: .9rem;
+}
+.room-header .room-header-hall {
+  font-weight: 650;
+  margin-inline-end: auto;
+}
+.room-header .room-header-links a, .room-header .room-header-theme {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+}
+.room-header .room-header-theme {
+  gap: .35rem;
+  border: 1px solid var(--line-strong, GrayText);
+  border-radius: .55rem;
+  color: inherit;
+  background: var(--paper, Canvas);
+}
+.room-header.room-heading span {
+  margin-inline-start: 0;
+}
+.room-header .room-header-context {
+  justify-content: space-between;
+  gap: .7rem 2rem;
+  margin-block: 1rem;
+}
+.room-header .room-header-context h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 3.5vw, 2.2rem);
+}
+.room-header .room-header-context p {
+  margin: .35rem 0 0;
+}
+.room-header .room-header-identity {
+  display: grid;
+  gap: .2rem;
+  font-size: .9rem;
+}
+.room-header .room-header-identity [role="status"] {
+  color: var(--muted, GrayText);
+}
+.room-header ol.room-header-steps {
+  gap: .25rem .5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: .85rem;
+}
+.room-header-steps li {
+  padding: .15rem .5rem;
+  border: 1px solid transparent;
+  color: var(--muted, GrayText);
+}
+.room-header-steps [aria-current="step"] {
+  border-color: currentColor;
+  border-radius: .35rem;
+  background: var(--gold-light, Canvas);
+  color: var(--ink, CanvasText);
+  font-weight: 700;
+}
+@media (max-width: 32rem) {
+  .room-header .room-header-links {
+    gap: .1rem .7rem;
+  }
+  .room-header ol.room-header-steps {
+    gap: .15rem .25rem;
+  }
+  .room-header-steps li {
+    padding-inline: .35rem;
+  }
+}

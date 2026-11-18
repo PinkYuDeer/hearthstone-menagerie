@@ -1,0 +1,91 @@
+import { useState } from 'preact/hooks';
+import type { PhaseProps } from '../phase-props';
+import type { PageRegistration } from '../types';
+import { AnimalCard } from '../components/animal-card';
+import { Officials } from '../components/officials';
+import { PreparationSummary } from '../components/preparation-summary';
+import { RoomScores } from '../components/results';
+import { RegistrationList } from '../registrations/list';
+import { statuses } from '../registrations/types';
+import '../styles/pregame.css';
+
+type Jump = (row: PageRegistration) => void;
+const roleNames = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
+
+function Identities({ display, registrations, jump }: Pick<PhaseProps, 'display' | 'registrations'> & { jump: Jump }) {
+  const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+  return <section class="phase-panel" id="pregame-identities" aria-label="本局身份">
+    <h2>本局身份</h2>
+    <p class="phase-help">按抽签序号排列。展开动物卡可查阅公开技能，点击登记事项可打开对应表单。</p>
+    <ol class="pregame-identities">{people.map(person => {
+      const own = person.id === display.viewingAs.playerId;
+      const related = registrations.filter(row => row.subject.playerId === person.id
+        && (row.kind === 'declaration' || row.kind === 'execution' || row.blocking));
+      return <li key={person.id} data-own={own || undefined}>
+        <h3>{person.name}{own && <small>我</small>}</h3>
+        <span class="pregame-seat">{person.number !== null && `序号 ${person.number} · `}
+          {person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</span>
+        <AnimalCard animalKey={person.animalKey} />
+        {related.length > 0 && <details class="pregame-related">
+          <summary>{own ? '我的登记' : '相关登记'} · {related.length} 项</summary>
+          <ul>{related.map(row => <li key={row.id}>
+            <button type="button" onClick={() => jump(row)}>{row.title}</button><small>{statuses[row.status]}</small>
+          </li>)}</ul>
+        </details>}
+      </li>;
+    })}</ol>
+  </section>;
+}
+
+function GodChoice({ row, jump }: { row?: PageRegistration; jump: Jump }) {
+  if (!row) return null;
+  return <section class="phase-panel pregame-choice" aria-label="上帝能力选择">
+    <h3>{row.title}</h3>
+    <p>{statuses[row.status]}{row.blocking && ` · ${row.blocking}`}</p>
+    <button type="button" aria-label="查看上帝能力选择" onClick={() => jump(row)}>
+      {row.command ? '查看上帝能力选择' : '查看已确认的能力'}
+    </button>
+  </section>;
+}
+
+function Notifications({ rows, jump }: { rows: PageRegistration[]; jump: Jump }) {
+  if (!rows.length) return null;
+  return <section class="phase-panel pregame-notices" aria-label="赛前通知与回执">
+    <h3>赛前通知与回执</h3>
+    <ul>{rows.map(row => <li key={row.id}>
+      <button type="button" onClick={() => jump(row)}>{row.title}</button><span>{statuses[row.status]}</span>
+    </li>)}</ul>
+  </section>;
+}
+
+export function Pregame({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+  const [focusRow, setFocus] = useState<{ id: string }>();
+  const jump = (row: PageRegistration) => setFocus({ id: row.id });
+  const names = new Map(display.participants.map(person => [person.id, person.name]));
+  if (display.symbiosis) names.set(display.symbiosis.id, display.symbiosis.name);
+  const name = (id: string) => names.get(id) ?? '未识别选手';
+  const waiver = registrations.find(row => row.id === 'waive:pregame' && row.command && row.confirmation);
+  const godChoice = registrations.find(row => row.id === 'setup:god-role');
+  const notices = registrations.filter(row => row.kind === 'execution');
+  return <div class="phase-page pregame-page">
+    <section class="phase-panel pregame-intro" aria-label="赛前准备">
+      <p class="pregame-kicker">
+        {display.gameNumber === null ? '本局' : `第 ${display.gameNumber} 局`} / {roleNames[display.viewingAs.role]}
+      </p>
+      <h2>赛前准备</h2>
+      <p>核对本局身份、提交赛前声明，并确认收到的通知。准备完成后由裁判开始游戏。</p>
+      <nav aria-label="赛前导航"><a href="#pregame-identities">本局身份</a><a href="#pregame-work">登记清单</a>
+        <a href="#pregame-officials">裁判席</a></nav>
+    </section>
+    <PreparationSummary label="赛前进度" workHref="#pregame-work" advanceLabel="确认赛前准备，开始游戏" blockedIntro="正常开局前，还需处理："
+      registrations={registrations} control={control} busy={busy} submit={submit} jump={jump} name={name} waiver={waiver} />
+    <GodChoice row={godChoice} jump={jump} />
+    <Notifications rows={notices} jump={jump} />
+    <Identities display={display} registrations={registrations} jump={jump} />
+    <div id="pregame-work">
+      <RegistrationList display={display} registrations={registrations} focusRow={focusRow} submit={submit} upload={upload} />
+    </div>
+    <div id="pregame-officials"><Officials display={display} name={name} /></div>
+    <RoomScores display={display} name={name} id="pregame-scores" />
+  </div>;
+}

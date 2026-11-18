@@ -1,0 +1,167 @@
+{
+  "display": {
+    "stage": "pregame",
+    "gameNumber": 1,
+    "viewingAs": {
+      "role": "player",
+      "playerId": "A"
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": "cat",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": "rabbit",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "D",
+        "name": "D",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "E",
+        "name": "E",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": "bear",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": "skunk",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "G",
+        "name": "G",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": "owl",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "H",
+        "name": "H",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": "koi",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "symbiosis": {
+      "id": "GOD",
+      "name": "Judge",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "J",
+        "name": "Judge"
+      },
+      {
+        "id": "J2",
+        "name": "OtherJudge"
+      }
+    ]
+  },
+  "registrations": [
+    {
+      "id": "declare:A:use",
+      "kind": "declaration",
+      "title": "发动：联动",
+      "status": "required",
+      "blocking": "进入下一阶段前须完成声明或由裁判确认未发动",
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "targetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "targetId": {
+                "type": "string",
+                "minLength": 1,
+                "title": "联动目标",
+                "description": "选择另一名本房间选手，采用其初始名次积分。",
+                "placeholder": "请选择联动的选手",
+                "choicesFrom": "participants"
+              }
+            }
+          }
+        }
+      },
+      "command": {
+        "type": "request_skill",
+        "payload": {
+          "kind": "use"
+        }
+      },
+      "subject": {
+        "playerId": "A",
+        "animalKey": "deer"
+      }
+    }
+  ],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

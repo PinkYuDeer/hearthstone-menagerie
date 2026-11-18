@@ -1,3 +1,4 @@
+import { setupRegistrations } from './setup.mjs';
 import { canReceiveGodSeat } from '#server/engine/room/commands/room-roster.mjs';
 import { observationRegistrations } from './observations.mjs';
 import { battleRegistrations } from './battles.mjs';
@@ -24,6 +25,7 @@ export function roomPage(room, viewer, offer, options, lookupCommand) {
   }
   const observations = observationRegistrations(room, viewer, offer, options);
   const registrations = [
+    ...setupRegistrations(room, viewer, offer, options),
     ...selectionRegistrations(room, viewer, offer, options),
     ...declarationRegistrations(room, viewer, offer, options),
     ...executionRegistrations(room, viewer, offer, options),

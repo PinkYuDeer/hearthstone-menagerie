@@ -1,62 +1,15 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
-import type { PageDisplay, PageRegistration, PhaseControl } from '../types';
+import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { Officials } from '../components/officials';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
-import { statuses } from '../registrations/types';
+import { PreparationSummary } from '../components/preparation-summary';
 import '../styles/postgame.css';
 
 type Jump = (row: PageRegistration) => void;
-type NameFor = (id: string) => string;
 const roleNames = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
-const buckets = ['required', 'waiting', 'available', 'completed'] as const;
-
-function Progress({ entries, jump, name }: { entries: PageRegistration[]; jump: Jump; name: NameFor }) {
-  const important = entries.filter(row => row.status === 'required' || row.status === 'waiting' && row.blocking);
-  return <section class="phase-panel postgame-progress" aria-label="局后进度">
-    <h3>当前视角的局后进度</h3>
-    <p>以下是你能看到的登记事项数，不是全房间已完成人数。</p>
-    <dl class="postgame-counts">{buckets.map(status => <div key={status} data-status={status}>
-      <dt>{statuses[status]}</dt><dd>{entries.filter(row => row.status === status).length}</dd>
-    </div>)}</dl>
-    {important.length > 0 ? <>
-      <h4>优先核对</h4>
-      <ul class="postgame-priorities">{important.map(row => <li key={row.id}>
-        <span>{statuses[row.status]}{row.subject.playerId && ` · ${name(row.subject.playerId)}`}</span>
-        <button type="button" onClick={() => jump(row)}>{row.title}</button>
-      </li>)}</ul>
-    </> : <p class="phase-help">这个视角暂无必须先处理的事项。可在下方清单查看等待中的登记与已完成的记录。</p>}
-    <a href="#postgame-work">查看全部登记</a>
-  </section>;
-}
-
-function PhaseGate({ control, waiver, busy, jump, submit }: {
-  control: PhaseControl;
-  waiver?: PageRegistration;
-  busy: boolean;
-  jump: Jump;
-  submit: PhaseProps['submit'];
-}) {
-  const command = control.command;
-  if (!command && !control.next && !control.blockers.length && !waiver) return null;
-  return <section class="phase-panel postgame-gate" aria-label="阶段推进">
-    <h3>阶段推进</h3>
-    {control.blockers.length > 0 && <>
-      <p>正常进入积分结算前，还需处理：</p>
-      <ul>{control.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
-    </>}
-    {command && <button class="postgame-advance" type="button" disabled={busy}
-      onClick={() => { void submit(command).catch(() => undefined); }}>进入积分结算</button>}
-    {waiver && <div class="postgame-waiver">
-      <strong>另行确认未发动名单</strong>
-      <p>{waiver.confirmation}</p>
-      <p>只有名单中的人本局确实不发动时，才在登记表内确认。查看名单不会推进阶段。</p>
-      <button type="button" disabled={busy} onClick={() => jump(waiver)}>查看未发动名单</button>
-    </div>}
-  </section>;
-}
 
 function LockedRolls({ rolls }: { rolls: NonNullable<PageDisplay['postgame']>['rolls'] }) {
   if (!rolls.length) return null;
@@ -105,10 +58,8 @@ export function Postgame({ display, registrations, control, busy, submit, upload
         <a href="#postgame-results">赛事积分</a></nav>
       <ResultWarning conflicts={display.resultConflicts} name={name} workHref="#postgame-work" />
     </section>
-    <div class="postgame-summary">
-      <Progress entries={registrations} jump={jump} name={name} />
-      <PhaseGate control={control} waiver={waiver} busy={busy} jump={jump} submit={submit} />
-    </div>
+    <PreparationSummary label="局后进度" workHref="#postgame-work" advanceLabel="进入积分结算" blockedIntro="正常进入积分结算前，还需处理："
+      registrations={registrations} control={control} busy={busy} submit={submit} jump={jump} name={name} waiver={waiver} />
     <LockedRolls rolls={display.postgame?.rolls ?? []} />
     <div id="postgame-work">
       <RegistrationList display={display} registrations={registrations} focusRow={focusRow} submit={submit} upload={upload} />

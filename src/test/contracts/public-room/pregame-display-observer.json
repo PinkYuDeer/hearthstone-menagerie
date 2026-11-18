@@ -1,0 +1,123 @@
+{
+  "display": {
+    "stage": "pregame",
+    "gameNumber": 1,
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": "deer",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": "cat",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": "rabbit",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "D",
+        "name": "D",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": "fox",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "E",
+        "name": "E",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": "bear",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "F",
+        "name": "F",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": "skunk",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "G",
+        "name": "G",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": "owl",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "H",
+        "name": "H",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": "koi",
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "symbiosis": {
+      "id": "GOD",
+      "name": "Judge",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0
+    },
+    "referees": [
+      {
+        "id": "J",
+        "name": "Judge"
+      },
+      {
+        "id": "J2",
+        "name": "OtherJudge"
+      }
+    ]
+  },
+  "registrations": [],
+  "control": {
+    "next": null,
+    "command": null,
+    "blockers": []
+  }
+}

@@ -186,6 +186,27 @@ function pick(room, payload, ctx) {
 /** The confirmation dialog and advance validator must show and check the very same crowd. */
 export const missingPickConfirmations = room => crowdPickPlayers(room).filter(player => !crowdPickReady(room, player.id)).map(player => player.id);
 
+/** The command and setup form use the same window and the same published draft restrictions. */
+export const godRoleWindow = room => room.meta.phase === 'pregame' || room.meta.gameNumber === 1 && room.meta.phase === 'draw';
+
+/** @param {DraftRoom} room */
+export function godRoleChoices(room) {
+  if (!godRoleWindow(room)) fail(`当前阶段不能执行此操作（${room.meta.phase}）`, 409);
+  requireFullSeats(room);
+  const draft = room.current.records.draft;
+  if (!room.roster.players.every(player => draft.picks[player.id])) fail('请等待 8 位选手完成动物选择', 409);
+  if (declarationUses(room).some(use => use.actorType === 'god' && declarationReview(room, use)?.status !== 'rejected')) {
+    fail('已申报的上帝技能不能更换动物能力', 409);
+  }
+  const banned = new Set(Object.values(draft.bans).flat());
+  const taken = new Set(Object.values(draft.picks));
+  const released = allowedAnimals(room);
+  const shared = new Set(RULE_SET.animals.filter(animal => animal.draft.godCanSharePick).map(animal => animal.key));
+  const refusal = key => banned.has(key) ? '上帝不能选择被禁用的动物能力'
+    : taken.has(key) && !shared.has(key) ? '上帝只能选择未被选用的动物能力；允许同选的能力除外' : null;
+  return { keys: released.filter(key => !refusal(key)), refusal };
+}
+
 export const DRAFT_COMMANDS = [
   command('draw', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
   command('begin_ban', ['judge'], validateDraw, assignFirstRoundDraw, () => 'draw'),
@@ -265,13 +286,8 @@ export const DRAFT_COMMANDS = [
       playerIds: [...payload.skipPickReadyPlayerIds], forcedAt: ctx.at, judgeName: ctx.session.name };
   }, () => 'pregame'),
   command('choose_god_role', ['judge'], (room, payload) => {
-    phase(room, ...(room.meta?.gameNumber === 1 ? ['draw', 'pregame'] : ['pregame']));
-    requireFullSeats(room);
-    if (!room.roster.players.every(player => room.current.records.draft.picks[player.id])) fail('请等待 8 位选手完成动物选择', 409);
-    if (declarationUses(room).some(request => request.actorType === 'god' && declarationReview(room, request)?.status !== 'rejected')) fail('已申报的上帝技能不能更换动物能力', 409);
-    const animalKey = selectedAnimal(room, payload.animalKey);
-    if (Object.values(room.current.records.draft.bans).flat().includes(animalKey)) fail('上帝不能选择被禁用的动物能力', 409);
-    if (RULE_SET.animals.find(animal => animal.key === animalKey)?.draft.godCanSharePick !== true
-      && Object.values(room.current.records.draft.picks).includes(animalKey)) fail('上帝只能选择未被选用的动物能力；允许同选的能力除外', 409);
+    const { refusal } = godRoleChoices(room);
+    const reason = refusal(selectedAnimal(room, payload.animalKey));
+    if (reason) fail(reason, 409);
   }, (room, payload, ctx) => { room.current.records.draft.godAnimalKey = payload.animalKey; room.current.records.draft.godChosenAt = ctx.at; }),
 ];
