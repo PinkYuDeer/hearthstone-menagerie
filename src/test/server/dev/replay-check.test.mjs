@@ -162,3 +162,38 @@ test('回放边界：输出仅限 beta 的 logs/rules/replay，不接收外站�
   assert.throws(() => parseReplayArguments(['--site', 'https://example.com']), /未知/);
   assert.throws(() => parseReplayArguments(['--limit', '0']), /limit/);
 });
+
+test('回放摘要：只有独立证据证明的格子算不适用，其余未知仍算缺证', () => {
+  const unknown = (kind, key) => ({ kind, key, state: 'unknown', value: null, reason: 'automatic_fact_missing' });
+  const rows = [
+    { kind: 'eliminationRound', key: { playerId: 'p2' }, state: 'known', value: 5 },
+    { kind: 'placement.final', key: { playerId: 'p1' }, state: 'known', value: 1 },
+    unknown('eliminationRound', { playerId: 'p1' }),
+    unknown('battle.result', { playerId: 'p8', gameRound: 1 }),
+    unknown('battle.result', { playerId: 'p2', gameRound: 6 }),
+    unknown('battle.result', { playerId: 'p2', gameRound: 5 }),
+    unknown('kill', { victimId: 'p2', gameRound: 4 }),
+    unknown('kill', { victimId: 'p2', gameRound: 5 }),
+    unknown('kill', { victimId: 'p1', gameRound: 3 }),
+    unknown('battle.result', { playerId: 'p3', gameRound: 9 }),
+    unknown('execution.confirmed', { playerId: 'p3', gameRound: 1 }),
+    { kind: 'board.recruitStart', key: { gameRound: 1 }, state: 'conflict', value: null },
+  ];
+  const classified = replay.classifyApplicability(rows, { unboundPlayers: ['p8'], manualOnlyKinds: ['execution.confirmed'] });
+  assert.deepEqual(classified.map(row => row.notApplicable ?? null), [null, null, 'survivor', 'unbound_seat',
+    'after_elimination', null, 'before_elimination', null, 'survivor', null, 'manual_only', null]);
+  const counts = replay.countFacts(classified);
+  assert.deepEqual(counts.total, { known: 2, notApplicable: 6, missing: 3, conflict: 1 });
+  assert.deepEqual(counts.byKind['battle.result'], { known: 0, notApplicable: 2, missing: 2, conflict: 0 });
+  const kinds = ['battle.result', 'board.recruitStart', 'eliminationRound', 'execution.confirmed', 'kill', 'placement.final'];
+  assert.deepEqual(Object.keys(counts.byKind), kinds);
+});
+
+test('回放摘要：淘汰回合读法有歧义时不据此判定不适用', () => {
+  const rows = [
+    { kind: 'eliminationRound', key: { playerId: 'p2' }, state: 'known', value: 5 },
+    { kind: 'eliminationRound', key: { playerId: 'p2' }, state: 'known', value: 6 },
+    { kind: 'battle.result', key: { playerId: 'p2', gameRound: 7 }, state: 'unknown', value: null },
+  ];
+  assert.equal(replay.classifyApplicability(rows).at(-1).notApplicable, undefined);
+});

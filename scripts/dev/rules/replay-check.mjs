@@ -126,6 +126,69 @@ export function summarizeFacts(facts, { players, rounds }) {
   return stableSort([...new Map(rows.map(row => [canonicalJson(row), row])).values()]);
 }
 
+const uniqueKnownValues = (rows, kind) => {
+  const values = new Map();
+  for (const row of rows) {
+    if (row.kind !== kind || row.state !== 'known' || typeof row.key.playerId !== 'string') continue;
+    const previous = values.get(row.key.playerId);
+    values.set(row.key.playerId, previous === undefined || previous === row.value ? row.value : null);
+  }
+  return values;
+};
+const rowPlayers = key => [key.playerId, key.victimId].filter(id => typeof id === 'string');
+
+/**
+ * A cell is not applicable only when independent evidence proves it cannot exist:
+ * a fact with no ingest source, a seat with no bound player, a round after the player's
+ * known elimination, or a kill cell before the victim's known elimination round. Unproven
+ * cells stay missing, so a broken elimination reader moves cells into "missing" instead of hiding them.
+ */
+function notApplicableReason(row, { manualOnly, unbound, eliminated, placements }) {
+  if (row.state !== 'unknown') return null;
+  if (manualOnly.has(row.kind)) return 'manual_only';
+  const players = rowPlayers(row.key);
+  if (players.some(id => unbound.has(id))) return 'unbound_seat';
+  if (row.kind === 'eliminationRound' && placements.get(row.key.playerId) === 1) return 'survivor';
+  const round = row.key.gameRound;
+  if (!Number.isSafeInteger(round)) return null;
+  if (players.some(id => Number.isSafeInteger(eliminated.get(id)) && round > eliminated.get(id))) return 'after_elimination';
+  const victim = row.key.victimId;
+  if (typeof victim !== 'string') return null;
+  if (placements.get(victim) === 1) return 'survivor';
+  if (Number.isSafeInteger(eliminated.get(victim)) && round < eliminated.get(victim)) return 'before_elimination';
+  return null;
+}
+
+export function classifyApplicability(rows, { unboundPlayers = [], manualOnlyKinds = [] } = {}) {
+  const context = { manualOnly: new Set(manualOnlyKinds), unbound: new Set(unboundPlayers),
+    eliminated: uniqueKnownValues(rows, 'eliminationRound'), placements: uniqueKnownValues(rows, 'placement.final') };
+  return rows.map(row => {
+    const reason = notApplicableReason(row, context);
+    return reason ? { ...row, notApplicable: reason } : row;
+  });
+}
+
+const emptyCounts = () => ({ known: 0, notApplicable: 0, missing: 0, conflict: 0 });
+export const factBucket = row => {
+  if (row.state === 'known' || row.state === 'conflict') return row.state;
+  return row.notApplicable ? 'notApplicable' : 'missing';
+};
+export function countFacts(rows) {
+  const total = emptyCounts(), byKind = {};
+  for (const row of rows) {
+    const bucket = factBucket(row);
+    total[bucket]++;
+    byKind[row.kind] ??= emptyCounts();
+    byKind[row.kind][bucket]++;
+  }
+  const kinds = Object.keys(byKind).sort();
+  return { total, byKind: Object.fromEntries(kinds.map(kind => [kind, byKind[kind]])) };
+}
+export function addCounts(target, counts) {
+  for (const [bucket, value] of Object.entries(counts)) target[bucket] = (target[bucket] ?? 0) + value;
+  return target;
+}
+
 export function canonicalSummary(value) {
   const normalize = (child, field) => {
     if (Array.isArray(child)) {
@@ -339,7 +402,12 @@ async function replayGame(game, options, root) {
       if (!value || typeof value !== 'object') return value;
       return Object.fromEntries(Object.entries(value).map(([key, child]) => [aliases[key] ?? key, sanitize(child)]));
     };
-    const rows = sanitize(summarizeFacts(facts, { players: room.roster.players.map(player => player.id), rounds }));
+    const players = room.roster.players.map(player => ({ id: aliases[player.id],
+      identityState: player.seat <= context.knownPlayers ? 'observed' : 'unknown' }));
+    const unboundPlayers = players.filter(player => player.identityState === 'unknown').map(player => player.id);
+    const summarized = sanitize(summarizeFacts(facts, { players: room.roster.players.map(player => player.id), rounds }));
+    const manualOnlyKinds = facts.definitions.filter(fact => !fact.sources?.ingest).map(fact => fact.kind);
+    const rows = classifyApplicability(summarized, { unboundPlayers, manualOnlyKinds });
     const coverage = summarizeRoundCoverage(rounds, game.completeMarker);
     await writeFile(join(work, 'transport-diagnostic.json'), JSON.stringify({ ack: status.ingestV2Ack,
       pendingFrames: status.pendingFrames, pendingBytes: status.pendingBytes, sourceBytes: bytes.length,
@@ -351,8 +419,7 @@ async function replayGame(game, options, root) {
         .filter(record => record.value.kind === 'game_ended').length,
       rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)) }, null, 2));
     return { ...publicGame(game), status: 'replayed', rounds: coverage.observedRounds, roundCoverage: coverage,
-      players: room.roster.players.map(player => ({ id: aliases[player.id], identityState: player.seat <= context.knownPlayers ? 'observed' : 'unknown' })),
-      facts: rows, missing: [...game.reasons, ...coverage.missing] };
+      players, facts: rows, factCounts: countFacts(rows), missing: [...game.reasons, ...coverage.missing] };
   } catch (error) {
     await writeFile(join(work, 'failure.json'), JSON.stringify({ code: error.replayCode ?? error.code ?? error.name,
       message: error.message }, null, 2));
@@ -390,9 +457,10 @@ export async function runReplayCheck(options) {
     const text = canonicalSummary({ sources: discovery.sources, games });
     if (previous !== null && previous !== text) throw new Error('replay_nondeterministic');
     previous = text;
+    const facts = games.reduce((total, row) => addCounts(total, countFacts(row.facts).total), emptyCounts());
     final = { games: games.length, replayed: games.filter(row => row.status === 'replayed').length,
       unreplayable: games.filter(row => row.status === 'unreplayable').length,
-      failed: games.filter(row => row.status === 'failed').length, digest: digest(text), passes: pass };
+      failed: games.filter(row => row.status === 'failed').length, facts, digest: digest(text), passes: pass };
   }
   await writeFile(join(options.out, 'summary.json'), previous);
   await writeFile(join(options.out, 'result.json'), canonicalSummary(final));
