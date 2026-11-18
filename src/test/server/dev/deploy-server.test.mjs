@@ -37,6 +37,14 @@ async function fixture(t) {
   await put('src/main/server/catalog-fixture.mjs', "export default { name: 'candidate-one' };\n");
   // A deterministic public generator boundary, not a second catalog implementation.
   // The real generator's formatting/public fields are covered in its own module.
+  await put('src/main/web/room/main.tsx', 'candidate-room-one');
+  await put('scripts/release/room-web.mjs', `import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { webRoot } from '#server/paths.mjs';
+const dir = process.argv[process.argv.indexOf('--outdir') + 1];
+await mkdir(dir, { recursive: true });
+await writeFile(join(dir, 'index.html'), await readFile(join(webRoot, 'room/main.tsx')), { flag: 'wx' });
+`);
   await put('scripts/dev/rules/build-web-catalog.mjs', `import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { webRoot as defaultWebRoot } from '#server/paths.mjs';
@@ -103,10 +111,13 @@ test('部署图鉴：stage候选定义而非未提交worktree生成三产物，m
   await f.put('src/test/server/dev/fixtures/animal-scenarios.mjs', 'export const fixture = true;\n');
   const commit = f.commit();
   await f.put('src/main/server/catalog-fixture.mjs', "export default { name: 'uncommitted-worktree' };\n");
+  await f.put('src/main/web/room/main.tsx', 'uncommitted-room');
   const first = f.mustDeploy();
   assert.equal(first.current, commit.slice(0, 12));
   const staged = await deployment(f.root, first.current);
   assert.equal(staged.catalog.roles[0].name, 'candidate-one');
+  assert.equal(await readFile(join(staged.code, 'src/main/web/room-next/index.html'), 'utf8'), 'candidate-room-one');
+  assert.ok(!staged.manifest.files.some(row => row.path.startsWith('src/main/web/room/')));
   assert.equal(dirname(staged.catalog.globals.stageCwd), join(f.root, 'run/server'));
   assert.equal(staged.manifest.files.some(row => row.path === 'scripts/dev/rules/replay-check.mjs'), false,
     'development replay tools with explicit test fixtures are not runtime artifacts');

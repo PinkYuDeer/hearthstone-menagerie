@@ -3,6 +3,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRulesBoundaries } from './check-rules-boundaries.mjs';
+import { roomPageFindings, isRoomPageFile } from './room-page-source.mjs';
 
 const sourceExtension = /\.(?:[cm]?js|jsx|tsx?|css|html|cs|py|ps1|sh)$/i;
 const businessSource = /^src\/main\/(?:web|server)\//;
@@ -57,14 +58,23 @@ export async function checkSourceLimits({ root, base = 'HEAD' }) {
     const previous = oldFiles.has(file) ? previousText.get(`${base}:${file}`)
       : original[file] ? previousText.get(`${baseline.base}:${original[file]}`) : null;
     const lines = text ? text.split('\n').length - Number(text.endsWith('\n')) : 0;
-    if (previous === null && (lines > 800 || info.size > 60 * 1024)) findings.push({ file, rule: 'new-source-size', message: `${lines} lines / ${info.size} bytes exceeds 800 lines or 60 KiB.` });
+    if (previous === null && !isRoomPageFile(file) && (lines > 800 || info.size > 60 * 1024)) findings.push({ file, rule: 'new-source-size', message: `${lines} lines / ${info.size} bytes exceeds 800 lines or 60 KiB.` });
   }
   // Numeric animal ids: every server and page source file, not only changed ones (stage 10).
   // The encyclopedia and community tables keep their numeric catalog id; only that edge may use it.
   const tracked = git(['ls-files', '-z']).split('\0').filter(Boolean);
   for (const file of [...new Set([...tracked, ...untracked])]) {
-    if (!businessSource.test(file) || !sourceExtension.test(file) || excluded.test(file) || catalogEdge.test(file)) continue;
+    const page = isRoomPageFile(file);
+    const numeric = businessSource.test(file) && sourceExtension.test(file) && !excluded.test(file) && !catalogEdge.test(file);
+    if (!page && !numeric) continue;
+    if (page) {
+      const info = await lstat(resolve(root, file)).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
+      if (!info) continue;
+      if (!info.isFile()) { findings.push({ file, rule: 'unsafe-source', message: 'Room source must be a regular file.' }); continue; }
+    }
     const text = await readFile(resolve(root, file), 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
+    if (page) findings.push(...roomPageFindings(file, text));
+    if (!numeric) continue;
     for (const item of numericAnimalReferences(text)) {
       findings.push({ file, line: item.line, rule: 'numeric-animal', message: `Use animalKey instead of ${item.expression}. Numeric catalog ids belong to the encyclopedia and community edge only.` });
     }

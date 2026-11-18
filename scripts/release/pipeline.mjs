@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { assertReleaseId, readReleasePointer, readReleaseManifest } from "./state.mjs";
 import { readTree, buildRelease, writeReleaseTree, verifyVersionDirectory } from "./build.mjs";
 import { bundleTournamentModules } from "./bundle.mjs";
+import { buildRoomWeb } from './room-web.mjs';
 
 export const DEFAULT_REPO = layout.repositoryRoot;
 export const DEFAULT_ENTRIES = ['index.html', 'tournament.html', 'profile.html'];
@@ -83,7 +84,13 @@ export async function publishRelease(rawOptions = {}) {
   if (options.skipSmoke && !options.buildOnly && !options.dryRun) throw new Error('--skip-smoke requires --build-only or --dry-run');
   if (!options.skipSmoke) await (options.runSmoke || smoke)(options.repo);
   const id = assertReleaseId(options.id || new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID().slice(0, 8));
-  const source = await readTree(options.sourceRoot);
+  const source = await readTree(options.sourceRoot, '', new Set(['room', 'room-next']));
+  // Only the compiler output goes into the public manifest, not TypeScript, tests or obsolete generated assets.
+  if (options.entries.includes('room-next/index.html') || await fs.stat(path.join(options.sourceRoot, 'room')).then(() => true,
+    error => { if (error.code !== 'ENOENT') throw error; return false; })) {
+    const page = await buildRoomWeb({ root: options.repo, webRoot: options.sourceRoot });
+    for (const [name, bytes] of page.files) source.set('room-next/' + name, bytes);
+  }
   const bundled = await bundleTournamentModules(source);
   const built = buildRelease(bundled, { id, commit: options.commit ?? gitCommit(options.repo), entries: options.entries });
   if (options.dryRun) return { dryRun: true, ...built.manifest };

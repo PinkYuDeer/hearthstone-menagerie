@@ -9,8 +9,8 @@ const owner = 'zoo-beta-server-v1', root = runPath('server');
 const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
 const generatedCatalog = new Set(['src/main/web/assets/animal-catalog.json', 'src/main/web/js/roles.js',
   'src/main/web/js/animal-photos.js']);
-const selected = name => !generatedCatalog.has(name) && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
-  || name === 'scripts/dev/rules/build-web-catalog.mjs' || name === 'scripts/maintenance/work-root.mjs'
+const selected = name => !generatedCatalog.has(name) && !name.startsWith('src/main/web/room-next/') && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
+  || name === 'scripts/release/room-web.mjs' || name === 'scripts/dev/rules/build-web-catalog.mjs' || name === 'scripts/maintenance/work-root.mjs'
   || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name)
   || ['package.json', 'package-lock.json'].includes(name));
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -82,12 +82,20 @@ export async function deployServer({ rollback = false, restart = false } = {}) {
           await writeFile(target, git(['show', `${commit}:${name}`]), { flag: 'wx' });
         }
         const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-        execFileSync(process.execPath, [npm, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: stage, stdio: 'inherit', windowsHide: true });
+        const install = (command, deps) => execFileSync(process.execPath, [npm, command, deps, '--replace-registry-host=never',
+          '--ignore-scripts', '--no-audit', '--no-fund'],
+          { cwd: stage, stdio: 'inherit', windowsHide: true });
+        install('ci', '--include=dev');
         // The candidate's generator imports only the staged commit's definitions.
         // Never render an immutable deployment from the host worktree's modules.
         execFileSync(process.execPath, [join(stage, 'scripts/dev/rules/build-web-catalog.mjs'), '--web-root',
           join(stage, 'src/main/web')], { cwd: stage, env: { ...process.env, ZOO_RUNTIME_ROOT: stage },
           stdio: 'inherit', windowsHide: true });
+        const web = join(stage, 'src/main/web');
+        execFileSync(process.execPath, [join(stage, 'scripts/release/room-web.mjs'), '--outdir', join(web, 'room-next')],
+          { cwd: stage, env: { ...process.env, ZOO_RUNTIME_ROOT: stage }, stdio: 'inherit', windowsHide: true });
+        await rm(join(web, 'room'), { recursive: true }); // only the candidate's TSX source, never the worktree
+        install('prune', '--omit=dev');
         const manifest = { owner, id, commit, runtimeRoot: repositoryRoot, createdAt: new Date().toISOString(), files: await inventory(stage) };
         await writeFile(join(stage, 'deployment.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });
         await rename(stage, destination);

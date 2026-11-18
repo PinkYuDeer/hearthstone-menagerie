@@ -15,7 +15,7 @@ const animalKey = 'lion';
 const animalId = catalogAnimalId(animalKey);
 const detail = { id: animalId, key: animalKey, name: 'isolated catalog response' };
 const browserScript = 'globalThis.fixtureCatalog = { source: "isolated-catalog" };\n';
-const pageNames = ['index', 'tournament', 'catalog', 'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
+const pageNames = ['index', 'tournament', 'room-next/index', 'catalog', 'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
 
 function json(response, status, value) {
   sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
@@ -256,7 +256,7 @@ test('LAN工具：排除虚拟/回环/无效地址，私网优先及有线无线
 test('静态文档HTTP：页面别名与房间查询保持映射，GET/HEAD及预览缓存交现有静态本体', async t => {
   const h = await fixture(t);
   const aliases = { '/': '/index.html', '/?r=': '/tournament.html', '/?room=fixture': '/tournament.html',
-    '/arena': '/tournament.html', '/catalog': '/catalog.html', '/discussions': '/discussions.html',
+    '/arena-next?room=fixture': '/room-next/index.html', '/arena': '/tournament.html', '/catalog': '/catalog.html', '/discussions': '/discussions.html',
     '/profile': '/profile.html', '/god-bureau': '/god-bureau.html', '/refresh-coins': '/refresh-coins.html' };
   for (const [path, file] of Object.entries(aliases)) {
     const get = await h.request(path, { headers: { Origin: 'https://outside.example' } });

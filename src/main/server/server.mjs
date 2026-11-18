@@ -89,7 +89,7 @@ export async function createServer(options = {}) {
   const sqliteFile = resolve(options.sqliteFile ?? `${dataFile}.sqlite`);
   const staticDirectory = resolve(options.staticDirectory ?? layout.webPath());
   // Beta serves the web tree inside its deployment; main uses published releases.
-  const staticHttp = createStaticHttp({ staticDirectory, releaseRoot: options.pagesFromDist ? null
+  const staticHttp = createStaticHttp({ staticDirectory, roomWebDevRoot: options.roomWebDevRoot, releaseRoot: options.pagesFromDist ? null
     : resolve(options.releaseRoot ?? layout.pagesRoot) });
   const animalCatalogSeed = createAnimalCatalogSeed();
   const { attachmentResolver, uploadContext, storeAttachment, getAttachment, attachmentFile } = await createRoomAttachments({
@@ -442,25 +442,29 @@ export function argumentsFromCLI(values) {
   return options;
 }
 
+export async function startServerCLI(argv, overrides = {}) {
+  const options = { ...argumentsFromCLI(argv), ...overrides };
+  options.previewPort ??= 4177;
+  const server = await createServer(options);
+  let shuttingDown = false;
+  const shutdown = (exitCode = 0) => {
+    process.exitCode = Math.max(Number(process.exitCode) || 0, exitCode);
+    if (shuttingDown) return; shuttingDown = true;
+    server.closeEventStreams();
+    server.close(() => process.exit(process.exitCode || 0));
+    server.closeIdleConnections();
+  };
+  server.on('error', error => { console.error(`赛事服务启动失败：${error.message}`); shutdown(1); });
+  server.listen(options.port, options.host, () => { console.log(`动物园赛事服务已启动：http://localhost:${options.port}`); });
+  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => shutdown());
+  process.on('message', message => { if (message?.type === 'zoo.shutdown') shutdown(); });
+  if (typeof process.send === 'function') process.once('disconnect', shutdown);
+  return server;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    const options = argumentsFromCLI(process.argv.slice(2));
-    options.previewPort ??= 4177;
-    const server = await createServer(options);
-    let shuttingDown = false;
-    const shutdown = (exitCode = 0) => {
-      process.exitCode = Math.max(Number(process.exitCode) || 0, exitCode);
-      if (shuttingDown) return; shuttingDown = true;
-      server.closeEventStreams();
-      server.close(() => process.exit(process.exitCode || 0));
-      server.closeIdleConnections();
-    };
-    server.on('error', error => { console.error(`赛事服务启动失败：${error.message}`); shutdown(1); });
-    server.listen(options.port, options.host, () => { console.log(`动物园赛事服务已启动：http://localhost:${options.port}`); });
-    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => shutdown());
-    process.on('message', message => { if (message?.type === 'zoo.shutdown') shutdown(); });
-    if (typeof process.send === 'function') process.once('disconnect', shutdown);
-  } catch (error) {
+  try { await startServerCLI(process.argv.slice(2)); }
+  catch (error) {
     console.error(error.message);
     process.exitCode = 1;
   }

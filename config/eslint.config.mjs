@@ -3,9 +3,10 @@ import ts from 'typescript';
 
 // Check declaration syntax without imposing types on runtime callback internals.
 const declarationSafety = {
-  meta: { type: 'problem', schema: [], messages: {
+  meta: { type: 'problem', schema: [{ type: 'object', properties: { noSuppression: { type: 'boolean' } }, additionalProperties: false }], messages: {
     bypass: 'Type-check suppression is not allowed in declaration scope.',
     reason: '@ts-expect-error requires an explanation.',
+    roomBypass: 'Type-check suppression is not allowed in the new room page.',
     explicitAny: 'Explicit any is not allowed in declaration scope.',
   } },
   create(context) {
@@ -16,7 +17,9 @@ const declarationSafety = {
         for (const comment of source.getAllComments()) {
           if (/@ts-(?:ignore|nocheck)\b/u.test(comment.value))
             context.report({ loc: comment.loc, messageId: 'bypass' });
-          if (/@ts-expect-error\b/u.test(comment.value)
+          if (context.options[0]?.noSuppression && /@ts-expect-error\b/u.test(comment.value))
+            context.report({ loc: comment.loc, messageId: 'roomBypass' });
+          else if (/@ts-expect-error\b/u.test(comment.value)
             && !/@ts-expect-error\s*[:\-]?\s*[^\s*][^\r\n]*\S/u.test(comment.value))
             context.report({ loc: comment.loc, messageId: 'reason' });
         }
@@ -81,6 +84,13 @@ export default [
     files: ['src/main/server/engine/rules/**/*.{mjs,ts,mts}'],
     plugins: { declarations: { rules: { safety: declarationSafety } } },
     rules: { 'declarations/safety': 'error' },
+  },
+  {
+    files: ['src/main/web/room/**/*.{ts,tsx}'],
+    languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } }, globals: browserGlobals },
+    plugins: { declarations: { rules: { safety: declarationSafety } } },
+    linterOptions: { noInlineConfig: true },
+    rules: { 'declarations/safety': ['error', { noSuppression: true }] },
   },
   { files: ['src/main/server/engine/rules/**/*.d.{ts,mts}'], languageOptions: { parser: tsParser } },
 ];

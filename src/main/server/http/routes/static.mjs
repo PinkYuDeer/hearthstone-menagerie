@@ -140,7 +140,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     try {
       pathname = decodeURIComponent(path === '/'
         ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/tournament.html' : '/index.html')
-        : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html'
+        : path === '/arena-next' ? '/room-next/index.html' : path === '/arena' ? '/tournament.html' : path === '/catalog' ? '/catalog.html'
         : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
         : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path);
     } catch { throw new RoomError('路径无效'); }

@@ -6,13 +6,14 @@ import { HASHABLE, TEXT, isDynamicRoles, isProtectedStatic, rewriteText } from "
 
 export const digest = (buffer) => createHash('sha256').update(buffer).digest('hex');
 
-export async function readTree(root, prefix = '') {
+export async function readTree(root, prefix = '', excluded = new Set()) {
   const result = new Map();
   for (const entry of await fs.readdir(path.join(root, prefix), { withFileTypes: true })) {
     const name = prefix ? prefix + '/' + entry.name : entry.name;
+    if (excluded.has(name)) continue;
     if (entry.isSymbolicLink()) throw new Error(`Release source cannot contain symbolic links: ${name}`);
     if (entry.isDirectory()) {
-      for (const [key, value] of await readTree(root, name)) result.set(key, value);
+      for (const [key, value] of await readTree(root, name, excluded)) result.set(key, value);
     } else if (entry.isFile()) {
       if (/\.(?:br|gz)$/i.test(name) || name === 'manifest.json') throw new Error(`Reserved release source filename: ${name}`);
       result.set(name, await fs.readFile(path.join(root, name)));

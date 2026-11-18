@@ -10,7 +10,10 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const missing = () => Object.assign(new Error('文件不存在'), { status: 404 });
 const inside = (root, file) => { const path = relative(root, file); return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path); };
 
-export function createStaticHttp({ staticDirectory, releaseRoot }) {
+const roomSourcePath = path => /^room(?:[\\/]|$)/i.test(path);
+const roomAsset = /^room-next\/app\.[a-f0-9]{12}\.(?:js|css)$/;
+
+export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot }) {
   const manifests = new Map();
   function manifest(id) {
     if (!manifests.has(id)) manifests.set(id, readReleaseManifest(releaseRoot, id));
@@ -21,8 +24,10 @@ export function createStaticHttp({ staticDirectory, releaseRoot }) {
     // In particular they must not bypass a protected asset's dedicated route.
     if (/\.(?:br|gz)$/i.test(pathname)) throw missing();
     // Without a release root (the beta site) pages are served straight from dist.
-    const pointer = !request.zooPreview && releaseRoot && readReleasePointer(releaseRoot);
     const name = pathname.replace(/^\/+/, '');
+    const devRoom = roomWebDevRoot && (name === 'room-next/index.html' || roomAsset.test(name));
+    if (roomSourcePath(relative(staticDirectory, resolve(staticDirectory, name)))) throw missing();
+    const pointer = !devRoom && !request.zooPreview && releaseRoot && readReleasePointer(releaseRoot);
     const candidates = pointer ? [pointer.current] : [null];
     // A page already open during publication can still request its immutable
     // assets. Only manifest-declared hashed files may cross version boundaries.
@@ -31,8 +36,8 @@ export function createStaticHttp({ staticDirectory, releaseRoot }) {
     }
     for (const id of new Set(candidates)) {
       if (pointer && !id) continue;
-      const root = id ? join(releaseRoot, 'versions', id) : staticDirectory;
-      const file = resolve(root, name);
+      const root = devRoom ? roomWebDevRoot : id ? join(releaseRoot, 'versions', id) : staticDirectory;
+      const file = resolve(root, devRoom ? name.slice('room-next/'.length) : name);
       if (!inside(root, file)) throw Object.assign(new Error('禁止访问该路径'), { status: 403 });
       let entry;
       if (id) {
@@ -42,8 +47,10 @@ export function createStaticHttp({ staticDirectory, releaseRoot }) {
       }
       try {
         if (!(await stat(file)).isFile()) continue;
-        if (!inside(await realpath(root), await realpath(file))) throw Object.assign(new Error('禁止访问该路径'), { status: 403 });
-        return { file, entry, root };
+        const realRoot = await realpath(root), realFile = await realpath(file);
+        if (!inside(realRoot, realFile)) throw Object.assign(new Error('禁止访问该路径'), { status: 403 });
+        if (!devRoom && roomSourcePath(relative(realRoot, realFile))) throw missing();
+        return { file, entry, root, immutable: entry?.immutable ?? roomAsset.test(name) };
       } catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
     }
     throw missing();
@@ -62,7 +69,7 @@ export function createStaticHttp({ staticDirectory, releaseRoot }) {
     beforeSend?.(asset.file);
     sendContent(request, response, bytes, { type, encoded: encoding, etag: !request.zooPreview,
       compress: !request.zooPreview && Boolean(encoding || /^(?:text\/|application\/json)|image\/svg/.test(type)),
-      cache: request.zooPreview ? 'no-store' : cache ?? (asset.entry?.immutable ? 'public, max-age=31536000, immutable' : 'private, no-cache'), headers });
+      cache: request.zooPreview ? 'no-store' : cache ?? (asset.immutable ? 'public, max-age=31536000, immutable' : 'private, no-cache'), headers });
   }
   return { locate, send };
 }
