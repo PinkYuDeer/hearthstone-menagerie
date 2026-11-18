@@ -106,6 +106,29 @@ test('演示HTTP：账号门禁仍先于演示解析，模式资格和账号归�
   assert.equal((await h.request(`${d.path}/actions`, {
     cookie: player.cookie, token: d.token, body: { type: 'demo_pause' }, headers: { Origin: 'https://other.example' },
   })).status, 403);
+  const menu = await h.request('/api/demo/rooms?view=page', { cookie: player.cookie, body: {} });
+  assert.equal(menu.status, 201);
+  assert.equal(menu.data.demo.mode, null);
+  assert.deepEqual(menu.data.demo.controls.map(item => item.command.payload.mode), ['player']);
+  const path = `/api/demo/rooms/${menu.data.room.display.roomId}`, token = menu.data.session.token;
+  const command = menu.data.demo.controls[0].command;
+  const selected = await h.request(path + '/actions?view=page', { token, cookie: player.cookie,
+    body: { type: command.type, ...command.payload } });
+  assert.equal(selected.data.demo.mode, 'player');
+  assert.deepEqual(selected.data.room.display.viewingAs, { role: 'observer', playerId: null });
+  assert.equal((await h.request(path + '?view=page', { token, cookie: developer.cookie })).status, 403);
+  assert.equal((await h.request(path + '/actions?view=page', {
+    token, cookie: player.cookie, body: { type: 'demo_mode', mode: 'auto' },
+  })).data.code, 'DEMO_MANAGEMENT_REQUIRED');
+  const direct = await h.request('/api/demo/rooms?view=page', { cookie: player.cookie, body: { mode: 'player' } });
+  assert.equal(direct.status, 201);
+  assert.equal(direct.data.demo.mode, 'player');
+  assert.deepEqual(Object.keys(direct.data.room).sort(), ['control', 'display', 'registrations']);
+  assert.deepEqual(Object.keys(direct.data.demo).sort(), ['controls', 'focusId', 'graduated', 'message', 'mode', 'nextInMs', 'paused', 'title']);
+  assert.deepEqual(Object.keys(direct.data.session), ['token']);
+  const closed = await h.request(path + '/actions?view=page', { token, cookie: player.cookie, body: { type: 'demo_close' } });
+  assert.deepEqual(closed.data, { deleted: true, roomId: menu.data.room.display.roomId });
+  assert.equal((await h.request(path + '?view=page', { token, cookie: player.cookie })).status, 404);
   const managementDemo = await h.create({ cookie: developer.cookie });
   assert.equal((await managementDemo.action({ type: 'demo_mode', mode: 'test' })).demo.mode, 'test');
 });

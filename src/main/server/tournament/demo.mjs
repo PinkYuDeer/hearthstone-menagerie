@@ -72,6 +72,7 @@ export class DemoEngine {
   listRooms() { return this.engine.listRooms(); }
   resolveRoomId(reference) { return this.engine.resolveRoomId(reference); }
   getRoom(id, token = null) { return this.engine.getRoom(id, token); }
+  getRoomPage(id, token) { return this.engine.getRoomPage(id, token); }
   getPrivateRoom(id) { return this.engine.getPrivateRoom(id); }
   roomState(id) { return this.engine.roomState(id); }
   storedRoom(id) { return this.engine.storedRoom(id); }

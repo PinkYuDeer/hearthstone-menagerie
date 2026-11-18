@@ -16,7 +16,7 @@ import { Playing } from './phases/playing';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
-type Client = ReturnType<typeof createRoomClient>;
+type Client = Omit<ReturnType<typeof createRoomClient>, 'open' | 'close'>;
 const phases: Record<PageDisplay['stage'], ComponentType<PhaseProps>> = {
   lobby: Lobby, draw: Draw, ban: Draft, pick: Draft, pregame: Pregame,
   playing: Playing, postgame: Postgame, settlement: Settlement, finished: Finished,
@@ -25,7 +25,9 @@ const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',
 };
 
-export function RoomApp({ client, reference, chooseIdentity }: { client: Client; reference: string; chooseIdentity: boolean }) {
+interface RoomProps { client: Client; reference: string; chooseIdentity: boolean; isolated?: boolean }
+
+export function RoomApp({ client, reference, chooseIdentity, isolated = false }: RoomProps) {
   const display = client.display.value;
   const control = client.control.value;
   const error = client.error.value;
@@ -40,11 +42,11 @@ export function RoomApp({ client, reference, chooseIdentity }: { client: Client;
   const rows = client.registrations.value;
   const seatWork = display.stage === 'lobby' ? [] : rows.filter(row => row.id.startsWith('roster:'));
   const entries = seatWork.length ? rows.filter(row => !row.id.startsWith('roster:')) : rows;
-  const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value,
+  const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value, isolated,
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
   return <>
-    <RoomHeader display={display} connectionLabel={connections[client.connection.value]} />
+    <RoomHeader display={display} connectionLabel={connections[client.connection.value]} isolated={isolated} />
     {error && <p role="alert">{error}</p>}
     <RoomCatalog>
       <Phase key={scope} {...props} />

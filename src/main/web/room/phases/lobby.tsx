@@ -42,7 +42,7 @@ function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submi
   </section>;
 }
 
-export function Lobby({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+export function Lobby({ display, registrations, control, busy, submit, upload, isolated }: PhaseProps) {
   const { lobby } = display;
   const seats = lobby?.seats ?? [];
   const roster = registrations.filter(row => row.id.startsWith('roster:'));
@@ -80,6 +80,6 @@ export function Lobby({ display, registrations, control, busy, submit, upload }:
     </section>}
     {!!others.length && <RegistrationList registrations={others} display={display} submit={submit} upload={upload} />}
     <Officials display={display} name={name} />
-    <SeatInvitation roomId={display.roomId} joinCode={lobby?.joinCode ?? null} />
+    {!isolated && <SeatInvitation roomId={display.roomId} joinCode={lobby?.joinCode ?? null} />}
   </div>;
 }

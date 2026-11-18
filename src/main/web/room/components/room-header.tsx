@@ -47,15 +47,17 @@ export function ThemeButton() {
   </button>;
 }
 
-export function RoomHeader({ display, connectionLabel }: { display: PageDisplay; connectionLabel: string }) {
+interface HeaderProps { display: PageDisplay; connectionLabel: string; isolated?: boolean }
+
+export function RoomHeader({ display, connectionLabel, isolated }: HeaderProps) {
   const observer = display.viewingAs.role === 'observer';
   const later = (display.gameNumber ?? 1) > 1 || display.stage === 'ban' || display.stage === 'pick';
   const steps = later ? laterGame : firstGame;
   return <header class="room-heading room-header">
     <nav class="room-header-links" aria-label="房间导航">
       <a class="room-header-hall" href={hallUrl()}>← 对战大厅</a>
-      <a href={hallUrl(display.roomId, true)}>选择参赛身份</a>
-      <a href={observer ? loginUrl(display.roomId) : '/profile'}>{observer ? '账户登录' : '个人主页'}</a>
+      {!isolated && <><a href={hallUrl(display.roomId, true)}>选择参赛身份</a>
+        <a href={observer ? loginUrl(display.roomId) : '/profile'}>{observer ? '账户登录' : '个人主页'}</a></>}
       <ThemeButton />
     </nav>
     <div class="room-header-context">

@@ -5,7 +5,8 @@ import { answers, copyValue, FilesToUpload, record } from './form-values';
 import type { Draft, Upload } from './form-values';
 
 interface SchemaFormProps {
-  registration: PageRegistration;
+  registration: Pick<PageRegistration, 'id' | 'title' | 'command' | 'form' | 'values' | 'subject' | 'confirmation'>;
+  submitLabel?: string;
   participants: PageDisplay['participants'];
   submit: (command: PageCommand) => Promise<void>;
   upload?: Upload;
@@ -18,7 +19,7 @@ function editableSchema(schema: PageForm, fixed: PageCommand['payload']): PageFo
   return { ...schema, properties: Object.fromEntries(properties), required: schema.required?.filter(key => !Object.hasOwn(fixed, key)) };
 }
 
-function Editable({ registration, command, participants, submit, upload }: EditableProps) {
+function Editable({ registration, command, participants, submit, upload, submitLabel }: EditableProps) {
   const [draft, setDraft] = useState<Draft>(() => copyValue(registration.values) ?? {});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -84,7 +85,7 @@ function Editable({ registration, command, participants, submit, upload }: Edita
       {Object.entries(schema.properties ?? {}).map(([key, field]) => <Field key={key} schema={field} name={key}
         label={field.title || key} value={record(draft) && Object.hasOwn(draft, key) ? draft[key] : undefined}
         participants={participants} update={v => change(key, v)} />)}
-      <button type="submit" disabled={busy || confirming}>{busy ? '正在提交…' : '提交'}</button>
+      <button type="submit" disabled={busy || confirming}>{busy ? '正在提交…' : submitLabel ?? '提交'}</button>
     </fieldset>
     {confirming && <div role="group" aria-label="确认操作">
       <p>{registration.confirmation}</p>

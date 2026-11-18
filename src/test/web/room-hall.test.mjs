@@ -112,7 +112,7 @@ test('identity chooser only: a logged-in account cannot type another name, selec
   const [player, judge] = section.querySelectorAll('[name="role"]');
   assert.equal(player.checked, true);
   assert.equal(judge.disabled, true);
-  assert.equal(dom.root.querySelector('[aria-label="创建赛事"], [aria-label="当前房间"], a[href="/arena?demo=judge"]'), null);
+  assert.equal(dom.root.querySelector('[aria-label="创建赛事"], [aria-label="当前房间"], a[href$="?demo=judge"]'), null);
   await dom.act(() => section.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })));
   await dom.act(async () => { decided.resolve({ error: '账户已变化，请重新验证' }); await decided.promise; });
   await dom.act(async () => {});

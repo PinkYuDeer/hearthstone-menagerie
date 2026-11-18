@@ -6,6 +6,7 @@ import { DemoController, DemoEngine } from './demo.mjs';
 import { DemoGuideController } from './demo-guide.mjs';
 import { DemoObserverController } from './demo-observer.mjs';
 import { demoAutomation, guideLesson, runDemoAutomation } from './demo-lessons.mjs';
+import { DEMO_MODES, demoPage } from './demo-page.mjs';
 import { definitionFor, openingRefreshRole } from './demo-rules.mjs';
 
 /** Demo-only formal-record panel actions retired with engine/formal. */
@@ -15,15 +16,6 @@ const DEMO_PANEL_ACTIONS = new Set(['record_manual_rule_evidence', 'record_hawk_
   'review_formal_target_conflict', 'review_ingest_combat', 'review_ingest_battle', 'review_ingest_rule',
   'review_ingest_settlement', 'review_ingest_lion', 'review_ingest_combat_evidence',
   'record_ingest_pangolin_exception']);
-
-const PLAYER_ACTIONS = new Set(['move_seat', 'rename', 'leave',
-  'refresh_animal', 'confirm_draw_animal', 'confirm_pick_animal',
-  'request_skill', 'withdraw_skill', 'pick', 'ban', 'stage_draft',
-  'acknowledge_skill_collaboration', 'complete_skill_collaboration', 'reply_skill',
-  'record_skill_battle', 'report_skunk_damage', 'record_combat', 'remove_skill_battle', 'remove_combat_report',
-  'submit_postgame_combat_check', 'declare_hawk_armor',
-  'submit_settlement_fact', 'revise_settlement_fact', 'withdraw_settlement_fact',
-  'record_elimination', 'undo_elimination', 'move_elimination', 'rank']);
 
 /** Viewer identity of an authenticated session; private rooms carry session tokens. */
 function viewerOf(engine, room, actor) {
@@ -45,7 +37,8 @@ export class DemoRooms {
     Object.assign(this, { maxRooms, idleMs, now, random, maxObserverHistory, maxObserverHistoryBytes, onGraduate, id });
   }
 
-  create({ accountId = null } = {}) {
+  create({ accountId = null, mode = null, page = null } = {}) {
+    if (mode !== null && !DEMO_MODES.includes(mode)) throw new RoomError('请选择一种演示视角');
     this.prune();
     if (this.rooms.size >= this.maxRooms) throw new RoomError('演示房间暂时已满，请稍后再试', 429);
     let entry = null;
@@ -75,7 +68,9 @@ export class DemoRooms {
     entry.mode = null;
     entry.taught = new Set();
     this.rooms.set(room.id, entry);
-    return { session, room: this.snapshot(entry) };
+    const initial = mode ? this.action(room.id, session.token, { type: 'demo_mode', mode }, accountId, page)
+      : this.response(entry, page);
+    return { session: page ? { token: session.token } : session, ...initial };
   }
 
   prune() {
@@ -128,7 +123,9 @@ export class DemoRooms {
     return item;
   }
 
-  snapshot(entry) {
+  snapshot(entry) { return this.response(entry).room; }
+
+  response(entry, page = null) {
     const room = entry.engine.storedRoom(entry.roomId);
     if (!entry.graduation?.earnedAt && entry.accountId && this.onGraduate && ['player', 'judge'].includes(entry.mode)
         && entry.certificationMode === entry.mode && room.meta?.phase === 'finished' && room.games.length >= 3) {
@@ -156,6 +153,11 @@ export class DemoRooms {
     if (observer) entry.viewerPlayerId = observer.view === 'judge' ? null : observer.view;
     const actor = observer ? entry.mode === 'auto' ? entry.observerSession : entry.engine.findSession(entry.observer.actorToken())
       : entry.mode === 'player' ? entry.engine.findSession(entry.controller.botToken(room, entry.viewerPlayerId)) : entry.session;
+    if (page) {
+      const token = actor?.token ?? (entry.mode === 'player' ? entry.visitor?.token : null);
+      const projected = entry.engine.getRoomPage(entry.roomId, entry.mode ? token : null);
+      return demoPage(entry, projected, { ...page, guide, automation, observer, now: this.now() });
+    }
     const snapshotKey = `${room.meta.revision}:${entry.mode}:${actor?.token || ''}`;
     if (entry.snapshotKey !== snapshotKey) {
       // The new layer owns viewer filtering; pass the resolved viewer's token
@@ -170,10 +172,10 @@ export class DemoRooms {
       animalRefresh.available = false;
       animalRefresh.reason = '本次教程仅模拟一次刷新，请前往手动准备教学。';
     }
-    return { ...entry.projected, ...(animalRefresh ? { animalRefresh } : {}), demo: { mode: entry.mode,
+    return { room: { ...entry.projected, ...(animalRefresh ? { animalRefresh } : {}), demo: { mode: entry.mode,
       refreshCoins: { balance: viewerPlayerId ? entry.engine.demoRefreshBalance(room, viewerPlayerId) : 2,
         simulated: true, clockOffsetMs: entry.engine.demoAnimalRefreshClockOffset },
-      graduation: entry.graduation, viewerPlayerId, filling: entry.filling, paused: entry.paused, waiting: entry.waiting, lastAction: entry.lastAction, message: entry.message, nextInMs: Math.max(0, entry.nextAt - this.now()), ...(!observer && entry.guide.nextReceiptDelay(entry.roomId) != null ? { confirmingRecipients: true } : {}), error: entry.error, guide, automation, ...(observer ? { observer } : {}) } };
+      graduation: entry.graduation, viewerPlayerId, filling: entry.filling, paused: entry.paused, waiting: entry.waiting, lastAction: entry.lastAction, message: entry.message, nextInMs: Math.max(0, entry.nextAt - this.now()), ...(!observer && entry.guide.nextReceiptDelay(entry.roomId) != null ? { confirmingRecipients: true } : {}), error: entry.error, guide, automation, ...(observer ? { observer } : {}) } } };
   }
 
   seatDelay(entry, seated) {
@@ -184,10 +186,17 @@ export class DemoRooms {
     return entry.seatDelay;
   }
 
-  read(id, token, accountId) {
+  read(id, token, accountId, page = null) {
     const entry = this.owned(id, token, accountId);
     this.tick(entry);
-    return { room: this.snapshot(entry) };
+    if (page && !entry.observer && entry.scheduledLesson && this.now() >= entry.scheduledLesson.at) {
+      const automation = demoAutomation(entry, entry.engine.storedRoom(id));
+      if (automation && !automation.manual && automation.key === entry.scheduledLesson.key) {
+        entry.scheduledLesson = null;
+        return this.action(id, token, { type: 'demo_auto', automationKey: automation.key }, accountId, page);
+      }
+    }
+    return this.response(entry, page);
   }
 
   /** The formal-record teaching panel depended on the retired engine/formal
@@ -251,7 +260,7 @@ export class DemoRooms {
     }
   }
 
-  action(id, token, payload, accountId) {
+  action(id, token, payload, accountId, page = null) {
     const entry = this.owned(id, token, accountId);
     if (payload?.type === 'demo_close') { this.rooms.delete(id); return { deleted: true, roomId: id }; }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new RoomError('演示操作无效');
@@ -265,16 +274,17 @@ export class DemoRooms {
     // demo carries no capture evidence, so they must never fabricate one.
     if (DEMO_PANEL_ACTIONS.has(payload.type)) return this.companion(id, token, payload, accountId);
     if (payload.type === 'demo_mode') {
-      if (!['judge', 'player', 'test', 'auto'].includes(payload.mode)) throw new RoomError('请选择一种演示视角');
+      if (!DEMO_MODES.includes(payload.mode)) throw new RoomError('请选择一种演示视角');
       if (entry.mode && entry.engine.storedRoom(id).meta?.phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);
       if (entry.accountId && entry.mode && entry.mode !== payload.mode) throw new RoomError('教程视角已固定，请重新创建演示房间切换视角', 409);
       entry.mode = payload.mode;
+      if (entry.mode === 'player') entry.visitor ??= entry.engine.createSession({ role: 'player', name: '教程访客#1000' });
       entry.certificationMode ??= payload.mode;
       entry.controller.mode = payload.mode;
       if (['auto', 'test'].includes(payload.mode)) {
         entry.observer = new DemoObserverController(entry, { now: this.now, random: () => this.random(1000000) / 1000000,
           maxHistory: this.maxObserverHistory, maxHistoryBytes: this.maxObserverHistoryBytes });
-        return { room: this.snapshot(entry) };
+        return this.response(entry, page);
       }
       entry.observer = null;
       if (payload.mode === 'judge') {
@@ -315,7 +325,7 @@ export class DemoRooms {
       if (!automation || automation.manual || payload.automationKey !== automation.key) throw new RoomError('模拟步骤已变化，请查看当前提示', 409);
       let result;
       try { result = runDemoAutomation(entry, automation); }
-      catch (error) { entry.paused = true; entry.error = error.message; return { room: this.snapshot(entry) }; }
+      catch (error) { entry.paused = true; entry.error = error.message; return this.response(entry, page); }
       if (automation.lesson) entry.taught.add(automation.lesson);
       if (result.changed) entry.lastAction = result.action || automation.payload?.type || '模拟操作';
       entry.guide.sync(id, token);
@@ -343,16 +353,17 @@ export class DemoRooms {
     } else if (payload.type === 'demo_next') {
       if (entry.paused) throw new RoomError('请先继续演示', 409);
       const guide = entry.guide.sync(id, token);
-      if (!guide) {
+      if (!guide || page) {
         const automation = demoAutomation(entry, entry.engine.storedRoom(id));
-        if (automation?.manual && automation.kind === 'bot' && automation.key === payload.guideKey) {
+        if (automation?.manual && (automation.kind === 'bot' || page && ['judge', 'stage'].includes(automation.kind))
+            && automation.key === payload.guideKey) {
           const result = runDemoAutomation(entry, automation);
           if (automation.lesson) entry.taught.add(automation.lesson);
           if (result.changed) entry.lastAction = result.action;
           entry.guide.sync(id, token);
           entry.waiting = false;
           entry.nextAt = this.now() + 180;
-          return { room: this.snapshot(entry) };
+          return this.response(entry, page);
         }
       }
       if (!guide || payload.guideKey !== guide.key) throw new RoomError('引导步骤已变化，请查看当前提示', 409);
@@ -411,7 +422,7 @@ export class DemoRooms {
         entry.message = '点击“一键上人”，等待其他选手入座';
         entry.waiting = false;
         entry.guide.sync(id, token);
-        return { room: this.snapshot(entry) };
+        return this.response(entry, page);
       }
       if (entry.mode === 'player' && current.meta?.gameNumber === 1 && current.meta?.phase === 'pregame' && payload.type === 'start_game') {
         throw new RoomError('请先完成赛前准备，在教程中点击“我已知晓”再继续', 409);
@@ -435,7 +446,7 @@ export class DemoRooms {
       // Rebase within this private, single-operator room; all phase/skill checks
       // still run in the ordinary engine. Live tournament actions stay strict.
       const planned = demoAutomation(entry, current);
-      const playerAction = entry.mode === 'player' && PLAYER_ACTIONS.has(payload.type);
+      const playerAction = entry.mode === 'player';
       const playerId = entry.viewerPlayerId;
       const actorToken = playerAction ? entry.controller.botToken(current, playerId) : token;
       if (!actorToken) throw new RoomError('请等待演示选手入座', 409);
@@ -475,7 +486,9 @@ export class DemoRooms {
       entry.nextAt = this.now() + 450 + this.random(1051);
       entry.waiting = false;
     }
-    return { room: this.snapshot(entry) };
+    const result = this.response(entry, page);
+    if (page && ['demo_observer_step', 'demo_observer_page', 'demo_observer_view', 'demo_observer_pick'].includes(payload.type)) result.reset = true;
+    return result;
   }
 
   close() { this.rooms.clear(); }

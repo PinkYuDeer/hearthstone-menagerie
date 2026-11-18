@@ -1,6 +1,7 @@
 import type { PageCommand, PageDisplay, PageRegistration, PhaseControl } from './types';
 
 export interface PhaseProps {
+  isolated?: boolean;
   display: PageDisplay;
   control: PhaseControl;
   registrations: PageRegistration[];

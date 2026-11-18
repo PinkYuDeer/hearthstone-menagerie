@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { saveTabIdentity, type ArenaIdentity } from '../identity';
-import { hallUrl, loginUrl } from './routes';
+import { hallPath, hallUrl, loginUrl } from './routes';
 import type { HallAccess, HallApi } from './api';
 
 export function IdentityPicker({ access, api, reference }: { access: HallAccess; api: HallApi; reference: string }) {
@@ -57,9 +57,9 @@ export function Tutorials({ access }: { access: HallAccess }) {
   return <section class="hall-panel hall-training" aria-label="教程与演示">
     <h2>教程与演示</h2>
     <nav aria-label="练习模式">
-      <a href="/arena?demo=player">选手教程{version(account?.versions.player)}</a>
-      {(!access.enabled || account?.tutorial) && <a href="/arena?demo=judge">裁判教程{version(account?.versions.judge)}</a>}
-      {(!access.enabled || account?.demo) && <><a href="/arena?demo=auto">自动演示</a><a href="/arena?demo=test">测试视角</a></>}
+      <a href={`${hallPath}?demo=player`}>选手教程{version(account?.versions.player)}</a>
+      {(!access.enabled || account?.tutorial) && <a href={`${hallPath}?demo=judge`}>裁判教程{version(account?.versions.judge)}</a>}
+      {(!access.enabled || account?.demo) && <><a href={`${hallPath}?demo=auto`}>自动演示</a><a href={`${hallPath}?demo=test`}>测试视角</a></>}
     </nav>
   </section>;
 }

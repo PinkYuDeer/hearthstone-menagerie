@@ -1,8 +1,8 @@
-import { batch, signal, type Signal } from '@preact/signals';
+import { batch } from '@preact/signals';
+import { commandKey, createAction, createPageState } from './page';
 import type { PageCommand, PublicRoomPage } from '../types.ts';
 import { ApiError, createRoomApi, type Action, type Session } from './api.ts';
 
-type Connection = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 type Transport = ReturnType<typeof createRoomApi>;
 
 interface Visit extends Session {
@@ -17,33 +17,12 @@ interface Visit extends Session {
   files: Map<string, WeakMap<File, string>>;
 }
 
-function update<T>(part: Signal<T>, next: T) {
-  if (JSON.stringify(part.peek()) !== JSON.stringify(next)) part.value = next;
-}
-
 function message(value: unknown) {
   return value instanceof Error ? value.message : '请求失败，请重试';
 }
 
-function commandKey(command: PageCommand) {
-  return JSON.stringify(command, (_name, value: unknown) => {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : Number(a > b)));
-  });
-}
-
-function operationId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 export function createRoomClient(api: Transport = createRoomApi()) {
-  const display = signal<PublicRoomPage['display'] | null>(null);
-  const registrations = signal<PublicRoomPage['registrations']>([]);
-  const control = signal<PublicRoomPage['control'] | null>(null);
-  const connection = signal<Connection>('idle');
-  const error = signal('');
-  const busy = signal(false);
+  const { display, registrations, control, connection, error, busy, show } = createPageState();
   let active: Visit | null = null;
 
   function close() {
@@ -53,14 +32,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     visit?.stop?.();
     clearTimeout(visit?.timer);
     clearTimeout(visit?.deadline);
-    batch(() => {
-      display.value = null;
-      registrations.value = [];
-      control.value = null;
-      busy.value = false;
-      error.value = '';
-      connection.value = 'idle';
-    });
+    show(null);
   }
 
   function unavailable(reason: string) {
@@ -101,11 +73,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
       && Date.parse(page.display.draw.serverNow) < Date.parse(before.draw.serverNow)) return;
     visit.sequence++;
     scheduleRead(visit, page);
-    batch(() => {
-      update(display, page.display);
-      update(registrations, page.registrations);
-      update(control, page.control);
-    });
+    show(page);
   }
 
   function reconnect(visit: Visit) {
@@ -174,9 +142,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     const key = commandKey(command);
     const revision = display.peek()!.revision;
     // Keep only submissions whose outcome is unknown. A deliberate retry reuses the original revision and id, never a second roll / score.
-    const action = visit.uncertain.get(key) ?? {
-      ...structuredClone(command.payload), type: command.type, operationId: operationId(), revision,
-    };
+    const action = visit.uncertain.get(key) ?? createAction(command, revision);
     visit.uncertain.set(key, action);
     const start = visit.sequence;
     busy.value = true;

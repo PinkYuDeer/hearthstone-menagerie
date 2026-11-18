@@ -2,22 +2,31 @@ import { RoomError } from '#server/engine/room/engine.mjs';
 import { IMAGE_EXTENSIONS, imageBody, attachmentName, imageType } from '#server/http/request-images.mjs';
 import { hasSameSiteRequestSource } from '#server/http/request-source.mjs';
 
+import { DEMO_MODES } from '#server/tournament/demo-page.mjs';
+
 export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, canPublish, json, bodyJson, bearer, uuid }) {
-  function requireDemoMode(request, mode) {
-    if (!authEnabled) return;
+  function modeRefusal(request, mode) {
+    if (!authEnabled || mode === 'player') return null;
     if (mode === 'judge') {
-      if (!request.account.hasJudgeCertification && completedPlayerRounds(request.account.name) < 3) {
-        throw Object.assign(new RoomError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), {
-          code: 'JUDGE_PLAYER_ROUNDS_REQUIRED',
-        });
-      }
-    } else if (mode !== 'player' && !canPublish(request.account.id)) {
-      throw Object.assign(new RoomError('演示房间仅向管理开放', 403), { code: 'DEMO_MANAGEMENT_REQUIRED' });
+      if (request.account.hasJudgeCertification || completedPlayerRounds(request.account.name) >= 3) return null;
+      return Object.assign(new RoomError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), {
+        code: 'JUDGE_PLAYER_ROUNDS_REQUIRED',
+      });
     }
+    return canPublish(request.account.id) ? null : Object.assign(new RoomError('演示房间仅向管理开放', 403), {
+      code: 'DEMO_MANAGEMENT_REQUIRED',
+    });
+  }
+  function requireDemoMode(request, mode) {
+    const refusal = modeRefusal(request, mode);
+    if (refusal) throw refusal;
   }
 
   return async function handle(request, response, url) {
     const path = url.pathname;
+    const page = url.searchParams.get('view') === 'page';
+    // Only the unselected room needs to render the account's mode menu.
+    const pageOptions = selected => page ? { modes: selected ? [] : DEMO_MODES.filter(mode => !modeRefusal(request, mode)) } : null;
     if (path === '/api/demo/rooms') {
       if (request.method !== 'POST') {
         json(response, 405, { error: '请求方法不支持' });
@@ -26,7 +35,8 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
       const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || Boolean(request.headers['transfer-encoding']);
       const payload = hasBody ? await bodyJson(request) : {};
       if (payload.mode) requireDemoMode(request, payload.mode);
-      json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null }));
+      json(response, 201, demoRooms.create({ accountId: request.account?.id ?? null,
+        mode: page ? payload.mode ?? null : null, page: pageOptions(payload.mode) }));
       return true;
     }
 
@@ -69,7 +79,7 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
       const entry = demoRooms.owned(id, token, request.account?.id ?? null);
       if (entry.mode) requireDemoMode(request, entry.mode);
       if (!action && request.method === 'GET') {
-        json(response, 200, demoRooms.read(id, token, request.account?.id ?? null));
+        json(response, 200, demoRooms.read(id, token, request.account?.id ?? null, pageOptions(entry.mode)));
         return true;
       }
       if (action && request.method === 'POST') {
@@ -79,7 +89,7 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
           return true;
         }
         if (payload.type === 'demo_mode') requireDemoMode(request, payload.mode);
-        json(response, 200, demoRooms.action(id, token, payload, request.account?.id ?? null));
+        json(response, 200, demoRooms.action(id, token, payload, request.account?.id ?? null, pageOptions(entry.mode)));
         return true;
       }
       json(response, 405, { error: '请求方法不支持' });
