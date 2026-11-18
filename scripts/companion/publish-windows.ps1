@@ -491,10 +491,6 @@ try {
                 }
                 else { Copy-PreservedFile $file.FullName (Join-Path (Join-Path $stageApp 'legacy') $appRelative) }
             }
-            elseif ($relative -eq 'Start-Server.cmd') {
-                # This workspace entry point resolves the server relative to dist.
-                Copy-PreservedFile $file.FullName (Join-Path $stagePath $relative)
-            }
             elseif ($relative.StartsWith('.update\', [StringComparison]::OrdinalIgnoreCase)) { continue }
             elseif ($relative -in @('Zoo.exe', 'Zoo.config.json', 'workspace-test.json', 'README.md', 'release-manifest.json', 'deployment.json') -or
                 $generatedFiles.Contains($relative) -or $previousBuildFiles.Contains($relative)) { continue }
@@ -511,6 +507,11 @@ try {
         $configuration = if ($hasExplicitDataDirectory) { [ordered]@{ dataDirectory = $DataDirectory } } else { [ordered]@{} }
         $configuration | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stagePath 'Zoo.config.json') -Encoding utf8
     }
+
+    # The user only needs to know one program: Zoo.exe at the top level starts
+    # the others from app/. A second top-level executable fails the package.
+    & $nodePath (Join-Path $PSScriptRoot 'check-single-entry.mjs') $stagePath --entry 'Zoo.exe'
+    if ($LASTEXITCODE -ne 0) { throw '安装目录顶层出现了第二个可执行文件，未发布。' }
 
     $signatureState = 'unsigned'
     if ($CertificateThumbprint) {
