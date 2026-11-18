@@ -2,7 +2,7 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
-import { observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 
 /** 招募开始看到的下一个对手，与战斗开始的实际对位分别保留。 */
 export default defineFact({

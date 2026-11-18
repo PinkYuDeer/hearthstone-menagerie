@@ -15,7 +15,7 @@ import { scopedKey } from '#server/engine/rules/adapters/fact-readers/qualificat
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { provenObservations, intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
-import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 
 function openingHealth(record, gameRound) {

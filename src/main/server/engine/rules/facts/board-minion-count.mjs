@@ -13,7 +13,7 @@ import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mj
 import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
-import { isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { isCombatStartObservation } from '#server/engine/rules/facts/opponent-actual.mjs';
 
 const minionKeys = recordKeys('formalExecutionEvidence', row =>
   ['maximum_six_minions', 'play_minion', 'do_not_play_minion'].includes(factInput(row).requirement));

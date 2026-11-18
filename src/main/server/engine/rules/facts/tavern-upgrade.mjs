@@ -11,7 +11,7 @@ import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs'
 import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
 import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
-import { isCombatStartObservation } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { isCombatStartObservation } from '#server/engine/rules/facts/opponent-actual.mjs';
 
 const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
   ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(row).requirement));

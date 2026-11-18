@@ -3,7 +3,7 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown, integer, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { provenObservations, intervalInterrupted, primaryObservation, observationRef } from '#server/ingest/storage/continuity.mjs';
-import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/adapters/ingest-observations.mjs';
+import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 
 const races = ['ABERRATION', 'ALL', 'BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL',
   'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'TOTEM', 'UNDEAD'];
