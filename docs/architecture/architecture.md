@@ -67,6 +67,7 @@
 ## 伴侣边界
 
 - 伴侣由 Launcher、Desktop、Agent、Updater 组成。Desktop 依赖 `Zoo.Agent.Contracts`；Agent 依赖 Contracts 与 Core；Desktop 不引用 Agent/Core 实现。
+- 与操作系统绑定的功能（日志与安装位置、内存读取、凭据、单实例与入口登记、叠层窗口、进程与更新替换）只经 `Platform/` 的接口使用；Windows 实现在 `Platform/Windows/`，只有 Agent 与 Desktop 的入口选择平台。
 - Core、Replay 与伴侣使用 .NET 10，源码统一在 `src/main/companion/`；旧测试不搬，按待办 T 重写。构建输入变化时显式构建 Desktop 与 Agent 两个根项目，输入和完整产物未变化时复用构建。
 - 构建目录直接使用 `build/`，唯一性与替换规则见[构建约定](../governance/builds.md)。
 - 安装包禁止包含 `plugins/`、`bundled-plugins/`；不依赖 BepInEx 插件身份证明。恢复当前局可使用已保存的 `CurrentGameBootstrap` 连接依据。

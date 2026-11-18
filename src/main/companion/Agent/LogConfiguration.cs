@@ -4,18 +4,17 @@ namespace Zoo.Agent;
 
 public static class LogConfiguration
 {
-    public static string DefaultPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Blizzard", "Hearthstone", "log.config");
     private static readonly string[] Sections = ["Power", "Bob", "Zone", "LoadingScreen"];
-    public static object Check(string? overridePath = null)
+
+    /// <summary>The log.config path comes from the platform's game environment.</summary>
+    public static object Check(string path)
     {
-        string path = overridePath ?? DefaultPath;
         bool exists = File.Exists(path); string text = exists ? File.ReadAllText(path) : "";
         bool enabled = Sections.All(section => HasEnabledSection(text, section));
         return new { path, exists, enabled, message = enabled ? "日志配置已启用；修改配置后需要重启炉石。" : "需要启用炉石日志；只有明确点击启用才会备份并修改配置。" };
     }
-    public static object Enable(string? overridePath = null)
+    public static object Enable(string path)
     {
-        string path = overridePath ?? DefaultPath;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string text = File.Exists(path) ? File.ReadAllText(path) : "";
         string? backupPath = null;

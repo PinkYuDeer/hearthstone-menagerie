@@ -3,15 +3,16 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Platform;
 using Avalonia.Media;
+using Zoo.Platform.Ui;
 
-namespace Zoo.Desktop;
+namespace Zoo.Platform.Windows.Ui;
 
 /// <summary>
 /// A small circular native backdrop behind the liquid. The main transparent
 /// window keeps its generous pointer target; Windows blurs only this circle,
 /// never the transparent rectangle around it. No desktop pixels are captured.
 /// </summary>
-internal sealed class OrbGlassBackdrop : Window
+internal sealed class OrbGlassBackdrop : Window, IOverlayBackdrop
 {
     private readonly Window _front;
     private bool _unavailable;

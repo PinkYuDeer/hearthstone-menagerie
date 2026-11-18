@@ -1,0 +1,4 @@
+<Project>
+  <!-- 与伴侣项目共用构建设置：输出放 build/，语言版本与可空检查一致。 -->
+  <Import Project="../../main/companion/Directory.Build.props" />
+</Project>

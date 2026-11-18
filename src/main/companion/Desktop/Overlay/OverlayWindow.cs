@@ -12,7 +12,7 @@ namespace Zoo.Desktop;
 /// <summary>Optional process. No Agent ownership, credential storage, HTTP or game parsing.</summary>
 public sealed partial class OverlayWindow : Window
 {
-    private OrbGlassBackdrop? _glassBackdrop;
+    private Zoo.Platform.Ui.IOverlayBackdrop? _glassBackdrop;
     private readonly AgentSession _session;
     private readonly string _server;
     private readonly TaskSurface _skillTasks;
@@ -120,7 +120,8 @@ public sealed partial class OverlayWindow : Window
             if (!ApplyPreviewScene()) { await Refresh(startIfNeeded: true); _timer.Start(); }
             // A distinct circular compositor surface leaves the surrounding
             // transparent area and task card free of a rectangular blur halo.
-            if (OperatingSystem.IsWindows()) { _glassBackdrop = new OrbGlassBackdrop(this); SynchronizeGlass(); }
+            _glassBackdrop = DesktopPlatforms.Ui.CreateOverlayBackdrop(this);
+            if (_glassBackdrop is not null) SynchronizeGlass();
             if (session.Arguments.Contains("--smoke-ui") || AgentSession.ArgumentValue(session.Arguments, "--screenshot") is not null)
             {
                 double duration = 2;

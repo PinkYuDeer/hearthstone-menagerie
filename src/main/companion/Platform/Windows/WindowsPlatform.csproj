@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows 的平台实现：注册表、DPAPI、命名管道与内核对象权限、进程与更新文件替换。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Zoo.Platform.Windows</AssemblyName>
+    <RootNamespace>Zoo.Platform.Windows</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Ui/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 更新器与启动入口共用的文件替换代码；独立的更新器程序仍由 build-launcher.ps1 编译。 -->
+    <Compile Include="../../Update/UpdateCore.cs" Link="Update/UpdateCore.cs" />
+    <Compile Include="../../Update/UpdateStaging.cs" Link="Update/UpdateStaging.cs" />
+    <Compile Include="../../Update/UpdateTransport.cs" Link="Update/UpdateTransport.cs" />
+    <Compile Include="../../Update/RuntimePrerequisite.cs" Link="Update/RuntimePrerequisite.cs" />
+    <Compile Include="../../Update/RuntimeDeployment.cs" Link="Update/RuntimeDeployment.cs" />
+    <ProjectReference Include="../Platform.csproj" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" />
+  </ItemGroup>
+</Project>

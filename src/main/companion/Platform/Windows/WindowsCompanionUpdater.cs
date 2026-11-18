@@ -1,42 +1,27 @@
 using System.Diagnostics;
 using Zoo.Update;
 
-namespace Zoo.Desktop;
+namespace Zoo.Platform.Windows;
 
-public sealed class CompanionUpdateRelease
-{
-    internal VerifiedRelease Release { get; }
-    public string Version => Release.Manifest.Version;
-    public long Build => Release.Manifest.Build;
-    public string ReleaseId => Release.Manifest.ReleaseId;
-    public long DownloadBytes => Release.DownloadBytes;
-    public long ApplicationBytes => Release.Manifest.Files.Sum(file => file.Bytes);
-    internal CompanionUpdateRelease(VerifiedRelease release) => Release = release;
-}
-
-public sealed record CompanionUpdateProgress(long CompletedBytes, long TotalBytes, string FileName,
-    long PreparedBytes, long ApplicationBytes, long ReusedBytes, string Phase)
-{
-    public double DownloadPercent => Phase == "ready" || TotalBytes == 0 ? 100
-        : Math.Clamp(CompletedBytes * 100d / TotalBytes, 0, 100);
-    public double PreparationPercent => Phase == "ready" ? 100
-        : ApplicationBytes > 0 ? Math.Clamp(PreparedBytes * 100d / ApplicationBytes, 0, 100) : 0;
-    public string Description => $"已下载 {TaskPresentation.FormatBytes(CompletedBytes)} / {TaskPresentation.FormatBytes(TotalBytes)} · 本地复用 {TaskPresentation.FormatBytes(ReusedBytes)}" +
-        (Phase == "verifying" ? " · 正在校验" : Phase == "preparing" ? " · 正在整理文件" : Phase == "retrying" ? " · 连接中断，正在重试当前文件" : "");
-}
-
-public sealed class CompanionUpdateClient
+/// <summary>
+/// Windows 安装布局：顶层 Zoo.exe，app/ 下是各程序与签名清单。下载、校验由
+/// UpdateEngine 完成，替换文件交给独立的更新器 Zoo.Update.exe。
+/// </summary>
+public sealed class WindowsCompanionUpdater : ICompanionUpdater
 {
     private readonly UpdateEngine engine;
     private readonly Func<CancellationToken, Task<string>>? downloadAccess;
     private readonly string actualDataDirectory;
-    public string CurrentVersion { get; private set; } = typeof(CompanionUpdateClient).Assembly.GetName().Version?.ToString(3) ?? "0.1.3";
+    // Without an installed manifest the running program's own version applies.
+    public string CurrentVersion { get; private set; } =
+        (System.Reflection.Assembly.GetEntryAssembly() ?? typeof(WindowsCompanionUpdater).Assembly)
+            .GetName().Version?.ToString(3) ?? "0.1.3";
     public long CurrentBuild { get; private set; }
     public string? ReadyVersion { get; private set; }
     public bool IsAvailable { get; private set; }
     public string? AvailabilityError { get; private set; }
 
-    public CompanionUpdateClient(string applicationDirectory, string? dataDirectory = null,
+    public WindowsCompanionUpdater(string applicationDirectory, string? dataDirectory = null,
         Func<CancellationToken, Task<string>>? downloadAccess = null)
     {
         this.downloadAccess = downloadAccess;
@@ -92,8 +77,8 @@ public sealed class CompanionUpdateClient
                 // trusted payload. Invalid signatures, paths and hashes fail once.
                 var remaining = retryWindow - watch.Elapsed;
                 if (remaining <= TimeSpan.Zero) throw;
-                await Task.Delay(remaining < TimeSpan.FromMilliseconds(200) ? remaining : TimeSpan.FromMilliseconds(200),
-                    cancellationToken).ConfigureAwait(false);
+                var pause = remaining < TimeSpan.FromMilliseconds(200) ? remaining : TimeSpan.FromMilliseconds(200);
+                await Task.Delay(pause, cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -126,7 +111,7 @@ public sealed class CompanionUpdateClient
         }
     }
 
-    public async Task<CompanionUpdateRelease?> CheckAsync(CancellationToken cancellationToken = default)
+    public async Task<CompanionRelease?> CheckAsync(CancellationToken cancellationToken = default)
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
         if (downloadAccess is null) throw new InvalidOperationException("请先登录网站账户，再检查伴侣更新。");
@@ -141,14 +126,16 @@ public sealed class CompanionUpdateClient
             var prepared = engine.Prepared();
             if (prepared is null || prepared.Manifest.Build < release.Manifest.Build) ReadyVersion = null;
         }
-        return release is null ? null : new CompanionUpdateRelease(release);
+        return release is null ? null : new VerifiedCompanionRelease(release);
     }
 
-    public async Task<CompanionUpdateProgress> PrepareAsync(CompanionUpdateRelease release, IProgress<CompanionUpdateProgress>? progress,
+    public async Task<CompanionUpdateProgress> PrepareAsync(CompanionRelease release, IProgress<CompanionUpdateProgress>? progress,
         CancellationToken cancellationToken = default)
     {
         if (!IsAvailable) throw new InvalidOperationException(AvailabilityError);
         if (downloadAccess is null) throw new InvalidOperationException("请先登录网站账户，再下载伴侣更新。");
+        var verified = release as VerifiedCompanionRelease
+            ?? throw new ArgumentException("只能准备由本更新器检查得到的版本。", nameof(release));
         ReadyVersion = null;
         // Refresh for each missing file. A long download does not persist a
         // bearer or require sending the account session to the update worker.
@@ -156,7 +143,7 @@ public sealed class CompanionUpdateClient
         CompanionUpdateProgress? completed = null;
         try
         {
-            await Task.Run(() => engine.Prepare(release.Release,
+            await Task.Run(() => engine.Prepare(verified.Release,
                 update =>
                 {
                     completed = new CompanionUpdateProgress(update.CompletedBytes, update.TotalBytes, update.FileName,
@@ -199,9 +186,19 @@ public sealed class CompanionUpdateClient
         try
         {
             var result = engine.LastResult();
-            return result is null ? null : $"{result.Utc} · {result.Message}" +
-                (result.Stage is null ? "" : $"\n阶段：{result.Stage} · 错误代码：{result.ErrorCode} / Windows {result.NativeError}");
+            if (result is null) return null;
+            string stage = result.Stage is null ? ""
+                : $"\n阶段：{result.Stage} · 错误代码：{result.ErrorCode} / Windows {result.NativeError}";
+            return $"{result.Utc} · {result.Message}" + stage;
         }
         catch (Exception) { return "上次更新记录无法读取。"; }
+    }
+
+    private sealed class VerifiedCompanionRelease(VerifiedRelease release) : CompanionRelease(release.Manifest.Version,
+        release.Manifest.Build, release.Manifest.ReleaseId, release.Manifest.Files.Sum(file => file.Bytes))
+    {
+        public VerifiedRelease Release { get; } = release;
+
+        public override long DownloadBytes => Release.DownloadBytes;
     }
 }

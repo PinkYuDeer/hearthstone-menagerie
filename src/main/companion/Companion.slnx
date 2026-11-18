@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="../../../scripts/dev/log-feeder/identity-bridge/ReplayIdentityBridge.csproj" />
   <Project Path="../../../scripts/server/sakura-control/SakuraControl.csproj" />
+  <Project Path="../../test/companion/CompanionTests.csproj" />
   <Project Path="Agent/Contracts/Contracts.csproj" />
   <Project Path="Agent/Agent.csproj" />
   <Project Path="Collector/Core/Core.csproj" />
@@ -8,4 +9,8 @@
   <Project Path="Collector/Replay/Replay.csproj" />
   <Project Path="Collector/Windows/Windows.csproj" />
   <Project Path="Desktop/Desktop.csproj" />
+  <Project Path="Platform/Platform.csproj" />
+  <Project Path="Platform/Ui/PlatformUi.csproj" />
+  <Project Path="Platform/Windows/WindowsPlatform.csproj" />
+  <Project Path="Platform/Windows/Ui/WindowsUi.csproj" />
 </Solution>

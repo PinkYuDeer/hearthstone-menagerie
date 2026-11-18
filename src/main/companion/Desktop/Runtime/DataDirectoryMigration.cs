@@ -1,24 +1,21 @@
 using System.Diagnostics;
-using System.ComponentModel;
-using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Microsoft.Win32.SafeHandles;
 
 namespace Zoo.Desktop;
 
 /// <summary>A prepared move never changes files. Execute only after Agent has stopped.</summary>
 public sealed class DataDirectoryMigrationPlan
 {
-    internal DataDirectoryMigrationPlan(string root, string source, string target, byte[]? configuration)
+    internal DataDirectoryMigrationPlan(string root, string source, string target, byte[]? configuration,
+        ICompanionPrograms programs)
     {
         ApplicationRoot = root; SourceDirectory = source; TargetDirectory = target;
         OriginalConfiguration = configuration;
+        RestartExecutable = Path.Combine(root, programs.ExecutableName("Zoo"));
+        DesktopExecutable = Path.Combine(root, "app", programs.ExecutableName("Zoo.Desktop"));
     }
 
     public string ApplicationRoot { get; }
@@ -26,8 +23,8 @@ public sealed class DataDirectoryMigrationPlan
     public string TargetDirectory { get; }
     public string ConfigurationPath => Path.Combine(ApplicationRoot, "Zoo.config.json");
     public string RecoveryPath => Path.Combine(ApplicationRoot, "Zoo.data-directory-recovery.json");
-    public string RestartExecutable => Path.Combine(ApplicationRoot, "Zoo.exe");
-    public string DesktopExecutable => Path.Combine(ApplicationRoot, "app", "Zoo.Desktop.exe");
+    public string RestartExecutable { get; }
+    public string DesktopExecutable { get; }
     internal byte[]? OriginalConfiguration { get; }
 }
 
@@ -49,16 +46,19 @@ public static class DataDirectoryMigration
     private sealed record CopiedFile(string RelativePath, long Length, string Hash);
     private sealed record Inventory(string[] Directories, string[] Files);
 
-    public static DataDirectoryMigrationPlan Prepare(string applicationDirectory, string sourceDirectory, string targetDirectory)
+    public static DataDirectoryMigrationPlan Prepare(string applicationDirectory, string sourceDirectory, string targetDirectory,
+        ICompanionPrograms programs)
     {
         var app = CanonicalDirectory(applicationDirectory);
         var root = Directory.GetParent(app)?.FullName ?? throw new InvalidOperationException("无法确认应用主目录。");
         if (!Paths.Equals(Path.GetFileName(app), "app") || !File.Exists(Path.Combine(app, "deployment.json")) ||
-            !File.Exists(Path.Combine(app, "Zoo.Desktop.exe")) || !File.Exists(Path.Combine(root, "Zoo.exe")))
+            !File.Exists(Path.Combine(app, programs.ExecutableName("Zoo.Desktop"))) ||
+            !File.Exists(Path.Combine(root, programs.ExecutableName("Zoo"))))
             throw new InvalidOperationException("请从完整应用主目录的 Zoo.exe 打开伴侣后更改数据目录。");
         var source = CanonicalDirectory(sourceDirectory);
         var target = CanonicalDirectory(targetDirectory);
-        var plan = new DataDirectoryMigrationPlan(root, source, target, ReadConfiguration(Path.Combine(root, "Zoo.config.json")));
+        var configuration = ReadConfiguration(Path.Combine(root, "Zoo.config.json"));
+        var plan = new DataDirectoryMigrationPlan(root, source, target, configuration, programs);
         ValidateLocations(plan);
         ThrowIfRetired(source);
         var configured = ConfiguredDirectory(root, plan.OriginalConfiguration);
@@ -79,82 +79,30 @@ public static class DataDirectoryMigration
         if (!Guid.TryParseExact(token, "N", out _)) throw new InvalidOperationException("数据目录重启校验参数无效。");
         var target = CanonicalDirectory(targetDirectory);
         if (OperatingSystem.IsWindows()) target = target.ToUpperInvariant();
-        return "Local\\Zoo.DataDirectoryRestart." + token + "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(target)));
+        return "Zoo.DataDirectoryRestart." + token + "." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(target)));
     }
 
-    [SupportedOSPlatform("windows")]
-    public static EventWaitHandle CreateRestartReadyEvent(string token, string targetDirectory)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User ?? throw new UnauthorizedAccessException("无法确认当前 Windows 账户。");
-        // An elevated token's default owner can be the administrators group.
-        // Bind the handshake to the account SID, as we do for Agent IPC.
-        var security = new EventWaitHandleSecurity();
-        security.SetOwner(user);
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new EventWaitHandleAccessRule(user, EventWaitHandleRights.FullControl, AccessControlType.Allow));
-        var ready = EventWaitHandleAcl.Create(false, EventResetMode.ManualReset,
-            RestartEventName(token, targetDirectory), out var created, security);
-        try
-        {
-            if (!created) throw new InvalidOperationException("重启确认信号已存在，请重新尝试更改数据目录。");
-            // Workspace executables can inherit a low integrity label. Permit
-            // that same account's replacement to acknowledge an elevated UI;
-            // the protected SID-only DACL still excludes all other accounts.
-            // EventWaitHandleSecurity drops mandatory-label ACEs, so apply only
-            // this object's label through the native security API.
-            var label = new RawSecurityDescriptor("S:(ML;;NW;;;LW)").SystemAcl!;
-            var bytes = new byte[label.BinaryLength];
-            label.GetBinaryForm(bytes, 0);
-            var pinned = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-            try
-            {
-                var error = SetSecurityInfo(ready.SafeWaitHandle, 6 /* SE_KERNEL_OBJECT */, 0x10 /* LABEL_SECURITY_INFORMATION */,
-                    IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, pinned.AddrOfPinnedObject());
-                if (error != 0) throw new Win32Exception((int)error, "无法设置重启确认信号的完整性权限。");
-            }
-            finally { pinned.Free(); }
-            return ready;
-        }
-        catch { ready.Dispose(); throw; }
-    }
+    /// <summary>Created by the old window before it starts the replacement.</summary>
+    public static IReadySignal CreateRestartReadyEvent(IAppActivation activation, string token, string targetDirectory) =>
+        activation.CreateReadySignal(RestartEventName(token, targetDirectory));
 
-    [DllImport("advapi32.dll", ExactSpelling = true)]
-    private static extern uint SetSecurityInfo(SafeWaitHandle handle, uint objectType, uint securityInformation,
-        IntPtr owner, IntPtr group, IntPtr dacl, IntPtr sacl);
-
-    [SupportedOSPlatform("windows")]
-    private static EventWaitHandle OpenRestartReadyEvent(string token, string targetDirectory, EventWaitHandleRights rights)
+    public static bool IsRestartReady(IAppActivation activation, string token, string targetDirectory)
     {
-        var ready = EventWaitHandleAcl.OpenExisting(RestartEventName(token, targetDirectory), rights | EventWaitHandleRights.ReadPermissions);
-        try
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            if (identity.User is null || !identity.User.Equals(ready.GetAccessControl().GetOwner(typeof(SecurityIdentifier))))
-                throw new UnauthorizedAccessException("重启确认信号不属于当前 Windows 账户。");
-            return ready;
-        }
-        catch { ready.Dispose(); throw; }
-    }
-
-    [SupportedOSPlatform("windows")]
-    public static bool IsRestartReady(string token, string targetDirectory)
-    {
-        using var ready = OpenRestartReadyEvent(token, targetDirectory, EventWaitHandleRights.Synchronize);
-        return ready.WaitOne(0);
+        using var ready = activation.OpenReadySignal(RestartEventName(token, targetDirectory));
+        return ready.Wait(TimeSpan.Zero);
     }
 
     /// <summary>Called when the replacement main window has actually opened.</summary>
-    public static void SignalRestartReady(string[] arguments, string actualDataDirectory, Action<Exception>? reportFailure = null)
+    public static void SignalRestartReady(IAppActivation activation, string[] arguments, string actualDataDirectory,
+        Action<Exception>? reportFailure = null)
     {
-        if (!OperatingSystem.IsWindows()) return;
         var token = AgentSession.ArgumentValue(arguments, RestartTokenArgument);
         var target = AgentSession.ArgumentValue(arguments, RestartTargetArgument);
         if (token is null || target is null || !Guid.TryParseExact(token, "N", out _)) return;
         try
         {
             if (!Paths.Equals(CanonicalDirectory(target), CanonicalDirectory(actualDataDirectory))) return;
-            using var ready = OpenRestartReadyEvent(token, target, EventWaitHandleRights.Modify);
+            using var ready = activation.OpenReadySignal(RestartEventName(token, target));
             ready.Set();
         }
         catch (WaitHandleCannotBeOpenedException error) { reportFailure?.Invoke(error); }

@@ -1,10 +1,8 @@
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Win32.SafeHandles;
 using Zoo.Collector.Core;
 
 namespace Zoo.Agent;
@@ -23,8 +21,11 @@ public sealed class CardDataClient : ICardDataClient
     private readonly string applicationDirectory, cacheDirectory;
     private readonly HttpClient http;
     private readonly Dictionary<string, (int Revision, string Hash)> highest = new(StringComparer.Ordinal);
-    public CardDataClient(string? applicationDirectory = null, string? cacheDirectory = null, HttpMessageHandler? handler = null)
+    private readonly IFileIdentity files;
+    public CardDataClient(IFileIdentity files, string? applicationDirectory = null, string? cacheDirectory = null,
+        HttpMessageHandler? handler = null)
     {
+        this.files = files;
         this.applicationDirectory = Path.GetFullPath(applicationDirectory ?? AppContext.BaseDirectory);
         this.cacheDirectory = Path.GetFullPath(cacheDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "card-data"));
         http = handler is null ? new(new HttpClientHandler { AllowAutoRedirect = false }) : new(handler, false);
@@ -142,22 +143,18 @@ public sealed class CardDataClient : ICardDataClient
     }
     private static bool InvalidPackage(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or CryptographicException
         or FormatException or ArgumentException or InvalidOperationException or KeyNotFoundException or Win32Exception or OverflowException;
-    private static byte[] ReadBounded(string path, int maximum)
+    private byte[] ReadBounded(string path, int maximum)
     {
         using var input = OpenRegular(path);
         if (input.Length is < 1 || input.Length > maximum) throw new InvalidDataException("Card-data file size is invalid.");
         byte[] bytes = new byte[(int)input.Length]; input.ReadExactly(bytes); return bytes;
     }
-    private static FileStream OpenRegular(string path)
+    private FileStream OpenRegular(string path)
     {
         NoLinks(path); var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                if (!GetFileInformationByHandle(stream.SafeFileHandle, out var info)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                if (info.NumberOfLinks != 1) throw new InvalidDataException("Card-data file is hard-linked.");
-            }
+            if (files.LinkCount(stream) is int links && links != 1) throw new InvalidDataException("Card-data file is hard-linked.");
             return stream;
         }
         catch { stream.Dispose(); throw; }
@@ -170,9 +167,5 @@ public sealed class CardDataClient : ICardDataClient
             catch (FileNotFoundException) { } catch (DirectoryNotFoundException) { }
         }
     }
-    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInformation info);
-    [StructLayout(LayoutKind.Sequential)] private struct FileInformation
-    { public uint Attributes; public System.Runtime.InteropServices.ComTypes.FILETIME Creation, Access, Write; public uint Volume, SizeHigh, SizeLow, NumberOfLinks, IndexHigh, IndexLow; }
     public void Dispose() => http.Dispose();
 }

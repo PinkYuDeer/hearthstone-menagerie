@@ -2,7 +2,7 @@
 
 - 根目录跟踪 `README.md`、`LICENSE`、`AGENTS.md`、`package.json`、`package-lock.json`、`.gitignore`、`.gitattributes`、`.github/`、`.claude/`、`.cursor/` 及目录白名单；白名单接入 `check:source`，越界即失败。
 - `src/main/` 只含 `server/`、`companion/`、`web/`；规则引擎、采集服务和协议属于 server，采集器属于 companion。
-- 伴侣源码目录用 `Agent/Contracts/`、`Collector/`、`Desktop/`、`Launcher/`、`Update/`、`Shared/` 等短名，解决方案为 `Companion.slnx`。
+- 伴侣源码目录用 `Agent/Contracts/`、`Collector/`、`Desktop/`、`Launcher/`、`Update/`、`Shared/`、`Platform/` 等短名，解决方案为 `Companion.slnx`；C# 测试在 `src/test/companion/`。
 - `Desktop/` 按功能分类，XAML 与代码相邻；`Collector/Core/` 按职责分类；项目文件留组件根，资产与数据放 `Assets/`、`Data/`。
 - `scripts/` 只含 `server/`、`release/`、`maintenance/`、`checks/`、`companion/`、`dev/`；运维与开发脚本不得散放根目录。
 - `docs/<主题>/` 写已确认事实和约定；`docs/records/<类别>/` 写计划、调查、变更和验收；产品发布资产留 `src/main/web/`。

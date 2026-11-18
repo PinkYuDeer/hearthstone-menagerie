@@ -4,4 +4,7 @@
     <AssemblyName>Zoo.Agent.Contracts</AssemblyName>
     <RootNamespace>Zoo.Agent.Contracts</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Platform/Platform.csproj" />
+  </ItemGroup>
 </Project>

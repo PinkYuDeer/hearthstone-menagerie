@@ -1,27 +1,10 @@
-using Microsoft.Win32;
-using Microsoft.Win32.SafeHandles;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 
 namespace Zoo.Agent;
 
-public static class WindowsLogLocator
+/// <summary>Finds the current game session inside a selected log directory.</summary>
+public static class GameLogSessions
 {
-    public static string? Locate()
-    {
-        var roots = new List<string>
-        {
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Hearthstone", "Logs"),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Hearthstone", "Logs")
-        };
-        if (OperatingSystem.IsWindows())
-        {
-            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Hearthstone");
-            if (key?.GetValue("InstallLocation") is string install) roots.Insert(0, Path.Combine(install, "Logs"));
-        }
-        return roots.FirstOrDefault(Directory.Exists);
-    }
-
     // Only immediate session names are inspected; historical trees are never traversed.
     public static string? CurrentSession(string selectedDirectory)
     {
@@ -32,14 +15,9 @@ public static class WindowsLogLocator
     }
 }
 
-public static class WindowsFileIdentity
+/// <summary>Content fingerprints that detect truncated or rewritten log files.</summary>
+public static class LogFileFingerprint
 {
-    public static string Read(FileStream stream)
-    {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Stable production file identity is implemented for Windows only.");
-        if (!GetFileInformationByHandle(stream.SafeFileHandle, out var info)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        return $"win:{info.VolumeSerialNumber:x8}:{info.FileIndexHigh:x8}{info.FileIndexLow:x8}";
-    }
     public static string Fingerprint(FileStream stream, int? count = null)
     {
         long position = stream.Position;
@@ -69,14 +47,6 @@ public static class WindowsFileIdentity
         }
         finally { stream.Position = position; }
     }
-    [DllImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle hFile, out ByHandleFileInformation info);
-    [StructLayout(LayoutKind.Sequential)] private struct ByHandleFileInformation
-    {
-        public uint FileAttributes; public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
-        public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime; public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
-        public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
-    }
 }
 
 public sealed class SourceCollector : ILocalCollector
@@ -95,9 +65,9 @@ public sealed class SourceCollector : ILocalCollector
     private bool firstTick = true;
     private string? lastCaptureId;
     private readonly bool fromNow;
-    public SourceCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? identity = null)
+    public SourceCollector(SpoolStore store, AgentOptions options, Func<FileStream, string> identity)
     {
-        this.store = store; this.options = options; this.identity = identity ?? WindowsFileIdentity.Read; buffer = new byte[options.FrameBytes];
+        this.store = store; this.options = options; this.identity = identity; buffer = new byte[options.FrameBytes];
         fromNow = options.StartFromEnd || store.GetSetting("startFromEnd") == "true";
         if (options.StartFromEnd) store.SetSetting("startFromEnd", "true");
     }
@@ -109,7 +79,8 @@ public sealed class SourceCollector : ILocalCollector
         bool tailExisting = fromNow && (firstTick || captureChanged);
         lastCaptureId = store.CaptureId;
         firstTick = false;
-        string? session = options.FixtureInput is null && selectedDirectory is not null ? WindowsLogLocator.CurrentSession(selectedDirectory) : null;
+        string? session = options.FixtureInput is null && selectedDirectory is not null
+            ? GameLogSessions.CurrentSession(selectedDirectory) : null;
         var desired = options.FixtureInput is string fixture
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Path.GetFullPath(fixture)] = "power-log" }
             : session is null ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -119,7 +90,9 @@ public sealed class SourceCollector : ILocalCollector
         foreach (var pair in active.ToArray())
         {
             var item = pair.Value;
-            if (item.Stream.Length < item.State.SpooledOffset || !WindowsFileIdentity.MatchesFingerprint(item.Stream, item.State.Fingerprint) || !WindowsFileIdentity.MatchesCursor(item.Stream, item.State))
+            if (item.Stream.Length < item.State.SpooledOffset
+                || !LogFileFingerprint.MatchesFingerprint(item.Stream, item.State.Fingerprint)
+                || !LogFileFingerprint.MatchesCursor(item.Stream, item.State))
             { Close(pair.Key, "source_truncated_or_rewritten", true); continue; }
             string? currentIdentity = null;
             if (File.Exists(pair.Key)) { using var current = Open(pair.Key); currentIdentity = identity(current); }
@@ -136,7 +109,8 @@ public sealed class SourceCollector : ILocalCollector
                 string id = identity(stream);
                 var old = store.GetSources().LastOrDefault(s => s.Path.Equals(pair.Key, StringComparison.OrdinalIgnoreCase));
                 SourceState state;
-                bool sameFile = old is not null && old.FileIdentity == id && stream.Length >= old.SpooledOffset && WindowsFileIdentity.MatchesFingerprint(stream, old.Fingerprint) && WindowsFileIdentity.MatchesCursor(stream, old);
+                bool sameFile = old is not null && old.FileIdentity == id && stream.Length >= old.SpooledOffset
+                    && LogFileFingerprint.MatchesFingerprint(stream, old.Fingerprint) && LogFileFingerprint.MatchesCursor(stream, old);
                 if (sameFile && old!.Status == "open") state = old;
                 else
                 {
@@ -144,7 +118,9 @@ public sealed class SourceCollector : ILocalCollector
                     // A new capture starts at a known previous boundary, avoiding duplicate historical input.
                     long initial = tailExisting ? TailBoundary(stream)
                         : sameFile && old!.Status == "archived" ? old.SpooledOffset : Math.Max(0, stream.Length - options.CandidatePrefixBytes);
-                    state = store.OpenSource(pair.Key, pair.Value, id, WindowsFileIdentity.Fingerprint(stream), initial, initial == 0 ? "from_start" : "partial", old?.SourceEpoch);
+                    string coverage = initial == 0 ? "from_start" : "partial";
+                    string fingerprint = LogFileFingerprint.Fingerprint(stream);
+                    state = store.OpenSource(pair.Key, pair.Value, id, fingerprint, initial, coverage, old?.SourceEpoch);
                 }
                 var source = new ActiveSource(stream, state); active.Add(pair.Key, source); ReadOne(source);
             }

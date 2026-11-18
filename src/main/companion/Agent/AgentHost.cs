@@ -50,19 +50,28 @@ public sealed partial class AgentHost : IAsyncDisposable
     private CancellationTokenSource captureReads = new();
     public CancellationTokenSource Shutdown { get; } = new();
 
-    public AgentHost(AgentOptions options, ICredentialStore? credentialStore = null, HttpMessageHandler? handler = null, Func<FileStream, string>? fileIdentity = null, IAccountSessionStore? accountSessionStore = null, Func<string?>? logLocator = null,
+    private readonly ICompanionPlatform platform;
+    private readonly IdentityBridgeClient? identityReader;
+
+    public AgentHost(AgentOptions options, ICompanionPlatform platform, ICredentialStore? credentialStore = null,
+        HttpMessageHandler? handler = null, Func<FileStream, string>? fileIdentity = null,
+        IAccountSessionStore? accountSessionStore = null, Func<string?>? logLocator = null,
         Func<DateTimeOffset>? nativeSessionClock = null, ICardDataClient? cardDataClient = null)
     {
         this.options = options;
+        this.platform = platform;
+        fileIdentity ??= platform.Files.Read;
         this.httpHandler = handler;
         this.nativeSessionClock = nativeSessionClock ?? (() => DateTimeOffset.UtcNow);
-        this.cardDataClient = cardDataClient ?? new CardDataClient(handler: handler);
+        this.cardDataClient = cardDataClient ?? new CardDataClient(platform.Files, handler: handler);
         if (options.IdentityBridgePath is not null && options.IdentityLibraryDirectory is not null)
         {
-            partyRoster = PartyRosterMonitor.ForBridge(options.IdentityBridgePath, options.IdentityLibraryDirectory);
+            var memory = platform.CreateMemoryReader(options.IdentityBridgePath, options.IdentityLibraryDirectory);
+            identityReader = new IdentityBridgeClient(memory);
+            partyRoster = PartyRosterMonitor.ForBridge(identityReader, platform.Game);
             partyRoster.Changed += WakeLoop;
         }
-        locateLogDirectory = logLocator ?? WindowsLogLocator.Locate;
+        locateLogDirectory = logLocator ?? platform.Game.LocateLogDirectory;
         Directory.CreateDirectory(options.DataDirectory);
         // FileShare.None is an OS-held lock and is released even after a hard process kill.
         try { instanceLock = new FileStream(Path.Combine(options.DataDirectory, "agent.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
@@ -79,12 +88,13 @@ public sealed partial class AgentHost : IAsyncDisposable
             selectionStatus.Changed += WakeLoop;
             matchmakingStatus = new(() => captureEnabled && collector is LocalSemanticCollector semantic ? semantic.Matchmaking : null);
             matchmakingStatus.Changed += WakeLoop;
-            this.credentialStore = credentialStore ?? new DpapiCredentialStore(options.DataDirectory);
+            this.credentialStore = credentialStore ?? new ProtectedCredentialStore(options.DataDirectory, platform.Credentials);
             string? savedServer = store.GetSetting("serverUrl");
             serverUrl = CollectorApi.NormalizeServerUrl(options.FixedServerUrl ?? savedServer ?? options.ServerUrl);
             if (options.FixedServerUrl is not null && savedServer is not null && CollectorApi.NormalizeServerUrl(savedServer) != serverUrl)
                 throw new StartupFailureException("SERVER_SCOPE_MISMATCH", "已保存的服务器与此伴侣的固定网站地址不同；已停止启动，旧凭据和待同步事件保持原服务器归属。请使用原版本完成同步，或为此网站使用新的数据目录。");
-            var sessions = accountSessionStore ?? (credentialStore is null ? new DpapiAccountSessionStore(options.DataDirectory) : new MemoryAccountSessionStore());
+            IAccountSessionStore sessions = accountSessionStore ?? (credentialStore is null
+                ? new ProtectedAccountSessionStore(options.DataDirectory, platform.Credentials) : new MemoryAccountSessionStore());
             var savedSession = ReadStartupCredential(sessions.Load);
             if (options.FixedServerUrl is not null && savedSession is not null && CollectorApi.NormalizeServerUrl(savedSession.ServerUrl) != serverUrl)
                 throw new StartupFailureException("SERVER_SCOPE_MISMATCH", "已保存的账号凭据属于另一网站；已停止启动，旧凭据和待同步事件未改绑。请使用原网站伴侣完成同步。");
@@ -125,7 +135,7 @@ public sealed partial class AgentHost : IAsyncDisposable
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Shutdown.Token);
         var ct = linked.Token;
-        var ipc = new AgentIpcServer(options.DataDirectory, ExecuteAsync).RunAsync(ct);
+        var ipc = new AgentIpcServer(options.DataDirectory, platform.Channels, ExecuteAsync).RunAsync(ct);
         try
         {
             while (!ct.IsCancellationRequested)
@@ -239,7 +249,7 @@ public sealed partial class AgentHost : IAsyncDisposable
             using var identityCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, identityToken);
             try
             {
-                var observation = await new IdentityBridgeClient().ReadAsync(options.IdentityBridgePath!, options.IdentityLibraryDirectory!, identityCancellation.Token);
+                var observation = await identityReader!.ReadAsync(identityCancellation.Token);
                 await gate.WaitAsync(ct);
                 try { if (captureEnabled && !identityToken.IsCancellationRequested && ReferenceEquals(collector, identityCollector) && identityCollector is not null) identityCollector.ObserveFreshIdentity(observation); }
                 finally { gate.Release(); }
@@ -330,11 +340,11 @@ public sealed partial class AgentHost : IAsyncDisposable
             switch (operation)
             {
                 case "getStatus": return AgentJson.Element(Status());
-                case "checkLogs": return AgentJson.Element(LogConfiguration.Check());
+                case "checkLogs": return AgentJson.Element(LogConfiguration.Check(platform.Game.LogConfigurationPath));
                 case "enableLogs":
                     if (!args.TryGetProperty("authorized", out var logAuth) || logAuth.ValueKind != JsonValueKind.True) throw new InvalidOperationException("启用日志需要用户明确授权修改炉石 log.config。");
                     if (captureEnabled) throw new InvalidOperationException("请先停止采集再修改日志配置。");
-                    return AgentJson.Element(LogConfiguration.Enable());
+                    return AgentJson.Element(LogConfiguration.Enable(platform.Game.LogConfigurationPath));
                 case "configure":
                     if (captureEnabled && options.FixedServerUrl is not null && options.FixtureInput is null && !RefreshLogDirectory())
                     {
@@ -579,16 +589,18 @@ public sealed partial class AgentHost : IAsyncDisposable
         store.SetSetting("logDirectory", logDirectory);
         return true;
     }
-    private static string ValidateLogDirectory(string? path)
+    private string ValidateLogDirectory(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Directory.Exists(path)) throw new ArgumentException("请选择存在的炉石日志目录，或包含 Logs 的炉石安装目录。");
         string full = NormalizeSessionDirectory(path);
         try
         {
             string nested = Path.Combine(full, "Logs");
-            if (Directory.Exists(nested) && (WindowsLogLocator.CurrentSession(nested) is not null || IsGameInstallation(full))) return nested;
-            if (WindowsLogLocator.CurrentSession(full) is not null || Path.GetFileName(Path.TrimEndingDirectorySeparator(full)).Equals("Logs", StringComparison.OrdinalIgnoreCase)
-                && Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(full)) is string parent && IsGameInstallation(parent)) return full;
+            if (Directory.Exists(nested) && (GameLogSessions.CurrentSession(nested) is not null || IsGameInstallation(full))) return nested;
+            string trimmed = Path.TrimEndingDirectorySeparator(full);
+            bool logsFolder = Path.GetFileName(trimmed).Equals("Logs", StringComparison.OrdinalIgnoreCase);
+            if (GameLogSessions.CurrentSession(full) is not null
+                || logsFolder && Path.GetDirectoryName(trimmed) is string parent && IsGameInstallation(parent)) return full;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ArgumentException("无法读取所选炉石日志目录，请检查路径和访问权限。", ex); }
         throw new ArgumentException("所选目录未找到炉石日志结构。请选择含 Power.log、Bob.log、Zone.log 或 Hearthstone_* 会话的目录，或炉石安装目录中的 Logs。");
@@ -600,8 +612,7 @@ public sealed partial class AgentHost : IAsyncDisposable
         return Path.GetFileName(full).StartsWith("Hearthstone_", StringComparison.OrdinalIgnoreCase) && parent is not null
             && Path.GetFileName(parent).Equals("Logs", StringComparison.OrdinalIgnoreCase) && Directory.Exists(parent) ? parent : full;
     }
-    private static bool IsGameInstallation(string directory) => File.Exists(Path.Combine(directory, "Hearthstone.exe"))
-        || Path.GetFileName(Path.TrimEndingDirectorySeparator(directory)).Equals("Hearthstone", StringComparison.OrdinalIgnoreCase);
+    private bool IsGameInstallation(string directory) => platform.Game.IsGameInstallation(directory);
     private async Task<PairingView> PairAsync(JsonElement args, CancellationToken ct)
     {
         if (credential is not null && (captureEnabled || !DeliveryDrained)) throw new InvalidOperationException("请先停止采集并完成旧会话全部同步，再重新配对。");

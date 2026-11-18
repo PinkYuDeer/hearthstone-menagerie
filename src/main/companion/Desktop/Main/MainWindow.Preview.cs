@@ -30,7 +30,7 @@ public sealed partial class MainWindow
             ExitForUpdateAsync is null)
             throw new InvalidOperationException("更新交接验收必须使用无账号的独立安装和数据目录。");
         File.WriteAllText(report, JsonSerializer.Serialize(new { phase = "handoff-requested", version = _updates.CurrentVersion,
-            nextVersion = _updates.ReadyVersion, source = "production DesktopTray -> AgentExit -> CompanionUpdateClient -> signed worker" }));
+            nextVersion = _updates.ReadyVersion, source = "production DesktopTray -> AgentExit -> ICompanionUpdater -> signed worker" }));
         await ExitForUpdateAsync(_updates.StartInstaller);
         return true;
     }
@@ -97,8 +97,7 @@ public sealed partial class MainWindow
             ApplyStatus(JsonSerializer.SerializeToElement(new { connectionState = "login_required", privacyAccepted = false, gameActive = false }));
             _startupUpdateOffered = true;
             _startupVersionCheckFailed = scene == "startup-failed";
-            if (scene == "startup-update") _updateRelease = new CompanionUpdateRelease(new Zoo.Update.VerifiedRelease(
-                new Zoo.Update.UpdateManifest { Version = "0.1.3", Build = 100, ReleaseId = "preview-only" }, []));
+            if (scene == "startup-update") _updateRelease = PreviewRelease;
             C<TextBlock>("UpdateStatusText").Text = "发现更新 0.1.3。";
             if (scene == "startup-failed") C<TextBlock>("UpdateStatusText").Text = "检查更新失败，请重试";
             C<TextBlock>("UpdateDetailText").Text = "仅在你点击重启后安装，登录偏好与配置会保留。";
@@ -185,8 +184,7 @@ public sealed partial class MainWindow
             "retry" => new(0, 6 * mb, "cached.dll", 16 * mb, 64 * mb, 16 * mb, "preparing"),
             _ => throw new InvalidOperationException("未知更新进度预览阶段。")
         };
-        _updateRelease = new CompanionUpdateRelease(new Zoo.Update.VerifiedRelease(
-            new Zoo.Update.UpdateManifest { Version = "0.1.3", Build = 100, ReleaseId = "preview-only" }, []));
+        _updateRelease = PreviewRelease;
         _updateDownloading = phase is not ("cancelled" or "failed");
         _startupUpdateOffered = scene.StartsWith("startup-", StringComparison.Ordinal);
         C<TextBlock>("UpdateVersionText").Text = "v0.1.2";
@@ -197,7 +195,7 @@ public sealed partial class MainWindow
             _ => "正在准备更新 0.1.3…"
         };
         C<TextBlock>("UpdateDetailText").Text = _updateDownloading
-            ? UpdatePresentation.ProgressDescription(_updateProgress) : _updateProgress.Description;
+            ? UpdatePresentation.ProgressDescription(_updateProgress) : UpdatePresentation.Summary(_updateProgress);
         UpdatePageVisibility();
         UpdateControls();
         if (!_startupUpdateOffered)
@@ -224,8 +222,8 @@ public sealed partial class MainWindow
                 if (_dataDirectoryRestartError is { } restartError) checks["restart-signal:" + restartError] = false;
                 try
                 {
-                    checks["restart-event-signalled-by-window-open"] = OperatingSystem.IsWindows() &&
-                        DataDirectoryMigration.IsRestartReady(token, _session.DataDirectory);
+                    checks["restart-event-signalled-by-window-open"] =
+                        DataDirectoryMigration.IsRestartReady(_session.Platform.Activation, token, _session.DataDirectory);
                 }
                 catch (Exception error) { checks["restart-event:" + error.GetType().Name + ":" + error.Message] = false; }
             }
@@ -328,8 +326,7 @@ public sealed partial class MainWindow
                 {
                     // A known, previously downloaded candidate cannot bypass
                     // this launch's failed version check either.
-                    _updateRelease = new CompanionUpdateRelease(new Zoo.Update.VerifiedRelease(
-                        new Zoo.Update.UpdateManifest { Version = "0.1.3", Build = 100, ReleaseId = "preview-only" }, []));
+                    _updateRelease = PreviewRelease;
                     UpdateControls();
                     checks["cached-update-cannot-bypass-failed-version-check"] = !C<Button>("StartupUpdateButton").IsVisible && !C<Button>("StartupUpdateButton").IsEnabled;
                 }
@@ -494,4 +491,6 @@ public sealed partial class MainWindow
         File.WriteAllText(path, JsonSerializer.Serialize(new { passed = checks.Values.All(value => value), expected,
             version = _updates?.CurrentVersion, availableVersion = _updateRelease?.Version, initializationFrameVisible = _initializationFrameVisible, checks }, new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    private static readonly CompanionRelease PreviewRelease = new("0.1.3", 100, "preview-only", 0);
 }

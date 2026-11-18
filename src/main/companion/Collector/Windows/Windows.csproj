@@ -12,7 +12,10 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj" />
+    <ProjectReference Include="../../Platform/Windows/WindowsPlatform.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="$(ZooRepositoryRoot)build/identity-payload/*" LogicalName="IdentityPayload/%(Filename)%(Extension)" />
   </ItemGroup>

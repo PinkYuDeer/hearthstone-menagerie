@@ -20,25 +20,24 @@ public sealed class MemoryAccountSessionStore : IAccountSessionStore
     public void Clear() => value = null;
 }
 
-public sealed class DpapiAccountSessionStore(string directory) : IAccountSessionStore
+/// <summary>The account session, encrypted for the current system account by the platform.</summary>
+public sealed class ProtectedAccountSessionStore(string directory, ICredentialProtector protector) : IAccountSessionStore
 {
     private readonly string path = Path.Combine(directory, "account.dpapi");
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Zoo.Account.Session.v1");
     public AccountSessionCredential? Load()
     {
         if (!File.Exists(path)) return null;
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("登录凭据需要 Windows 当前用户加密。");
-        byte[] plain = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
+        byte[] plain = protector.Unprotect(File.ReadAllBytes(path), Entropy);
         try { return JsonSerializer.Deserialize<AccountSessionCredential>(plain, AgentJson.Options) ?? throw new InvalidDataException("登录凭据损坏，请重新登录。"); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
     public void Save(AccountSessionCredential session)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("登录凭据需要 Windows 当前用户加密。");
         byte[] plain = JsonSerializer.SerializeToUtf8Bytes(session, AgentJson.Options);
         try
         {
-            byte[] encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser);
+            byte[] encrypted = protector.Protect(plain, Entropy);
             string temporary = path + ".tmp";
             using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { file.Write(encrypted); file.Flush(true); }
             File.Move(temporary, path, true);

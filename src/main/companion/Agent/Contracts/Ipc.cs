@@ -1,36 +1,27 @@
 using System.IO.Pipes;
-using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using Zoo.Platform;
 
 namespace Zoo.Agent;
 
-public sealed class AgentIpcClient(string dataDirectory, string? expectedServerUrl = null)
+public sealed class AgentIpcClient(string dataDirectory, ILocalChannels channels, string? expectedServerUrl = null)
 {
-    private readonly string pipeName = GetPipeName(dataDirectory);
-    public static string GetPipeName(string dataDirectory)
+    private readonly string pipeName = GetPipeName(dataDirectory, channels.CurrentUserKey);
+    public static string GetPipeName(string dataDirectory, string userKey)
     {
-        string user = Environment.UserName;
-        if (OperatingSystem.IsWindows())
-        {
-            using var identity = WindowsIdentity.GetCurrent();
-            user = identity.User?.Value ?? user;
-        }
         static string Hash(string value, int count) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..count];
-        return "Zoo.Agent." + Hash(user, 16) + "." + Hash(Path.GetFullPath(dataDirectory).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant(), 12);
+        string directory = Path.GetFullPath(dataDirectory).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant();
+        return "Zoo.Agent." + Hash(userKey, 16) + "." + Hash(directory, 12);
     }
     public async Task<JsonElement> SendAsync(string operation, object? args = null, CancellationToken ct = default)
     {
-        // On Windows CurrentUserOnly compares token.Owner, which can be an
-        // administrators group rather than the account SID used in our name.
-        // Authenticate the connected handle against the account SID instead.
-        var options = PipeOptions.Asynchronous | (OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly);
-        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, options);
+        using var pipe = channels.CreateClient(pipeName);
         await pipe.ConnectAsync(1500, ct);
-        if (OperatingSystem.IsWindows()) AgentPipeAccess.ValidateServer(pipe);
+        // No request, account data or command is sent before this check passes.
+        if (!channels.IsOwnedByCurrentUser(pipe))
+            throw new UnauthorizedAccessException("采集后台的管道不属于当前 Windows 账户。请退出旧伴侣，再从当前账户重新打开应用。");
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, true);
         if (expectedServerUrl is not null)
@@ -57,39 +48,6 @@ public sealed class AgentIpcClient(string dataDirectory, string? expectedServerU
     }
 }
 
-internal static class AgentPipeAccess
-{
-    public static NamedPipeServerStream CreateServer(string name)
-    {
-        if (!OperatingSystem.IsWindows())
-            return new NamedPipeServerStream(name, PipeDirection.InOut, 8, PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096);
-        return CreateWindowsServer(name);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static NamedPipeServerStream CreateWindowsServer(string name)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User ?? throw new UnauthorizedAccessException("无法确认当前 Windows 账户。");
-        var security = new PipeSecurity();
-        security.SetOwner(user);
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
-        return NamedPipeServerStreamAcl.Create(name, PipeDirection.InOut, 8, PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous, 4096, 4096, security);
-    }
-
-    [SupportedOSPlatform("windows")]
-    public static void ValidateServer(PipeStream pipe)
-    {
-        using var identity = WindowsIdentity.GetCurrent();
-        // No request, account data or command is sent before this check passes.
-        if (identity.User is null || !identity.User.Equals(pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier))))
-            throw new UnauthorizedAccessException("采集后台的管道不属于当前 Windows 账户。请退出旧伴侣，再从当前账户重新打开应用。");
-    }
-}
-
 internal static class IpcLines
 {
     public static async Task<string> ReadAsync(StreamReader reader, int limit, CancellationToken ct)
@@ -106,9 +64,10 @@ internal static class IpcLines
     }
 }
 
-public sealed class AgentIpcServer(string dataDirectory, Func<string, JsonElement, CancellationToken, Task<JsonElement>> handler)
+public sealed class AgentIpcServer(string dataDirectory, ILocalChannels channels,
+    Func<string, JsonElement, CancellationToken, Task<JsonElement>> handler)
 {
-    private readonly string pipeName = AgentIpcClient.GetPipeName(dataDirectory);
+    private readonly string pipeName = AgentIpcClient.GetPipeName(dataDirectory, channels.CurrentUserKey);
     public async Task RunAsync(CancellationToken ct)
     {
         var clients = new List<Task>();
@@ -121,7 +80,7 @@ public sealed class AgentIpcServer(string dataDirectory, Func<string, JsonElemen
                 NamedPipeServerStream? pipe = null;
                 try
                 {
-                    pipe = AgentPipeAccess.CreateServer(pipeName);
+                    pipe = channels.CreateServer(pipeName, 8);
                     await pipe.WaitForConnectionAsync(ct);
                 }
                 catch { pipe?.Dispose(); slots.Release(); throw; }

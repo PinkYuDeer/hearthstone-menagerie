@@ -4,25 +4,19 @@ namespace Zoo.Desktop;
 // A process-local flag or button debounce cannot guard concurrent launches.
 internal sealed class OverlayInstance : IDisposable
 {
-    private readonly Mutex mutex;
-    private bool owner;
-    private bool disposed;
+    private IDisposable? instance;
 
-    internal bool IsPrimary => owner;
+    internal bool IsPrimary => instance is not null;
 
-    internal OverlayInstance(string dataDirectory, string serverUrl)
+    internal OverlayInstance(string dataDirectory, string serverUrl, ICompanionPlatform platform)
     {
-        string name = CompanionActivation.PipeName(dataDirectory, serverUrl) + ".Overlay";
-        mutex = new Mutex(false, (OperatingSystem.IsWindows() ? "Local\\" : "") + name);
-        try { owner = mutex.WaitOne(0); }
-        catch (AbandonedMutexException) { owner = true; }
+        string name = CompanionActivation.PipeName(dataDirectory, serverUrl, platform.Channels.CurrentUserKey) + ".Overlay";
+        instance = platform.Activation.TryAcquireInstance(name);
     }
 
     public void Dispose()
     {
-        if (disposed) return;
-        if (owner) { mutex.ReleaseMutex(); owner = false; }
-        mutex.Dispose();
-        disposed = true;
+        instance?.Dispose();
+        instance = null;
     }
 }

@@ -18,12 +18,16 @@ public sealed partial class AgentSession : IDisposable
     public string DataDirectory { get; }
     public string ServerUrl { get; }
     public string[] Arguments { get; }
-    public AgentSession(string[] args)
+    internal ICompanionPlatform Platform { get; }
+    public AgentSession(string[] args) : this(args, DesktopPlatforms.Current) { }
+
+    internal AgentSession(string[] args, ICompanionPlatform platform)
     {
         Arguments = args;
+        Platform = platform;
         ServerUrl = AgentServerUrl.Normalize(ArgumentValue(args, "--fixed-server") ?? ArgumentValue(args, "--server") ?? "http://127.0.0.1:4180");
         DataDirectory = AgentPaths.ResolveDataDirectory(ArgumentValue(args, "--data-dir"), ArgumentValue(args, "--fixed-server"));
-        _send = new AgentIpcClient(DataDirectory, ServerUrl).SendAsync;
+        _send = new AgentIpcClient(DataDirectory, platform.Channels, ServerUrl).SendAsync;
         _start = StartAgent;
     }
 
@@ -197,7 +201,8 @@ public sealed partial class AgentSession : IDisposable
     private Task<AgentStartupException> StartAgent()
     {
         DataDirectoryMigration.ThrowIfRetired(DataDirectory);
-        var executable = Path.Combine(AppContext.BaseDirectory, "Zoo.Agent.exe");
+        var agentName = Platform.Programs.ExecutableName("Zoo.Agent");
+        var executable = Path.Combine(AppContext.BaseDirectory, agentName);
         if (!File.Exists(executable))
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -205,7 +210,7 @@ public sealed partial class AgentSession : IDisposable
             {
                 foreach (var configuration in new[] { "Debug", "Release" })
                 {
-                    var candidate = Path.Combine(dir.FullName, "build", "bin", "Agent", configuration, "net10.0", "Zoo.Agent.exe");
+                    var candidate = Path.Combine(dir.FullName, "build", "bin", "Agent", configuration, "net10.0", agentName);
                     if (File.Exists(candidate)) { executable = candidate; break; }
                 }
                 if (File.Exists(executable)) break;
@@ -231,7 +236,7 @@ public sealed partial class AgentSession : IDisposable
         }
         // Optional memory reader for the pre-game party roster. Absent files simply
         // leave the Agent on log-only capture.
-        if (LocateIdentityBridge() is var (bridge, libraryDirectory))
+        if (LocateIdentityBridge(Platform.Programs) is var (bridge, libraryDirectory))
         {
             info.ArgumentList.Add("--identity-bridge");
             info.ArgumentList.Add(bridge);
@@ -245,9 +250,9 @@ public sealed partial class AgentSession : IDisposable
     /// Packaged layout: app/IdentityBridge holds the bridge and its x64 libraries. Development
     /// runs from build output fall back to the bridge build and verified vendor copies.
     /// </summary>
-    internal static (string Bridge, string LibraryDirectory)? LocateIdentityBridge()
+    internal static (string Bridge, string LibraryDirectory)? LocateIdentityBridge(ICompanionPrograms programs)
     {
-        const string exe = "Zoo.Collector.IdentityBridge.exe";
+        string exe = programs.ExecutableName("Zoo.Collector.IdentityBridge");
         var packaged = Path.Combine(AppContext.BaseDirectory, "IdentityBridge");
         if (File.Exists(Path.Combine(packaged, exe)) && File.Exists(Path.Combine(packaged, "HearthMirror.dll")))
             return (Path.Combine(packaged, exe), packaged);
@@ -272,20 +277,20 @@ public sealed partial class AgentSession : IDisposable
         EnsureLiveSession();
         var target = TaskPresentation.ResolveWebUri(serverUrl, path);
         if (target is null) throw new InvalidOperationException("无法打开当前服务页面，请检查伴侣的部署配置。");
-        Process.Start(new ProcessStartInfo(target.AbsoluteUri) { UseShellExecute = true });
+        Platform.Programs.OpenUrl(target);
     }
 
     public void OpenFolder()
     {
         EnsureLiveSession();
         Directory.CreateDirectory(DataDirectory);
-        Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { DataDirectory }, UseShellExecute = true });
+        Platform.Programs.OpenFolder(DataDirectory);
     }
 
     public void OpenOverlay()
     {
         EnsureLiveSession();
-        var executable = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Zoo.Desktop.exe");
+        var executable = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, Platform.Programs.ExecutableName("Zoo.Desktop"));
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true };
         if (Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
             info.ArgumentList.Add(typeof(AgentSession).Assembly.Location);

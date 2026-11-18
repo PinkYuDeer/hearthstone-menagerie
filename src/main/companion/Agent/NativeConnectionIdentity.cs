@@ -8,12 +8,12 @@ namespace Zoo.Agent;
 
 // This is a connection continuity proof, never a Hearthstone game UUID. Raw
 // network fields and spectator capabilities stay inside this bounded reader.
-public sealed partial class NativeConnectionIdentity(Func<FileStream, string>? fileIdentity = null)
+public sealed partial class NativeConnectionIdentity(Func<FileStream, string> fileIdentity)
 {
     public const int MaximumScanBytes = 256 * 1024;
     public const int MaximumScanLines = 4096;
     public const int MaximumConnectionDelaySeconds = 30;
-    private readonly Func<FileStream, string> identity = fileIdentity ?? WindowsFileIdentity.Read;
+    private readonly Func<FileStream, string> identity = fileIdentity;
     private sealed record FileFence(string Id, long Length, string Prefix, string Tail, bool Reset);
     private readonly Dictionary<string, FileFence> fences = new(StringComparer.OrdinalIgnoreCase);
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -38,12 +38,13 @@ public sealed partial class NativeConnectionIdentity(Func<FileStream, string>? f
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             string id = identity(stream); long end = stream.Length;
             if (fences.TryGetValue(path, out var prior) && (prior.Reset || prior.Id != id || end < prior.Length
-                || WindowsFileIdentity.Fingerprint(stream, int.Parse(prior.Prefix.AsSpan(0, prior.Prefix.IndexOf(':')), CultureInfo.InvariantCulture)) != prior.Prefix
+                || LogFileFingerprint.Fingerprint(stream, int.Parse(prior.Prefix.AsSpan(0, prior.Prefix.IndexOf(':')),
+                    CultureInfo.InvariantCulture)) != prior.Prefix
                 || Tail(stream, prior.Length) != prior.Tail))
             {
                 fences[path] = prior with { Reset = true }; return null;
             }
-            string prefix = WindowsFileIdentity.Fingerprint(stream), tail = Tail(stream, end);
+            string prefix = LogFileFingerprint.Fingerprint(stream), tail = Tail(stream, end);
             long start = Math.Max(0, end - MaximumScanBytes);
             byte[] bytes = new byte[(int)(end - start)]; stream.Position = start; stream.ReadExactly(bytes);
             using (var current = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))

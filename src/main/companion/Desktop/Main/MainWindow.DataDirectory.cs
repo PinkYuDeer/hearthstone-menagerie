@@ -18,7 +18,8 @@ public sealed partial class MainWindow
     private void InitializeDataDirectoryEditing()
     {
         C<Button>("EditDataDirectoryButton").Click += async (_, _) => await EditDataDirectoryAsync();
-        Opened += (_, _) => DataDirectoryMigration.SignalRestartReady(_session.Arguments, _session.DataDirectory,
+        Opened += (_, _) => DataDirectoryMigration.SignalRestartReady(_session.Platform.Activation,
+            _session.Arguments, _session.DataDirectory,
             error => _dataDirectoryRestartError = error);
         UpdateDataDirectoryAvailability();
     }
@@ -58,7 +59,7 @@ public sealed partial class MainWindow
             if (selected.Count == 0) return;
             var path = selected[0].TryGetLocalPath();
             if (string.IsNullOrWhiteSpace(path)) throw new InvalidOperationException("请选择本机可以访问的普通文件夹。");
-            var plan = DataDirectoryMigration.Prepare(AppContext.BaseDirectory, _session.DataDirectory, path);
+            var plan = DataDirectoryMigration.Prepare(AppContext.BaseDirectory, _session.DataDirectory, path, _session.Platform.Programs);
             if (!await ConfirmDataDirectoryChangeAsync(plan)) return;
 
             _dataDirectoryMigrating = true;
@@ -79,7 +80,8 @@ public sealed partial class MainWindow
                 SetStatus("采集后台已安全退出，正在复制并校验本机数据…");
                 try
                 {
-                    await Task.Run(() => DataDirectoryMigration.Execute(plan, () => StartDataDirectoryReplacement(plan)));
+                    var activation = _session.Platform.Activation;
+                    await Task.Run(() => DataDirectoryMigration.Execute(plan, () => StartDataDirectoryReplacement(plan, activation)));
                     restartStarted = true;
                 }
                 catch (DataDirectoryRestartUnconfirmedException error)
@@ -109,11 +111,10 @@ public sealed partial class MainWindow
         }
     }
 
-    private static void StartDataDirectoryReplacement(DataDirectoryMigrationPlan plan)
+    private static void StartDataDirectoryReplacement(DataDirectoryMigrationPlan plan, IAppActivation activation)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("当前数据目录重启功能仅支持 Windows。");
         var token = Guid.NewGuid().ToString("N");
-        using var ready = DataDirectoryMigration.CreateRestartReadyEvent(token, plan.TargetDirectory);
+        using var ready = DataDirectoryMigration.CreateRestartReadyEvent(activation, token, plan.TargetDirectory);
         var info = new ProcessStartInfo(plan.RestartExecutable)
         {
             WorkingDirectory = plan.ApplicationRoot, UseShellExecute = true
@@ -125,7 +126,7 @@ public sealed partial class MainWindow
         using var process = Process.Start(info);
         if (process is null) throw new InvalidOperationException("无法重新打开应用，请检查主目录中的 Zoo.exe。");
         DataDirectoryMigration.ConfirmRestart(timeout => process.WaitForExit((int)timeout.TotalMilliseconds),
-            () => process.ExitCode, timeout => ready.WaitOne(timeout));
+            () => process.ExitCode, timeout => ready.Wait(timeout));
     }
 
     private async Task ShowDataDirectoryRestartNoticeAsync(DataDirectoryMigrationPlan plan, string reason)

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 与操作系统绑定的功能只在这里定义接口；实现放在 Windows/ 等平台目录。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Zoo.Platform</AssemblyName>
+    <RootNamespace>Zoo.Platform</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Ui/**;Windows/**</DefaultItemExcludes>
+  </PropertyGroup>
+</Project>

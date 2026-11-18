@@ -20,8 +20,12 @@
     <EmbeddedResource Include="../../server/protocol/compact-events-v1.json" LogicalName="Zoo.Agent.CompactEvents.v1.json" />
     <ProjectReference Include="Contracts/Contracts.csproj" />
     <ProjectReference Include="../Collector/Core/Core.csproj" />
+    <ProjectReference Include="../Platform/Platform.csproj" />
+    <!-- Only the entry (AgentPlatforms.cs) names a platform implementation. -->
+    <ProjectReference Include="../Platform/Windows/WindowsPlatform.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" />
+    <Using Include="Zoo.Platform" />
+    <InternalsVisibleTo Include="Zoo.Companion.Tests" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows 的界面平台实现：Win32 窗口后端与叠层窗口的原生背板。 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Zoo.Platform.Windows.Ui</AssemblyName>
+    <RootNamespace>Zoo.Platform.Windows.Ui</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Ui/PlatformUi.csproj" />
+    <PackageReference Include="Avalonia.Win32" Version="12.1.4" />
+  </ItemGroup>
+</Project>

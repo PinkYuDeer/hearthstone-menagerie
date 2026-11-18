@@ -47,16 +47,16 @@ public sealed class PartyRosterMonitor : IDisposable
     public event Action? Changed;
 
     public PartyRosterMonitor(Func<Action<PartyRosterObservation>, CancellationToken, Task> watch,
-        Func<bool>? gameRunning = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<bool> gameRunning, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         this.watch = watch;
-        this.gameRunning = gameRunning ?? HearthstoneRunning;
+        this.gameRunning = gameRunning;
         this.delay = delay ?? Task.Delay;
     }
 
-    /// <summary>Creates the bridge-backed monitor used by the Agent host.</summary>
-    public static PartyRosterMonitor ForBridge(string bridgePath, string libraryDirectory) =>
-        new((onRoster, ct) => new IdentityBridgeClient().WatchPartyAsync(bridgePath, libraryDirectory, onRoster, ct));
+    /// <summary>Creates the memory-reader-backed monitor used by the Agent host.</summary>
+    public static PartyRosterMonitor ForBridge(IdentityBridgeClient reader, IGameEnvironment game) =>
+        new((onRoster, ct) => reader.WatchPartyAsync(onRoster, ct), () => game.GameProcessIds().Count > 0);
 
     public string? DesiredRevision { get { lock (sync) return desired?.Revision; } }
     public string? AcknowledgedRevision { get { lock (sync) return acknowledged; } }
@@ -182,14 +182,6 @@ public sealed class PartyRosterMonitor : IDisposable
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-    }
-
-    private static bool HearthstoneRunning()
-    {
-        if (!OperatingSystem.IsWindows()) return false;
-        var games = Process.GetProcessesByName("Hearthstone");
-        try { return games.Length > 0; }
-        finally { foreach (var game in games) game.Dispose(); }
     }
 
     public void Dispose()

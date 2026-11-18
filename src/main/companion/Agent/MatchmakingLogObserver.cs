@@ -8,10 +8,10 @@ namespace Zoo.Agent;
 // the latest semantic state; never spool the network log or its contents.
 public sealed record MatchmakingObservation(string Stage, DateTimeOffset ObservedAt, string AttemptId, long Sequence);
 
-public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fileIdentity = null,
+public sealed partial class MatchmakingLogObserver(Func<FileStream, string> fileIdentity,
     Func<DateTimeOffset>? clock = null) : IDisposable
 {
-    private readonly Func<FileStream, string> identity = fileIdentity ?? WindowsFileIdentity.Read;
+    private readonly Func<FileStream, string> identity = fileIdentity;
     private readonly Func<DateTimeOffset> now = clock ?? (() => DateTimeOffset.Now);
     private readonly byte[] buffer = new byte[32768];
     private FileStream? stream;
@@ -36,7 +36,7 @@ public sealed partial class MatchmakingLogObserver(Func<FileStream, string>? fil
 
     private static string? SelectPath(string? selectedDirectory)
     {
-        var session = selectedDirectory is null ? null : WindowsLogLocator.CurrentSession(selectedDirectory);
+        var session = selectedDirectory is null ? null : GameLogSessions.CurrentSession(selectedDirectory);
         if (session is null) return null;
         var primary = Path.Combine(session, "GameNetLogger.log");
         // Some game builds keep this channel only in the combined log.

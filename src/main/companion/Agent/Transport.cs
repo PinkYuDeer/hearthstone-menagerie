@@ -15,27 +15,27 @@ public interface IResettableCredentialStore
 {
     void Clear();
 }
-public sealed class DpapiCredentialStore(string dataDirectory) : ICredentialStore, IResettableCredentialStore
+/// <summary>The device credential, encrypted for the current system account by the platform.</summary>
+public sealed class ProtectedCredentialStore(string dataDirectory, ICredentialProtector protector)
+    : ICredentialStore, IResettableCredentialStore
 {
     private readonly string path = Path.Combine(dataDirectory, "device.dpapi");
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Zoo.Agent.device.v1");
     public DeviceCredential? Load()
     {
         if (!File.Exists(path)) return null;
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("设备凭据仅支持 Windows 当前用户 DPAPI。");
         byte[] plain;
-        try { plain = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser); }
+        try { plain = protector.Unprotect(File.ReadAllBytes(path), Entropy); }
         catch (CryptographicException ex) { throw new InvalidDataException("设备凭据无法由当前 Windows 用户解密；原缓存保持不变，请恢复原用户或联系支持重新绑定。", ex); }
         try { return JsonSerializer.Deserialize<DeviceCredential>(plain, AgentJson.Options) ?? throw new InvalidDataException("设备凭据格式损坏；原缓存保持不变。"); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }
     public void Save(DeviceCredential credential)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("设备凭据仅支持 Windows 当前用户 DPAPI。");
         byte[] plain = JsonSerializer.SerializeToUtf8Bytes(credential, AgentJson.Options);
         try
         {
-            byte[] encrypted = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser);
+            byte[] encrypted = protector.Protect(plain, Entropy);
             string temporary = path + ".tmp";
             using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)) { file.Write(encrypted); file.Flush(true); }
             File.Move(temporary, path, true);

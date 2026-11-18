@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Zoo.Collector.Core;
+using Zoo.Platform.Windows;
 
 namespace Zoo.Collector.Windows;
 
@@ -502,7 +503,8 @@ internal sealed partial class MainForm : Form
             string? requestedSession;
             lock (_gate) requestedSession = _engine?.GetStatus().SessionId;
             var paths = EmbeddedIdentityRuntime.GetPaths();
-            var observation = await new IdentityBridgeClient().ReadAsync(paths.BridgeExecutable, paths.LibraryDirectory, cancellationToken, metadataOnly).ConfigureAwait(false);
+            var memory = new HearthMirrorBridgeReader(paths.BridgeExecutable, paths.LibraryDirectory, new WindowsGameEnvironment());
+            var observation = await new IdentityBridgeClient(memory).ReadAsync(cancellationToken, metadataOnly).ConfigureAwait(false);
             lock (_gate)
             {
                 if (metadataOnly && requestedSession != _engine?.GetStatus().SessionId) return;

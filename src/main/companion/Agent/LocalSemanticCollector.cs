@@ -135,7 +135,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                 long offset = stream.Length;
                 bool partial = false;
                 if (offset > 0) { stream.Position = offset - 1; partial = stream.ReadByte() != 10; }
-                tails[path] = new("", path, kind, identity(stream), WindowsFileIdentity.Fingerprint(stream), offset,
+                tails[path] = new("", path, kind, identity(stream), LogFileFingerprint.Fingerprint(stream), offset,
                     CursorFingerprint(stream, offset), [], partial, "open");
             }
             // A temporarily inaccessible file must not prevent remembered login.
@@ -197,10 +197,11 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         : CardDataCollectorStatus() with { Active = false, SessionId = null, Round = 0, Phase = "unknown" };
     public IdentityObservation? IdentityCandidate { get; private set; }
 
-    public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string>? fileIdentity = null, Func<long>? readLimit = null,
+    public LocalSemanticCollector(SpoolStore store, AgentOptions options, Func<FileStream, string> fileIdentity,
+        Func<long>? readLimit = null,
         Func<IdentityObservation?>? currentGameIdentity = null)
     {
-        this.store = store; this.options = options; identity = fileIdentity ?? WindowsFileIdentity.Read; this.readLimit = readLimit;
+        this.store = store; this.options = options; identity = fileIdentity; this.readLimit = readLimit;
         matchmaking = new(identity);
         buffer = new byte[options.FrameBytes]; captureId = store.CaptureId;
         // The retired in-game plugin no longer publishes a live identity file.
@@ -257,7 +258,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
 
     private Dictionary<string, string> DesiredSources(string? selectedDirectory)
     {
-        string? session = options.FixtureInput is null && selectedDirectory is not null ? WindowsLogLocator.CurrentSession(selectedDirectory) : null;
+        string? session = options.FixtureInput is null && selectedDirectory is not null
+            ? GameLogSessions.CurrentSession(selectedDirectory) : null;
         return options.FixtureInput is string fixture
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { [Path.GetFullPath(fixture)] = "power-log" }
             : session is null ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -358,7 +360,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
                     bool partial = false;
                     if (offset > 0) { stream.Position = offset - 1; partial = stream.ReadByte() != 10; }
                     if (anchored) partial = anchor!.DiscardPrefix;
-                    state = store.OpenSemanticSource(pair.Key, pair.Value, id, WindowsFileIdentity.Fingerprint(stream), offset, partial);
+                    state = store.OpenSemanticSource(pair.Key, pair.Value, id, LogFileFingerprint.Fingerprint(stream), offset, partial);
                 }
                 var source = new Source(stream, state); active.Add(pair.Key, source);
                 if (pair.Value == "power-log") store.SetSetting("semanticSavedBoundaryRecoveryRevoked", "false");
@@ -644,11 +646,11 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
     }
     private static bool Matches(FileStream stream, SemanticSourceState state)
     {
-        if (stream.Length < state.Offset || !WindowsFileIdentity.MatchesFingerprint(stream, state.Fingerprint)) return false;
+        if (stream.Length < state.Offset || !LogFileFingerprint.MatchesFingerprint(stream, state.Fingerprint)) return false;
         if (state.CursorFingerprint.Length == 0) return true;
         var cursor = new SourceState(state.Epoch, state.Kind, state.Path, state.FileIdentity, state.Fingerprint, 0,
             state.Offset, 1, 0, 0, state.Status) { CursorFingerprint = state.CursorFingerprint };
-        return WindowsFileIdentity.MatchesCursor(stream, cursor);
+        return LogFileFingerprint.MatchesCursor(stream, cursor);
     }
 
     private sealed record Concession(DateTimeOffset ObservedAt);

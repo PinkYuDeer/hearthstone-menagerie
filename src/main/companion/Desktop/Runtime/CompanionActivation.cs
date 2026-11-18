@@ -1,9 +1,6 @@
 using System.IO.Pipes;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
-using Microsoft.Win32;
 using Avalonia.Threading;
 using Zoo.Agent;
 
@@ -13,13 +10,14 @@ namespace Zoo.Desktop;
 // remain in the Agent and are never accepted from a URI or another UI process.
 internal sealed class CompanionActivation : IDisposable
 {
-    private readonly Mutex mutex;
+    internal const string CallbackScheme = "zoo-companion";
+    private readonly IDisposable? instance;
     private readonly string pipeName;
+    private readonly ILocalChannels channels;
     private readonly CancellationTokenSource shutdown = new();
     private Action<string>? onActivation;
     private readonly Action<Action> dispatch;
-    private bool owner;
-    internal bool IsPrimary => owner;
+    internal bool IsPrimary => instance is not null;
 
     internal static string? ParseState(string value)
     {
@@ -36,46 +34,38 @@ internal sealed class CompanionActivation : IDisposable
         if (state != "open") activatePending(state);
     }
 
-    internal static string PipeName(string dataDirectory, string serverUrl) =>
-        AgentIpcClient.GetPipeName(dataDirectory).Replace("Zoo.Agent.", "Zoo.Desktop.") + "." +
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(AgentServerUrl.Normalize(serverUrl))))[..12];
-
-    internal static string ProtocolCommand(string launcherPath) => "\"" + Path.GetFullPath(launcherPath) + "\" \"%1\"";
-
-    internal static bool RegisterPackagedProtocol(string directory)
+    internal static string PipeName(string dataDirectory, string serverUrl, string userKey)
     {
-        if (!OperatingSystem.IsWindows()) return false;
+        string agent = AgentIpcClient.GetPipeName(dataDirectory, userKey).Replace("Zoo.Agent.", "Zoo.Desktop.");
+        byte[] server = SHA256.HashData(Encoding.UTF8.GetBytes(AgentServerUrl.Normalize(serverUrl)));
+        return agent + "." + Convert.ToHexStringLower(server)[..12];
+    }
+
+    internal static bool RegisterPackagedProtocol(string directory, ICompanionPlatform platform)
+    {
         var application = new DirectoryInfo(directory);
         if (!application.Name.Equals("app", StringComparison.OrdinalIgnoreCase) || application.Parent is null ||
             !File.Exists(Path.Combine(application.FullName, "deployment.json"))) return false;
-        string launcher = Path.Combine(application.Parent.FullName, "Zoo.exe");
+        string launcher = Path.Combine(application.Parent.FullName, platform.Programs.ExecutableName("Zoo"));
         if (!File.Exists(launcher)) return false;
-        try
-        {
-            // Incremental updates replace app/, while the original launcher can
-            // already quote and forward this one URI. Register here as well so
-            // those installations gain browser wake-up without losing data.
-            using var protocol = Registry.CurrentUser.CreateSubKey(@"Software\Classes\zoo-companion");
-            protocol.SetValue("", "URL:Zoo Companion browser authorization"); protocol.SetValue("URL Protocol", "");
-            using var command = protocol.CreateSubKey(@"shell\open\command");
-            command.SetValue("", ProtocolCommand(launcher));
-            return true;
-        }
-        catch (Exception error) when (error is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return false; }
+        // Incremental updates replace app/, while the original launcher can
+        // already quote and forward this one URI. Register here as well so
+        // those installations gain browser wake-up without losing data.
+        return platform.Activation.RegisterBrowserCallback(CallbackScheme, "Zoo Companion browser authorization", launcher);
     }
 
-    internal CompanionActivation(string dataDirectory, string serverUrl, Action<Action>? dispatch = null)
+    internal CompanionActivation(string dataDirectory, string serverUrl, ICompanionPlatform platform,
+        Action<Action>? dispatch = null)
     {
         this.dispatch = dispatch ?? (callback => Dispatcher.UIThread.Post(callback));
-        pipeName = PipeName(dataDirectory, serverUrl);
-        mutex = new Mutex(false, (OperatingSystem.IsWindows() ? "Local\\" : "") + pipeName);
-        try { owner = mutex.WaitOne(0); }
-        catch (AbandonedMutexException) { owner = true; }
+        channels = platform.Channels;
+        pipeName = PipeName(dataDirectory, serverUrl, channels.CurrentUserKey);
+        instance = platform.Activation.TryAcquireInstance(pipeName);
     }
 
     internal void Listen(Action<string> handler)
     {
-        if (!owner) throw new InvalidOperationException("Only the primary companion may listen for browser callbacks.");
+        if (!IsPrimary) throw new InvalidOperationException("Only the primary companion may listen for browser callbacks.");
         onActivation = handler;
         _ = ListenAsync();
     }
@@ -86,28 +76,14 @@ internal sealed class CompanionActivation : IDisposable
         // authorization callbacks are validated again in that UI's pending flow.
         try
         {
-            using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            using var pipe = channels.CreateClient(pipeName);
             pipe.Connect(1500);
-            if (OperatingSystem.IsWindows())
-            {
-                using var identity = WindowsIdentity.GetCurrent();
-                if (identity.User is null || !identity.User.Equals(pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)))) return false;
-            }
+            if (!channels.IsOwnedByCurrentUser(pipe)) return false;
             using var writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
-            writer.WriteLine(state ?? "open"); return true;
+            writer.WriteLine(state ?? "open");
+            return true;
         }
         catch (Exception error) when (error is IOException or TimeoutException or UnauthorizedAccessException) { return false; }
-    }
-
-    private NamedPipeServerStream CreatePipe()
-    {
-        if (!OperatingSystem.IsWindows()) return new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User ?? throw new UnauthorizedAccessException("无法确认当前 Windows 账户。");
-        var security = new PipeSecurity(); security.SetOwner(user); security.SetAccessRuleProtection(true, false);
-        security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
-        return NamedPipeServerStreamAcl.Create(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 4096, 4096, security);
     }
 
     private async Task ListenAsync()
@@ -116,9 +92,10 @@ internal sealed class CompanionActivation : IDisposable
         {
             try
             {
-                await using var pipe = CreatePipe();
+                await using NamedPipeServerStream pipe = channels.CreateServer(pipeName, 1);
                 await pipe.WaitForConnectionAsync(shutdown.Token);
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token); timeout.CancelAfter(2000);
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(shutdown.Token);
+                timeout.CancelAfter(2000);
                 using var reader = new StreamReader(pipe, Encoding.UTF8);
                 // Strictly bounded input; a callback can never become an IPC command.
                 var buffer = new char[40]; int length = 0;
@@ -139,7 +116,7 @@ internal sealed class CompanionActivation : IDisposable
     public void Dispose()
     {
         shutdown.Cancel();
-        if (owner) { mutex.ReleaseMutex(); owner = false; }
-        mutex.Dispose(); shutdown.Dispose();
+        instance?.Dispose();
+        shutdown.Dispose();
     }
 }

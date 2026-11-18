@@ -236,7 +236,7 @@ public sealed partial class LocalSemanticCollector
                 if (old is not null && (old.FileIdentity != id || !Matches(stream, old))) return false;
                 // A temporary state lets the proof be checked before recording
                 // any new source. No log contents are cached or persisted.
-                source = new Source(stream, old ?? new("", candidate.Key, "power-log", id, WindowsFileIdentity.Fingerprint(stream),
+                source = new Source(stream, old ?? new("", candidate.Key, "power-log", id, LogFileFingerprint.Fingerprint(stream),
                     end, CursorFingerprint(stream, end), [], false, "open"));
             }
             string? key = SavedConnectionProofAt(source, start.Value);
@@ -261,7 +261,7 @@ public sealed partial class LocalSemanticCollector
         // payload, IDs and original durable cursor without any injected gap.
         if (!string.IsNullOrEmpty(previous.Epoch)) store.CommitSemantic(previous, previous with { Status = "closed" }, [], []);
         source.State = store.OpenSemanticSource(previous.Path, previous.Kind, previous.FileIdentity,
-            WindowsFileIdentity.Fingerprint(source.Stream), end, false);
+            LogFileFingerprint.Fingerprint(source.Stream), end, false);
     }
 
     private void BeginBootstrap(Source source, long start, long end, IdentityObservation? presence, PendingNativeBatch? recoveryPending = null,

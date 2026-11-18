@@ -13,6 +13,21 @@ public static class UpdatePresentation
         _ => "正在下载更新文件，已校验的本地文件直接复用。"
     };
 
+    public static string Summary(CompanionUpdateProgress progress)
+    {
+        string phase = progress.Phase switch
+        {
+            "verifying" => " · 正在校验",
+            "preparing" => " · 正在整理文件",
+            "retrying" => " · 连接中断，正在重试当前文件",
+            _ => ""
+        };
+        string downloaded = TaskPresentation.FormatBytes(progress.CompletedBytes);
+        string total = TaskPresentation.FormatBytes(progress.TotalBytes);
+        string reused = TaskPresentation.FormatBytes(progress.ReusedBytes);
+        return $"已下载 {downloaded} / {total} · 本地复用 {reused}" + phase;
+    }
+
     // Every login updates in-app: ingest-v2 sessions obtain the download-only
     // capability from POST /ingest/v2/update-access (2026-10-28).
     public static string DownloadProgressText(CompanionUpdateProgress progress) => progress.Phase == "initializing"

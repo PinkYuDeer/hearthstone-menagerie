@@ -8,8 +8,8 @@ namespace Zoo.Desktop;
 
 public sealed partial class MainWindow
 {
-    private CompanionUpdateClient? _updates;
-    private CompanionUpdateRelease? _updateRelease;
+    private ICompanionUpdater? _updates;
+    private CompanionRelease? _updateRelease;
     private CompanionUpdateProgress? _updateProgress;
     private CancellationTokenSource? _updateCancellation;
     private DispatcherTimer? _updateTimer;
@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         }
         try
         {
-            _updates = new CompanionUpdateClient(AppContext.BaseDirectory, _session.DataDirectory, async cancellationToken =>
+            _updates = _session.Platform.CreateUpdater(AppContext.BaseDirectory, _session.DataDirectory, async cancellationToken =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var access = await _session.SendAsync("getUpdateAccess").ConfigureAwait(false);
@@ -292,7 +292,7 @@ public sealed partial class MainWindow
             if (_updatesClosed) return;
             C<TextBlock>("UpdateStatusText").Text = $"更新 {release.Version} 已准备好。";
             _updateProgress = completed;
-            C<TextBlock>("UpdateDetailText").Text = completed.Description + "。文件已校验，可以重启安装。";
+            C<TextBlock>("UpdateDetailText").Text = UpdatePresentation.Summary(completed) + "。文件已校验，可以重启安装。";
         }
         catch (OperationCanceledException)
         {
