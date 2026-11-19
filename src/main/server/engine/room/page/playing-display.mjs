@@ -7,6 +7,8 @@ import { skillDisplayInputs, publicSkillStates, visibleDuckBindings, publicCopie
 
 const number = value => Number.isFinite(value) ? value : null;
 const text = value => typeof value === 'string' && value ? value : null;
+const flag = value => typeof value === 'boolean' ? value : null;
+const known = (readings, id) => readings?.find(row => row.playerId === id && row.outcome.state === 'known')?.outcome.value;
 
 /** A complete opening is a physical observation, private to its seat and judges. Never treat a missing opening as an empty board. */
 function latestBoards(room, viewer) {
@@ -55,7 +57,9 @@ export function playingDisplay(room, actor, options) {
       partners: links.filter(link => link.playerIds.includes(playerId)).flatMap(link => link.playerIds.filter(id => id !== playerId)),
       companionConnected: presence.connections?.find(connection => connection.playerId === playerId)?.connected ?? null,
       hero: chosen?.selected[0] ?? null, health: number(row?.health), armor: number(row?.armor),
-      tavernTier: number(row?.tavernTier), place: number(row?.leaderboardPlace ?? row?.place), board: board.get(playerId) ?? null };
+      tavernTier: number(row?.tavernTier), place: number(row?.leaderboardPlace ?? row?.place), board: board.get(playerId) ?? null,
+      // The companion's own marker and the room's accepted elimination round; neither one is a registered placement.
+      eliminated: flag(row?.eliminated), eliminationRound: number(known(room.current.ruleProjection?.physicalEliminations, playerId)) };
   });
   const binding = room.roster.god && room.current.god;
   const symbiosisStatus = !binding ? null : binding.bindingNotRequired ? '本局无需绑定共生对象'

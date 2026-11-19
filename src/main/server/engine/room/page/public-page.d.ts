@@ -25,7 +25,7 @@ export interface PlayingDisplay {
     coinCap: { gameRound: number | null; amount: number | null; state: string; final: boolean } | null;
     companionConnected: boolean | null; hero: string | null; health: number | null; armor: number | null;
     tavernTier: number | null; place: number | null; board: { gameRound: number; count: number | null;
-      state: 'known' | 'unknown' | 'conflict' } | null }[];
+      state: 'known' | 'unknown' | 'conflict' } | null; eliminated: boolean | null; eliminationRound: number | null }[];
   choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[] }[];
   party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
   battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null }[];

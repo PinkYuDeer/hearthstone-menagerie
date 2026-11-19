@@ -43,7 +43,13 @@ function SeatCard({ person, display, entries, jump, name }: {
   const registered = person.placement !== null;
   const operations = entries.filter(row => row.subject.playerId === person.id && row.command && shortcuts.has(row.command.type));
   const starry = useStarrySurface([person.id], 'seat');
-  return <li class={`playing-seat ${starry.className}`.trim()} data-own={own || undefined}>
+  const sighted = !registered && live?.eliminated === true;
+  const state = person.placement === 1 ? 'winner' : registered || sighted ? 'out' : 'alive';
+  const round = state === 'out' && live?.eliminationRound ? ` · 第 ${live.eliminationRound} 回合淘汰` : '';
+  const placement = registered ? `第 ${person.placement} 名 · ${person.placement === 1 ? '胜者' : '已出局'}`
+    : sighted ? '伴侣显示已出局 · 待登记名次' : '尚未登记名次';
+  return <li class={`playing-seat ${starry.className}`.trim()} data-own={own || undefined} data-state={state}
+    data-participant-id={person.id}>
     {starry.ornament}
     <div class="playing-seat-heading">
       <span class="playing-number">{person.number === null ? '—' : String(person.number).padStart(2, '0')}</span>
@@ -51,9 +57,7 @@ function SeatCard({ person, display, entries, jump, name }: {
         <p class="playing-help">{person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</p>
       </div>
     </div>
-    <span class="playing-placement" data-placed={registered || undefined}>
-      {registered ? `第 ${person.placement} 名 · ${person.placement === 1 ? '胜者' : '已出局'}` : '尚未登记名次'}
-    </span>
+    <span class="playing-placement" data-placed={registered || undefined}>{placement}{round}</span>
     <AnimalCard animalKey={person.animalKey} />
     {live?.effectiveAnimalKey && live.effectiveAnimalKey !== person.animalKey && <details class="playing-disclosure">
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />

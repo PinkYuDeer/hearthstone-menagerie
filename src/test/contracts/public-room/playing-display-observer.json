@@ -67,7 +67,9 @@
           "armor": null,
           "tavernTier": null,
           "place": null,
-          "board": null
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": 4
         },
         {
           "playerId": "B",
@@ -81,7 +83,9 @@
           "armor": null,
           "tavernTier": null,
           "place": null,
-          "board": null
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null
         }
       ],
       "choices": [],

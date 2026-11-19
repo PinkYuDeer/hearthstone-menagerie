@@ -110,6 +110,27 @@
   border-color: var(--play-accent);
   box-shadow: inset 0 .18rem var(--play-accent);
 }
+/* The old lineup raised seats still in play, greyed out eliminated ones and marked the winner. */
+.playing-seat[data-state="alive"] {
+  box-shadow: 0 .3rem .9rem color-mix(in srgb, var(--play-ink) 12%, transparent);
+}
+.playing-seat[data-own][data-state="alive"] {
+  box-shadow: inset 0 .18rem var(--play-accent), 0 .3rem .9rem color-mix(in srgb, var(--play-ink) 12%, transparent);
+}
+.playing-seat[data-state="out"] {
+  background: color-mix(in srgb, var(--play-ink) 6%, transparent);
+}
+.playing-seat[data-state="out"] .room-animal-card {
+  opacity: .73;
+  filter: grayscale(.6);
+}
+.playing-seat[data-state="out"] .playing-placement {
+  color: var(--muted, GrayText);
+}
+.playing-seat[data-state="winner"] {
+  border-color: var(--play-accent);
+  box-shadow: 0 0 0 .14rem color-mix(in srgb, var(--play-accent) 45%, transparent);
+}
 .playing-seat-heading {
   display: flex;
   align-items: start;
