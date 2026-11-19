@@ -184,10 +184,10 @@ test('survival.killable historical boundary: valid dog alias and omitted metric 
   assert.deepEqual(value, before);
 });
 
-test('survival.killable historical boundary: valid dog alias with omitted subject and metric → retain Ice Block beside physical survival', () => {
+test('survival.killable historical boundary: valid dog alias with omitted metric → retain Ice Block beside physical survival', () => {
   for (const physicalId of ['physical', undefined]) {
     const value = historicalDog();
-    setReportCases(value, 'battleClaims', [report('legacy-block', { claim: { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true, hasIceBlock: true } })]);
+    setReportCases(value, 'battleClaims', [report('legacy-block', { claim: { skillRequestId: 'dog-use', killable: true, survived: true, hasIceBlock: true } })]);
     stored(value).facts.combatEvents = [{ id: physicalId, killerId: 'p2', victimId: 'p1', gameRound: 4,
       lethal: false, killable: true }];
     const before = structuredClone(value), facts = createRoomFacts(value);
@@ -228,29 +228,6 @@ test('survival.killable historical boundary: missing or ambiguous owner → unre
     setReportCases(value, 'battleClaims', [report('legacy', { claim: { skillRequestId: 'dog-use', killable: true, survived: true } })]);
     change(value);
     assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].state, 'known');
-  }
-});
-
-test('survival.killable historical boundary: copied or God source withdrawal → physical observation retains its subject', () => {
-  for (const god of [false, true]) {
-    const value = historicalDog(), parrot = 'parrot';
-    stored(value).draft.picks.p2 = 'dog';
-    const use = stored(value).decisions.declarationReviews[0];
-    use.abilityRef.animalKey = parrot; use.abilityRef.sourceUseId = 'copy-grant';
-    if (god) {
-      setStored(value, 'god', { id: 'god-owner' });
-      stored(value).draft.godAnimalKey = parrot;
-      setStored(value, 'binding', { boundPlayerId: 'p1', effectStartRound: 1 });
-      Object.assign(use.abilityRef, { actorType: 'god', ownerId: 'god-owner' });
-    } else stored(value).draft.picks.p1 = parrot;
-    const copy = submittedUse({ ...use.abilityRef, id: 'copy-grant', kind: 'copy', payload: { targetId: 'p2', copiedAnimalKey: 'dog' } });
-    delete copy.sourceUseId;
-    stored(value).declarations.uses.push(copy);
-    stored(value).decisions.declarationReviews.unshift({ id: copy.id, status: 'approved' });
-    setReportCases(value, 'battleClaims', [report('legacy', { claim: { skillRequestId: 'dog-use', playerId: undefined, killable: true, survived: true } })]);
-    assert.equal(createRoomFacts(value).list('survival.killable', at(4), { playerId: 'p1' }).items.length, 1);
-    copy.withdrawal.active = true;
-    assert.equal(createRoomFacts(value).list('survival.killable', at(4)).items[0].value.playerId, 'p1');
   }
 });
 

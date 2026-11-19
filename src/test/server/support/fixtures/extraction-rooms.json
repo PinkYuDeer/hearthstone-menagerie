@@ -1037,7 +1037,6 @@
       ],
       "observationReviews": {
        "ingestReviewDecisions": [],
-       "formalExecutionEvidence": [],
        "ingestSettlementReviews": []
       },
       "phaseTransitions": [
@@ -2357,7 +2356,6 @@
      "ruleHistory": [],
      "observationReviews": {
       "ingestReviewDecisions": [],
-      "formalExecutionEvidence": [],
       "ingestSettlementReviews": []
      },
      "phaseTransitions": [],

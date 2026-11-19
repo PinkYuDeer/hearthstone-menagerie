@@ -1,6 +1,5 @@
 import { observationScope as roomScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { sourcesOf, assessmentScopeMatches } from '#server/engine/rules/shared/source-inputs.mjs';
-import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factRecordRows, factCollectionFor, factInput, factSource, factClaim, factId, factPlayerId, factGameRound, factRequestId, factReportedDispute, factReviewState, factWithdrawn,
   eliminationValues,
@@ -33,8 +32,7 @@ export function rosterKeys(room) { return (room.roster.players ?? []).map(({ id 
 export function recordKeys(field, predicate = () => true) { return room => {
   const collection = factCollectionFor(field);
   const records = collection ? factRecordRows(room, collection)
-    : field === 'formalExecutionEvidence' ? executionEvidenceRows(room)
-      : field === 'ingestOpeningRegistrations' ? sourcesOf(room, 'opening-observation').map(source => ({ claim: null, review: null, source })) : [];
+    : field === 'ingestOpeningRegistrations' ? sourcesOf(room, 'opening-observation').map(source => ({ claim: null, review: null, source })) : [];
   return records.filter(predicate).map(record => {
     const row = factInput(record);
     return { id: factId(record), requestId: factRequestId(record), playerId: factPlayerId(record),

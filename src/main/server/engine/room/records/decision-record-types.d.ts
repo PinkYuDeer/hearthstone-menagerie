@@ -159,13 +159,6 @@ export interface JudgeExecutionDetails {
   windowClosed?: boolean; cannotUpgrade?: boolean; boardComplete?: boolean; observedCount?: number; cannotPlay?: boolean;
   used?: number; effectFromRound?: number; observedThroughRound?: number;
 }
-/** Only the original explicit source=judge ruling belongs here. Companion rows stay in O. */
-export interface JudgeExecutionEvidence {
-  id?: string; identity?: string; requestId: string; source: 'judge'; playerId?: string; gameRound?: number;
-  requirement?: string; verdict?: 'satisfied' | 'violation' | 'withdrawn' | 'unknown' | 'pending_evidence' | 'conflict';
-  status?: ReviewStatus; withdrawn?: boolean; scope?: DecisionScope; details?: JudgeExecutionDetails;
-  note?: string; reviewedAt?: string; reviewedBy?: DecisionActor; reviewNote?: string; reviewedConflictDigest?: string;
-}
 export interface SettlementObservationReview {
   id: string; key?: string; requirement?: string; playerId?: string; requestId?: string; digest?: string;
   hitIndex?: number; gameRound?: number; status?: 'resolved'; decision?: ObservationDecision;
@@ -173,7 +166,6 @@ export interface SettlementObservationReview {
 }
 export interface ObservationReviews {
   ingestReviewDecisions?: IngestObservationReview[];
-  formalExecutionEvidence?: JudgeExecutionEvidence[];
   ingestSettlementReviews?: SettlementObservationReview[];
 }
 export interface PhaseTransition {

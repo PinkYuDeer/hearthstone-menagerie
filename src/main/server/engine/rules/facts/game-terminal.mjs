@@ -11,8 +11,6 @@ import { physicalElimination } from '#server/engine/rules/facts/elimination-roun
 import { readManualFact } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import eliminationFact from '#server/engine/rules/facts/elimination-round.mjs';
 import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
-import { acceptedEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
-import { manualEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
 
 export function terminal(room, key = {}) {
   const { kind = 'rules' } = keyObject(key);
@@ -20,8 +18,6 @@ export function terminal(room, key = {}) {
     const clock = currentSourceClock(room);
     return clock ? known(clock, 'game.clock') : unknown('game_clock_missing');
   }
-  if (kind === 'manualEarlyEnd') return manualEarlyEnd(room);
-  if (kind === 'acceptedEarlyEnd') return acceptedEarlyEnd(room);
   if (kind !== 'rules') return unknown('terminal_kind_unknown');
   const explicit = readManualFact(room, terminalFact, { kind: 'rules' });
   if (explicit) return explicit;
@@ -32,7 +28,7 @@ export function terminal(room, key = {}) {
   return readManualFact(room, eliminationFact, { playerId: second }) ?? physicalElimination(room, { playerId: second });
 }
 
-const terminalKeys = () => ['rules', 'clock', 'manualEarlyEnd', 'acceptedEarlyEnd'].map(kind => ({ kind }));
+const terminalKeys = () => ['rules', 'clock'].map(kind => ({ kind }));
 
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
@@ -40,7 +36,7 @@ const terminalFact = defineFact({
   manual: manualInput({ title: '本局实际终局回合', key: { kind: field('enum', '终局判定', {
     options: ['rules'], optionLabels: { rules: '本局实际终局' } }) },
     value: { gameRound: roundField('本局终局回合') }, project: value => value.gameRound }),
-  "kind":"game.terminal","scope":"game","shape":{"kind":"rules|clock|manualEarlyEnd|acceptedEarlyEnd","gameRound":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"early-game-end","authority":"judge"},"ingest":{"claimKinds":["game.ended","player.ended","game.clock"],"sections":["boundaries","players"]}},"merge":"humanOverAuto",
+  "kind":"game.terminal","scope":"game","shape":{"kind":"rules|clock","gameRound":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"early-game-end","authority":"judge"},"ingest":{"claimKinds":["game.ended","player.ended","game.clock"],"sections":["boundaries","players"]}},"merge":"humanOverAuto",
   read(room, key, context) {
     if ((key.kind ?? 'rules') !== 'rules') return terminal(room, key);
     // Base fact queries are physical. A pipeline-local blast terminal is applied

@@ -4,8 +4,6 @@
  * 计值不能替代次数。幽灵战果可闭合该窗口，证明由服务端检查原始载荷生成；完整窗口之外的正观察仅提供次数下界，矛盾不被完整
  * 零值掩盖。
  */
-import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
-import { factInput, factPlayerId } from '#server/engine/rules/shared/fact-records.mjs';
 import { combatResultProven } from '#server/engine/rules/facts/support/combat-result.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
@@ -13,10 +11,7 @@ import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
 import { integer } from '#server/engine/rules/facts/support/common.mjs';
-import { mergeRows } from '#server/engine/rules/facts/support/common.mjs';
-import { selected, keyObject } from '#server/engine/rules/facts/support/common.mjs';
-import { executionScopeMatches } from '#server/engine/rules/facts/support/common.mjs';
-import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations, primaryObservation, sourceInterrupted, observationRef } from '#server/ingest/storage/continuity.mjs';
 
 const recruitQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
@@ -195,33 +190,6 @@ function automaticDarkGiftCounts(room, snapshot) {
   return results;
 }
 
-const singleRound = row => integer(row.details?.effectFromRound)
-  && row.details.effectFromRound === row.details.observedThroughRound;
-const darkGiftKeys = room => (executionEvidenceRows(room))
-  .filter(row => factInput(row).requirement === 'maximum_two_dark_gifts' && singleRound(factInput(row)))
-  .map(row => ({ playerId: factPlayerId(row), gameRound: factInput(row).details.effectFromRound }));
-
-function executionRows(room, key, requirements) {
-  const { gameRound, ...coordinates } = keyObject(key);
-  return executionEvidenceRows(room).filter(record => {
-    const row = factInput(record);
-    return factPlayerId(record) != null && singleRound(row) && requirements.includes(row.requirement)
-      && selected(record, coordinates) && (gameRound == null || gameRound === row.details.effectFromRound)
-      && executionScopeMatches(room, record);
-  });
-}
-
-function darkGiftCount(room, key) {
-  return mergeRows(executionRows(room, key, ['maximum_two_dark_gifts']), record => {
-    const row = factInput(record), d = row.details;
-    // Historical totals spanning several rounds cannot establish any one round's count.
-    return integer(d?.used, 0, 1_000_000) && d.windowClosed === true
-      && integer(d.effectFromRound) && d.effectFromRound === d.observedThroughRound
-      ? { playerId: factPlayerId(record), gameRound: d.effectFromRound, used: d.used,
-        fromRound: d.effectFromRound, throughRound: d.effectFromRound, closed: true } : null;
-  }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
-}
-
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
@@ -230,5 +198,5 @@ export default defineFact({
     value: { used: countField('本回合使用次数') },
     project: (value, key) => ({ ...value, ...key, fromRound: key.gameRound, throughRound: key.gameRound, closed: true }) }),
   "kind":"darkGift.count","scope":"turnPlayer","shape":{"used":"integer","closed":"boolean","fromRound":"integer","throughRound":"integer"},"boundary":"combatResult","coverage":"selections","visibility":"owner_private","sources":{"manual":{"formKey":"dark-gifts","authority":"judge"},"ingest":{"sections":["selections"]}},"merge":"humanOverAuto",
-  read: darkGiftCount, keys: darkGiftKeys, sourceModule: import.meta.url,
+  read: () => unknown('fact_missing'), keys: () => [], sourceModule: import.meta.url,
 });

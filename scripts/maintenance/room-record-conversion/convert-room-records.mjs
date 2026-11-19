@@ -6,11 +6,13 @@ import { convertFactsSection } from './facts.mjs';
 import { convertDecisionsSection } from './decisions.mjs';
 import { convertReceiptsSection } from './receipts.mjs';
 import { convertObservationsSection } from './observations.mjs';
+import { convertFactInputsSection } from './fact-inputs.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs';
 
 const steps = { draft: convertDraftSection, declarations: convertDeclarationsSection, facts: convertFactsSection,
-  decisions: convertDecisionsSection, receipts: convertReceiptsSection, observations: convertObservationsSection };
+  decisions: convertDecisionsSection, receipts: convertReceiptsSection, observations: convertObservationsSection,
+  factInputs: convertFactInputsSection };
 const own = (value, key) => value != null && Object.hasOwn(value, key);
 const plain = value => value != null && typeof value === 'object' && !Array.isArray(value);
 const frozenOutputs = ['results', 'godResult', 'rankings', 'skillTrace'];

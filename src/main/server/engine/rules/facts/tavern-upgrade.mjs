@@ -3,40 +3,15 @@
  * 升本取明确升级事件，或同源同区间的相邻回合战斗开始等级；比较检查整个序列的连续性。多次明确升本只产生一个事实，无观察不
  * 产生“未升级”。
  */
-import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
-import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { mergeRows } from '#server/engine/rules/facts/support/common.mjs';
-import { selected } from '#server/engine/rules/facts/support/common.mjs';
-import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/facts/support/common.mjs';
-import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
 import { isCombatStartObservation } from '#server/engine/rules/facts/opponent-actual.mjs';
-
-const upgradeKeys = recordKeys('formalExecutionEvidence', row =>
-  ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(row).requirement));
-
-function tavernUpgrade(room, key) {
-  const rows = executionEvidenceRows(room).filter(record => selected(record, key) && integer(factGameRound(record))
-    && factPlayerId(record) != null && ['upgrade_tavern', 'do_not_upgrade_tavern'].includes(factInput(record).requirement)
-    && executionScopeMatches(room, record));
-  return mergeRows(rows, record => {
-    const row = factInput(record);
-    const d = row.details;
-    const comparison = validTier(d?.fromTier) && validTier(d?.toTier) && d.windowClosed === true;
-    const explicit = d?.explicitEvent === true && d.upgraded === true;
-    if (!comparison && !explicit) return null;
-    const upgraded = explicit || d.toTier > d.fromTier;
-    return { playerId: factPlayerId(record), gameRound: factGameRound(record), upgraded,
-      fromTier: comparison ? d.fromTier : null, toTier: comparison ? d.toTier : null,
-      explicitEvent: explicit, closed: d.windowClosed === true, cannotUpgrade: d.cannotUpgrade === true };
-  }, 'formalExecutionEvidence', { refs: row => sourceRefs(room, row, 'formalExecutionEvidence') });
-}
 
 const validTier = value => Number.isSafeInteger(value) && value >= 1 && value <= 7;
 const sameTurn = (left, right) => left.playerId === right.playerId && left.gameRound === right.gameRound;
@@ -107,5 +82,5 @@ export default defineFact({
       || value.fromTier != null && value.toTier != null && value.upgraded === (value.toTier > value.fromTier),
     project: (value, key) => ({ ...key, ...value, closed: true, cannotUpgrade: false }) }),
   "kind":"tavern.upgrade","scope":"turnPlayer","shape":{"upgraded":"boolean","fromTier":"integer|null","toTier":"integer|null"},"boundary":"combatStart","coverage":"activities","visibility":"judge","sources":{"manual":{"formKey":"upgrade","authority":"judge"},"ingest":{"claimKinds":["player.tavern_tier"],"sections":["players","activities","combatOpenings"]}},"merge":"humanOverAuto",
-  read: tavernUpgrade, keys: upgradeKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('activities'),
+  read: () => unknown('fact_missing'), keys: () => [], sourceModule: import.meta.url, readCoverage: metricCoverage('activities'),
 });

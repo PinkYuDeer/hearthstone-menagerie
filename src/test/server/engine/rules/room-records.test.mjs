@@ -7,7 +7,7 @@ import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
-import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
+import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
@@ -254,7 +254,7 @@ test('checklist 1.6: human rulings and companion conclusions stay readable in th
   }] }, { resolve: reference => reference.documentHash === sourceReference.documentHash ? sourceDocument : null });
   const room = savedRoom([], {
     automatic: { formalExecutionEvidence: automatic, ingestSettlementReviews: [{ id: 'pending', status: 'pending', currentValue: { targetId: 'derived' } }] },
-    decisionInputs: { observationReviews: { ...createDecisionRecords().observationReviews, formalExecutionEvidence: [{ requestId: 'human', source: 'judge', playerId: 'player', verdict: 'satisfied', details: { upgraded: true } }], ingestSettlementReviews: [{ id: 'resolved', requestId: 'human', decision: 'withdraw', status: 'resolved', reviewedAt: at, reviewedBy: { role: 'judge' } }] },
+    decisionInputs: { observationReviews: { ...createDecisionRecords().observationReviews, ingestSettlementReviews: [{ id: 'resolved', requestId: 'human', decision: 'withdraw', status: 'resolved', reviewedAt: at, reviewedBy: { role: 'judge' } }] },
       ruleHistory: [{ requestId: 'human', source: 'judge', verdict: 'satisfied', details: { upgraded: true }, reviewedAt: at, reviewedBy: { role: 'judge' } }] },
   });
   const source = room.observationInputs.sourceInputs.find(row => row.kind === 'execution-assessment');
@@ -263,11 +263,6 @@ test('checklist 1.6: human rulings and companion conclusions stay readable in th
   assert.deepEqual(result.records.decisions, original);
   assert.deepEqual(decisionRecords(room).ruleHistory, original.ruleHistory);
   assert.deepEqual(decisionRecords(room).observationReviews, original.observationReviews);
-  const rows = executionEvidenceRows(room);
-  assert.deepEqual(rows, [{ claim: null, review: null, decision: original.observationReviews.formalExecutionEvidence[0], source: null },
-    { claim: null, review: null, source }]);
-  assert.equal(rows[0].decision, decisionRecords(room).observationReviews.formalExecutionEvidence[0]);
-  assert.equal(rows[1].source, source);
   assert.deepEqual(sourceValue(room, { source: sourceReference, path: ['payload', 'value'] }), automatic);
   assert.ok(stored(room).observations.sources.some(reference => reference.documentHash === sourceReference.documentHash));
   assert.deepEqual(typed.payload.owner, { kind: 'conversion' });

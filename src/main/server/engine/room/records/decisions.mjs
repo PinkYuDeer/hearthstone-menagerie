@@ -11,7 +11,7 @@ export function createDecisionRecords() {
     earlyEndDecision: null, earlyEndHistory: [], earlyEndGeneration: 0,
     coverageDecisions: { current: {}, history: [] },
     ruleHistory: [],
-    observationReviews: { ingestReviewDecisions: [], formalExecutionEvidence: [], ingestSettlementReviews: [] },
+    observationReviews: { ingestReviewDecisions: [], ingestSettlementReviews: [] },
     phaseTransitions: [], executionPenaltyReviews: [],
   };
 }

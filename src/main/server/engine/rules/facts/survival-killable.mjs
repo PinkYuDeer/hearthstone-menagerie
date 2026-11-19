@@ -4,8 +4,7 @@
  * 零，免疫与伤害上限计入可击杀条件，冰箱单独保留。缺字段只作部分反证，独立来源不能拼完整链；倒序或战果后的保护不能当开场
  * 证据。生还范围按逐回合战果闭合，幽灵原始事实保留，狗沿用现行v2资格不计分。
  */
-import { declarationUses, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
-import { factPlayerId, factGameRound, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
+import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
@@ -141,14 +140,7 @@ function automaticSurvival(room, snapshot, options = {}) {
 function observations(room, context = {}) {
   const reports = factRecordRows(room, 'battleClaims').filter(row => currentRecord(row)
     && withinProjection(row, context) && (factInput(row).metric === 'survival' || factInput(row).metric == null && factInput(row).killable != null))
-    .map(record => {
-      const input = factInput(record), requestId = factRequestId(record);
-      const subjects = declarationUses(room).filter(use => use.id === requestId).map(use => use.playerId);
-      for (const review of declarationReviews(room))
-        if (review.id === requestId && review.abilityRef) subjects.push(review.abilityRef.playerId);
-      return { record, collection: 'battleReports', value: { ...input,
-        playerId: factPlayerId(record) ?? (subjects.length === 1 ? subjects[0] : undefined) } };
-    });
+    .map(record => ({ record, collection: 'battleReports', value: { ...factInput(record), playerId: factPlayerId(record) } }));
   const physical = effectiveFactEvents(room, context).filter(row => currentRecord(row)
     && (factInput(row).lethal === false || factInput(row).hasIceBlock === true)
     && [factInput(row).killable, factInput(row).survivedKillable, factInput(row).couldBeKilled, factInput(row).hasIceBlock].some(value => typeof value === 'boolean'))

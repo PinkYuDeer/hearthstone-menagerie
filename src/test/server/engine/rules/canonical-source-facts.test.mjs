@@ -10,14 +10,11 @@ import opponent from '#server/engine/rules/facts/opponent-actual.mjs';
 import placement from '#server/engine/rules/facts/placement-final.mjs';
 import elimination from '#server/engine/rules/facts/elimination-round.mjs';
 import board from '#server/engine/rules/facts/board-recruit-start.mjs';
-import upgrade from '#server/engine/rules/facts/tavern-upgrade.mjs';
-import minions from '#server/engine/rules/facts/board-minion-count.mjs';
-import darkGift from '#server/engine/rules/facts/dark-gift-count.mjs';
 import affordability from '#server/engine/rules/facts/tavern-affordability.mjs';
 import clock from '#server/engine/rules/facts/game-clock.mjs';
 import { factInput, factSource, factRecordRows, factRequestId, factSignatureMaterial } from '#server/engine/rules/shared/fact-records.mjs';
 import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
-import { acceptedEarlyEnd, manualEarlyGameEndCandidate } from '#server/engine/rules/facts/support/termination.mjs';
+import { manualEarlyGameEndCandidate } from '#server/engine/room/projections/early-end.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -157,20 +154,6 @@ test('accepted board preserves inner qualification leaves and conflicting dead m
   assert.equal(board.read(value, { gameRound: 10 }).state, 'unknown');
 });
 
-test('execution assessments keep separate scope/state and runtime upgrade/minion/darkgift calculations', () => {
-  const source = make('execution-assessment', { scopeClaim: { kind: 'coordinates', value: scope }, requirement: 'upgrade_tavern',
-    terminationStatus: 'approved', details: { fromTier: 2, toTier: 3, windowClosed: true } }), value = room([source]);
-  assert.equal(upgrade.read(value, { playerId: 'self', gameRound: 10 }).value.upgraded, true);
-  source.data.scopeClaim.value = { ...scope, gameUuid: 'other' };
-  assert.equal(upgrade.read(value, { playerId: 'self', gameRound: 10 }).state, 'unknown');
-  source.data.scopeClaim = { kind: 'unscoped' }; source.data.requirement = 'maximum_six_minions';
-  source.data.details = { windowClosed: true, boardComplete: true, observedCount: 4 };
-  assert.equal(minions.read(value, { playerId: 'self', gameRound: 10 }).value.count, 4);
-  source.data.requirement = 'maximum_two_dark_gifts';
-  source.data.details = { effectFromRound: 10, observedThroughRound: 10, windowClosed: true, used: 2 };
-  assert.equal(darkGift.read(value, { playerId: 'self', gameRound: 10 }).value.used, 2);
-});
-
 test('affordability recomputes raw resources rather than trusting a saved result', () => {
   const source = make('upgrade-assessment', { scopeClaim: { kind: 'unscoped' }, upgradeCost: 8, availableCoins: 2,
     boardMinionCount: 1, handMinionCount: 1, coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 1,
@@ -231,22 +214,6 @@ test('early-end digest uses exact original witness material rather than typed so
       eliminations: facts.settlementOwnership.eliminations }, generation: 0, knownRound: 0,
     borrowedAnimalKey: 'turtle', godDeclarations: [], records: [original] })).digest('hex');
   assert.deepEqual(manualEarlyGameEndCandidate(value), { gameRound: 7, evidenceDigest: expected });
-});
-
-test('accepted early-end requires container scope independently from proof scope and original board coordinates', () => {
-  const ids = Array.from({ length: 8 }, (_, index) => `p${index}`),
-    attestation = make('settlement-attestation', { container: 'object', scopeClaim: { kind: 'coordinates', value: scope },
-      scope, snapshotRef: { digest: 'a'.repeat(64) }, verifiedOutcomes: ids.map((playerId, index) => ({ playerId,
-        rank: index + 1, ...(index ? { eliminationRound: 7 } : {}), evidenceRefs: [point(['verified', index])] })) }),
-    inputs = [make('physical-positions', { placements: ids }), attestation,
-      ...ids.flatMap((playerId, index) => [accepted('placement.final', index + 1, { playerId }),
-        ...(index ? [accepted('eliminationRound', 7, { playerId })] : [])])], value = room(inputs);
-  setStored(value, 'players', ids.map((id, index) => ({ id, seat: index + 1 })));
-  assert.equal(acceptedEarlyEnd(value).state, 'known');
-  attestation.data.scopeClaim = { kind: 'unscoped' }; assert.equal(acceptedEarlyEnd(value).state, 'unknown');
-  attestation.data.scopeClaim = { kind: 'coordinates', value: scope };
-  inputs.push(accepted('board.recruitStart', null, { gameRound: 8 }));
-  assert.equal(acceptedEarlyEnd(value).state, 'unknown');
 });
 
 test('hash-only F patches restore exact original presence/value but never stale or unrestricted paths', () => {
