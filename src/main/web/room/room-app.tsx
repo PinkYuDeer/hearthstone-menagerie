@@ -16,6 +16,7 @@ import { RoomActions } from './components/room-actions';
 import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
 import { StarryTooltip } from './components/identity-effect';
+import { RoomToasts, useRoomToasts } from './components/room-toasts';
 import { useRef } from 'preact/hooks';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
@@ -36,6 +37,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const control = client.control.value;
   const error = client.error.value;
   const reminder = useWorkReminder(display, client.registrations.value);
+  const toasts = useRoomToasts(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);
   if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
   if (!display || !control) return <section aria-live="polite" data-screen={error ? undefined : 'loading'}>
@@ -67,5 +69,6 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
     </details>}
     <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
     {starry && <StarryTooltip root={shell} />}
+    <RoomToasts toasts={toasts} />
   </div>;
 }

@@ -1,0 +1,74 @@
+/* The old workflow bubbles: stacked at the top right, error bubbles in red, each leaving after a few seconds. */
+.room-toasts {
+  position: fixed;
+  z-index: 1000;
+  top: 98px;
+  right: max(22px, calc((100vw - 1280px) / 2));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100vw - 40px);
+  pointer-events: none;
+}
+.room-toast {
+  max-width: 390px;
+  padding: 13px 18px;
+  background: var(--ink-soft, #263248);
+  color: #f7f9ff;
+  border: 1px solid #384562;
+  border-radius: 8px;
+  box-shadow: 0 7px 24px #12254818;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  animation: room-toast-enter 220ms var(--ease, ease) both;
+  transition: opacity 220ms var(--ease, ease), transform 220ms var(--ease, ease);
+}
+.room-toast[data-error] {
+  color: #fff3f3;
+  background: #82323c;
+  border-color: #a45b63;
+}
+.room-toast[data-leaving] {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+html[data-theme="dark"] .room-toast:not([data-error]) {
+  color: #eee6fa;
+  background: #352b48;
+  border-color: #aa95c34d;
+}
+html[data-theme="dark"] .room-toast[data-error] {
+  color: #ffc4cd;
+  background: #5d2e43;
+  border-color: #d7839955;
+}
+@keyframes room-toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 760px) {
+  .room-toasts {
+    top: 86px;
+    right: 18px;
+    max-width: calc(100vw - 36px);
+  }
+  .room-toast {
+    max-width: 354px;
+    padding: 12px 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-toast {
+    animation: none;
+    transition: none;
+  }
+}
