@@ -80,6 +80,7 @@
   - 进度（2026-11-19）：`a3dc51df` 协议表 40 种事件、生成服务端类型与 C# 常量、网关逐条通用校验、旧伴侣得到 426 `companion_update_required`、样本 46 份；`9ebacf8b` 连续性证明集中到 `ingest/storage/continuity.mjs` 并有性质测试。
   - 调整：C# 只生成事件常量、本人私有种类和字段表；观战者上报的本人私有事件按私有处理。
   - 未完成：迟到数据按回合收（现仍是终局确认即停传）；`rule-snapshot.mjs` 的 SCHEMAS/REQUIRED 和 `source-input-validation.mjs` 的同类清洗未换成协议表校验，快照仍按事实种类分节。
+  - 查明（2026-11-19）：试做“终局后不停传、只在归档后停、帧响应列出终局后事件”，全量 3679/3679 通过，但回放变坏：一局已知由 103 降到 31（同一局单独重放可复现），一局超时。终局后的数据进了同一份快照，拖坏终局前已证明的事实，需先让存储按终局回合截断快照再放开上传；补丁存 `zoo-work/stage05/late-data-attempt.patch`，未提交。另：河豚终局 12 由第 13 回合招募开始榜确认，“终局后一律拒收”须放过下一回合的招募开始。
 
 - [ ] **任务 3. 结论只在事实文件里下**
   - 范围：`ingest/service/extractors.mjs`、`room-aggregator.mjs`、`battle-claims.mjs`、`clock-claims.mjs`、`public-combat-deaths.mjs`、`ingest/rules/`、`rules/facts/`；任务 1 表中标为“应归事实层”的各处；它们的测试。
