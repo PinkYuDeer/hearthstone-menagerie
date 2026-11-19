@@ -1,8 +1,7 @@
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { sourcesOf, sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
-import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
-import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
+import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, defineFact, at, intersect } from '#server/engine/rules/index.mjs';
