@@ -106,7 +106,7 @@ function authorized(record, section, value, env, fallbackSubject) {
   } else if (record.visibility !== 'public') return { reason: 'visibility_unknown' };
   // Public player observations may describe the other seven players, but only
   // their small public stat whitelist is retained below.
-  if (!['players', 'outcomes', 'publicCombats'].includes(section) && subject !== local) return { reason: 'subject_owner_mismatch' };
+  if (!['players', 'publicCombats'].includes(section) && subject !== local) return { reason: 'subject_owner_mismatch' };
   if (subject === null) return { reason: 'subject_unbound' };
   return { playerId: subject, context: {
     gameUuid: context.gameUuid, gameType: classification.gameType,
@@ -124,7 +124,7 @@ function normalizeRecord(record, section, round, env, fallbackSubject) {
   const auth = authorized(record, section, record.value, env, fallbackSubject);
   if (auth.reason) return rejected(auth.reason);
   if (!object(record.evidence) || !text(record.evidence.eventId)) return rejected('event_proof_missing');
-  const missing = section === 'outcomes' ? [...(record.outcomeMissing ?? [])] : [];
+  const missing = [];
   const proof = keepAnnotation('proof', record.evidence, missing, 'proof.');
   const bind = raw => mappedPlayer(env.room, env.source, raw);
   if (section === 'players') {
@@ -155,42 +155,6 @@ function recordsFor(round, section) {
   if (section === 'publicCombats') return (round.battles ?? []).filter(record => record.value?.kind === 'public_combat_memory')
     .flatMap(record => memoryCombatRows({ gameRound: record.observedRound, phase: record.phase, payload: record.value }).map(row => ({
       ...record, value: { kind: 'public_combat_memory', ...row, ghost: row.ghost === true } })));
-  if (section === 'outcomes') {
-    checkedObject(round.players ?? {}, 'players');
-    const playerObservations = Object.values(round.players ?? {}).flatMap(player => {
-      checkedObject(player, 'player');
-      return player.observations ?? [];
-    });
-    return (round.placements ?? []).flatMap(record => {
-      checkedObject(record, 'outcome');
-      if (record.value != null) checkedObject(record.value, 'outcome.value');
-      const rawId = record.value?.playerId;
-      const observations = playerObservations.filter(row => {
-        checkedObject(row, 'observation'); if (row.value != null) checkedObject(row.value, 'observation.value');
-        return row.seq === record.seq && row.value?.playerId === rawId;
-      });
-      if (!observations.length) return [{ ...record, outcomeMissing: ['observation:missing'] }];
-      return observations.map(observation => {
-        // A summary's placement and its original player observation must refer
-        // to this exact event, never a nearby event or the mutable latest row.
-        const missing = [];
-        for (const row of [record, observation]) for (const key of ['evidence', 'sourceContext'])
-          if (row[key] != null) checkedObject(row[key], `outcome.${key}`);
-        if (record.evidence?.eventId !== observation.evidence?.eventId) missing.push('observation:event_mismatch');
-        if (canonicalJson(record.sourceContext ?? null) !== canonicalJson(observation.sourceContext ?? null)) missing.push('observation:context_mismatch');
-        const value = { ...record.value };
-        const rank = observation.value.finalPlacement ?? observation.value.placement ?? observation.value.rank ?? observation.value.leaderboardPlace;
-        if (rank !== record.value.rank) missing.push('observation:rank_mismatch');
-        for (const key of ['kind', 'boundary', 'quality', 'complete', 'final', 'placementStatus', 'eliminated', 'playState',
-          'terminalEvidence', 'eliminationRound', 'eliminationEvidence', 'settlement'])
-          if (own(observation.value, key)) value[key] = observation.value[key];
-        if (own(observation.value, 'evidence')) value.outcomeEvidence = observation.value.evidence;
-        // Undefined occurrence fields are absence, not fabricated null evidence.
-        for (const key of Object.keys(value)) if (value[key] === undefined) delete value[key];
-        return { ...record, value, outcomeMissing: missing };
-      });
-    });
-  }
   if (['pairings', 'combatResults'].includes(section)) return Array.isArray(round.battles)
     ? round.battles.filter(record => record.value?.kind === (section === 'pairings' ? 'combat_pairing' : 'combat_result')) : [];
   const value = round[section];
@@ -251,7 +215,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
       for (const section of SNAPSHOT_LISTS) {
         const original = recordsFor(round, section);
         const records = original.map(record => normalizeRecord(record, section, roundNumber, env)).filter(Boolean);
-        const present = own(round, ['pairings', 'combatResults', 'publicCombats'].includes(section) ? 'battles' : section === 'outcomes' ? 'placements' : section);
+        const present = own(round, ['pairings', 'combatResults', 'publicCombats'].includes(section) ? 'battles' : section);
         result.sectionCoverage[section] = { observed: present ? original.length : null, accepted: records.length };
         if (!present) issue({ round: roundNumber, section, reason: 'section_missing' });
         const identities = new Map();

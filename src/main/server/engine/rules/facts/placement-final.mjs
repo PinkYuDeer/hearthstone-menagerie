@@ -22,12 +22,24 @@ import { provenObservations, sourceInterrupted } from '#server/ingest/storage/co
 
 const stable = value => JSON.stringify(value);
 const sameInterval = (left, right) => left.sourceId === right.sourceId && left.intervalId === right.intervalId;
-const has = (value, marker) => value.outcomeEvidence?.includes(marker) === true;
-const deadHero = value => value.outcomeEvidence?.some(marker => /^entity:[1-9][0-9]*:persistent_nonpositive_health$/.test(marker));
+const markers = value => Array.isArray(value.evidence) ? value.evidence : [];
+const has = (value, marker) => markers(value).includes(marker);
+const deadHero = value => markers(value).some(marker => /^entity:[1-9][0-9]*:persistent_nonpositive_health$/.test(marker));
+
+/** A player's outcome observation with its reported rank: the final place when given, else the board place. */
+function outcomeValue(record) {
+  const value = record.value;
+  return { ...value, rank: value.finalPlacement ?? value.placement ?? value.leaderboardPlace };
+}
+
+/** Only an outcome that claims to be final, with a rank, is a candidate; a provisional leaderboard place is not. */
+const claimsFinal = v => v.placementStatus !== 'observed_leaderboard' && v.rank != null && (v.placementStatus === 'final'
+  || v.final === true || Boolean(v.terminalEvidence) || ['LOST', 'WON', 'TIED', 'CONCEDED'].includes(v.playState));
 
 function finalOutcome(record, gameRound) {
-  const v = record.value;
-  if (v.kind !== 'player_outcome') return null;
+  if (record.value.kind !== 'player_outcome') return null;
+  const v = outcomeValue(record);
+  if (!claimsFinal(v)) return null;
   const result = { key: { playerId: record.playerId }, gameRound, intervalId: record.sourceContext.intervalId ?? null,
     phase: record.phase, raw: v, state: 'unknown', value: null, reason: 'final_placement_unproven',
     settlementComplete: !(record.missing ?? []).some(issue => issue.startsWith('settlement')) };
@@ -59,7 +71,7 @@ function finalOutcome(record, gameRound) {
 
 function spanInterrupted(snapshot, sourceId, intervalId, start, end) {
   const source = snapshot.sources.find(row => row.sourceId === sourceId);
-  return sourceInterrupted(snapshot, source, start, end, ['players', 'outcomes', 'boundaries'])
+  return sourceInterrupted(snapshot, source, start, end, ['players', 'boundaries'])
     || source.rounds.some(round => [...round.players, ...Object.values(round.sections).flat()].some(record =>
       record.seq >= start && record.seq <= end && record.sourceContext?.intervalId != null
       && record.sourceContext.intervalId !== intervalId));
@@ -172,8 +184,7 @@ function terminalPlacements(room, snapshot, observations) {
   }, { ownView: false });
   const ends = provenObservations(room, snapshot, 'boundaries', (record, gameRound) => record.value.kind === 'game_ended'
     ? { key: { playerId: record.playerId }, gameRound, intervalId: record.sourceContext.intervalId ?? null,
-      state: record.missing?.length || record.value.gameUuid != null
-        && ![snapshot.gameUuid, record.sourceContext.gameUuid].includes(record.value.gameUuid) ? 'unknown' : 'known', value: null } : null);
+      state: record.missing?.length ? 'unknown' : 'known', value: null } : null);
   const groups = new Map(), result = [];
   for (const row of players) {
     const id = stable([row.sourceId, row.intervalId, row.gameRound, row.seq, row.refs[0].identity.eventId]);
@@ -203,7 +214,7 @@ function terminalPlacements(room, snapshot, observations) {
 }
 
 function automaticPlacements(room, snapshot) {
-  const observations = provenObservations(room, snapshot, 'outcomes', finalOutcome, { ownView: false });
+  const observations = provenObservations(room, snapshot, 'players', finalOutcome, { ownView: false });
   const terminal = terminalPlacements(room, snapshot, observations);
   const revised = revisedPlacements(room, snapshot, observations);
   return [...revised.filter(row => !terminal.some(final => final.key.playerId === row.key.playerId)), ...terminal,
@@ -235,6 +246,6 @@ export default defineFact({
   automatic: { extract: automaticPlacements },
   manual: manualInput({ title: '最终名次', key: { playerId: playerField('选手') },
     value: { rank: field('integer', '最终名次', { min: 1, max: 8 }) }, project: value => value.rank }),
-  "kind":"placement.final","scope":"player","shape":{"rank":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"public","sources":{"manual":{"formKey":"placement-final","authority":"judge"},"ingest":{"claimKinds":["placement.final"],"sections":["placements","players","boundaries","continuity"]}},"merge":"humanOverAuto",
+  "kind":"placement.final","scope":"player","shape":{"rank":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"public","sources":{"manual":{"formKey":"placement-final","authority":"judge"},"ingest":{"claimKinds":["placement.final"],"sections":["players","boundaries","continuity"]}},"merge":"humanOverAuto",
   read: placement, keys: rosterKeys, sourceModule: import.meta.url,
 });

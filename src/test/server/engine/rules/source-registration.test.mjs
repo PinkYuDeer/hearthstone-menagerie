@@ -45,7 +45,7 @@ test('registry §15.7: real manual provider with another fact reader → registr
 });
 
 test('registry §15.7: real ingest provider without the fact reader binding → registration rejects', () => {
-  const fact = withSources({ ingest: { sections: ['placements'] } });
+  const fact = withSources({ ingest: { sections: ['players'] } });
   const sourceCatalog = createSourceCatalog({ ingest: BETA_SOURCE_CATALOG.ingest.map(source => ({
     ...source, readers: [() => ({ state: 'unknown', value: null, source: null })],
   })) });

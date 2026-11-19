@@ -198,7 +198,7 @@ export function boardTribe(board) {
 // combat events, whether the subject has a scheduled pairing in the round.
 // Re-extracting a dirty round therefore only reassembles cached pieces.
 const eventPieces = new WeakMap();
-const LIST_FIELDS = ['boundaries', 'continuity', 'battles', 'eliminations', 'placements', 'combatOpenings',
+const LIST_FIELDS = ['boundaries', 'continuity', 'battles', 'eliminations', 'combatOpenings',
   'protections', 'recruitment', 'affordability', 'activities', 'buildObservations', 'states', 'coinCaps'];
 const PLAYER_KINDS = new Set(['player_snapshot', 'player_changed', 'player_outcome', 'game_started', 'game_ended',
   'board_snapshot', ...IDENTITY_KINDS]);
@@ -319,8 +319,6 @@ function extractEvent(event, scope, scheduled) {
         const outcome = pick(p, ['placementStatus', 'eliminated', 'playState', 'settlement']);
         if (own(p, 'evidence')) outcome.outcomeEvidence = copy(p.evidence);
         claim('placement.final', p.playerId, rank, outcome);
-        pieces.placements.push(occurrence({ playerId: p.playerId, rank,
-          terminalEvidence: p.terminalEvidence ?? p.playState, ...outcome }));
       }
     }
     // An explicit producer round is independent of placement proof. Preserve
@@ -521,7 +519,7 @@ export function extractRound(events, { round, captureId, contextAt, confirmedBy 
   const scheduledSubjects = new Set(events.filter(e => e.kind === 'combat_pairing'
     && e.payload.boundary === 'scheduled_at_combat_boundary').map(e => e.payload.localPlayerId ?? e.payload.playerId));
   const summary = { round, claims: [], players: {}, boundaries: [], continuity: [], battles: [],
-    eliminations: [], placements: [], combatOpenings: [], protections: [], recruitment: [],
+    eliminations: [], combatOpenings: [], protections: [], recruitment: [],
     affordability: [], selections: {}, activities: [], buildObservations: [], states: [], coinCaps: [],
     closed: confirmedBy != null, confirmedBy, firstSeq: events[0]?.seq ?? null, lastSeq: events.at(-1)?.seq ?? null };
   for (const event of events) {

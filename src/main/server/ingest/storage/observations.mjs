@@ -33,7 +33,7 @@ const ANNOTATION_ROWS = {
 
 /**
  * The sealed snapshot's lists. A list holds observations of its event kinds (a value names its kind, or the list has
- * only one); the players and outcomes lists hold player rows. Annotations are the fields storage adds to a kept value.
+ * only one); the players list holds player rows. Annotations are the fields storage adds to a kept value.
  * @type {Readonly<Record<string, Section>>}
  */
 export const SNAPSHOT_SECTIONS = Object.freeze({
@@ -42,7 +42,6 @@ export const SNAPSHOT_SECTIONS = Object.freeze({
   required: ['playerId', 'opponentPlayerId', 'gameRound', 'damageTaken', 'damageDealt', 'ghost'] },
   coinCaps: { kinds: ['coin_cap_snapshot'], annotations: KIND },
   combatResults: { kinds: ['combat_result'], annotations: KIND },
-  outcomes: { row: 'playerState', annotations: { ...KIND, rank: 'integer', outcomeEvidence: 'string[]' }, required: ['rank'] },
   pairings: { kinds: ['combat_pairing'], annotations: KIND },
   combatOpenings: { kinds: ['board_snapshot'], annotations: KIND },
   protections: { kinds: ['combat_start_protection'], annotations: KIND },
