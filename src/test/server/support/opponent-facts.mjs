@@ -38,10 +38,10 @@ function nextThroughSeq(s, sourceIndex, content, floor = null) {
 
 // Authentic aggregator inputs go through the production mapper and fixed seal.
 // Tests never inject an accepted fact or an animal-specific room registration.
-export function opponentFactSnapshot(s, { revision, throughSeq = null, captures = [{}] } = {}) {
+export function opponentFactSnapshot(s, { revision, throughSeq = null, captures = [{}], terminalRound } = {}) {
   const room = storedOf(s), accountId = 'facts-owner-account';
   const context = { roomId: room.id, roomRound: room.game, gameUuid: 'facts-public-game', revision: revision === undefined ? room.revision : revision,
-    attemptId: room.observations.attempt?.id ?? null,
+    attemptId: room.observations.attempt?.id ?? null, ...(terminalRound ? { terminalRound } : {}),
     players: room.players.map((player, index) => ({ ...player, accountId: index === 0 ? accountId : `facts-account-${index}` })),
     bindings: Object.fromEntries(captures.map((_, index) => [`facts-capture-${index}`,
       Object.fromEntries(room.players.map((player, index) => [index + 1, player.id]))])) };

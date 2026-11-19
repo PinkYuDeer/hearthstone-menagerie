@@ -10,7 +10,7 @@
  * - `field:unknown` the same inside a row (the players list is a row);
  * - `field:undeclared` an event field the table does not declare (the gateway refuses such events).
  */
-import { PROTOCOL_ROWS, parseType, protocolShape, scalarChecks } from '#server/protocol/protocol.mjs';
+import { PROTOCOL_ROWS, afterTerminalRound, parseType, protocolShape, scalarChecks } from '#server/protocol/protocol.mjs';
 
 /** @typedef {{ fields: Record<string, string>, required?: string[], closed?: boolean }} Shape */
 /** @typedef {{ annotations: Record<string, string>, row?: string, required?: string[] }} Section */
@@ -244,4 +244,18 @@ export function storedObservation(section, value) {
 /** Whether a stored annotation row (such as an event proof) has only its declared fields. */
 export function storedAnnotation(row, value) {
   return storedRow(value, rowShape(row).fields);
+}
+
+/**
+ * Whether an observation of a game round happened after the known terminal round (late data is judged by the round it
+ * happened in). The rule snapshot sets such observations aside; the capture keeps them.
+ * @param {string} section
+ * @param {Record<string, unknown>} value
+ * @param {number} gameRound
+ * @param {number | null | undefined} terminalRound
+ */
+export function afterTerminal(section, value, gameRound, terminalRound) {
+  const kinds = SNAPSHOT_SECTIONS[section].kinds;
+  const kind = value?.kind ?? (kinds?.length === 1 ? kinds[0] : null);
+  return afterTerminalRound({ kind, gameRound, payload: value }, terminalRound);
 }

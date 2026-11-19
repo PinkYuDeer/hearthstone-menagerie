@@ -63,17 +63,18 @@ export function resolveIngestCapture({ rooms = {}, account, capture = {} } = {})
   // The lobby already needs a boundary: a status heartbeat can bind a retained
   // capture before the draw exists, without uploading any new game events.
   const roundStartedAt = room.current?.records.observations.attempt?.startedAt ?? room.current?.records.draft.drawStartedAt ?? room.meta?.createdAt ?? null;
-  // Read the command layer's result, never retired animal display caches.
-  // Unknown/conflicting terminals or incomplete placements still need evidence;
-  // a later judge correction automatically permits uploads again.
-  const terminal = room.current?.ruleProjection?.terminal, rankings = room.current?.rankings;
-  const seatedIds = (room.roster.players ?? []).filter(activeSeat).map(item => item.id);
-  const finished = terminal?.state === 'known' && Number.isInteger(terminal.value) && terminal.value > 0
-    && seatedIds.length === 8 && new Set(seatedIds).size === 8 && rankings?.length === seatedIds.length
-    && new Set(rankings).size === seatedIds.length && rankings.every(id => seatedIds.includes(id));
+  // Late data is judged by the round it happened in (user 2026-11-14): the command layer's known terminal round lets
+  // storage set aside later rounds, uploads continue, and only an archived game tells the companion to stop.
+  const terminal = room.current?.ruleProjection?.terminal;
+  const terminalRound = terminal?.state === 'known' && Number.isInteger(terminal.value) && terminal.value > 0 ? terminal.value : null;
+  if (terminalRound) context.terminalRound = terminalRound;
+  const gameUuid = capture.context?.gameUuid;
+  const archivedRounds = [...(room.games ?? []), ...(room.meta?.discardedAttempts ?? []).map(row => row.current)];
+  const archived = typeof gameUuid === 'string'
+    && archivedRounds.some(round => round?.records?.observations?.scope?.gameUuid === gameUuid);
   return { webState: { state: 'in_room', roomId, playerId: player.id, accountId: account.id,
-    ...(roundStartedAt ? { roundStartedAt } : {}),
-    ...(finished ? { uploadRequired: false, uploadReason: 'game_finished',
+    ...(roundStartedAt ? { roundStartedAt } : {}), ...(terminalRound ? { terminalRound } : {}),
+    ...(archived ? { uploadRequired: false, uploadReason: 'game_archived',
       roomRound: room.meta?.gameNumber ?? 0, attemptId: room.current?.records.observations.attempt?.id ?? null } : {}) },
     classification: player.role ?? 'player', context };
 }

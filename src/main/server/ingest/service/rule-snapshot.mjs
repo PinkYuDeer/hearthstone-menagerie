@@ -2,7 +2,7 @@ import { bindGamePlayer, classifySource, websitePlayerId } from "./classificatio
 import { canonicalJson, contentHash } from "./store.mjs";
 import { ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
 import { memoryCombatRows } from "./extractors.mjs";
-import { SNAPSHOT_LISTS, keepAnnotation, keepObservation } from "#server/ingest/storage/observations.mjs";
+import { SNAPSHOT_LISTS, afterTerminal, keepAnnotation, keepObservation } from "#server/ingest/storage/observations.mjs";
 
 // Server-only evidence. This is deliberately independent of declarations,
 // verdicts and public room events. Its caller must persist the returned value
@@ -26,6 +26,8 @@ const ordered = values => [...new Map(values.map(value => [canonicalJson(value),
 // Only frozen SourceReducer rounds are memoized; mutable fixture inputs always
 // take the pure path. A context/identity correction invalidates authorization.
 const normalizedRounds = new WeakMap();
+// The website's known terminal round; the snapshot sets aside observations that happened after it.
+const terminalOf = context => Number.isSafeInteger(context?.terminalRound) && context.terminalRound > 0 ? context.terminalRound : null;
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment', 'coinCaps']);
 
 /** Same roster binding the website can recompute without ingest account or
@@ -53,6 +55,7 @@ export function ruleSnapshotContextSignature(context) {
     gameUuid: context.gameUuid ?? null, attemptId: context.attemptId ?? null,
     active: context.active !== false, players, bindings: context.bindings ?? {}, sourceGameUuids: context.sourceGameUuids ?? {},
     ...(context.sourceRosterAliases ? { sourceRosterAliases: context.sourceRosterAliases } : {}),
+    ...(terminalOf(context) ? { terminalRound: terminalOf(context) } : {}),
     ...(context.lobbyFingerprint ? { lobbyFingerprint: context.lobbyFingerprint,
       sourceLobbyFingerprints: context.sourceLobbyFingerprints ?? {},
       sourceRosterBindingConflicts: context.sourceRosterBindingConflicts ?? {} } : {}) });
@@ -183,6 +186,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
   if (playerIds.some(id => !text(id)) || new Set(playerIds).size !== playerIds.length) fail('context.players');
   const room = { ...context }, missing = [], conflicts = [], sourceWatermarks = {}, results = [];
   const contextSignature = ruleSnapshotContextSignature(context);
+  const terminal = terminalOf(context);
   for (const source of sources) {
     checkedObject(source, 'source'); checkedObject(source.summary, 'summary');
     if (!text(source.sourceId) || !text(source.accountId) || !integer(source.summary.throughSeq)
@@ -196,6 +200,10 @@ export function createRuleSnapshot({ context, sources } = {}) {
     for (const [roundNumber, round] of sourceRounds(source)) {
       if (!integer(roundNumber) || roundNumber > 100 || roundIds.has(roundNumber)) fail('round.binding');
       roundIds.add(roundNumber); checkedObject(round, 'round');
+      // Late data is judged by the round it happened in: rounds after the terminal one are set aside, and only the
+      // next round's start and the game end may still close the terminal round.
+      if (terminal && roundNumber > terminal + 1) continue;
+      const kept = (section, record) => !terminal || !afterTerminal(section, record?.value, roundNumber, terminal);
       const cacheKey = `${authorityKey}:${roundNumber}:${Math.min(source.summary.throughSeq, round.lastSeq ?? source.summary.throughSeq)}`;
       const cached = Object.isFrozen(round) ? normalizedRounds.get(round) : null;
       if (cached?.key === cacheKey) {
@@ -213,7 +221,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
         result.confirmedBy = keepAnnotation('proof', round.confirmedBy, [], 'confirmedBy.');
       else if (round.closed === true) issue({ round: roundNumber, reason: 'closure_proof_missing' });
       for (const section of SNAPSHOT_LISTS) {
-        const original = recordsFor(round, section);
+        const original = recordsFor(round, section).filter(record => kept(section, record));
         const records = original.map(record => normalizeRecord(record, section, roundNumber, env)).filter(Boolean);
         const present = own(round, ['pairings', 'combatResults', 'publicCombats'].includes(section) ? 'battles' : section);
         result.sectionCoverage[section] = { observed: present ? original.length : null, accepted: records.length };
@@ -231,7 +239,7 @@ export function createRuleSnapshot({ context, sources } = {}) {
       checkedObject(round.players ?? {}, 'players');
       for (const [rawId, player] of Object.entries(round.players ?? {})) {
         checkedObject(player, 'player');
-        for (const record of player.observations ?? []) {
+        for (const record of (player.observations ?? []).filter(row => kept('players', row))) {
           const value = normalizeRecord(record, 'players', roundNumber, env, player.playerId ?? rawId);
           if (value) result.players.push(value);
         }

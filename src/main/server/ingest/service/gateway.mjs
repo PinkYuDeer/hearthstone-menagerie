@@ -4,7 +4,7 @@ import { createDeviceAuth, secureEqual } from "./auth.mjs";
 import { createFrameDecoder, IngestHttpError, parseJson, readBody } from "./codec.mjs";
 import { issueCompanionUpdateAccess } from "#server/engine/companion-update-access.mjs";
 import { validNativeWarbandPayload, nativeTimestamp } from "./native-warband.mjs";
-import { PROTOCOL_VERSION, boundedTree, eventProblem } from "#server/protocol/protocol.mjs";
+import { PROTOCOL_VERSION, afterTerminalRound, boundedTree, eventProblem } from "#server/protocol/protocol.mjs";
 
 const PREFIX = '/ingest/v2';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
@@ -29,6 +29,14 @@ function validateFrame(frame, captureId, maximum) {
       throw new IngestHttpError(422, 'invalid_native_warband_summary');
   }
 }
+/** Events that happened after the known terminal round. They stay in the capture so its sequence stays continuous, but
+ * the rule snapshot sets them aside; the response names them with the reason. */
+function lateEvents(frame, terminalRound) {
+  if (!Number.isInteger(terminalRound)) return null;
+  const seqs = frame.events.filter(event => afterTerminalRound(event, terminalRound)).map(event => event.seq);
+  return seqs.length ? { reason: 'after_terminal_round', terminalRound, seqs } : null;
+}
+
 function respond(response, status, body) {
   const bytes = Buffer.from(JSON.stringify(body));
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': bytes.length, 'cache-control': 'no-store' });
@@ -60,11 +68,11 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     const current = prior.catch(() => {}).then(operation); locks.set(id, current);
     try { return await current; } finally { if (locks.get(id) === current) locks.delete(id); }
   }
-  // Only the per-frame upload path uses the short cache; status, capture
-  // creation and archive requests always ask the website.
+  // Only the per-frame upload path reads the short cache; status, capture
+  // creation and archive requests always ask the website and refresh it.
   async function resolve(identity, capture = null, { cached: useCache = false, ...reports } = {}) {
-    const cacheKey = useCache && resolveCacheMs > 0 && capture?.captureId ? `${identity.deviceId}|${identity.accountId}|${capture.captureId}` : null;
-    const cached = cacheKey && resolutions.get(cacheKey);
+    const cacheKey = resolveCacheMs > 0 && capture?.captureId ? `${identity.deviceId}|${identity.accountId}|${capture.captureId}` : null;
+    const cached = useCache && cacheKey && resolutions.get(cacheKey);
     if (cached && cached.expiresAt > now()) return cached.value;
     const value = await resolveUncached(identity, capture, reports);
     if (capture?.captureId && value.webState.uploadRequired === false) resolutions.delete(`${identity.deviceId}|${identity.accountId}|${capture.captureId}`);
@@ -240,7 +248,7 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             const frame = await decoder.decode(captureId, body, request.headers);
             validateFrame(frame, captureId, config.maxEvents);
             if (resolution.webState.state !== 'in_room' && frame.events.some(event => !controlKinds.has(event.kind))) throw new IngestHttpError(409, 'not_in_active_room');
-            // The website's stop flag ends new capture work for this room.
+            // The website stops a capture only once its game is archived.
             if (resolution.webState.uploadRequired === false) {
               decoder.reset(captureId);
               return { error: 'upload_not_required', resetRequired: true, ack: capture.ack, ...resolution };
@@ -248,7 +256,9 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
             const committed = await append(captureId, frame);
             if (committed.gap) decoder.reset(captureId);
             if (!committed.gap) await onFrameAccepted?.(captureId);
-            return { ...committed, ...(committed.gap ? { resetRequired: true } : {}), ...resolution };
+            const late = committed.gap ? null : lateEvents(frame, resolution.webState.terminalRound);
+            return { ...committed, ...(committed.gap ? { resetRequired: true } : {}), ...(late ? { rejected: late } : {}),
+              ...resolution };
           } catch (error) { decoder.reset(captureId); throw error; }
         });
         return respond(response, result.error === 'upload_not_required' ? 409 : 200, result);

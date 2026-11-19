@@ -42,7 +42,7 @@
 - 断线、401、409、gap 或 ACK 异常时保留队列与 SQLite 副本；不改 ACK、不删 observations，不清缓存绕过设备归属。
 - ACK 领先、回退或不连续时 Agent 保持暂停，按新 epoch、chunk0 恢复。
 - 原设备积压仅能由原账号恢复；账号错误或设备撤销时不得重绑旧记录。
-- 权威停传处理：收到 `uploadRequired=false` 说明本局已结算，停止入队；裁判更正或开启新局后心跳允许上传即恢复。
+- 权威停传处理：收到 `uploadRequired=false,uploadReason=game_archived` 说明该局已归档，停止入队；终局确认本身不停传，帧响应的 `rejected` 只列出终局之后的事件。
 - 第三方 DLL 必须从 `data/vendor/` 取得并经 `config/vendor.json` SHA256 校验，禁止提交至 Git。
 - .NET 行为测试须运行实际用例，不能以 `dotnet test` 空输出或仅编译通过代替执行。
 - 隔离 Desktop 验证使用独立数据目录，不连接真实玩家账号。

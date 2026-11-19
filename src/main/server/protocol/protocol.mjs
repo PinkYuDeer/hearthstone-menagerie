@@ -109,6 +109,34 @@ export function protocolShape(name) {
  */
 export const wireVisibility = kind => entries[kind].visibility === 'owner' ? 'owner_private' : 'public';
 
+const MOMENTS = new Set(['round_start', 'combat_start', 'combat_end', 'game_end']);
+
+/**
+ * The physical point an event belongs to: its table moment, or for an `any` event the moment its boundary names.
+ * @param {unknown} kind
+ * @param {{ boundary?: unknown } | null | undefined} payload
+ */
+export function eventMoment(kind, payload) {
+  if (!isProtocolKind(kind)) return 'any';
+  const moment = entries[kind].moment;
+  const boundary = payload?.boundary;
+  return moment === 'any' && typeof boundary === 'string' && MOMENTS.has(boundary) ? boundary : moment;
+}
+
+/**
+ * Whether an event happened after the game's terminal round, judged by the round it belongs to, not by when it
+ * arrived. The next round's start and the game's own end still close the terminal round; everything else later is late.
+ * @param {{ kind: unknown, gameRound?: unknown, payload?: { boundary?: unknown } | null }} event
+ * @param {unknown} terminalRound
+ */
+export function afterTerminalRound({ kind, gameRound, payload }, terminalRound) {
+  if (!Number.isSafeInteger(gameRound) || !Number.isSafeInteger(terminalRound)) return false;
+  const round = Number(gameRound);
+  const terminal = Number(terminalRound);
+  if (round <= terminal) return false;
+  return round > terminal + 1 || !['round_start', 'game_end'].includes(eventMoment(kind, payload));
+}
+
 /**
  * Checks one uploaded event against the table. Returns null when valid, otherwise a short reason.
  * @param {unknown} event

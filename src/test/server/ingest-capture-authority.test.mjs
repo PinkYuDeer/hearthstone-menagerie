@@ -9,13 +9,15 @@ import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from '#server/ingest/service/source-reducer.mjs';
 import { secondRound, declare } from '#test/server/support/room.mjs';
 
-// Retired display caches are not authoritative. Only the command layer's current
-// terminal and complete placements may end capture work (user agreement 2026-11-10).
+// Retired display caches are not authoritative. Late data is judged by the round it happened in, and only an
+// archived game stops capture work (user agreement 2026-11-14).
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-const room = buildRoom({ id: 'live-capture-room', game: 2,
+const liveRoom = (options = {}) => buildRoom({ id: 'live-capture-room', game: 2,
   players: [{ id: 'p1', name: 'Live#1234', seat: 1, membership: 'active', accountId: 'account-live' }],
   observations: { attempt: { id: 'attempt-live' } },
-  live: { pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 }, rankings: [...ids] } });
+  live: { pufferfishPreRankings: [...ids], pufferfishAutomaticEliminations: { p2: 1 }, rankings: [...ids] }, ...options });
+const room = liveRoom();
+const archivedRound = { records: { observations: { scope: { gameUuid: 'game-live' } } } };
 const account = { id: 'account-live', name: 'Live#1234' };
 const capture = { captureId: 'capture-live', context: { gameUuid: 'game-live', localRole: 'player',
   localPlayerId: 1, perspectiveOwner: 1 } };
@@ -26,6 +28,18 @@ test('live capture authority: retired pufferfish fields never stop uploads', () 
   assert.equal(result.webState.roomId, room.id);
   assert.equal(Object.hasOwn(result.webState, 'uploadRequired'), false);
   assert.equal(Object.hasOwn(result.webState, 'uploadReason'), false);
+});
+
+test('capture of an archived game → the companion is told to stop; the current game keeps uploading', () => {
+  const archived = liveRoom({ games: [archivedRound] });
+  const stopped = resolveIngestCapture({ rooms: { [room.id]: archived }, account, capture });
+  assert.equal(stopped.webState.uploadRequired, false);
+  assert.equal(stopped.webState.uploadReason, 'game_archived');
+  const discarded = liveRoom({ discardedAttempts: [{ current: archivedRound }] });
+  assert.equal(resolveIngestCapture({ rooms: { [room.id]: discarded }, account, capture }).webState.uploadReason, 'game_archived');
+  const other = resolveIngestCapture({ rooms: { [room.id]: archived }, account,
+    capture: { ...capture, context: { ...capture.context, gameUuid: 'game-next' } } });
+  assert.equal(Object.hasOwn(other.webState, 'uploadRequired'), false);
 });
 
 async function captureGateway(t, s) {
@@ -58,10 +72,10 @@ async function captureGateway(t, s) {
   assert.equal(created.status, 201);
   assert.notEqual(created.body.webState.uploadRequired, false);
   const status = () => post('/ingest/v2/status', { captureId, gameState: { gameActive: true } }, token);
-  const upload = seq => post(`/ingest/v2/captures/${captureId}/frames`, {
+  const upload = (seq, gameRound = 13) => post(`/ingest/v2/captures/${captureId}/frames`, {
     protocol: 1, captureId, firstSeq: seq, lastSeq: seq, events: [{ seq, eventId: `event-${seq}`, sessionId: 'session',
-      kind: 'combat_started', gameRound: 13, phase: 'recruit', observedAt: '2026-11-18T00:00:00.000Z', visibility: 'public',
-      payload: { round: 13 }, evidence: { eventId: `${captureId}:${seq}` } }],
+      kind: 'combat_started', gameRound, phase: 'recruit', observedAt: '2026-11-18T00:00:00.000Z', visibility: 'public',
+      payload: { round: gameRound }, evidence: { eventId: `${captureId}:${seq}` } }],
   }, token);
   return { status, upload, store, captureId };
 }
@@ -69,7 +83,7 @@ async function captureGateway(t, s) {
 // Production commands create the blast; real HTTP authentication, resolution,
 // frame ACKs and heartbeat carry it to the companion's existing uploadRequired gate.
 // No terminal, placement, or capture decision is injected into the fixture.
-test('pufferfish derived terminal → companion heartbeat stops uploads; correction resumes without stale cached permission', async t => {
+test('pufferfish derived terminal → uploads continue; after-terminal combat is named, earlier rounds are accepted', async t => {
   const s = secondRound(['pufferfish', 'bear', 'deer', 'mouse', 'monkey', 'mandarin-duck', 'flamingo', 'cat'], 'weasel');
   s.start();
   const f = await captureGateway(t, s);
@@ -81,40 +95,35 @@ test('pufferfish derived terminal → companion heartbeat stops uploads; correct
   const waiting = await f.status();
   assert.equal(waiting.status, 200);
   assert.notEqual(waiting.body.webState.uploadRequired, false);
-  assert.notEqual(s.stored().live.ruleProjection.terminal.state, 'known');
+  assert.equal(Object.hasOwn(waiting.body.webState, 'terminalRound'), false);
   s.act('record_rule_fact', { operationId: 'capture-authority-board', kind: 'board.recruitStart', key: { gameRound: 13 },
     value: { players: [1, 2, 3, 4, 5, 6, 7, 0].map((seat, index) => ({
       playerId: s.id(seat), place: index + 1, health: seat === 0 ? 0 : 30,
     })) } });
-  assert.equal(s.stored().phase, 'playing');
   assert.equal(s.stored().live.ruleProjection.terminal.state, 'known');
   assert.equal(s.stored().live.ruleProjection.terminal.value, 12);
-  const stopped = await f.status();
-  assert.equal(stopped.status, 200);
-  assert.equal(stopped.body.webState.uploadRequired, false);
-  assert.equal(stopped.body.webState.uploadReason, 'game_finished');
-  assert.equal(stopped.body.webState.state, 'in_room');
-  assert.equal(stopped.body.webState.roomId, s.roomId);
-  assert.equal(stopped.body.webState.roomRound, s.stored().game);
-  assert.equal(stopped.body.webState.attemptId, stopped.body.context.attemptId ?? null);
-  assert.equal(stopped.body.ack, 1);
-  const rejected = await f.upload(2);
-  assert.equal(rejected.status, 409);
-  assert.equal(rejected.body.error, 'upload_not_required');
-  assert.equal(rejected.body.webState.uploadRequired, false);
-  assert.equal(rejected.body.ack, 1);
-  assert.equal(f.store.getCapture(f.captureId).ack, 1);
-  assert.equal(f.store.readRoundEvents(f.captureId, 13).length, 1);
+  const finished = await f.status();
+  assert.equal(finished.status, 200);
+  assert.notEqual(finished.body.webState.uploadRequired, false);
+  assert.equal(finished.body.webState.terminalRound, 12);
+  const late = await f.upload(2);
+  assert.equal(late.status, 200);
+  assert.equal(late.body.ack, 2);
+  assert.deepEqual(late.body.rejected, { reason: 'after_terminal_round', terminalRound: 12, seqs: [2] });
+  const earlier = await f.upload(3, 12);
+  assert.equal(earlier.status, 200);
+  assert.equal(earlier.body.ack, 3);
+  assert.equal(Object.hasOwn(earlier.body, 'rejected'), false);
+  assert.equal(f.store.readRoundEvents(f.captureId, 12).length, 1);
   const death = s.stored().facts.entries.find(row => row.kind === 'eliminationRound' && row.key.playerId === s.id(0));
   s.act('withdraw_rule_fact', { operationId: 'capture-authority-correction', factId: death.id,
     version: death.version, note: '撤回死亡误记，恢复本局采集' });
   const resumed = await f.status();
-  assert.equal(resumed.status, 200);
-  assert.notEqual(resumed.body.webState.uploadRequired, false);
-  const next = await f.upload(2);
+  assert.equal(Object.hasOwn(resumed.body.webState, 'terminalRound'), false);
+  const next = await f.upload(4);
   assert.equal(next.status, 200);
-  assert.equal(next.body.ack, 2);
-  assert.equal(f.store.readRoundEvents(f.captureId, 13).length, 2);
+  assert.equal(Object.hasOwn(next.body, 'rejected'), false);
+  assert.equal(f.store.readRoundEvents(f.captureId, 13).length, 3);
 });
 
 test('pufferfish multiple protected survivors without final order → capture remains enabled for later evidence', async t => {
