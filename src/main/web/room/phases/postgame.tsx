@@ -7,6 +7,7 @@ import { Officials } from '../components/officials';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { PreparationSummary } from '../components/preparation-summary';
+import { KoiRoll } from '../components/koi-roll';
 import '../styles/postgame.css';
 
 type Jump = (row: PageRegistration) => void;
@@ -62,6 +63,7 @@ function PostgamePage({ display, registrations, control, busy, submit, upload }:
     <PreparationSummary label="局后进度" workHref="#postgame-work" advanceLabel="进入积分结算" blockedIntro="正常进入积分结算前，还需处理："
       registrations={registrations} control={control} busy={busy} submit={submit} jump={jump} name={name} waiver={waiver} />
     <LockedRolls rolls={display.postgame?.rolls ?? []} />
+    <KoiRoll rolls={display.postgame?.rolls ?? []} />
     <div id="postgame-work">
       <RegistrationList display={display} registrations={registrations} focusRow={focusRow} submit={submit} upload={upload} />
     </div>
