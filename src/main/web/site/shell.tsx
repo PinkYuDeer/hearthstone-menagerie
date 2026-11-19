@@ -26,9 +26,9 @@ export function mountInto(mount: Element, data: SiteData, content: ComponentChil
 }
 
 /** Every catalog page shares the hover preview for animal names and the credit feedback dialog, outside any section. */
-export function mountOverlays(data: SiteData) {
+export function mountOverlays(data: SiteData, extra?: ComponentChildren) {
   const host = document.createElement('div');
   host.className = 'site-overlays';
   document.body.append(host);
-  render(<Site data={data}><ReferencePreview /><CreditFeedbackDialog /></Site>, host);
+  render(<Site data={data}><ReferencePreview /><CreditFeedbackDialog />{extra}</Site>, host);
 }

@@ -30,7 +30,7 @@ let pending: number | null = null;
 
 export function cancelReveal() {
   revealSequence++;
-  cancelAnimationFrame(revealFrame);
+  if (revealFrame) cancelAnimationFrame(revealFrame);
   revealFrame = 0;
   if (pending !== null) editFace(pending, { revealing: false });
   pending = null;
