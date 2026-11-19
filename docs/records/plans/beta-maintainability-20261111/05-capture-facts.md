@@ -92,7 +92,7 @@
   - 查明：`board.combatStart` 已知为 0，因为伴侣几乎总报 `opponentBoardComplete=false`，不是服务端读错，待任务 6 补对手阵容；双方都完整的约 6 条因 build/目录证明缺证，未逐条核实。
   - 未完成：展示用的结论声明（extractors 的战果、种族，`public-combat-deaths`、`room-aggregator`）仍有第二套推导；名次的 `recordsFor('outcomes')` 合并仍在 rule-snapshot。
 
-- [ ] **任务 4. 事实文件成为叶子**
+- [x] **任务 4. 事实文件成为叶子**
   - 范围：`rules/facts/`、`rules/adapters/fact-readers/`、`rules/adapters/` 中采集相关的模块（阶段 03 任务 7 的表里标为“采集相关”的那些）；它们的测试。
   - 事实文件只允许导入：`rules/facts/` 内部、`rules/shared/`、存储层的连续性证明模块。公共读取工具移到 `rules/facts/support/`。把这条导入规则加进 `check-rules-boundaries.mjs`。
   - 人工登记只有一个入口：阶段 03 定下的 `records.facts`。事实文件里没有读其他账本的分支。
@@ -100,7 +100,9 @@
   - 做完后 `rules/adapters/` 应当已经空了（给页面的部分在阶段 04 并进了登记清单）：删除这个目录。
   - 提交：`refactor(facts): 事实文件只依赖事实层`。
   - 进度（2026-11-19）：`9bebb0a9` 读取工具移到 `facts/support/`，新增 `fact-leaf-import` 检查与测试；`a6a86e5b` 删除 `rules/adapters/`，17 种事实的约束搬进文件头。
-  - 调整：击杀覆盖和执行确认要内核校验，改由 `context.recorded` 提供。未完成：数量、升本、暗礼、生还和终局仍读执行证据、声明和决定账本，不只读 `records.facts`。
+  - 调整：击杀覆盖和执行确认要内核校验，改由 `context.recorded` 提供。
+  - 取舍：提前终局确认是裁判对推导结果的核对决定，不是事实输入，移到房间投影；旧伴侣的自动执行评估（O 的 execution-assessment）不再进事实，beta 库没有这类输入。
+  - 结果：`ce2eb86c` 数量、升本、暗礼、生还和终局只经 `records.facts` 取人工登记，转换工具一次改写存量；beta 库副本转换 2 行、再跑 0 行，25 局保存分数不变，重推与基线逐局相同，回放 65 局与基线相同，全量 3717/3719（2 条为 node_modules 链接所致的已知环境失败）。
 
 - [ ] **任务 5. 采集并入网站进程**
   - 范围：`src/main/server/ingest/`、`server.mjs`、`http/routes/`、`runtime-v2.mjs`、`scripts/server/`（启动、重启、探测）、`scripts/release/deploy-server.mjs`、`docs/operations/runbook.md`；它们的测试。
