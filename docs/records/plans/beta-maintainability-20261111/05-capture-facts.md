@@ -77,6 +77,9 @@
     - **存储层的性质测试**：同一批观察，无论怎样分块、重复上传、乱序到达，存下来的观察和连续性证明都相同；中间缺一帧，证明一定标出缺口，不会当作连续。
     - 事实文件的测试用构造器生成“附带证明的观察”，构造器按协议表的类型检查，不导入存储层的实现。
   - 提交：`refactor(ingest): 协议表与通用校验`、`refactor(ingest): 连续性证明集中`（可再拆）。
+  - 进度（2026-11-19）：`a3dc51df` 协议表 40 种事件、生成服务端类型与 C# 常量、网关逐条通用校验、旧伴侣得到 426 `companion_update_required`、样本 46 份；`9ebacf8b` 连续性证明集中到 `ingest/storage/continuity.mjs` 并有性质测试。
+  - 调整：C# 只生成事件常量、本人私有种类和字段表；观战者上报的本人私有事件按私有处理。
+  - 未完成：迟到数据按回合收（现仍是终局确认即停传）；`rule-snapshot.mjs` 的 SCHEMAS/REQUIRED 和 `source-input-validation.mjs` 的同类清洗未换成协议表校验，快照仍按事实种类分节。
 
 - [ ] **任务 3. 结论只在事实文件里下**
   - 范围：`ingest/service/extractors.mjs`、`room-aggregator.mjs`、`battle-claims.mjs`、`clock-claims.mjs`、`public-combat-deaths.mjs`、`ingest/rules/`、`rules/facts/`；任务 1 表中标为“应归事实层”的各处；它们的测试。
@@ -84,6 +87,9 @@
   - 展示用的结论性声明（击杀、淘汰回合、最终名次、伤害）改为读事实池的结果，不再有第二套推导。
   - 一种事实一个提交，按任务 1 表的顺序做；每个提交都过回放。
   - 提交：`refactor(facts): <事实名> 的推导收进事实文件`。
+  - 进度（2026-11-19）：战斗胜负（`582470a3`、`b9238382`）、实际对手与开战观察（`daace117`）、游戏时钟（`cc1e7c67`）收进事实文件；初始化榜改记缺证（`a00e3981`），公鸡无触发窗口截到本人出局（`b4fc9ab4`）。回放差异 3 条，均为修正（3 局开局初始化榜由冲突改为 leaderboard_initialising 缺证）；新基线 719 已知、21145 不适用、26306 缺证、0 冲突，存 zoo-work/stage05/baseline-20261119/。
+  - 查明：`board.combatStart` 已知为 0，因为伴侣几乎总报 `opponentBoardComplete=false`，不是服务端读错，待任务 6 补对手阵容；双方都完整的约 6 条因 build/目录证明缺证，未逐条核实。
+  - 未完成：展示用的结论声明（extractors 的战果、种族，`public-combat-deaths`、`room-aggregator`）仍有第二套推导；名次的 `recordsFor('outcomes')` 合并仍在 rule-snapshot。
 
 - [ ] **任务 4. 事实文件成为叶子**
   - 范围：`rules/facts/`、`rules/adapters/fact-readers/`、`rules/adapters/` 中采集相关的模块（阶段 03 任务 7 的表里标为“采集相关”的那些）；它们的测试。
@@ -92,6 +98,8 @@
   - 把 `docs/architecture/architecture.md` 里逐事实的约束，搬进各事实文件的文件头注释（需要哪些观察、怎样才算证明完整、缺证怎么处理），架构文档里删掉对应条目。
   - 做完后 `rules/adapters/` 应当已经空了（给页面的部分在阶段 04 并进了登记清单）：删除这个目录。
   - 提交：`refactor(facts): 事实文件只依赖事实层`。
+  - 进度（2026-11-19）：`9bebb0a9` 读取工具移到 `facts/support/`，新增 `fact-leaf-import` 检查与测试；`a6a86e5b` 删除 `rules/adapters/`，17 种事实的约束搬进文件头。
+  - 调整：击杀覆盖和执行确认要内核校验，改由 `context.recorded` 提供。未完成：数量、升本、暗礼、生还和终局仍读执行证据、声明和决定账本，不只读 `records.facts`。
 
 - [ ] **任务 5. 采集并入网站进程**
   - 范围：`src/main/server/ingest/`、`server.mjs`、`http/routes/`、`runtime-v2.mjs`、`scripts/server/`（启动、重启、探测）、`scripts/release/deploy-server.mjs`、`docs/operations/runbook.md`；它们的测试。
