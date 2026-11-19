@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, until } from '#server/engine/rules/kernel/windows.mjs';
+import { at, until } from '#server/engine/rules/shared/windows.mjs';
 import { roomFacts } from '#test/server/support/opponent-facts.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { board, capture, apply, read } from '#test/server/support/ingest-cases/physical-coverage.mjs';

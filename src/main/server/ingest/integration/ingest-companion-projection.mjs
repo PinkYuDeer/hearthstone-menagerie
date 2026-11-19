@@ -1,4 +1,4 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 
 /** Read-time companion display projection.

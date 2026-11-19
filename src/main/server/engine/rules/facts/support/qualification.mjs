@@ -1,6 +1,6 @@
 import { factRequestId, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 /** Evidence qualification shared by bound fact readers; never a scoring rule. */
-import { active, uniqueRefs, keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { active, uniqueRefs, keyObject } from '#server/engine/rules/facts/support/common.mjs';
 
 export const currentRecord = row => active(row) && !factWithdrawn(row)
   && !['rejected', 'withdrawn', 'superseded', 'suspended', 'revoked'].includes(factReviewState(row));

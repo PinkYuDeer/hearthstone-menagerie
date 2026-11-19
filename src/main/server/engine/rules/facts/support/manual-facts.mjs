@@ -1,6 +1,6 @@
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 import { readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
-import { known, unknown, conflict, roomScope, canonicalFactKey, requestedBounds } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { known, unknown, conflict, roomScope, canonicalFactKey, requestedBounds } from '#server/engine/rules/facts/support/common.mjs';
 
 const stable = value => value === undefined ? undefined : JSON.stringify(canonicalFactKey(value));
 const matches = (coordinates, query, fact) => Object.entries(query).every(([name, value]) => value == null

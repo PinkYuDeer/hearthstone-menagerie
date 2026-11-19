@@ -6,10 +6,10 @@ import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { mergeRows } from '#server/engine/rules/facts/support/common.mjs';
+import { selected } from '#server/engine/rules/facts/support/common.mjs';
+import { recordKeys, integer, executionScopeMatches } from '#server/engine/rules/facts/support/common.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
 import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
 import { isCombatStartObservation } from '#server/engine/rules/facts/opponent-actual.mjs';
 

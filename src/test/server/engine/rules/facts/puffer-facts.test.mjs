@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { whole, from, at } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, from, at } from '#server/engine/rules/shared/windows.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 
 let operation = 0;

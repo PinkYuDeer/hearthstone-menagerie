@@ -6,7 +6,7 @@ import { observationScope } from '#server/engine/rules/shared/observation-inputs
  * 依据：图鉴「五德」、用户 D8；最后确认：2026-11-11（沿用原图鉴与已提交规则，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
-import { whole, until, intersect, contains } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, until, intersect, contains } from '#server/engine/rules/shared/windows.mjs';
 import { scoreAtTerminal, factEventTime } from '#server/engine/rules/shared/terminal-effect.mjs';
 import { animalObligation, combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 

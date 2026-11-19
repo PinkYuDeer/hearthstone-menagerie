@@ -1,11 +1,11 @@
 /** Per-derivation game coordinates and physical queries. No record reshaping. */
 import { observationScope, observationInputs } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/kernel/symbiosis-entry.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
-import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { readManualFact } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 /** @param {{ facts?: object, mechanical?: boolean }} [options] */

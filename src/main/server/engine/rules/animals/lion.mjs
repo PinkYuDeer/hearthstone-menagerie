@@ -2,7 +2,7 @@ import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs'
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-import { roomScope as lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope as lionScope } from '#server/engine/rules/facts/support/common.mjs';
 
 /** Lion board evidence is bound to its exact canonical content. */
 const lionEvidenceDigest = value => createHash('sha256').update(canonicalText(value)).digest('hex');

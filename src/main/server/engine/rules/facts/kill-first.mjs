@@ -1,15 +1,15 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
-import { until } from '#server/engine/rules/kernel/windows.mjs';
-import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { known } from '#server/engine/rules/facts/support/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
+import { conflict } from '#server/engine/rules/facts/support/common.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
+import { keyObject } from '#server/engine/rules/facts/support/common.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
+import { until } from '#server/engine/rules/shared/windows.mjs';
+import { contains } from '#server/engine/rules/shared/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-import { uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
+import { rosterKeys } from '#server/engine/rules/facts/support/common.mjs';
 
 const encoded = value => canonicalText(value);
 

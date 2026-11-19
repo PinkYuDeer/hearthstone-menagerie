@@ -5,7 +5,7 @@ import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-reco
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
-import { intersect, until, rounds, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, until, rounds, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */

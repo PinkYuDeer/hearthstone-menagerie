@@ -4,7 +4,7 @@ import { contentHash } from '#server/ingest/service/store.mjs';
 import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { extractAutomaticFactPool as buildIngestFactPool } from '#server/engine/rules/automatic-observations.mjs';
-import { roomScope, sameScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope, sameScope } from '#server/engine/rules/facts/support/common.mjs';
 import { appendObservationAdmission, stageAdmissionSourceInputs,
   replaceAdmissionSourceInputs } from '#server/engine/room/records/observation-admissions.mjs';
 

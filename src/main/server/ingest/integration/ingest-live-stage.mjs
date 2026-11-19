@@ -1,4 +1,4 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { projectIngestCompanionDisplay, selectedCompanionSnapshot } from './ingest-companion-projection.mjs';
 import { latestMatchmakingReport, projectRoomMatchmaking } from "./ingest-matchmaking.mjs";
 

@@ -2,7 +2,7 @@ import { buildRoom, stored, setStored } from '#test/server/support/room-builder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { until } from '#server/engine/rules/kernel/windows.mjs';
+import { until } from '#server/engine/rules/shared/windows.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { applyProductionFact, createProductionFacts, productionFactRecord } from '#test/server/engine/rules/kit/production-facts.mjs';
 

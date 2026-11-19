@@ -1,6 +1,6 @@
 /** Builders and readers shared by the extraction tests (engine/rules/ingest-ghost-coverage.test.mjs) and the room-layer
  * tests (engine/room/ingest-manual-priority.test.mjs) of this topic; moved unchanged in stage 08b task 4. */
-import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { at } from '#server/engine/rules/shared/windows.mjs';
 import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
 export const result = () => ({ seq: 5, section: 'battles', phase: 'combat', value: {

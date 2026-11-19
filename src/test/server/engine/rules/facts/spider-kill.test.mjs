@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { stored } from '#test/server/support/room-builder.mjs';
 import spider from '#server/engine/rules/animals/spider.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { until } from '#server/engine/rules/kernel/windows.mjs';
+import { until } from '#server/engine/rules/shared/windows.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';

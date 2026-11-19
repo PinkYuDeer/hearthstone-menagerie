@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
-import { factDefinitions } from '#server/engine/rules/fact-definitions.mjs';
-import { known, unknown, conflict, roomScope, sameScope, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { factDefinitions } from '#server/engine/rules/facts/definitions.mjs';
+import { known, unknown, conflict, roomScope, sameScope, canonicalFactKey, uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
 import { observationInputs, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { sourceValue, sourceEvidence } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceValue, sourceEvidence } from '#server/engine/rules/shared/source-inputs.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const stable = value => JSON.stringify(canonicalFactKey(value));

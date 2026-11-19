@@ -2,7 +2,7 @@ import { factRecordRows, factInput, factReviewState } from '#server/engine/rules
 /** 蜘蛛：赛前投毒一名玩家；自己真正击杀目标加一分，其他人真正击杀目标则该击杀者减二分。
  * 依据：图鉴「投毒」与已确认真实击杀、空窗口规则；最后确认：2026-11-11（结构整理，分数不变）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
-import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, until, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { combatReviewObligation } from '#server/engine/rules/shared/postgame-obligations.mjs';
 

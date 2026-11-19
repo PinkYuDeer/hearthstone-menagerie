@@ -5,7 +5,7 @@ import { observationScope } from '#server/engine/rules/shared/observation-inputs
 import { isAnimalKey, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { contains, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { contains, whole } from '#server/engine/rules/shared/windows.mjs';
 import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 

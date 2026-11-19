@@ -8,8 +8,8 @@ import { applyRuleFactAction, RULE_FACT_ACTIONS, RULE_FACT_PHASES } from '#serve
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
-import { roomScope, integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { roomScope, integer } from '#server/engine/rules/facts/support/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { resourceFields } from '#server/engine/rules/shared/observation-forms.mjs';

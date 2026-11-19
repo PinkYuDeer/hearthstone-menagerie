@@ -1,17 +1,17 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { rosterKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { rosterKeys } from '#server/engine/rules/facts/support/common.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
-import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { canonicalOwner } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { acceptedFact } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { known } from '#server/engine/rules/facts/support/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
+import { conflict } from '#server/engine/rules/facts/support/common.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
+import { keyObject } from '#server/engine/rules/facts/support/common.mjs';
+import { canonicalOwner } from '#server/engine/rules/facts/support/common.mjs';
+import { acceptedFact } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations, sourceInterrupted } from '#server/ingest/storage/continuity.mjs';
 
 const stable = value => JSON.stringify(value);

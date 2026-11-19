@@ -3,7 +3,7 @@ import { PLAYING_EXECUTION_COMMANDS } from '#server/engine/room/commands/playing
 import { allocateObligationGenerations } from '#server/engine/room/records/receipts.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { archivedExecutionConfirmed } from '#server/engine/rules/kernel/recorded-obligations.mjs';

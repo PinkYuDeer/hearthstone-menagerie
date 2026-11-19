@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 import { roomFacts, storedOf } from '#test/server/support/opponent-facts.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { result, board, capture, apply, fact } from '#test/server/support/ingest-cases/ingest-kill.mjs';

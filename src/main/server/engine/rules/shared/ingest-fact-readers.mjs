@@ -1,7 +1,7 @@
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { createHash } from 'node:crypto';
-import { unknown, roomScope, sameScope, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { unknown, roomScope, sameScope, canonicalFactKey, uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
 
 const stable = value => JSON.stringify(canonicalFactKey(value));
 const currentPool = room => automaticFactPool(room);

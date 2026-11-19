@@ -1,4 +1,4 @@
-import { originalSource, sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { originalSource, sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { automaticFactSignatureMaterial } from '#server/engine/rules/automatic-observations.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import {
@@ -8,7 +8,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 /** Physical dependency fingerprints; no prior score, effect or rule-state caches. */
 import { createHash } from 'node:crypto';
 import { canonical, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
 
 export const coverageHash = value => createHash('sha256').update(canonicalText(value)).digest('hex');
 export const coverageScope = roomScope;

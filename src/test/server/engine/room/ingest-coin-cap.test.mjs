@@ -1,7 +1,7 @@
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { factRecordRows } from '#server/engine/rules/shared/fact-records.mjs';
-import { sourceInputs } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceInputs } from '#server/engine/rules/shared/source-inputs.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { setReportCases } from '#test/server/support/fact-fixtures.mjs';

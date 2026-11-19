@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';

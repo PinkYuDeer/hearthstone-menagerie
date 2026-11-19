@@ -1,4 +1,4 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { factRecordRows, factInput, factId, factGameRound, eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 /** Private source state never changes the authority of an unmarked manual or
  * historical record. A marked record is effective only while explicitly active. */

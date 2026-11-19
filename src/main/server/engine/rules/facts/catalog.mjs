@@ -1,5 +1,5 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { factDefinitions } from '#server/engine/rules/fact-definitions.mjs';
+import { factDefinitions } from '#server/engine/rules/facts/definitions.mjs';
 
 export { defineFact };
 export const FACT_DEFINITIONS = factDefinitions();

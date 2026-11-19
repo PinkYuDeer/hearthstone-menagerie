@@ -3,11 +3,11 @@ import { factRecordRows, factInput, observedFact } from '#server/engine/rules/sh
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField, countField } from '#server/engine/rules/facts/manual-input.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
 import { mergeRows, integer, selected, keyObject, withinProjection, known, unknown, human }
-  from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+  from '#server/engine/rules/facts/support/common.mjs';
+import { currentRecord } from '#server/engine/rules/facts/support/qualification.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 
 const sortedTribes = value => Array.isArray(value) ? value.toSorted() : value;
 const observations = (room, context) => factRecordRows(room, 'battleClaims')

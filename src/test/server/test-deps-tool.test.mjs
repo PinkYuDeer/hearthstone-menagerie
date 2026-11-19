@@ -75,7 +75,7 @@ test('test:affected hook: a test records modules it loads, code it reads as text
     "import { spawnSync } from 'node:child_process';",
     "import { readFileSync } from 'node:fs';",
     "import { readFile } from 'node:fs/promises';",
-    `import { whole } from ${JSON.stringify(url('src/main/server/engine/rules/kernel/windows.mjs'))};`,
+    `import { whole } from ${JSON.stringify(url('src/main/server/engine/rules/shared/windows.mjs'))};`,
     `test('probe', async () => { whole(); await import(${JSON.stringify(url('src/main/server/engine/rules/contracts.mjs'))});`,
     `  readFileSync(${JSON.stringify(join(repositoryRoot, 'package.json'))});`,
     `  await readFile(new URL(${JSON.stringify(url('scripts/dev/run-affected.mjs'))}));`,
@@ -96,7 +96,7 @@ test('test:affected hook: a test records modules it loads, code it reads as text
   assert.equal(others.length, 0);
   assert.ok(key.endsWith('probe.test.mjs'));
   const paths = Object.keys(files);
-  for (const path of ['src/main/server/engine/rules/kernel/windows.mjs', 'src/main/server/engine/rules/contracts.mjs',
+  for (const path of ['src/main/server/engine/rules/shared/windows.mjs', 'src/main/server/engine/rules/contracts.mjs',
     'scripts/dev/run-affected.mjs', 'src/main/server/engine/rules/archetypes.mjs'])
     assert.ok(paths.includes(path), `${path} recorded`);
   assert.ok(Object.values(files).every(hash => /^[0-9a-f]{64}$/.test(hash)));

@@ -4,7 +4,7 @@ import { declarationReview } from '#server/engine/rules/shared/declaration-recor
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs';
-import { rounds, contains } from '#server/engine/rules/kernel/windows.mjs';
+import { rounds, contains } from '#server/engine/rules/shared/windows.mjs';
 import { CONSTRAINT_INTERACTIONS, integerParamsSchema, emitTargets } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。

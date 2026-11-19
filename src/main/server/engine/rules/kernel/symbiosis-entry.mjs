@@ -3,7 +3,7 @@ import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs'
  * projections. Source: user D4/D5, first-game symbiosis begins in round nine. */
 import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { canonicalOwner } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { canonicalOwner } from '#server/engine/rules/facts/support/common.mjs';
 
 export function symbiosisEntryAlivePlayerIds(room, facts = createRoomFacts(room)) {
   const decision = room.current?.records?.decisions?.godBinding;

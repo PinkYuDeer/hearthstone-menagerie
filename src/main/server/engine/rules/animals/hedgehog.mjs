@@ -4,7 +4,7 @@ import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-reco
  * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
-import { intersect, until } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, until } from '#server/engine/rules/shared/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：执行原公开资料后的完整字段与照片逐项保留。

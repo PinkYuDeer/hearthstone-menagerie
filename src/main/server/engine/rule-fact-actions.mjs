@@ -2,8 +2,8 @@
 import { appendFactHistory } from '#server/engine/room/records/facts.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { roomScope, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { roomScope, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 
 export const RULE_FACT_PHASES = Object.freeze(['pregame', 'playing', 'postgame', 'settlement']);
 export const RULE_FACT_ACTIONS = Object.freeze(['record_rule_fact', 'revise_rule_fact', 'withdraw_rule_fact']);

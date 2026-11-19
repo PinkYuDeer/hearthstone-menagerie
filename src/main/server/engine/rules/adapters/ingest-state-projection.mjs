@@ -6,9 +6,9 @@ import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 import { createHash } from 'node:crypto';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { readIngestFact, ingestObservationDigest } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
-import { roomScope, sameScope, integer, uniqueRefs, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope, sameScope, integer, uniqueRefs, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
 

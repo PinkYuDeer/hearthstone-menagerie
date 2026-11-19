@@ -1,6 +1,6 @@
 import { contentHash } from '#server/ingest/service/store.mjs';
 import { observationInputs, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { originalSource } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { originalSource } from '#server/engine/rules/shared/source-inputs.mjs';
 import { frozenInPlace } from '#server/engine/rules/shared/immutable.mjs';
 
 const clone = structuredClone;

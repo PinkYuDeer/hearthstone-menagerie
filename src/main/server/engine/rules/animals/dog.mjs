@@ -1,11 +1,11 @@
-import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { active } from '#server/engine/rules/facts/support/common.mjs';
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 狗：战斗开始时可被击杀而真实存活，每回合最多获得一次苟活分。
  * 资格、回合与覆盖须有实际观察，幽灵或冰箱不能用最终名次替代核实。
  * 依据：图鉴「苟活加分」、现行 v2 事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
-import { intersect, until, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, until, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：原执行后公开文字与照片信息逐字段搬入。

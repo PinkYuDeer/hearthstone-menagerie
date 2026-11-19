@@ -1,7 +1,7 @@
 /** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
 /** Pure game transitions and public-safe blockers. No command or score writes.
  * Source: architecture §4.2 / checklist 4.5, confirmed 2026-11-05. */
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
 import { createHash } from 'node:crypto';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { draftPick } from '#server/engine/rules/shared/ability-selection.mjs';

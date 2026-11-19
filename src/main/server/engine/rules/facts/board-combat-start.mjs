@@ -1,7 +1,7 @@
 /** R1.5 通用开战阵容。只保存同一原子开场的物理信息，不选择动物或种族集合。 */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { unknown, integer, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { unknown, integer, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations, intervalInterrupted, primaryObservation, observationRef } from '#server/ingest/storage/continuity.mjs';
 import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 

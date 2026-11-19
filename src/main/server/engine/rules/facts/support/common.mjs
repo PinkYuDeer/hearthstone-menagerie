@@ -1,5 +1,5 @@
 import { observationScope as roomScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { sourcesOf, assessmentScopeMatches } from './source-inputs.mjs';
+import { sourcesOf, assessmentScopeMatches } from '#server/engine/rules/shared/source-inputs.mjs';
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factRecordRows, factCollectionFor, factInput, factSource, factClaim, factId, factPlayerId, factGameRound, factRequestId, factReportedDispute, factReviewState, factWithdrawn,

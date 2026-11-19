@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { whole, from } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, from } from '#server/engine/rules/shared/windows.mjs';
 
 // Pure batch-slot boundary: authored generic physical facts, not a public approval workflow.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];

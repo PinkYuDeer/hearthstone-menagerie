@@ -1,11 +1,11 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { factRefs } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
+import { known } from '#server/engine/rules/facts/support/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
+import { conflict } from '#server/engine/rules/facts/support/common.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
+import { factRefs } from '#server/engine/rules/facts/support/qualification.mjs';
 import killFact from '#server/engine/rules/facts/kill.mjs';
-import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { contains } from '#server/engine/rules/shared/windows.mjs';
 
 function entries(room, key, context) {
   if (context.observe) return context.observe('kill', context.window, { victimId: key.victimId }).items

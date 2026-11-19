@@ -1,4 +1,4 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 
 // A room display preference never changes the account or roster binding name.
 export function gameNameEvidence(room, playerId) {

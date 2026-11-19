@@ -1,5 +1,5 @@
 import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
-import { sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs';
 

@@ -4,7 +4,7 @@ import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-
  * from ingest-command-records.mjs). It reads declaration grants, so it is kept
  * apart from sealed snapshot admission, which loads no animal definition. */
 import { appendObservationAdmission, stageAdmissionSourceInputs } from '#server/engine/room/records/observation-admissions.mjs';
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { plainData } from '#server/ingest/integration/ingest-command-records.mjs';

@@ -9,7 +9,7 @@ import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
 import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { applyReflection, reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 // Authored rule-module setups use production declaration/fact commands and real

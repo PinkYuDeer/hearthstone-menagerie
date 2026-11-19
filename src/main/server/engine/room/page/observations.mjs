@@ -1,7 +1,7 @@
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { currentObservationEntry, lastObservableRound, observationEffectRound, observationOwner,
   observationSource, observationSubject } from '#server/engine/room/commands/playing-facts.mjs';
 

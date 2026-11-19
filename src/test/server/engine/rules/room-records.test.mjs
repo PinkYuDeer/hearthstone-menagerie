@@ -10,7 +10,7 @@ import { declarationReview, declarationIsWithdrawn } from '#server/engine/rules/
 import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
-import { sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { contentHash } from '#server/ingest/service/store.mjs';
 
 // Persisted S/J/F/Q stay separate in the production graph. Saved projections

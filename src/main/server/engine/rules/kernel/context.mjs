@@ -1,5 +1,5 @@
 /** Capability-limited animal context over original six-class records and linked S/J. */
-import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { at } from '#server/engine/rules/shared/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 

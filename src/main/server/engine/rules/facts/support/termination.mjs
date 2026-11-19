@@ -1,4 +1,4 @@
-import { sourcesOf, originalSource, assessmentScopeMatches } from './source-inputs.mjs';
+import { sourcesOf, originalSource, assessmentScopeMatches } from '#server/engine/rules/shared/source-inputs.mjs';
 import { decisionRecords, executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import {
   factRecords, factSignatureMaterial, factRecordRows, factInput, factReview, factSource, factClaim, factGameRound, factReviewState, placementValues,
@@ -6,10 +6,10 @@ import {
 } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createHash } from 'node:crypto';
-import { KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
+import { KERNEL_PARAMS } from '#server/engine/rules/shared/rule-constants.mjs';
 import {
   known, unknown, integer, roomScope, sameScope, acceptedFact, active, effectiveEvents,
-} from '#server/engine/rules/adapters/fact-readers/common.mjs';
+} from '#server/engine/rules/facts/support/common.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 const hash = value => createHash('sha256').update(canonicalText(value)).digest('hex');

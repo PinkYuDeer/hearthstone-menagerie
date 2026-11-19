@@ -1,6 +1,6 @@
 /** Runtime interceptor compilation and pure queries; no room state is stored.
  * Source: architecture §§6.2–6.5 / user D2, confirmed 2026-11-03. */
-import { at, whole, intersect, contains, isEmpty, until } from '#server/engine/rules/kernel/windows.mjs';
+import { at, whole, intersect, contains, isEmpty, until } from '#server/engine/rules/shared/windows.mjs';
 import { need, sourceOf, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { canonicalText, immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/ruleset.mjs';

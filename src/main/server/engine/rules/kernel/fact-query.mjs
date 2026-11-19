@@ -1,10 +1,12 @@
 import { FACT_DEFINITIONS, createFactCatalog } from '#server/engine/rules/facts/catalog.mjs';
 import { immutable, frozenInPlace } from '#server/engine/rules/shared/immutable.mjs';
 import { createTimeline } from '#server/engine/rules/kernel/timeline.mjs';
-import { whole, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
-import { known, unknown, conflict, integer, requestedBounds, keyObject, canonicalFactKey, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { manualFactKeys, readManualFact, hasManualCoordinates, readManualCoverage } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { whole, contains, isEmpty } from '#server/engine/rules/shared/windows.mjs';
+import { known, unknown, conflict, integer, requestedBounds, keyObject, canonicalFactKey, uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
+import { manualFactKeys, readManualFact, hasManualCoordinates, readManualCoverage } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { hasIngestFactPool, ingestFactKeys, readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
+import { recordedCoverage } from '#server/engine/rules/kernel/coverage-records.mjs';
+import { executionConfirmation, executionConfirmationKeys } from '#server/engine/rules/kernel/execution-confirmation.mjs';
 
 const copy = value => frozenInPlace(value);
 const inside = (definition, key, window) => key.gameRound == null || contains(window, key.gameRound, definition.boundary);
@@ -24,6 +26,12 @@ function referenced(value, fact, key) {
   return result({ ...value, refs: uniqueRefs(refs.map(ref => ({ source: value.source, ...ref, kind: ref.kind ?? fact.kind, visibility: fact.visibility,
     identity: ref.identity ?? fallbackIdentity, key: ref.key ?? keyObject(key) }))) });
 }
+/** Judge records whose proof needs kernel checks; fact readers receive them as context.recorded. */
+export const recordedServices = room => Object.freeze({
+  coverage: (bounds, key) => recordedCoverage(room, bounds, key),
+  executionConfirmation: key => executionConfirmation(room, key),
+  executionConfirmationKeys: () => executionConfirmationKeys(room),
+});
 /** Snapshot at construction: queries never modify or retain a live room reference. */
 export function createRoomFacts(room, { catalog = FACT_DEFINITIONS, uses = null } = {}) {
   // immutable() already deep-copies; cloning first would copy the whole room twice.
@@ -48,6 +56,7 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
   };
   const cacheKey = (kind, key, window, mode) => kind + '|' + mode + '|' + textFor(key) + '|' + textFor(window);
   let baseFacade = null;
+  const recorded = recordedServices(snapshot);
   const definition = kind => {
     if (allowed && !allowed.has(kind)) throw new RangeError('Undeclared fact dependency: ' + kind);
     return registry.get(kind);
@@ -60,7 +69,7 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     // declared derived kind; its internal reads use the full physical catalog.
     if (!baseFacade) baseFacade = allowed ? factFacade(snapshot, registry, null, scope, projection) : { get, observe, coverage };
     const base = baseFacade;
-    return { ...scope, window, query, mode, get: base.get, observe: base.observe, coverage: base.coverage, projection,
+    return { ...scope, window, query, mode, get: base.get, observe: base.observe, coverage: base.coverage, projection, recorded,
       automatic: (kind, key) => readIngestFact(snapshot, registry.get(kind), key) };
   };
   const physicalQuery = (fact, key) => (fact.manual || fact.derived)

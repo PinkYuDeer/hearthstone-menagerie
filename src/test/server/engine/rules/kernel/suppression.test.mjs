@@ -10,7 +10,7 @@ import { constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 import { applyReflection } from '#server/engine/rules/interactions/reflection.mjs';
 import { applyImmunity } from '#server/engine/rules/interactions/immunity.mjs';
-import { whole, at } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, at } from '#server/engine/rules/shared/windows.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';

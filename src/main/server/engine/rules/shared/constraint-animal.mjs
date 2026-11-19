@@ -1,6 +1,6 @@
 /** Generic constraint emission; animal-specific targets and times remain in definitions. */
 import { constraint, need } from '#server/engine/rules/kernel/effects.mjs';
-import { at, whole, intersect, until } from '#server/engine/rules/kernel/windows.mjs';
+import { at, whole, intersect, until } from '#server/engine/rules/shared/windows.mjs';
 
 export const CONSTRAINT_INTERACTIONS = Object.freeze({ targeting: 'notDirected', immunity: 'perRecipient',
   reflection: 'constraint', armor: 'none', copy: 'allowed', symbiosis: 'window' });

@@ -1,5 +1,5 @@
 import { recordResolutionProof, judgeResolutionProof, resolutionRefs, isJudgeDecisionProof,
-  serializeResolution } from '#server/engine/rules/adapters/fact-readers/resolution-proofs.mjs';
+  serializeResolution } from '#server/engine/rules/facts/support/resolution-proofs.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 /** 熊猫：名次低于主体者加分，高于主体者扣分，自己夺冠时额外加分。
  * 同时出局与逐人修正仅采用当前裁判裁定，默认不等待额外裁定。

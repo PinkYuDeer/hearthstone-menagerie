@@ -17,8 +17,8 @@
       "#server/engine/room/records/*.js": [
         "./src/main/server/engine/room/records/*.d.ts"
       ],
-      "#server/engine/rules/adapters/fact-readers/common.mjs": [
-        "./src/main/server/engine/rules/adapters/fact-readers/common.mjs"
+      "#server/engine/rules/facts/support/common.mjs": [
+        "./src/main/server/engine/rules/facts/support/common.mjs"
       ],
       "#server/engine/rules/shared/fact-records.mjs": [
         "./src/main/server/engine/rules/shared/fact-records.mjs"
@@ -45,8 +45,8 @@
       "#server/engine/rules/adapters/collaboration-projection.mjs": [
         "./src/main/server/engine/rules/adapters/collaboration-projection.mjs"
       ],
-      "#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs": [
-        "./src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs"
+      "#server/engine/rules/kernel/execution-confirmation.mjs": [
+        "./src/main/server/engine/rules/kernel/execution-confirmation.mjs"
       ],
       "#server/engine/rules/shared/receipt-records.mjs": [
         "./src/main/server/engine/rules/shared/receipt-records.mjs"
@@ -99,8 +99,8 @@
     "src/main/server/engine/rule-fact-actions.mjs",
     "src/main/server/engine/settlement-facts.mjs",
     "src/main/server/engine/rules/shared/fact-records.mjs",
-    "src/main/server/engine/rules/adapters/manual-facts.mjs",
-    "src/main/server/engine/rules/adapters/fact-readers/common.mjs",
+    "src/main/server/engine/rules/facts/support/manual-facts.mjs",
+    "src/main/server/engine/rules/facts/support/common.mjs",
     "src/main/server/engine/room/commands/playing-execution.mjs",
     "src/main/server/engine/room/commands/suppression.mjs",
     "src/main/server/engine/room/commands/postgame.mjs",
@@ -112,7 +112,7 @@
     "src/main/server/engine/rules/kernel/execution-obligations.mjs",
     "src/main/server/engine/rules/kernel/recorded-obligations.mjs",
     "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
-    "src/main/server/engine/rules/adapters/fact-readers/execution-confirmation.mjs",
+    "src/main/server/engine/rules/kernel/execution-confirmation.mjs",
     "src/main/server/engine/rules/shared/receipt-records.mjs",
     "src/main/server/ingest/integration/observation-repository.mjs",
     "src/main/server/ingest/integration/observation-repository-types.d.ts",

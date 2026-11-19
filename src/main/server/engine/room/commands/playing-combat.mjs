@@ -13,7 +13,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import { factRecordRows, factRecordFor, factInput, factId, factPlayerId, factGameRound, factRequestId, factSource,
   factReviewState, factWithdrawn }
   from '#server/engine/rules/shared/fact-records.mjs';
-import { originalSource } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { originalSource } from '#server/engine/rules/shared/source-inputs.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 /** @typedef {import('../records/fact-record-types.js').CombatInput} CombatInput */

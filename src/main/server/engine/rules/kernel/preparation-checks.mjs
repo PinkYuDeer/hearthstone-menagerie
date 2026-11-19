@@ -2,7 +2,7 @@ import { factRecordRows, factInput, factReview, factReviewState, factId, factPla
   factRequestId, factSource, factClaim } from '#server/engine/rules/shared/fact-records.mjs';
 /** UI metadata for work already declared by animals. Facts and qualified human
  * reviews remain authoritative; saved/stale rows only supply audit display. */
-import { active, withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { active, withinProjection } from '#server/engine/rules/facts/support/common.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { matchesReviewScope } from '#server/engine/rules/shared/postgame-obligations.mjs';
 

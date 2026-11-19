@@ -29,13 +29,27 @@ test('tournament dependency is imported, re-exported or required → B6 rejects 
   ]) check(source, ['B6-tournament']);
 });
 
-test('kernel or animal imports the adapter layer → only the stage 05 ingest readers are allowed', () => {
+test('kernel or animal imports the adapter layer → always rejected', () => {
   for (const [source, expected, file] of [
     ["import { x } from '#server/engine/rules/adapters/notice-projection.mjs';", ['kernel-adapter-import'], kernel],
     ["import { x } from '../adapters/archived-effects.mjs';", ['kernel-adapter-import'], 'src/main/server/engine/rules/animals/example.mjs'],
-    ["import { x } from '#server/engine/rules/adapters/fact-readers/common.mjs';", [], kernel],
-    ["import { x } from '#server/engine/rules/adapters/manual-facts.mjs';", [], kernel],
-    ["import { x } from '#server/engine/rules/adapters/notice-projection.mjs';", [], 'src/main/server/engine/rules/shared/example.mjs'],
+    ["import { x } from '#server/engine/rules/facts/support/common.mjs';", [], kernel],
+  ]) check(source, expected, file);
+});
+
+test('fact file imports a module → only facts/, shared/, ingest continuity and node built-ins are allowed', () => {
+  const fact = 'src/main/server/engine/rules/facts/example.mjs', support = 'src/main/server/engine/rules/facts/support/example.mjs';
+  for (const [source, expected, file] of [
+    ["import { x } from '#server/engine/rules/facts/kill.mjs';", [], fact],
+    ["import { x } from './support/common.mjs';", [], fact],
+    ["import { x } from '#server/engine/rules/shared/windows.mjs';", [], fact],
+    ["import { x } from '#server/ingest/storage/continuity.mjs';", [], fact],
+    ["import { createHash } from 'node:crypto';", [], support],
+    ["import { x } from '#server/engine/rules/kernel/obligations.mjs';", ['fact-leaf-import'], fact],
+    ["import { x } from '../kernel/coverage-records.mjs';", ['fact-leaf-import'], fact],
+    ["import { x } from '#server/engine/rules/ruleset.mjs';", ['fact-leaf-import'], support],
+    ["import { x } from '#server/ingest/service/extractors.mjs';", ['fact-leaf-import'], fact],
+    ["export { x } from '#server/engine/room/projection.mjs';", ['fact-leaf-import'], fact],
   ]) check(source, expected, file);
 });
 
@@ -54,7 +68,7 @@ test('animal reads evidence provenance through a member, destructuring or comput
     'export const metadata={battleReportId:null};',
   ]) check(source, ['C2-evidence'], 'src/main/server/engine/rules/animals/example.mjs');
   check('export const derive=fact=>({round:fact.value.gameRound,refs:fact.refs});', [], 'src/main/server/engine/rules/animals/example.mjs');
-  check('export const read=fact=>fact.qualification;', [], 'src/main/server/engine/rules/adapters/fact-readers/example.mjs');
+  check('export const read=fact=>fact.qualification;', [], 'src/main/server/engine/rules/facts/support/example.mjs');
 });
 
 test('animal records function map reads stored provenance → C2 allows only functions attached to the animal records facet', () => {

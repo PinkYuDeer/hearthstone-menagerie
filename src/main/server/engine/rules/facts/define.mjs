@@ -1,5 +1,5 @@
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { factTimepoint } from '#server/engine/rules/fact-timepoints.mjs';
+import { factTimepoint } from '#server/engine/rules/facts/support/timepoints.mjs';
 
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const record = value => value !== null && typeof value === 'object'

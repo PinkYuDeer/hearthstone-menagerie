@@ -3,7 +3,7 @@
  * 依据：图鉴「连锁」、用户 K1；最后确认：2026-11-05。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need, sourceOf } from '#server/engine/rules/kernel/effects.mjs';
-import { contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { contains, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { scoreAtTerminal } from '#server/engine/rules/shared/terminal-effect.mjs';
 import { rational, add, subtract, divide, sum, number } from '#server/engine/rules/shared/rational.mjs';
 

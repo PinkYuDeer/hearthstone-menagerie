@@ -9,7 +9,7 @@ import { animalHolderIds } from '#server/engine/rules/shared/animal-holders.mjs'
 import { KERNEL_PARAMS } from '#server/engine/rules/shared/rule-constants.mjs';
 import { immunityGrants } from '#server/engine/rules/interactions/immunity.mjs';
 import { reflectionLayerLedger } from '#server/engine/rules/interactions/reflection.mjs';
-import { effectiveEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { effectiveEvents } from '#server/engine/rules/facts/support/common.mjs';
 import { factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 

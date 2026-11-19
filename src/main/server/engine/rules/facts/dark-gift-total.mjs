@@ -1,6 +1,6 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { intersect, from, until } from '#server/engine/rules/kernel/windows.mjs';
-import { known, unknown, conflict, uniqueRefs, integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { intersect, from, until } from '#server/engine/rules/shared/windows.mjs';
+import { known, unknown, conflict, uniqueRefs, integer } from '#server/engine/rules/facts/support/common.mjs';
 
 /** 累计是基础回合观察的推导，不另采集，也不登记动物是否达标。
  * 来源：图鉴苍鹰整局次数限制；R1.5 战斗结果时记录本回合次数。 */

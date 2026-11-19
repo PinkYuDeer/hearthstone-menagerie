@@ -5,7 +5,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { constraint, note } from '#server/engine/rules/kernel/effects.mjs';
 import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
-import { at } from '#server/engine/rules/kernel/windows.mjs';
+import { at } from '#server/engine/rules/shared/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
 // 图鉴：主站执行后原对象与原照片逐字段搬入，仅照片路径改为稳定动物键。

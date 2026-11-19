@@ -1,6 +1,6 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
 import { observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 

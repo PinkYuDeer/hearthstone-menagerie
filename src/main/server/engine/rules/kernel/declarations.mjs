@@ -6,7 +6,7 @@ import { animalKeyOf, animalDefinitionFor, isGrantProvider } from '#server/engin
 import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { deriveGrants, animalForUse, approvedCopy, symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
 import { assertDeclarationAllowed, suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
-import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { contains } from '#server/engine/rules/shared/windows.mjs';
 import { immunityGrants } from '#server/engine/rules/interactions/immunity.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { draftPick, resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';

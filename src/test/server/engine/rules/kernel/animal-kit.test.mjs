@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';

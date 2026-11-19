@@ -1,13 +1,13 @@
 /** Canonical execution evidence. An instruction's derived state, notification,
  * old collaboration or unbound receipt never proves a physical execution. */
-/** @typedef {import('../../../room/records/room-record-types.js').DraftRoom} DraftRoom */
-/** @typedef {import('../../../room/records/receipt-record-types.js').RAMProjectedObligation} RAMProjectedObligation */
-/** @typedef {import('../../../room/records/receipt-record-types.js').RAMProjectedObligations} RAMProjectedObligations */
-/** @typedef {import('../../../room/records/receipt-record-types.js').ExecutionConfirmationEvent} ExecutionConfirmation */
-/** @typedef {import('../../../room/records/receipt-record-types.js').ObligationReceipt} ObligationReceipt */
+/** @typedef {import('../../room/records/room-record-types.js').DraftRoom} DraftRoom */
+/** @typedef {import('../../room/records/receipt-record-types.js').RAMProjectedObligation} RAMProjectedObligation */
+/** @typedef {import('../../room/records/receipt-record-types.js').RAMProjectedObligations} RAMProjectedObligations */
+/** @typedef {import('../../room/records/receipt-record-types.js').ExecutionConfirmationEvent} ExecutionConfirmation */
+/** @typedef {import('../../room/records/receipt-record-types.js').ObligationReceipt} ObligationReceipt */
 import { obligationExecutionRange, isFiniteExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
 import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
-import { known, unknown, roomScope, sameScope, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { known, unknown, roomScope, sameScope, uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
 import { verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 
@@ -63,7 +63,7 @@ export function executionConfirmationKeys(room) {
     playerId, obligationKey: row.key, obligationDigest: row.digest, obligationGeneration: row.generation, instanceId: row.instanceId })));
 }
 /** @param {DraftRoom} room
- * @param {import('../../../room/records/receipt-record-types.js').ExecutionConfirmationKey} [key]
+ * @param {import('../../room/records/receipt-record-types.js').ExecutionConfirmationKey} [key]
  * @param {RAMProjectedObligations} [obligations] */
 export function executionConfirmation(room, key = {}, obligations = room.current?.obligations ?? {}) {
   if (key.requestId == null || key.playerId == null || !text(key.obligationKey) || !text(key.obligationDigest))

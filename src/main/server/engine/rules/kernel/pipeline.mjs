@@ -1,6 +1,6 @@
 /** Fixed stages; every skill calculation operates on Effects before trace projection.
  * Source: architecture §6 / checklist 3.1–3.6, confirmed 2026-11-03. */
-import { at, contains, intersect, whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { at, contains, intersect, whole, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { need, note, score, sourceOf, uniqueEffects, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { immutable, canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';

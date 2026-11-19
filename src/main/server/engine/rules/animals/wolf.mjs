@@ -3,7 +3,7 @@ import { factRecordRows, factInput, factReviewState } from '#server/engine/rules
  * 依据：图鉴「狩猎」、清单 2.6、用户 D3/D4/D5；最后确认：2026-11-11（结构整理，沿用现行规则与原分数）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
-import { intersect, until } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, until } from '#server/engine/rules/shared/windows.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 
 // 图鉴：完整保留原公开字段及照片署名、许可与取景位置。

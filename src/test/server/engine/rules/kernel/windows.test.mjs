@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { at, from, until, rounds, whole, intersect, contains, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { at, from, until, rounds, whole, intersect, contains, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 
 test('windows §4.4: disjoint rounds or named boundaries → empty intersection', () => {

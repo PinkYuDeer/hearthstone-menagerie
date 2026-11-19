@@ -1,5 +1,5 @@
 /** Fact queries only. Source: architecture §4.3/§15.2, confirmed 2026-11-03. */
-import { at, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { at, whole } from '#server/engine/rules/shared/windows.mjs';
 
 export function createTimeline(facts) {
   if (!facts || ['get', 'list', 'coverage'].some(name => typeof facts[name] !== 'function'))

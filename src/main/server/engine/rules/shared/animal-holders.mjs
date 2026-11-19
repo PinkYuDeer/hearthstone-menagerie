@@ -1,4 +1,4 @@
-import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { contains } from '#server/engine/rules/shared/windows.mjs';
 
 /** Only granted abilities in their actual effective window confer an exemption. */
 export const animalHolderIds = (instances, animalKey, gameRound) => new Set(instances

@@ -7,7 +7,7 @@ import monkey from '#server/engine/rules/animals/monkey.mjs';
 import viper from '#server/engine/rules/animals/viper.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score } from '#server/engine/rules/kernel/effects.mjs';
-import { whole, from, until, at } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, from, until, at } from '#server/engine/rules/shared/windows.mjs';
 import { createInteractions } from '#server/engine/rules/interactions/registry.mjs';
 
 // Pure kernel contracts: explicit runtime activations prove algebra and identity,

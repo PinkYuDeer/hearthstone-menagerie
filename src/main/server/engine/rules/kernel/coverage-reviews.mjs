@@ -7,7 +7,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { coverageFingerprint, coverageScope, coverageHash } from '#server/engine/rules/kernel/coverage-records.mjs';
-import { whole } from '#server/engine/rules/kernel/windows.mjs';
+import { whole } from '#server/engine/rules/shared/windows.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 
 export const postgameReviewDependencies = useId => ({ requestId: useId, factKinds: ['kill'],

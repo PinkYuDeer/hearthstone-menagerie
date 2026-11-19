@@ -1,5 +1,5 @@
 import { recordResolutionProof, confirmedTargetProof, judgeResolutionProof, boardResolutionProof,
-  resolutionRefs, serializeResolution, serializeTargetBinding } from '#server/engine/rules/adapters/fact-readers/resolution-proofs.mjs';
+  resolutionRefs, serializeResolution, serializeTargetBinding } from '#server/engine/rules/facts/support/resolution-proofs.mjs';
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** 蝮蛇：赛前声明一组回合与当时名次，裁判核定真实目标；毒到别人扣分，命中自己加分。
  * 已确认目标与声明坐标共同决定计分；早于共生生效的命中不追溯。

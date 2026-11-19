@@ -16,8 +16,8 @@ import darkGift from '#server/engine/rules/facts/dark-gift-count.mjs';
 import affordability from '#server/engine/rules/facts/tavern-affordability.mjs';
 import clock from '#server/engine/rules/facts/game-clock.mjs';
 import { factInput, factSource, factRecordRows, factRequestId, factSignatureMaterial } from '#server/engine/rules/shared/fact-records.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
-import { acceptedEarlyEnd, manualEarlyGameEndCandidate } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
+import { acceptedEarlyEnd, manualEarlyGameEndCandidate } from '#server/engine/rules/facts/support/termination.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 

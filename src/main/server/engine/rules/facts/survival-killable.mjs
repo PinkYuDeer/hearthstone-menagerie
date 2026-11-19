@@ -5,10 +5,10 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { known, unknown, conflict, mergeRows, selected, effectiveFactEvents, withinProjection, keyObject, uniqueRefs, human,
   integer }
-  from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { currentRecord } from '#server/engine/rules/adapters/fact-readers/qualification.mjs';
+  from '#server/engine/rules/facts/support/common.mjs';
+import { currentRecord } from '#server/engine/rules/facts/support/qualification.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
 import { provenObservations, intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
 import boardFact from '#server/engine/rules/facts/board-combat-start.mjs';
 import battleFact from '#server/engine/rules/facts/battle-result.mjs';

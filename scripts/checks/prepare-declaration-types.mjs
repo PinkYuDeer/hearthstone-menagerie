@@ -10,12 +10,12 @@ const target = path.join(root, 'run/typechecks/rules');
 const callback = '__declarationCallback';
 const helpers = ['declaration-types.d.ts', 'define-animal.d.mts', 'facts/define.d.mts',
   'facts/manual-input.d.mts', 'shared/constraint-animal.d.mts', 'constraints/define.d.mts', 'contracts.mjs',
-  'facts/kill-coverage.d.mts', 'adapters/fact-readers/common.d.mts'];
+  'facts/kill-coverage.d.mts', 'facts/support/common.d.mts'];
 const factories = new Map([
   ['define-animal.mjs', ['defineAnimal']], ['facts/define.mjs', ['defineFact']],
   ['constraints/define.mjs', ['defineConstraint']], ['shared/constraint-animal.mjs', ['integerParamsSchema', 'timedSchema']],
   ['facts/manual-input.mjs', ['manualInput', 'field', 'playerField', 'roundField', 'countField']],
-  ['facts/kill-coverage.mjs', ['metricCoverage']], ['adapters/fact-readers/common.mjs', ['recordKeys']],
+  ['facts/kill-coverage.mjs', ['metricCoverage']], ['facts/support/common.mjs', ['recordKeys']],
 ].map(([name, exports]) => [`#server/engine/rules/${name}`, new Set(exports)]));
 const unwrap = node => ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node;
 
@@ -160,7 +160,7 @@ export async function prepareDeclarations() {
   for (const [directory, constructor] of [['animals', 'defineAnimal'], ['facts', 'defineFact']]) {
     await fs.mkdir(path.join(target, directory), { recursive: true });
     const files = (await fs.readdir(path.join(rules, directory))).filter(name => name.endsWith('.mjs')
-      && !['define.mjs', 'manual-input.mjs', 'catalog.mjs'].includes(name));
+      && !['define.mjs', 'manual-input.mjs', 'catalog.mjs', 'definitions.mjs'].includes(name));
     for (const name of files) {
       const relative = `${directory}/${name}`;
       const source = await fs.readFile(path.join(rules, relative), 'utf8');

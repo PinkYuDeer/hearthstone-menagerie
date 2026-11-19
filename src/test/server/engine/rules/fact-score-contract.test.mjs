@@ -1,5 +1,5 @@
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
-import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf, sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { setReportCases, appendReportCase } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';

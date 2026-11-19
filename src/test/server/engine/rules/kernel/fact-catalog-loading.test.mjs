@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { factDefinitions } from '#server/engine/rules/fact-definitions.mjs';
+import { factDefinitions } from '#server/engine/rules/facts/definitions.mjs';
 
 const catalogUrl = import.meta.resolve('#server/engine/rules/facts/catalog.mjs');
-const definitionsUrl = import.meta.resolve('#server/engine/rules/fact-definitions.mjs');
+const definitionsUrl = import.meta.resolve('#server/engine/rules/facts/definitions.mjs');
 const automaticUrl = import.meta.resolve('#server/engine/rules/automatic-observations.mjs');
 const roomBuilderUrl = import.meta.resolve('#test/server/support/room-builder.mjs');
 const originalKinds = ['placement.final', 'eliminationRound', 'kill', 'damage', 'battle.result', 'opponent.actual',

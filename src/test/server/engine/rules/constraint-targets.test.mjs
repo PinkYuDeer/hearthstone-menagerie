@@ -4,7 +4,7 @@ import { contentHash } from '#server/ingest/service/store.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/index.mjs';
-import { roomScope as lionScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { roomScope as lionScope } from '#server/engine/rules/facts/support/common.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import fox from '#server/engine/rules/animals/fox.mjs';

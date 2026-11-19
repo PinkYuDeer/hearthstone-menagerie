@@ -1,5 +1,5 @@
 /** Converts pure animal coverage facets to authenticated command candidates. */
-import { whole, isEmpty } from '#server/engine/rules/kernel/windows.mjs';
+import { whole, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { coverageActive, coverageScope, coverageFingerprint, coverageHash } from '#server/engine/rules/kernel/coverage-records.mjs';
 

@@ -13,7 +13,7 @@ import { resolveObservationInputs } from '#server/engine/room/records/observatio
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
-import { sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { room as engineRoom, sessions } from '#test/server/engine/room/support/fixture.mjs';
 
 const scope = { roomId: 'canonical-coin-room', roomRound: 1, attemptId: null, gameUuid: 'canonical-coin-game' };

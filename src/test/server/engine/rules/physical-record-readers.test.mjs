@@ -6,7 +6,7 @@ import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
-import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/facts/support/common.mjs';
 import { formalOwnEliminated, formalNativeContext } from '#server/engine/room/companion-context.mjs';
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';

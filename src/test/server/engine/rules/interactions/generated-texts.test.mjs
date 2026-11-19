@@ -17,7 +17,7 @@ import { applyArmor } from '#server/engine/rules/interactions/armor.mjs';
 import { score, constraint } from '#server/engine/rules/kernel/effects.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { contains, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { contains, whole } from '#server/engine/rules/shared/windows.mjs';
 
 const defaultPolicies = { targeting: 'notDirected', immunity: 'perRecipient', reflection: 'flipScore',
   armor: 'perRecipient', copy: 'allowed', symbiosis: 'window' };

@@ -1,5 +1,5 @@
 /** Shared pre-Emit compilation for scoring and coverage facets. No coverage is read here. */
-import { contains, intersect, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { contains, intersect, whole } from '#server/engine/rules/shared/windows.mjs';
 import { need } from '#server/engine/rules/kernel/effects.mjs';
 import { createAnimalContext } from '#server/engine/rules/kernel/context.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';

@@ -2,9 +2,9 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
 
 const initialQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',
   'log_local_binding', 'manual_identity_binding']);

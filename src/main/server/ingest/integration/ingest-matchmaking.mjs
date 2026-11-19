@@ -1,4 +1,4 @@
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { projectIngestCompanionDisplay, selectedCompanionSnapshot } from './ingest-companion-projection.mjs';
 const STAGES = new Set(['matching', 'connecting', 'waiting_hero_selection']);
 const STAGE_ORDER = { matching: 0, connecting: 1, waiting_hero_selection: 2 };

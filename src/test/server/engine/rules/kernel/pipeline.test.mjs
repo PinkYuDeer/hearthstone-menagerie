@@ -10,7 +10,7 @@ import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog
 import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { runPipeline, SETTLEMENT_PARAMS, SCORE_PIPELINE_STAGES } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score, note, constraint, need } from '#server/engine/rules/kernel/effects.mjs';
-import { intersect, from, until, whole } from '#server/engine/rules/kernel/windows.mjs';
+import { intersect, from, until, whole } from '#server/engine/rules/shared/windows.mjs';
 import elephant from '#server/engine/rules/animals/elephant.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';

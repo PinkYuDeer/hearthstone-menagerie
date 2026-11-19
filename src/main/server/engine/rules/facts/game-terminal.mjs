@@ -3,16 +3,16 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { known } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { conflict } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { known } from '#server/engine/rules/facts/support/common.mjs';
+import { unknown } from '#server/engine/rules/facts/support/common.mjs';
+import { conflict } from '#server/engine/rules/facts/support/common.mjs';
+import { keyObject } from '#server/engine/rules/facts/support/common.mjs';
 import { physicalElimination } from '#server/engine/rules/facts/elimination-round.mjs';
-import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { readManualFact } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import eliminationFact from '#server/engine/rules/facts/elimination-round.mjs';
 import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
-import { acceptedEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
-import { manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
+import { acceptedEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
+import { manualEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
 
 export function terminal(room, key = {}) {
   const { kind = 'rules' } = keyObject(key);

@@ -2,8 +2,8 @@
  * cached derived resolution. Shared by live commands and archive inspection. */
 import { isDeepStrictEqual } from 'node:util';
 import { receiptRecords } from '#server/engine/rules/shared/receipt-records.mjs';
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { executionConfirmation } from '#server/engine/rules/adapters/fact-readers/execution-confirmation.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
+import { executionConfirmation } from '#server/engine/rules/kernel/execution-confirmation.mjs';
 import { reconcileObligations, verifiedStoredObligation } from '#server/engine/rules/kernel/obligations.mjs';
 
 /** @param {import('../../room/records/receipt-record-types.js').DurableObligationRecords} [recordMap]

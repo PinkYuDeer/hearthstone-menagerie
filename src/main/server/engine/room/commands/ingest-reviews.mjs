@@ -8,8 +8,8 @@ import { reject as fail } from '#server/engine/room/authority.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { ingestObservationDigest } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
-import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
+import { roomScope, sameScope, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
 
 const clone = structuredClone;
 const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonicalFactKey(right));

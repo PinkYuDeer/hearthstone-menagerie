@@ -1,6 +1,6 @@
 import { factInput, factSource, factClaim, factReviewState, factId, factPlayerId, factGameRound, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
 import { canonicalFactKey, human, uniqueRefs } from './common.mjs';
-import { sourceEvidence } from './source-inputs.mjs';
+import { sourceEvidence } from '#server/engine/rules/shared/source-inputs.mjs';
 
 export const diceReferences = lock => [{ kind: 'lock.dice',
   identity: { useId: lock.useId, id: lock.id ?? null }, key: { useId: lock.useId },

@@ -2,19 +2,19 @@ import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-re
 import { factRecordRows, factInput, factReview, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
-import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { mergeRows } from '#server/engine/rules/facts/support/common.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
-import { selected } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { withinProjection } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { selected } from '#server/engine/rules/facts/support/common.mjs';
+import { withinProjection } from '#server/engine/rules/facts/support/common.mjs';
+import { active } from '#server/engine/rules/facts/support/common.mjs';
+import { recordKeys } from '#server/engine/rules/facts/support/common.mjs';
 
 const references = (room, collection) => ({ refs: row => sourceRefs(room, row, row.factCollection ?? collection) });
 

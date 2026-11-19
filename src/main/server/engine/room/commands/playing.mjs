@@ -3,8 +3,8 @@
 /** Physical placement, death and first-game binding inputs. Never rule rankings. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
 import { integer } from '#server/engine/room/commands/room-roster.mjs';
-import { roomScope } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sameRuleFactScope } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { roomScope } from '#server/engine/rules/facts/support/common.mjs';
+import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { appendFactHistory } from '#server/engine/room/records/facts.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
 import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-facts.mjs';

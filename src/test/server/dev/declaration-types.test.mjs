@@ -22,7 +22,7 @@ async function declarationProgram() {
   const sourceFiles = new Map();
   for (const [directory, constructor] of [['animals', 'defineAnimal'], ['facts', 'defineFact']]) {
     for (const name of await fs.readdir(path.join(rules, directory))) {
-      if (!name.endsWith('.mjs') || ['define.mjs', 'manual-input.mjs', 'catalog.mjs'].includes(name)) continue;
+      if (!name.endsWith('.mjs') || ['define.mjs', 'manual-input.mjs', 'catalog.mjs', 'definitions.mjs'].includes(name)) continue;
       const relative = `${directory}/${name}`, source = await text(relative);
       sourceFiles.set(relative, source);
       files.set(canonical(path.join(target, relative)), projectDeclaration(source, relative, constructor));

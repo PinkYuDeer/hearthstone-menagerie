@@ -3,6 +3,7 @@ import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import executionFact from '#server/engine/rules/facts/execution-confirmed.mjs';
+import { recordedServices } from '#server/engine/rules/kernel/fact-query.mjs';
 import { defineObligation, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { isExecutionRequest, isTwoStepRequest, isGlobalNotificationRequest,
   collaborationAwaitingAcknowledgement } from '#server/engine/rules/kernel/execution-requests.mjs';
@@ -31,14 +32,15 @@ function fixture(kind = 'confirmExecution', audience = ['A', 'B'], range = null)
     ...binding, playerIds: [...audience], actor: judge, at, ...(range ? { executionRange: range } : {}) };
   return { room, row, key, binding, event };
 }
-const read = f => executionFact.read(f.room, f.key);
+const recorded = room => ({ recorded: recordedServices(room) });
+const read = f => executionFact.read(f.room, f.key, recorded(f.room));
 
 test('execution canonical: unbound old completions/status → never prove execution or enumerate fact keys', () => {
   const f = fixture(); delete stored(f.room).live.obligations;
   stored(f.room).live.skills = [{ id: 'use', executionStatus: 'completed', executionConfirmed: true, collaboration: { playerIds: ['A'] } }];
   stored(f.room).receipts.declarationReceipts[0].collaboration = { completions: [{ playerId: 'A', completedAt: at, completedBy: judge }] };
   assert.equal(read(f).state, 'unknown');
-  assert.deepEqual(executionFact.keys(f.room), []);
+  assert.deepEqual(executionFact.keys(f.room, recorded(f.room)), []);
 });
 
 test('execution canonical: exact current judge event → known fact and immutable event audit', () => {
@@ -48,7 +50,7 @@ test('execution canonical: exact current judge event → known fact and immutabl
   const before = structuredClone(f.room), result = read(f);
   assert.equal(result.state, 'known'); assert.equal(result.value.confirmed, true);
   assert.equal(result.refs[0].identity.eventId, 'event'); assert.deepEqual(f.room, before);
-  assert.deepEqual(executionFact.keys(f.room).map(key => key.playerId), ['A', 'B']);
+  assert.deepEqual(executionFact.keys(f.room, recorded(f.room)).map(key => key.playerId), ['A', 'B']);
 });
 
 test('execution canonical: mismatched coordinates, scope, actor or range → retained event cannot certify current fact', () => {

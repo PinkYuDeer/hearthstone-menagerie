@@ -7,7 +7,7 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { score } from '#server/engine/rules/kernel/effects.mjs';
-import { from, until, intersect } from '#server/engine/rules/kernel/windows.mjs';
+import { from, until, intersect } from '#server/engine/rules/shared/windows.mjs';
 import { applyImmunity } from '#server/engine/rules/interactions/immunity.mjs';
 import { buildRoom, stored, withStored } from '#test/server/support/room-builder.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';

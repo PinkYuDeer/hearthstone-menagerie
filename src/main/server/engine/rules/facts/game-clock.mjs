@@ -1,10 +1,10 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, roundField } from '#server/engine/rules/facts/manual-input.mjs';
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { observationInputs, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { primaryObservation } from '#server/ingest/storage/continuity.mjs';
-import { known, unknown } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { readManualFact } from '#server/engine/rules/adapters/manual-facts.mjs';
+import { known, unknown } from '#server/engine/rules/facts/support/common.mjs';
+import { readManualFact } from '#server/engine/rules/facts/support/manual-facts.mjs';
 
 const phases = new Set(['recruit', 'combat', 'complete']);
 const interrupted = new Set(['coverage_gap', 'session_interrupted', 'spectator_ended', 'role_changed', 'perspective_changed']);

@@ -6,11 +6,11 @@ import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { countField } from '#server/engine/rules/facts/manual-input.mjs';
-import { integer } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { mergeRows } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { selected, keyObject } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { executionScopeMatches } from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { sourceRefs } from '#server/engine/rules/adapters/fact-readers/record-refs.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
+import { mergeRows } from '#server/engine/rules/facts/support/common.mjs';
+import { selected, keyObject } from '#server/engine/rules/facts/support/common.mjs';
+import { executionScopeMatches } from '#server/engine/rules/facts/support/common.mjs';
+import { sourceRefs } from '#server/engine/rules/facts/support/record-refs.mjs';
 import { provenObservations, primaryObservation, sourceInterrupted, observationRef } from '#server/ingest/storage/continuity.mjs';
 
 const recruitQualities = new Set(['observed', 'observed_partial', 'complete', 'observed_complete',

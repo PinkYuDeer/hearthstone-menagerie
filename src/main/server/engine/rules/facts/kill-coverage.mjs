@@ -2,12 +2,11 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { keyObject, known, unknown, conflict, integer, requestedBounds, uniqueRefs }
-  from '#server/engine/rules/adapters/fact-readers/common.mjs';
-import { at, whole, contains } from '#server/engine/rules/kernel/windows.mjs';
+  from '#server/engine/rules/facts/support/common.mjs';
+import { at, whole, contains } from '#server/engine/rules/shared/windows.mjs';
 import battleResultFact from '#server/engine/rules/facts/battle-result.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';
 import { intervalInterrupted } from '#server/ingest/storage/continuity.mjs';
-import { recordedCoverage } from '#server/engine/rules/kernel/coverage-records.mjs';
 
 const boundaries = { battles: 'combatResult', courage: 'combatResult', survival: 'combatResult',
   damage: 'recruitStart', kills: 'recruitStart' };
@@ -156,7 +155,7 @@ export function coverageFor(room, window = whole(), key = {}, context = {}) {
   const query = keyObject(key), playerId = query.playerId ?? query.killerId ?? context.subjectId;
   const metric = query.metric ?? 'kills', boundary = boundaries[metric];
   if (!room.roster.players?.some(player => player.id === playerId)) return unknown('coverage_player_required');
-  if (!boundary || !context.get || !context.observe) return unknown('physical_coverage_unavailable');
+  if (!boundary || !context.get || !context.observe || !context.recorded) return unknown('physical_coverage_unavailable');
   const { from, until } = requestedBounds(window);
   if (!integer(from) || !integer(until) || from > until) return unknown('coverage_window_invalid');
   const selected = Array.from({ length: until - from + 1 }, (_, index) => index + from)
@@ -165,7 +164,7 @@ export function coverageFor(room, window = whole(), key = {}, context = {}) {
   const proofs = selected.map(gameRound => turnCoverage(context, playerId, metric, gameRound));
   const disputed = proofs.find(row => row.state === 'conflict');
   if (disputed) return withRefs(disputed, proofs);
-  const attested = recordedCoverage(room, { from, until }, { playerId, metric });
+  const attested = context.recorded.coverage({ from, until }, { playerId, metric });
   if (attested) {
     const observed = context.observe(metric === 'kills' ? 'kill' : metric === 'damage' ? 'damage'
       : metric === 'battles' ? 'battle.result' : metric === 'courage' ? 'battle.courage' : 'survival.killable', window);

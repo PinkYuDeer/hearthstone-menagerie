@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { bindFactGame, roomFacts, storedOf, opponentFactSnapshot, applyEvidence } from '#test/server/support/opponent-facts.mjs';
-import { at, whole, until, rounds, from } from '#server/engine/rules/kernel/windows.mjs';
+import { at, whole, until, rounds, from } from '#server/engine/rules/shared/windows.mjs';
 import { signedFactCatalog, boardUnit, combatBoardCapture, combatBoardSnapshot, boardBuild } from '#test/server/support/combat-board-facts.mjs';
 import { deriveScores, createRuleSet, FACT_DEFINITIONS } from '#server/engine/rules/index.mjs';
 import dog from '#server/engine/rules/animals/dog.mjs';

@@ -11,7 +11,7 @@ import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { ruleSnapshotContentHash } from '#server/ingest/service/rule-snapshot-storage.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
-import { sourceValue, sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourceValue, sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-companion-projection.mjs';
 

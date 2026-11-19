@@ -2,7 +2,7 @@ import { applyProductionFact } from '#test/server/engine/rules/kit/production-fa
 import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { setObservationRecords } from '#test/server/support/observation-fixtures.mjs';
-import { sourcesOf, sourceValue } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf, sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
 import { appendReportCase, setReportCases } from '#test/server/support/fact-fixtures.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';

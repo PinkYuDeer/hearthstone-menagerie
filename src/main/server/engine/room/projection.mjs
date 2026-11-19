@@ -5,7 +5,7 @@ import { projectRoomStates } from '#server/engine/rules/adapters/room-state-proj
 import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
 import { projectCombatCoverageCandidates } from '#server/engine/rules/adapters/coverage-requests.mjs';
 import { currentCoverageConfirmation } from '#server/engine/rules/kernel/coverage-records.mjs';
-import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/adapters/fact-readers/termination.mjs';
+import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
 import { canAdvance } from '#server/engine/rules/kernel/lifecycle.mjs';
 import { symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';

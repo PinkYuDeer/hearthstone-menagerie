@@ -1,5 +1,5 @@
 /** Human claims, current judge reviews and typed source measurements stay separate. */
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';

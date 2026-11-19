@@ -1,15 +1,15 @@
 import { eliminationValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { sourcesOf } from '#server/engine/rules/adapters/fact-readers/source-inputs.mjs';
+import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 /** 河豚：真实死亡后按下一回合招募榜推导爆炸出局顺序；免疫和反弹保护者继续比赛。
  * 同回合自然死亡按死后榜名次更后者先爆炸，已被前次爆炸淘汰者不再触发。
  * 依据：图鉴「毒液飞溅」、发布计划 R1.5 第二部分第 6 条、用户确认；最后确认：2026-11-06。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
-import { contains } from '#server/engine/rules/kernel/windows.mjs';
+import { contains } from '#server/engine/rules/shared/windows.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { known, unknown, conflict, uniqueRefs } from '#server/engine/rules/adapters/fact-readers/common.mjs';
+import { known, unknown, conflict, uniqueRefs } from '#server/engine/rules/facts/support/common.mjs';
 import { GRANT_PRIORITY } from '#server/engine/rules/shared/rule-constants.mjs';
 
 // 图鉴：执行后公开条目与照片署名逐字段保留，不改写说明。
