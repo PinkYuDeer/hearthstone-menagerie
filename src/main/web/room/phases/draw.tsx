@@ -38,11 +38,18 @@ function ActionGroup({ rows, title, ...props }: ActionProps & { rows: PageRegist
   </div>;
 }
 
-function DrawSeat({ display, draw, person }: { display: PageDisplay; draw: DrawState; person: PageDisplay['participants'][number] }) {
+function DrawSeat({ display, draw, person, index }: {
+  display: PageDisplay;
+  draw: DrawState;
+  person: PageDisplay['participants'][number];
+  index: number;
+}) {
   const state = draw.seats.find(row => row.playerId === person.id);
   const own = display.viewingAs.playerId === person.id;
   const copy = useBattleTagCopy(person.name);
-  return <li data-player-id={person.id} data-confirmed={state?.confirmed} data-own={own || undefined} {...copy.card}>
+  // --i staggers the old number reveal seat by seat.
+  return <li data-player-id={person.id} data-confirmed={state?.confirmed} data-own={own || undefined} style={{ '--i': String(index) }}
+    {...copy.card}>
     {copy.hint}
     <div class="draw-seat-heading">
       <div><small>{person.seat === null ? '参赛席位' : `${person.seat} 号位`}</small>
@@ -59,7 +66,8 @@ function Results({ display, draw }: { display: PageDisplay; draw: DrawState }) {
   const people = [...display.participants].sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
   return <section class="phase-panel" id="draw-results" aria-label="抽签结果">
     <h2>抽签结果</h2><p class="phase-help">按座位排列。未公开的序号与动物不会在这个视角显示。</p>
-    <ol class="draw-seats">{people.map(person => <DrawSeat key={person.id} display={display} draw={draw} person={person} />)}</ol>
+    <ol class="draw-seats">{people.map((person, index) => <DrawSeat key={person.id} display={display} draw={draw}
+      person={person} index={index} />)}</ol>
   </section>;
 }
 

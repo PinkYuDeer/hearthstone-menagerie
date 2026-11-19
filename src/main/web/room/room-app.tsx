@@ -20,6 +20,7 @@ import { RoomToasts, useRoomToasts } from './components/room-toasts';
 import { useRef } from 'preact/hooks';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
+import './styles/reveal.css';
 
 type Client = Omit<ReturnType<typeof createRoomClient>, 'open' | 'close'>;
 const phases: Record<PageDisplay['stage'], ComponentType<PhaseProps>> = {

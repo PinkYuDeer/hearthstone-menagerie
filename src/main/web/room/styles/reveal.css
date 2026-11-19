@@ -1,0 +1,50 @@
+/* The old page's entry and reveal motions: a phase slides in when it opens, a drawn number rises into place (staggered by
+   seat), and a score that changes settles in. Each element animates only when it mounts; scores remount when their value
+   changes. */
+.phase-page {
+  animation: phase-enter 260ms var(--ease, ease) both;
+}
+.draw-reveal-final .draw-reveal-number {
+  display: inline-block;
+  animation: number-reveal 260ms var(--ease, ease) both;
+  animation-delay: calc(var(--i, 0) * 42ms);
+}
+.score-reveal {
+  display: inline-block;
+  animation: score-reveal 230ms var(--ease, ease) both;
+}
+@keyframes phase-enter {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes number-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes score-reveal {
+  from {
+    opacity: .3;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .phase-page, .draw-reveal-final .draw-reveal-number, .score-reveal {
+    animation: none;
+  }
+}

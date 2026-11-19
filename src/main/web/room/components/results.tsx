@@ -69,7 +69,8 @@ function ScoreRow({ row, name, extraCell, animalKeyFor }: Omit<ScoreSheetProps, 
     <td class="score-place" data-label="名次">{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
     <td data-label="基础">{score(row.base)}</td><td data-label="技能">{score(row.skill)}</td>
     <td data-label="修正">{score(row.adjustment)}</td>
-    <td data-label="罚分">{score(row.penalty)}</td><td class="score-total" data-label="本局积分"><strong>{score(row.total)}</strong></td>
+    <td data-label="罚分">{score(row.penalty)}</td><td class="score-total" data-label="本局积分">
+      <strong key={String(row.total)} class="score-reveal">{score(row.total)}</strong></td>
     {extraCell && <td class="score-actions">{extraCell(row)}</td>}
   </tr>;
 }
@@ -98,7 +99,7 @@ export function StandingRow({ person, name, prefix = '', label = `第 ${person.r
   return <li class={starry.className || undefined}>
     {starry.ornament}
     <span><small>{label}</small> {prefix}<IdentityName id={person.id} name={name(person.id)} /></span>
-    <strong>{person.total} 分</strong>
+    <strong key={String(person.total)} class="score-reveal">{person.total} 分</strong>
   </li>;
 }
 
