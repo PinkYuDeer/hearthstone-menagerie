@@ -1,0 +1,76 @@
+{
+  "registrations": [
+    {
+      "id": "declare:god-page-id-1:use",
+      "kind": "declaration",
+      "title": "共生发动：火眼金睛",
+      "status": "required",
+      "blocking": "进入下一阶段前须完成声明或由裁判确认未发动",
+      "form": {
+        "type": "object",
+        "required": [
+          "payload"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "type": "object",
+            "required": [
+              "predictions"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "predictions": {
+                "type": "array",
+                "minItems": 8,
+                "maxItems": 8,
+                "uniqueItems": true,
+                "title": "八人名次竞猜",
+                "description": "为八名本房间选手分别填写名次，选手和名次均不得重复。",
+                "placeholder": "请填写完整的八人名次",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "playerId",
+                    "rank"
+                  ],
+                  "additionalProperties": false,
+                  "title": "选手名次",
+                  "description": "一名选手及其预测名次。",
+                  "placeholder": "请选择选手并填写名次",
+                  "properties": {
+                    "playerId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "title": "选手",
+                      "description": "本房间中的一名选手。",
+                      "placeholder": "请选择选手",
+                      "choicesFrom": "participants"
+                    },
+                    "rank": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8,
+                      "title": "预测名次",
+                      "description": "该选手的预测最终名次，每个名次只能填写一次。",
+                      "placeholder": "请输入名次（1–8）"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "command": {
+        "type": "request_god_skill",
+        "payload": {
+          "kind": "use"
+        }
+      },
+      "subject": {
+        "animalKey": "monkey"
+      }
+    }
+  ]
+}

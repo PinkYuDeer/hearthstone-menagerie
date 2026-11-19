@@ -1,0 +1,124 @@
+{
+  "registrations": [
+    {
+      "id": "review:decision:symbiosis:god-page-id-1:panda:simultaneous-ruling",
+      "kind": "review",
+      "title": "团宠同时淘汰裁定",
+      "subject": {
+        "animalKey": "panda",
+        "playerId": "page-id-9"
+      },
+      "command": {
+        "type": "adjudicate_panda",
+        "payload": {
+          "instanceId": "symbiosis:god-page-id-1:panda"
+        }
+      },
+      "status": "available",
+      "blocking": null,
+      "form": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "title": "团宠同时淘汰裁定",
+            "required": [
+              "simultaneousPlayerIds",
+              "overrides"
+            ],
+            "properties": {
+              "simultaneousPlayerIds": {
+                "type": "array",
+                "title": "与技能主体同时出局的选手",
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "page-id-2",
+                    "page-id-3",
+                    "page-id-4",
+                    "page-id-5",
+                    "page-id-6",
+                    "page-id-7",
+                    "page-id-8",
+                    "page-id-9"
+                  ],
+                  "optionLabels": {
+                    "page-id-2": "GuardPlayer0#1001",
+                    "page-id-3": "GuardPlayer1#1001",
+                    "page-id-4": "GuardPlayer2#1001",
+                    "page-id-5": "GuardPlayer3#1001",
+                    "page-id-6": "GuardPlayer4#1001",
+                    "page-id-7": "GuardPlayer5#1001",
+                    "page-id-8": "GuardPlayer6#1001",
+                    "page-id-9": "GuardPlayer7#1001"
+                  }
+                }
+              },
+              "overrides": {
+                "type": "array",
+                "title": "逐人修正",
+                "maxItems": 8,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "playerId",
+                    "delta"
+                  ],
+                  "properties": {
+                    "playerId": {
+                      "type": "string",
+                      "enum": [
+                        "page-id-2",
+                        "page-id-3",
+                        "page-id-4",
+                        "page-id-5",
+                        "page-id-6",
+                        "page-id-7",
+                        "page-id-8"
+                      ],
+                      "optionLabels": {
+                        "page-id-2": "GuardPlayer0#1001",
+                        "page-id-3": "GuardPlayer1#1001",
+                        "page-id-4": "GuardPlayer2#1001",
+                        "page-id-5": "GuardPlayer3#1001",
+                        "page-id-6": "GuardPlayer4#1001",
+                        "page-id-7": "GuardPlayer5#1001",
+                        "page-id-8": "GuardPlayer6#1001"
+                      },
+                      "title": "作用选手"
+                    },
+                    "delta": {
+                      "type": "integer",
+                      "enum": [
+                        -1,
+                        0,
+                        1
+                      ],
+                      "title": "修正分数"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "title": "修正原因",
+                      "maxLength": 300
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "title": "核对说明",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "description": ""
+      }
+    }
+  ]
+}

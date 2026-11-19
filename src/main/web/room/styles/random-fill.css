@@ -1,0 +1,86 @@
+/* Player random controls share the same quiet, compact form treatment as the old room page. */
+.player-select-control {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.player-select-control > select {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 0;
+}
+#room-app .player-random-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  min-width: 60px;
+  width: auto;
+  padding: 7px 9px;
+  color: #78839c;
+  background: #f8f9fd;
+  border: 1px solid #dce1ee;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+#room-app .player-select-control > .player-random-button {
+  flex: 0 0 auto;
+  margin: 0;
+}
+#room-app .player-random-button:hover:not(:disabled) {
+  color: #4d5d8e;
+  background: #eef1fb;
+  border-color: #b7c2df;
+}
+#room-app .player-random-button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+.player-random-button svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+}
+#room-app .player-random-batch {
+  display: flex;
+  margin: 0 0 8px auto;
+}
+.player-random-choices {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+#room-app .player-random-choices > select {
+  width: 78px;
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+html[data-theme="dark"] #room-app .player-random-button {
+  color: #d0c1e2;
+  background: #3a304b;
+  border-color: #a18ab940;
+}
+html[data-theme="dark"] #room-app .player-random-button:hover:not(:disabled) {
+  color: #f0e2ff;
+  background: #4a3b60;
+  border-color: #b8a0d363;
+}
+@media (max-width: 640px) {
+  .player-select-control {
+    gap: 4px;
+  }
+  #room-app .player-select-control > .player-random-button {
+    min-width: 49px;
+    padding-inline: 6px;
+  }
+  .player-select-control > .player-random-button svg {
+    display: none;
+  }
+}

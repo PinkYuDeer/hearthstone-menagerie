@@ -94,6 +94,22 @@ test('a real resource shortfall, decision and resulting execution penalty can be
   sample('playing-judge-exception', afford);
 });
 
+test('a God borrowing panda gets the same simultaneous-elimination ruling on the judge page once bound; no player sees it', () => {
+  const s = contractRoom();
+  s.act('draw');
+  s.act('advance');
+  s.act('choose_god_role', { animalKey: 'panda' });
+  confirmOpenNotices(s);
+  s.start();
+  assert.ok(!page(s, s.judge).some(row => row.command?.type === 'adjudicate_panda'), 'no ruling before the God is bound');
+  s.act('bind_god', { gameRound: 8, rankings: s.stored().players.map(row => row.id) });
+  const row = command(page(s, s.judge), 'adjudicate_panda');
+  assert.equal(row.status, 'available');
+  assert.match(row.command.payload.instanceId, /^symbiosis:/);
+  for (const seat of [0, 7]) assert.ok(!page(s, s.players[seat]).some(item => item.id === row.id));
+  sample('playing-judge-god-panda', row);
+});
+
 test('a passive placement ruling uses the actual grant and the form declared by that animal; it is optional and judge-only', () => {
   const s = sourceScenario('panda', 'native');
   s.start();

@@ -1,7 +1,8 @@
-import { useId } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 import type { PageForm } from '../types';
 import { copyValue, fields, FilesToUpload, kinds, optionLabel, options, record } from './form-values';
 import type { Draft, Participants, Value } from './form-values';
+import { distinct, pick, playerChoices, RandomButton, rankChoices } from './random-fill';
 
 interface FieldProps {
   schema: PageForm;
@@ -23,6 +24,52 @@ function ObjectFields({ schema, value, participants, update, name }: FieldProps)
 
 const matches = (left: Draft, right: Value) => JSON.stringify(left) === JSON.stringify(right);
 
+/** A unique player list: choose how many, then draw that many distinct players (the old judge spot-check control). */
+function RandomSubset({ players, schema, label, chosen, update }: { players: Value[]; schema: PageForm; label: string; chosen: number;
+  update: (value: Draft) => void }) {
+  const low = Math.max(1, schema.minItems ?? 1);
+  const high = Math.min(players.length, schema.maxItems ?? players.length);
+  const [count, setCount] = useState(Math.min(high, Math.max(low, chosen)));
+  if (high < low) return null;
+  const draw = () => {
+    const values = distinct(Array.from({ length: count }, () => players));
+    if (values) update(values.map(copyValue));
+  };
+  return <div class="player-random-choices">
+    {high > low && <select aria-label={`随机选择${label}的人数`} value={String(count)} onChange={e => setCount(Number(e.currentTarget.value))}>
+      {Array.from({ length: high - low + 1 }, (_, i) => <option key={i} value={String(low + i)}>{low + i} 人</option>)}
+    </select>}
+    <RandomButton label={`随机选择${label}`} onPick={draw} />
+  </div>;
+}
+
+/** A unique list of rows naming distinct players and distinct ranks: fill every row in one draw, such as eight predictions. */
+function randomRows(schema: PageForm, participants: Participants, array: Draft[]): Draft[] | null {
+  if (!schema.uniqueItems) return null;
+  const items = schema.items ?? {};
+  const columns = Object.entries(items.properties ?? {});
+  const players = columns.flatMap(([key, child]) => {
+    const choices = playerChoices(child, participants);
+    return choices ? [{ key, choices }] : [];
+  });
+  if (!players.length) return null;
+  const count = Math.min(schema.maxItems ?? participants.length, ...players.map(column => column.choices.length));
+  if (count < 1 || count < (schema.minItems ?? 0)) return null;
+  const ranks = columns.flatMap(([key, child]) => {
+    const choices = rankChoices(child, count);
+    return choices ? [{ key, choices }] : [];
+  });
+  const drawn = [...players, ...ranks].map(column => ({ key: column.key,
+    values: distinct<Value>(Array.from({ length: count }, () => column.choices)) }));
+  if (drawn.some(column => !column.values)) return null;
+  return Array.from({ length: count }, (_, i) => {
+    const old = array[i];
+    const row = record(old) ? { ...old } : {};
+    for (const column of drawn) row[column.key] = copyValue(column.values?.[i]);
+    return row;
+  });
+}
+
 function ArrayFields(props: FieldProps) {
   const { value, schema, label, update, participants, name } = props;
   const array = Array.isArray(value) ? value : [];
@@ -30,7 +77,9 @@ function ArrayFields(props: FieldProps) {
   const items = schema.items ?? {};
   const choices = options(items, participants);
   if (choices && schema.uniqueItems) {
-    return <>{choices.map((v, i) => {
+    const players = playerChoices(items, participants);
+    return <>{players && <RandomSubset players={players} schema={schema} label={label} chosen={array.length} update={update} />}
+      {choices.map((v, i) => {
       const checked = array.some(item => matches(item, v));
       const toggle = () => update(checked ? array.filter(item => !matches(item, v)) : [...array, copyValue(v)]);
       return <label key={i}>
@@ -39,7 +88,12 @@ function ArrayFields(props: FieldProps) {
       </label>;
     })}</>;
   }
+  const filled = randomRows(schema, participants, array);
   return <>
+    {filled && <RandomButton batch label={`一键随机全部${label}`} text="一键随机" onPick={() => {
+      const rows = randomRows(schema, participants, array);
+      if (rows) update(rows);
+    }} />}
     {array.map((item, i) => <div key={i}>
       <Field schema={items} name={`${name}[${i}]`} label={`${items.title || label} ${i + 1}`} value={item}
         participants={participants} update={v => update(array.map((old, index) => index === i ? v : old))} />
@@ -73,13 +127,18 @@ export function Field(props: FieldProps) {
   const choices = options(schema, participants);
   const selected = choices?.findIndex(v => matches(value, v)) ?? -1;
   const numeric = types.includes('integer') || types.includes('number');
+  const players = playerChoices(schema, participants);
+  const select = choices && <select id={id} name={name} aria-describedby={describedBy} value={selected < 0 ? '' : String(selected)}
+    onChange={e => update(e.currentTarget.value === '' ? undefined : copyValue(choices[Number(e.currentTarget.value)]))}>
+    <option value="">{schema.placeholder || '请选择'}</option>
+    {choices.map((v, i) => <option value={String(i)} key={i}>{optionLabel(v, schema, participants)}</option>)}
+  </select>;
   return <div>
     <label htmlFor={id}>{label}</label>
-    {choices ? <select id={id} name={name} aria-describedby={describedBy} value={selected < 0 ? '' : String(selected)}
-      onChange={e => update(e.currentTarget.value === '' ? undefined : copyValue(choices[Number(e.currentTarget.value)]))}>
-      <option value="">{schema.placeholder || '请选择'}</option>
-      {choices.map((v, i) => <option value={String(i)} key={i}>{optionLabel(v, schema, participants)}</option>)}
-    </select> : <input id={id} name={name} aria-describedby={describedBy} type={numeric ? 'number' : 'text'}
+    {select && players ? <div class="player-select-control">{select}<RandomButton label={`随机选择${label}`} onPick={() => {
+      const chosen = pick(players);
+      if (chosen !== null) update(copyValue(chosen));
+    }} /></div> : select || <input id={id} name={name} aria-describedby={describedBy} type={numeric ? 'number' : 'text'}
       placeholder={schema.placeholder} step={numeric ? (types.includes('integer') ? 1 : 'any') : undefined}
       min={schema.minimum} max={schema.maximum} minLength={schema.minLength} maxLength={schema.maxLength}
       value={typeof value === 'number' || typeof value === 'string' ? value : ''}

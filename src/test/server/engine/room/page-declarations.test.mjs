@@ -20,6 +20,18 @@ function pregame(godAnimalKey, options = {}) {
   return { s, rows, offer, submit };
 }
 
+test('猴子竞猜每行的选手字段是本房间选手下拉，照这份表单提交八人名次被接受', () => {
+  const { s, offer, submit } = pregame('monkey');
+  const row = offer(s.judge, 'request_god_skill', { kind: 'use' });
+  const item = row.form.properties.payload.properties.predictions.items;
+  assert.equal(item.properties.playerId.choicesFrom, 'participants');
+  assert.equal(item.properties.rank.choicesFrom, undefined, 'only a player reference becomes a picker');
+  publicRoomSample('declaration-pregame-god-monkey', { registrations: [row] });
+  const ids = Array.from({ length: 8 }, (_, seat) => s.id(seat));
+  submit(s.judge, row, { payload: { predictions: ids.map((playerId, index) => ({ playerId, rank: 8 - index })) } });
+  assert.ok(!offer(s.judge, 'request_god_skill', { kind: 'use' }), 'the prediction was accepted and spent the charge');
+});
+
 test('原生与共生复制：本人填动物表单，裁判能更正/裁定，提交或撤回后同一清单更新', () => {
   const { s, rows, offer, submit } = pregame('parrot');
   const owner = s.players[0], other = s.players[1], judge = s.judge;

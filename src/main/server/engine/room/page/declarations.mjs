@@ -33,13 +33,22 @@ function declarationWork(room) {
   return work;
 }
 
-/** The animal owns the payload shape. Only explicitly declared target fields become participant pickers.
+/** A nested `playerId` string names one room player (for example a placement prediction row); the animal still validates it.
+ * @param {PageForm} schema @returns {PageForm} */
+function nestedPlayers(schema) {
+  if (schema.type === 'array' && schema.items) return { ...schema, items: nestedPlayers(schema.items) };
+  if (schema.type !== 'object' || !schema.properties) return schema;
+  return { ...schema, properties: Object.fromEntries(Object.entries(schema.properties).map(([key, spec]) =>
+    [key, key === 'playerId' && spec.type === 'string' ? { ...spec, choicesFrom: 'participants' } : nestedPlayers(spec)])) };
+}
+
+/** The animal owns the payload shape. Only explicitly declared target fields and nested player references become participant pickers.
  * @returns {PageForm} */
 function payloadForm(definition) {
   const { schema = noFields, targets } = definition.declare;
   const field = targets?.field ?? (schema.properties?.targetIds ? 'targetIds' : 'targetId');
   const spec = schema.properties?.[field];
-  if (!spec) return schema;
+  if (!spec) return nestedPlayers(schema);
   const choice = spec.type === 'array' ? { ...spec, items: { ...spec.items, choicesFrom: 'participants' } }
     : { ...spec, choicesFrom: 'participants' };
   return { ...schema, properties: { ...schema.properties, [field]: choice } };
