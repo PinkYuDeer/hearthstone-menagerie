@@ -1,0 +1,199 @@
+/* The old forest entry: a loader painted by the document itself, then curtains that part over the first screen. */
+.arena-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  color: #eee9dc;
+  background-color: #0b201c;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 39%, #68825123, #08221bc9 72%),
+    linear-gradient(180deg, #08201965, #061b18e8),
+    var(--arena-loader-poster, url('/assets/forest-entry/loader-poster.webp')) center / cover;
+  transition: opacity 320ms ease, visibility 320ms ease;
+}
+.arena-loader::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse 65% 35% at 50% 104%, #8aab5347, transparent),
+    radial-gradient(ellipse 32% 50% at 50% 32%, #b4c49a14, transparent);
+}
+.arena-loader-canopy {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 45% 22% at 8% 0%, #061b18e6 35%, transparent 90%),
+    radial-gradient(ellipse 43% 25% at 96% 0%, #041b16db 35%, transparent 90%),
+    linear-gradient(90deg,#02171299,transparent 35%,transparent 65%,#02171299);
+}
+.arena-loader-copy {
+  position: relative;
+  width: min(450px, calc(100% - 48px));
+  text-align: center;
+  padding: 35px 24px;
+}
+.arena-loader-eyebrow {
+  color: #d0d9b98c;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 4px;
+}
+.arena-loader-emblem {
+  display: block;
+  margin-top: 33px;
+  font: 52px/1 Georgia, serif;
+  color: #ddd6a5;
+  text-shadow: 0 0 35px #c8d9a347;
+  animation: arena-loader-breathe 2600ms ease-in-out infinite;
+}
+.arena-loader-copy h1 {
+  font-size: clamp(25px, 3vw, 35px);
+  letter-spacing: 3px;
+  font-weight: 500;
+  margin-top: 26px;
+  color: #eee9dc;
+}
+.arena-loader [data-entry-caption] {
+  color: #c7d5be;
+  font-size: 13px;
+  letter-spacing: 1px;
+  line-height: 1.8;
+  margin-top: 17px;
+  min-height: 24px;
+}
+.arena-loader-meter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(230px, 100%);
+  margin: 30px auto 0;
+}
+.arena-loader-meter progress {
+  appearance: none;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 2px;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #e0ecd22b;
+}
+.arena-loader-meter progress::-webkit-progress-bar {
+  background: #e0ecd22b;
+}
+.arena-loader-meter progress::-webkit-progress-value {
+  background: #ddd6a5;
+  transition: width 180ms ease;
+}
+.arena-loader-meter progress::-moz-progress-bar {
+  background: #ddd6a5;
+}
+.arena-loader [data-entry-percent] {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #d4ddbe99;
+  width: 30px;
+  text-align: right;
+}
+.arena-loader-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 25px;
+}
+.arena-loader-actions button {
+  border: 1px solid #cad8a750;
+  background: #d7e5ba12;
+  color: #e2e7cf;
+  padding: 8px 16px;
+  font-size: 12px;
+  transition: background 180ms ease;
+}
+.arena-loader-actions button:hover {
+  background: #d7e5ba26;
+}
+.arena-loader [data-entry-skip] {
+  border-color: transparent;
+  color: #bfcfb6;
+  background: transparent;
+}
+.arena-loader-note {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  bottom: max(30px, env(safe-area-inset-bottom));
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: #c5d1b47d;
+  text-align: center;
+}
+body[data-arena-entry="forest"] .arena-loader, body[data-arena-entry="ready"] .arena-loader {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+@keyframes arena-loader-breathe {
+  50% {
+    opacity: .62;
+    transform: scale(.95);
+  }
+}
+.arena-entry-scene {
+  display: none;
+}
+body[data-arena-entry="forest"] .arena-entry-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+  isolation: isolate;
+}
+.arena-entry-portal, .arena-entry-curtain {
+  position: absolute;
+  inset: 0;
+  will-change: transform, opacity;
+}
+.arena-entry-portal {
+  transform-origin: 52% 38%;
+}
+.arena-entry-portal img, .arena-entry-curtain img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.arena-entry-curtain-left img {
+  object-position: right center;
+}
+.arena-entry-curtain-right img {
+  object-position: left center;
+}
+.arena-entry-caption {
+  position: absolute;
+  inset: auto 24px 42px;
+  text-align: center;
+  color: #f3ead9;
+  font-size: 12px;
+  letter-spacing: 3px;
+  text-shadow: 0 1px 8px #09221e;
+}
+@media (max-width: 760px) {
+  .arena-entry-caption {
+    bottom: 30px;
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-loader, .arena-entry-scene {
+    display: none;
+  }
+}

@@ -38,7 +38,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const reminder = useWorkReminder(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);
   if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
-  if (!display || !control) return <section aria-live="polite">
+  if (!display || !control) return <section aria-live="polite" data-screen={error ? undefined : 'loading'}>
     <h1>赛事房间</h1>
     <p>{error || '正在读取房间…'}</p>
     {error && <><a href={hallUrl('', true)}>返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}

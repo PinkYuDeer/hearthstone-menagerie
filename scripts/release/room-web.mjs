@@ -12,16 +12,34 @@ const outside = (root, file) => {
 const assetName = /^app\.[a-f0-9]{12}\.(?:js|css)$/;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 
+// The forest loader and the cloud world are plain markup, so the first paint already shows them while the room script loads.
+const forest = `<div class="arena-cloud-world" aria-hidden="true"><div class="arena-cloud-backdrop"></div><div class="arena-cloud-distance"></div>
+<div class="arena-cloud-foreground"></div></div>
+<section class="arena-loader" aria-label="进入森林" aria-busy="true"><div class="arena-loader-canopy" aria-hidden="true"></div>
+<div class="arena-loader-copy"><p class="arena-loader-eyebrow">THE FOREST / THE ZOO</p><span class="arena-loader-emblem" aria-hidden="true">✧</span>
+<h1>森林正在苏醒。</h1><p data-entry-caption role="status" aria-live="polite">稍等片刻，云端就在前方。</p>
+<div class="arena-loader-meter"><progress max="100" value="0" aria-label="入口加载进度"></progress><span data-entry-percent aria-hidden="true">0%</span></div>
+<div class="arena-loader-actions"><button type="button" data-entry-skip hidden>直接进入云端</button></div></div>
+<p class="arena-loader-note">穿过密林，抵达另一场相遇。</p></section>
+<div class="arena-entry-scene" aria-hidden="true">
+<div class="arena-entry-portal"><img src="/assets/forest-entry/portal.webp" alt="" decoding="async" fetchpriority="low"></div>
+<div class="arena-entry-curtain arena-entry-curtain-left"><img src="/assets/forest-entry/curtain-left.webp" alt="" decoding="async" fetchpriority="low"></div>
+<div class="arena-entry-curtain arena-entry-curtain-right"><img src="/assets/forest-entry/curtain-right.webp" alt="" decoding="async" fetchpriority="low"></div>
+<p class="arena-entry-caption">穿过密林，进入云端。</p></div>`;
+
 function document(js, css) {
   return `<!doctype html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1732"><title>动物园里有什么？ · 赛事房间</title>
-<script src="/js/theme.js"></script><script src="/js/navigation.js"></script>
+<script src="/js/theme.js"></script><script src="/js/navigation.js"></script><script src="/js/theme-assets.js" defer></script>
+<link rel="preload" as="image" href="/assets/forest-entry/loader-poster.webp" fetchpriority="high">
 <link rel="stylesheet" href="/css/theme.css">
 ${css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : ''}
 <script type="module" src="/room-next/${js}"></script>
-</head><body><main id="room-app"></main><noscript>请启用 JavaScript 查看房间。</noscript></body></html>
+</head><body class="arena-body" data-arena-entry="loading">${forest}
+<main id="room-app"></main><noscript><style>.arena-loader,.arena-entry-scene{display:none!important}</style>请启用 JavaScript 查看房间。</noscript>
+</body></html>
 `;
 }
 

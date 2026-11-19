@@ -7,10 +7,16 @@ import { isMode, isRoomId } from './demo/api';
 import { createDemoClient } from './demo/client';
 import { DemoApp } from './demo/demo-app';
 import './styles/room.css';
+import './styles/arena-world.css';
+import './styles/arena-entry.css';
+import { startArenaEntry } from './shell/arena-entry';
+import { startArenaWorld } from './shell/arena-world';
 
 const mount = document.getElementById('room-app');
 if (!mount) throw new Error('房间页面缺少挂载位置');
 const search = new URLSearchParams(location.search);
+startArenaEntry();
+startArenaWorld();
 
 function visit(connect: () => Promise<void>, close: () => void) {
   const open = () => {

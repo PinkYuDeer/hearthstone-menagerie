@@ -21,6 +21,8 @@ async function fixture(t) {
   await put('js/navigation.js', '/* site request adapter */');
   await put('js/theme.js', 'document.documentElement.dataset.theme = "light";');
   await put('css/theme.css', ':root { color-scheme: light dark }');
+  await put('js/theme-assets.js', '/* theme cloud pictures */');
+  for (const picture of ['loader-poster', 'portal', 'curtain-left', 'curtain-right']) await put(`assets/forest-entry/${picture}.webp`, 'RIFF');
   await put('room/main.tsx', "import './style.css'; import { text } from './state'; document.getElementById('room-app')!.textContent = text;");
   await put('room/state.ts', "export const text: string = 'first-build';");
   await put('room/style.css', 'main { padding: 1rem }');
@@ -38,6 +40,8 @@ test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，
   const html = () => readFile(join(f.directory, 'index.html'), 'utf8');
   const initial = await html(), before = jsFile(initial);
   assert.ok(initial.includes('<main id="room-app"></main>'));
+  assert.ok(initial.indexOf('class="arena-loader"') < initial.indexOf('id="room-app"'), 'the forest loader paints before the room script runs');
+  assert.ok(initial.includes('class="arena-cloud-world"') && initial.includes('/js/theme-assets.js'));
   assert.match(initial, /href="\/room-next\/app\.[a-f0-9]{12}\.css"/);
   const staticHttp = createStaticHttp({ staticDirectory: f.webRoot, releaseRoot: null, roomWebDevRoot: f.directory });
   const load = async pathname => readFile((await staticHttp.locate({}, pathname)).file);

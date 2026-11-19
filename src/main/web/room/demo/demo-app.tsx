@@ -20,7 +20,7 @@ function DemoAction({ item, client }: { item: DemoControl; client: Client }) {
 export function DemoApp({ client }: { client: Client }) {
   const lesson = client.lesson.value;
   const display = client.display.value;
-  if (!lesson || !display) return <section aria-live="polite">
+  if (!lesson || !display) return <section aria-live="polite" data-screen={client.error.value ? undefined : 'loading'}>
     <h1>演示与教程</h1><p>{client.error.value || '正在读取演示…'}</p><a href={hallPath}>返回大厅</a>
   </section>;
   const focused = client.registrations.value.find(row => row.id === lesson.focusId);
