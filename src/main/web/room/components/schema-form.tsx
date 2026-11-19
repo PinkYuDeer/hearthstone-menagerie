@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PageCommand, PageDisplay, PageForm, PageRegistration } from '../types';
+import { clearDraft, draftKey, forgetRegistration, loadDraft, saveDraft } from '../state/form-drafts';
 import { Field, ReadValue } from './form-fields';
 import { answers, copyValue, FilesToUpload, record } from './form-values';
 import type { Draft, Upload } from './form-values';
@@ -12,15 +13,20 @@ interface SchemaFormProps {
   upload?: Upload;
 }
 
-type EditableProps = SchemaFormProps & { command: PageCommand };
+type EditableProps = SchemaFormProps & { command: PageCommand; basis: string };
 
 function editableSchema(schema: PageForm, fixed: PageCommand['payload']): PageForm {
   const properties = Object.entries(schema.properties ?? {}).filter(([key]) => !Object.hasOwn(fixed, key));
   return { ...schema, properties: Object.fromEntries(properties), required: schema.required?.filter(key => !Object.hasOwn(fixed, key)) };
 }
 
-function Editable({ registration, command, participants, submit, upload, submitLabel }: EditableProps) {
-  const [draft, setDraft] = useState<Draft>(() => copyValue(registration.values) ?? {});
+function Editable({ registration, command, participants, submit, upload, submitLabel, basis }: EditableProps) {
+  const stored = draftKey(basis);
+  const [draft, setDraft] = useState<Draft>(() => loadDraft(stored) ?? copyValue(registration.values) ?? {});
+  const edited = useRef(false);
+  useEffect(() => {
+    if (edited.current) saveDraft(stored, draft);
+  }, [draft, stored]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -59,6 +65,8 @@ function Editable({ registration, command, participants, submit, upload, submitL
       }
       if (uploads.size) payload = answers(schema, draft, participants, uploads);
       await submit({ ...command, payload: { ...payload, ...command.payload } });
+      edited.current = false;
+      clearDraft(stored);
       if (active.current) {
         setDraft(copyValue(registration.values) ?? {});
         reset(value => value + 1);
@@ -72,6 +80,7 @@ function Editable({ registration, command, participants, submit, upload, submitL
     }
   }
   const change = (key: string, v: Draft) => {
+    edited.current = true;
     setDraft(previous => ({ ...(record(previous) ? previous : {}), [key]: v }));
     setConfirming(false);
     setError('');
@@ -96,13 +105,18 @@ function Editable({ registration, command, participants, submit, upload, submitL
   </form>;
 }
 
-export function SchemaForm(props: SchemaFormProps) {
-  const { registration: row, participants } = props;
-  if (!row.command) return <>
+function ReadOnly({ registration: row, participants }: SchemaFormProps) {
+  useEffect(() => forgetRegistration(row.id), [row.id]);
+  return <>
     {row.form.description && <p>{row.form.description}</p>}
     <ReadValue schema={row.form} value={copyValue(row.values)} people={participants} />
   </>;
+}
+
+export function SchemaForm(props: SchemaFormProps) {
+  const { registration: row } = props;
+  if (!row.command) return <ReadOnly {...props} />;
   // Preserve an in-progress draft across unrelated room revisions; discard it when its actual authority/basis changes.
   const key = JSON.stringify([row.id, row.command, row.subject, row.form, row.values, row.confirmation]);
-  return <Editable key={key} {...props} command={row.command} />;
+  return <Editable key={key} {...props} command={row.command} basis={key} />;
 }

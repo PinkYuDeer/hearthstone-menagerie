@@ -144,3 +144,25 @@ test('generic nested controls: ordered rows, a unique multi-choice and per-playe
   assert.deepEqual(f.commands[0], { type: registration.command.type, payload: { ...registration.command.payload,
     rows: [{ id: 'B', n: 0 }], members: ['A'], scores: { A: 1, B: 2 } } });
 });
+
+test('draft reload: an unsent draft returns after the page reloads in this tab, only for the same basis, and clears once sent',
+  async t => {
+    const row = sample('fact-clock-pregame-judge-available');
+    const f = await setup(t, row);
+    await f.input('value.gameRound', '7');
+    f.unmount();
+    f.mount(structuredClone(row));
+    assert.equal(f.field('value.gameRound').value, '7', 'a reload of the same registration restores the draft');
+    f.unmount();
+    f.mount({ ...structuredClone(row), values: { value: { gameRound: 3 } } });
+    assert.equal(f.field('value.gameRound').value, '3', 'newly published values start from those values');
+    f.unmount();
+    f.mount(structuredClone(row));
+    await f.choose('value.phase', '招募中');
+    await f.send();
+    assert.equal(f.commands.length, 1);
+    f.unmount();
+    f.mount(structuredClone(row));
+    assert.equal(f.field('value.gameRound').value, '', 'a sent draft is not restored');
+    assert.deepEqual(JSON.parse(sessionStorage.getItem('zoo_room_form_drafts')), {});
+  });
