@@ -31,7 +31,8 @@ const catalog = {
     "author": "Milica5500",
     "license": "CC BY-SA 4.0",
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-    "position": "50% 50%"
+    "position": "50% 50%",
+    "detailPosition": "50% 65%"
   }
 };
 

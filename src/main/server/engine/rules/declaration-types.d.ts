@@ -45,6 +45,8 @@ export interface AnimalPhoto {
   license: string;
   licenseUrl: string;
   position: string;
+  /** Crop for the wide detail hero when the card crop would hide the face. */
+  detailPosition?: string;
 }
 export interface AnimalCatalog {
   id: number;

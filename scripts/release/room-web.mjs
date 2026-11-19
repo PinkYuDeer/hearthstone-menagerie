@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, context } from 'esbuild';
@@ -10,6 +10,8 @@ const outside = (root, file) => {
   return isAbsolute(where) || where.split(/[\\/]/)[0] === '..';
 };
 const assetName = /^app\.[a-f0-9]{12}\.(?:js|css)$/;
+// Static site pages (home, manual, catalog, animal) load the second entry at a stable URL; the release builder hashes it.
+const siteName = /^site\.(?:js|css)$/;
 const sha = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 
 // The forest loader and the cloud world are plain markup, so the first paint already shows them while the room script loads.
@@ -53,9 +55,13 @@ function pageFiles(result, root, webRoot, hashed) {
   }
   const files = new Map(), names = new Map();
   for (const output of result.outputFiles) {
-    const ext = extname(output.path);
-    if (!['.js', '.css'].includes(ext) || basename(output.path, ext) !== 'app') {
+    const ext = extname(output.path), entry = basename(output.path, ext);
+    if (!['.js', '.css'].includes(ext) || !['app', 'site'].includes(entry)) {
       throw new Error('Unexpected room page output: ' + output.path);
+    }
+    if (entry === 'site') {
+      files.set(entry + ext, Buffer.from(output.contents));
+      continue;
     }
     const name = 'app' + (hashed ? '.' + sha(output.contents) : '') + ext;
     names.set(ext, name);
@@ -70,7 +76,7 @@ async function installPage(directory, files) {
   await mkdir(directory, { recursive: true });
   const html = join(directory, 'index.html');
   const previous = await readFile(html, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; return ''; });
-  for (const [name, bytes] of files) if (name !== 'index.html') {
+  for (const [name, bytes] of files) if (name !== 'index.html' && !siteName.test(name)) {
     // Never truncate an asset an open browser may already be fetching.
     const file = join(directory, name);
     await writeFile(file, bytes, { flag: 'wx' }).catch(async error => {
@@ -78,11 +84,14 @@ async function installPage(directory, files) {
       if (!(await readFile(file)).equals(bytes)) throw new Error('Room page hash collision or corrupt output: ' + name);
     });
   }
-  const temporary = html + '.' + randomUUID() + '.tmp';
-  try {
-    await writeFile(temporary, files.get('index.html'), { flag: 'wx' });
-    await rename(temporary, html); // all referenced content is already installed
-  } finally { await rm(temporary, { force: true }); }
+  // Stable site assets and the room HTML are replaced atomically, never truncated in place.
+  for (const name of [...[...files.keys()].filter(item => siteName.test(item)), 'index.html']) {
+    const target = join(directory, name), temporary = target + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(temporary, files.get(name), { flag: 'wx' });
+      await rename(temporary, target); // all referenced content is already installed
+    } finally { await rm(temporary, { force: true }); }
+  }
   // Keep the previous HTML's dependencies for an in-flight request, not every hash ever built in watch mode.
   for (const name of await readdir(directory)) {
     if (assetName.test(name) && !files.has(name) && !previous.includes('/room-next/' + name + '"')) await rm(join(directory, name));
@@ -94,7 +103,9 @@ async function installPage(directory, files) {
 export async function buildRoomWeb({ webRoot = defaultWebRoot, root = codeRoot, directory, watch = false, onBuild } = {}) {
   if (outside(codeRoot, fileURLToPath(import.meta.resolve('esbuild')))) throw new Error('Room page compiler missing in this checkout');
   if (watch && !directory) throw new Error('Room page watch requires an output directory');
-  const options = { absWorkingDir: root, entryPoints: [join(webRoot, 'room/main.tsx')], outfile: 'app.js',
+  const site = join(webRoot, 'site/main.tsx');
+  const entryPoints = { app: join(webRoot, 'room/main.tsx'), ...(await access(site).then(() => ({ site }), () => ({}))) };
+  const options = { absWorkingDir: root, entryPoints, outdir: '.',
     // Do not inherit a tsconfig.json from the worktree above an isolated deployment candidate.
     tsconfigRaw: {}, bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2022',
     jsx: 'automatic', jsxImportSource: 'preact',

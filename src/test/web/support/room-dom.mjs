@@ -10,7 +10,8 @@ const require = createRequire(import.meta.url);
 // esbuild emits CJS with UI packages external; the renderer, hooks, test-utils and Signals must share these instances.
 const { h, render } = require('preact');
 const { act } = require('preact/test-utils');
-const source = fileURLToPath(new URL('../../../main/web/room/', import.meta.url));
+const sources = { room: fileURLToPath(new URL('../../../main/web/room/', import.meta.url)),
+  site: fileURLToPath(new URL('../../../main/web/site/', import.meta.url)) };
 const scratch = fileURLToPath(new URL('../../../../run/tmp/room-components/', import.meta.url));
 const suites = new WeakMap();
 const inside = (root, file) => {
@@ -35,24 +36,30 @@ async function startSuite(t) {
 }
 
 /** Load a TS/TSX entry relative to the room source tree. Type-only server imports are erased and never executed. */
-export async function loadRoomModule(t, entry) {
-  if (!/^(?:[\w-]+\/)*[\w-]+\.tsx?$/u.test(entry)) throw new Error(`Invalid room module: ${entry}`);
+export const loadRoomModule = (t, entry) => loadPageModule(t, entry, 'room');
+/** The catalog pages (home, manual, catalog, animal) are a separate tree under the same compiler. */
+export const loadSiteModule = (t, entry) => loadPageModule(t, entry, 'site');
+
+async function loadPageModule(t, entry, tree) {
+  const source = sources[tree];
+  if (!/^(?:[\w-]+\/)*[\w-]+\.tsx?$/u.test(entry)) throw new Error(`Invalid ${tree} module: ${entry}`);
   if (!suites.has(t)) suites.set(t, startSuite(t));
   const { dir, modules } = await suites.get(t);
-  if (!modules.has(entry)) {
+  const key = tree + ':' + entry;
+  if (!modules.has(key)) {
     const outfile = resolve(dir, `module-${modules.size}.cjs`);
-    modules.set(entry, build({
+    modules.set(key, build({
       entryPoints: [resolve(source, entry)], outfile, bundle: true, platform: 'node', target: 'node26', format: 'cjs',
       jsx: 'automatic', jsxImportSource: 'preact', external: ['preact', '@preact/signals', '@preact/signals-core'],
       loader: { '.css': 'empty' }, logLevel: 'silent', metafile: true,
     }).then(({ metafile }) => {
       for (const file of Object.keys(metafile.inputs)) {
-        if (!inside(source, resolve(file))) throw new Error(`Room component imports outside its source tree: ${file}`);
+        if (!inside(source, resolve(file))) throw new Error(`Page component imports outside its source tree: ${file}`);
       }
       return require(outfile);
     }));
   }
-  return modules.get(entry);
+  return modules.get(key);
 }
 
 /** Install one Window per Node test; restore every previous global descriptor, including read-only Node globals. */
@@ -63,10 +70,13 @@ export function roomDom(t, url = 'http://localhost/arena') {
   const previous = new Map();
   const globals = ['window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage', 'Node', 'Element',
     'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'HTMLFormElement', 'HTMLTextAreaElement', 'HTMLButtonElement',
-    'Event', 'InputEvent', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'FormData', 'File', 'FileList', 'MutationObserver'];
+    'Event', 'InputEvent', 'CustomEvent', 'MouseEvent', 'KeyboardEvent', 'FormData', 'File', 'FileList', 'MutationObserver',
+    // The catalog pages also read layout and media queries.
+    'Text', 'HTMLDialogElement', 'PointerEvent', 'FocusEvent', 'matchMedia', 'getComputedStyle', 'innerWidth', 'innerHeight'];
   for (const name of globals) {
     previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: name === 'window' ? win : win[name] });
+    Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: name === 'window' ? win
+      : typeof win[name] === 'function' && /^[a-z]/.test(name) ? win[name].bind(win) : win[name] });
   }
   const unmount = () => act(() => render(null, root));
   t.after(async () => {

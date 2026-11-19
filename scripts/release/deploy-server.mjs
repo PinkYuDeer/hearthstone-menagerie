@@ -95,6 +95,7 @@ export async function deployServer({ rollback = false, restart = false } = {}) {
         execFileSync(process.execPath, [join(stage, 'scripts/release/room-web.mjs'), '--outdir', join(web, 'room-next')],
           { cwd: stage, env: { ...process.env, ZOO_RUNTIME_ROOT: stage }, stdio: 'inherit', windowsHide: true });
         await rm(join(web, 'room'), { recursive: true }); // only the candidate's TSX source, never the worktree
+        await rm(join(web, 'site'), { recursive: true, force: true });
         install('prune', '--omit=dev');
         const manifest = { owner, id, commit, runtimeRoot: repositoryRoot, createdAt: new Date().toISOString(), files: await inventory(stage) };
         await writeFile(join(stage, 'deployment.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx' });

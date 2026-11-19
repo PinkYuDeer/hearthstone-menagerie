@@ -1,7 +1,7 @@
 import ts from 'typescript';
 
-const prefix = 'src/main/web/room/';
-export const isRoomPageFile = file => file.startsWith(prefix);
+// The room and the static site pages share one compiler and the same source rules.
+export const isRoomPageFile = file => /^src\/main\/web\/(?:room|site)\//.test(file);
 
 // Keep if (bad) return; and for (;;) step(); as single guard/loop statements.
 // Statements inside braces are separate. Count the end of a multiline statement as well as its start.

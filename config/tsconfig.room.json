@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "types": []
   },
-  "include": ["../src/main/web/room/**/*.ts", "../src/main/web/room/**/*.tsx"]
+  "include": ["../src/main/web/room/**/*.ts", "../src/main/web/room/**/*.tsx", "../src/main/web/site/**/*.ts", "../src/main/web/site/**/*.tsx"]
 }

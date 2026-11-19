@@ -10,8 +10,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const missing = () => Object.assign(new Error('文件不存在'), { status: 404 });
 const inside = (root, file) => { const path = relative(root, file); return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path); };
 
-const roomSourcePath = path => /^room(?:[\\/]|$)/i.test(path);
+const roomSourcePath = path => /^(?:room|site)(?:[\\/]|$)/i.test(path);
 const roomAsset = /^room-next\/app\.[a-f0-9]{12}\.(?:js|css)$/;
+const siteAsset = /^room-next\/site\.(?:js|css)$/;
 
 export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot }) {
   const manifests = new Map();
@@ -25,7 +26,7 @@ export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot 
     if (/\.(?:br|gz)$/i.test(pathname)) throw missing();
     // Without a release root (the beta site) pages are served straight from dist.
     const name = pathname.replace(/^\/+/, '');
-    const devRoom = roomWebDevRoot && (name === 'room-next/index.html' || roomAsset.test(name));
+    const devRoom = roomWebDevRoot && (name === 'room-next/index.html' || roomAsset.test(name) || siteAsset.test(name));
     if (roomSourcePath(relative(staticDirectory, resolve(staticDirectory, name)))) throw missing();
     const pointer = !devRoom && !request.zooPreview && releaseRoot && readReleasePointer(releaseRoot);
     const candidates = pointer ? [pointer.current] : [null];

@@ -72,3 +72,19 @@ test('build-only：同一 esbuild 函数进入不可变发布包；不发布 TS/
   assert.equal(await read('index.html'), '<main>Existing</main>');
   assert.ok(!(await readdir(releaseRoot)).includes('pointer.json'));
 });
+
+test('图鉴页入口：同一次编译产出固定地址的 site.js，开发时原地替换，发布时按内容哈希改写静态页引用', async t => {
+  const f = await fixture(t), releaseRoot = join(f.root, 'pages');
+  await f.put('site/main.tsx', "const page: string = 'catalog-pages'; document.body.dataset.ready = page;");
+  await f.put('index.html', '<script type="module" src="/room-next/site.js"></script>');
+  await buildRoomWeb({ ...f, directory: f.directory });
+  const staticHttp = createStaticHttp({ staticDirectory: f.webRoot, releaseRoot: null, roomWebDevRoot: f.directory });
+  assert.ok((await readFile((await staticHttp.locate({}, '/room-next/site.js')).file, 'utf8')).includes('catalog-pages'));
+  await assert.rejects(staticHttp.locate({}, '/site/main.tsx'), { status: 404 });
+  const release = await publishRelease({ repo: f.root, releaseRoot, id: 'fixture-site',
+    entries: ['index.html'], buildOnly: true, skipSmoke: true });
+  const html = await readFile(join(release.directory, 'index.html'), 'utf8');
+  const name = html.match(/\/room-next\/(site\.[a-f0-9]{12}\.js)/)[1];
+  assert.ok((await readFile(join(release.directory, 'room-next', name), 'utf8')).includes('catalog-pages'));
+  assert.ok(!release.files.some(file => file.path.startsWith('site/')));
+});

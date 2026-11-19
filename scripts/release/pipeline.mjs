@@ -83,7 +83,7 @@ export async function publishRelease(rawOptions = {}) {
   if (options.skipSmoke && !options.buildOnly && !options.dryRun) throw new Error('--skip-smoke requires --build-only or --dry-run');
   if (!options.skipSmoke) await (options.runSmoke || smoke)(options.repo);
   const id = assertReleaseId(options.id || new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID().slice(0, 8));
-  const source = await readTree(options.sourceRoot, '', new Set(['room', 'room-next']));
+  const source = await readTree(options.sourceRoot, '', new Set(['room', 'room-next', 'site']));
   // Only the compiler output goes into the public manifest, not TypeScript, tests or obsolete generated assets.
   if (options.entries.includes('room-next/index.html') || await fs.stat(path.join(options.sourceRoot, 'room')).then(() => true,
     error => { if (error.code !== 'ENOENT') throw error; return false; })) {

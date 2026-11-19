@@ -22,7 +22,8 @@ const catalog = {
   changedVersion: '1013',
   photo: { id: 27, src: 'assets/animal-photos/dog.webp',
     source: 'https://commons.wikimedia.org/wiki/File:Dog_portrait.jpg', author: 'Owlf',
-    license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', position: '50% 45%' },
+    license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0', position: '50% 45%',
+    detailPosition: '50% 10%' },
 };
 
 // 参数：每个达标回合的动物技能分，去重范围仍为同一游戏回合。

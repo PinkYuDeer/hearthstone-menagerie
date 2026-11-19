@@ -25,6 +25,8 @@ test('generated catalog preserves every original field including photos and rule
     role.interactions = original.roles.find(row => row.id === role.id).interactions;
   }
   delete generated.globals.ZOO_INTERACTION_MECHANISMS;
+  // The detail hero crop is an added field (moved from the old detail page script), not part of the original catalog.
+  for (const photo of generated.photos) delete photo.detailPosition;
   assert.deepEqual(generated, original);
 });
 
@@ -35,7 +37,10 @@ test('current photo paths use animal keys while every other photo field and cata
     const photo = data.photos.find(row => row.id === animal.catalog.id);
     assert.equal(photo.src, `assets/animal-photos/${animal.key}.webp`);
     const expected = original.photos.find(row => row.id === animal.catalog.id);
-    if (expected) assert.deepEqual({ ...photo, src: expected.src }, expected);
+    // detailPosition is an added hero crop, moved out of the old detail page script; it is not a changed field.
+    const { detailPosition, ...fields } = photo;
+    if (detailPosition !== undefined) assert.match(detailPosition, /^\d+% \d+%$/);
+    if (expected) assert.deepEqual({ ...fields, src: expected.src }, expected);
   }
 });
 

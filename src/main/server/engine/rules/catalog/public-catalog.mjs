@@ -5,7 +5,8 @@ import { interactionDisplayCatalog } from '#server/engine/rules/catalog/interact
 
 const catalogFields = ['id', 'name', 'emoji', 'title', 'status', 'skill', 'effect', 'brief', 'when',
   'rules', 'note', 'position', 'interactions', 'changedVersion'];
-const photoFields = ['id', 'src', 'source', 'author', 'license', 'licenseUrl', 'position'];
+// detailPosition: the wide detail hero may need a different crop than the square cards.
+const photoFields = ['id', 'src', 'source', 'author', 'license', 'licenseUrl', 'position', 'detailPosition'];
 const publicFields = (input, fields) => Object.fromEntries(fields.filter(key => Object.hasOwn(input, key))
   .map(key => [key, structuredClone(input[key])]));
 const statusOrder = { '新角色': 0, '已重做': 1, '已调整': 2 };
