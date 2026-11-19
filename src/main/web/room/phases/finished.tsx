@@ -6,14 +6,33 @@ import { SeatAction } from '../components/seat-action';
 import { FinishedRound } from '../components/finished-round';
 import { RegistrationList } from '../registrations/list';
 import { hallUrl } from '../hall/routes';
+import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
 import '../styles/phase-results.css';
 import '../styles/finished.css';
 
 type Name = (id: string) => string;
 const measure = (value: number | null | undefined) => value == null ? '—' : String(value);
 
+type Standing = PageDisplay['standings'][number];
+type GameTotals = Map<string, number | null>[];
+
+function TotalRow({ row, display, name, byGame }: { row: Standing; display: PageDisplay; name: Name; byGame: GameTotals }) {
+  const starry = useStarrySurface([row.id], 'table');
+  return <tr data-participant-id={row.id} class={starry.className || undefined}>
+    <td data-label="名次" class="final-place">第 {row.rank} 名</td>
+    <th scope="row" class={starry.className ? 'final-name identity-cell' : 'final-name'}>
+      {starry.ornament}<span><IdentityName id={row.id} name={name(row.id)} /></span>
+    </th>
+    <td data-label="总积分" class="final-total"><strong>{measure(row.total)}</strong></td>
+    <td data-label="最高单局">{measure(display.finished?.highestById[row.id])}</td>
+    {display.history.map((game, i) => <td data-label={`第 ${game.gameNumber} 局`} key={game.gameNumber}>
+      {measure(byGame[i].get(row.id))}
+    </td>)}
+  </tr>;
+}
+
 function Totals({ display, name }: { display: PageDisplay; name: Name }) {
-  const { standings, history, finished } = display;
+  const { standings, history } = display;
   const byGame = history.map(game => new Map(game.scores.map(row => [row.participantId, row.total])));
   return <>
     <p class="phase-help">名次与总积分采用服务器已确认的结果。破折号表示没有记录，不等于零分。</p>
@@ -23,12 +42,7 @@ function Totals({ display, name }: { display: PageDisplay; name: Name }) {
         <thead><tr><th scope="col">名次</th><th scope="col">选手</th><th scope="col">总积分</th><th scope="col">最高单局</th>
           {history.map(game => <th scope="col" key={game.gameNumber}>第 {game.gameNumber} 局</th>)}
         </tr></thead>
-        <tbody>{standings.map(row => <tr key={row.id} data-participant-id={row.id}>
-          <td data-label="名次" class="final-place">第 {row.rank} 名</td><th scope="row" class="final-name">{name(row.id)}</th>
-          <td data-label="总积分" class="final-total"><strong>{measure(row.total)}</strong></td>
-          <td data-label="最高单局">{measure(finished?.highestById[row.id])}</td>
-          {history.map((game, i) => <td data-label={`第 ${game.gameNumber} 局`} key={game.gameNumber}>{measure(byGame[i].get(row.id))}</td>)}
-        </tr>)}</tbody>
+        <tbody>{standings.map(row => <TotalRow key={row.id} row={row} display={display} name={name} byGame={byGame} />)}</tbody>
       </table>
     </div>
   </>;
@@ -36,13 +50,16 @@ function Totals({ display, name }: { display: PageDisplay; name: Name }) {
 
 function Champion({ display, name }: { display: PageDisplay; name: Name }) {
   const winners = display.history.length ? display.finished?.winnerIds ?? [] : [];
-  return <section class="phase-panel finished-hero" aria-label="赛事结果">
+  const starry = useStarrySurface(winners, 'champion');
+  return <section class={`phase-panel finished-hero ${starry.className}`.trim()} aria-label="赛事结果">
+    {starry.ornament}
     <p class="finished-kicker">赛事结果 / 已完赛</p><h2>赛事已结束</h2>
     {winners.length > 0 ? <>
       <h3>{winners.length > 1 ? '并列冠军' : '赛事冠军'}</h3>
       <ul class="finished-winners">{winners.map(id => {
         const standing = display.standings.find(row => row.id === id);
-        return <li key={id}><strong>{name(id)}</strong>{standing && <span>{measure(standing.total)} 分</span>}</li>;
+        return <li key={id}><strong><IdentityName id={id} name={name(id)} /></strong>
+          {standing && <span>{measure(standing.total)} 分</span>}</li>;
       })}</ul>
     </> : <p>{display.history.length ? '未公布获胜者。' : '没有已归档的分局成绩。'}</p>}
     <div class="finished-outcome"><span>已归档 {display.history.length} 局</span><a href={hallUrl('', false, true)}>返回历史对局</a></div>
@@ -114,7 +131,7 @@ function ArchivedFacts({ display, rows, submit, upload }: RecordProps) {
   </section>;
 }
 
-export function Finished({ display, registrations, submit, busy, upload }: PhaseProps) {
+function FinishedPage({ display, registrations, submit, busy, upload }: PhaseProps) {
   const currentNames = new Map(display.participants.map(person => [person.id, person.name]));
   if (display.symbiosis) currentNames.set(display.symbiosis.id, display.symbiosis.name);
   const name: Name = id => id === display.symbiosis?.id ? `上帝 · ${display.symbiosis.name}` : currentNames.get(id) || '姓名未记录';
@@ -129,4 +146,9 @@ export function Finished({ display, registrations, submit, busy, upload }: Phase
       <SeatAction row={overtime} display={display} submit={submit} busy={busy} upload={upload} />
     </section>}
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Finished(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><FinishedPage {...props} /></IdentityEffects>;
 }

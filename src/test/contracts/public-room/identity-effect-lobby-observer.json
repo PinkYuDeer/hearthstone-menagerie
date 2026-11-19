@@ -1,0 +1,214 @@
+{
+  "display": {
+    "roomId": "page-id-1",
+    "title": "guard public actions",
+    "stage": "lobby",
+    "gameNumber": 1,
+    "plannedGames": 3,
+    "revision": 8,
+    "viewingAs": {
+      "role": "observer",
+      "playerId": null
+    },
+    "standings": [
+      {
+        "id": "page-id-2",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-3",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-4",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-5",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-6",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-7",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-8",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "page-id-9",
+        "rank": 1,
+        "total": 0
+      },
+      {
+        "id": "god-page-id-1",
+        "rank": 1,
+        "total": 0
+      }
+    ],
+    "lobby": {
+      "joinCode": "AAAAAA",
+      "seats": [
+        {
+          "seat": 1,
+          "playerId": "page-id-2",
+          "testBot": false
+        },
+        {
+          "seat": 2,
+          "playerId": "page-id-3",
+          "testBot": false
+        },
+        {
+          "seat": 3,
+          "playerId": "page-id-4",
+          "testBot": false
+        },
+        {
+          "seat": 4,
+          "playerId": "page-id-5",
+          "testBot": false
+        },
+        {
+          "seat": 5,
+          "playerId": "page-id-6",
+          "testBot": false
+        },
+        {
+          "seat": 6,
+          "playerId": "page-id-7",
+          "testBot": false
+        },
+        {
+          "seat": 7,
+          "playerId": "page-id-8",
+          "testBot": false
+        },
+        {
+          "seat": 8,
+          "playerId": "page-id-9",
+          "testBot": false
+        }
+      ]
+    },
+    "resultConflicts": [],
+    "participants": [
+      {
+        "id": "page-id-2",
+        "name": "GuardPlayer0#1001",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-3",
+        "name": "GuardPlayer1#1001",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-4",
+        "name": "GuardPlayer2#1001",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-5",
+        "name": "GuardPlayer3#1001",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0,
+        "identityEffect": "starry"
+      },
+      {
+        "id": "page-id-6",
+        "name": "GuardPlayer4#1001",
+        "seat": 5,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-7",
+        "name": "GuardPlayer5#1001",
+        "seat": 6,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-8",
+        "name": "GuardPlayer6#1001",
+        "seat": 7,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "page-id-9",
+        "name": "GuardPlayer7#1001",
+        "seat": 8,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "referees": [
+      {
+        "id": "judge-page-id-1",
+        "name": "GuardJudge#1001"
+      }
+    ],
+    "symbiosis": {
+      "id": "god-page-id-1",
+      "name": "GuardJudge#1001",
+      "animalKey": null,
+      "boundPlayerId": null,
+      "total": 0,
+      "identityEffect": "starry"
+    },
+    "scores": [],
+    "history": []
+  }
+}

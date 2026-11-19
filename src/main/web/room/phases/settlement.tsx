@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration, PhaseControl } from '../types';
 import { Officials } from '../components/officials';
-import { ResultWarning, ScoreSheet } from '../components/results';
+import { ResultWarning, ScoreSheet, StandingRow } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { statuses } from '../registrations/types';
 import '../styles/settlement.css';
@@ -13,9 +14,7 @@ const roleNames = { judge: '裁判视角', player: '选手视角', observer: '�
 const alternatives = new Set(['back_to_results', 'add_overtime', 'finish_match']);
 
 function Standings({ rows, name, label }: { rows: PageDisplay['standings']; name: NameFor; label: string }) {
-  return <ol class="phase-totals" aria-label={label}>{rows.map(row => <li key={row.id}>
-    <span><small>第 {row.rank} 名</small> {name(row.id)}</span><strong>{row.total} 分</strong>
-  </li>)}</ol>;
+  return <ol class="phase-totals" aria-label={label}>{rows.map(row => <StandingRow key={row.id} person={row} name={name} />)}</ol>;
 }
 
 function Archive({ control, busy, submit }: { control: PhaseControl; busy: boolean; submit: PhaseProps['submit'] }) {
@@ -74,7 +73,7 @@ function ArchiveHistory({ display, name }: { display: PageDisplay; name: NameFor
   </section>;
 }
 
-export function Settlement({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function SettlementPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const people = new Map(display.participants.map(person => [person.id, person]));
   const god = display.symbiosis;
@@ -126,4 +125,9 @@ export function Settlement({ display, registrations, control, busy, submit, uplo
     <Officials display={display} name={name} />
     <ArchiveHistory display={display} name={name} />
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Settlement(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><SettlementPage {...props} /></IdentityEffects>;
 }

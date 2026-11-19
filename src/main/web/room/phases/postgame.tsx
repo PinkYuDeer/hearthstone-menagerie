@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { Officials } from '../components/officials';
@@ -40,7 +41,7 @@ function RoundPlacements({ display, registrations, jump }: Pick<PhaseProps, 'dis
   </section>;
 }
 
-export function Postgame({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function PostgamePage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
   const names = new Map(display.participants.map(person => [person.id, person.name]));
@@ -68,4 +69,9 @@ export function Postgame({ display, registrations, control, busy, submit, upload
     <Officials display={display} name={name} />
     <RoomScores display={display} name={name} id="postgame-results" />
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Postgame(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><PostgamePage {...props} /></IdentityEffects>;
 }

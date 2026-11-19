@@ -7,7 +7,9 @@ import { publicRoomSample } from '#test/server/support/public-room-contract.mjs'
 
 function season() {
   let serial = 0;
-  const options = { id: () => `frozen-${++serial}`, now: () => at, randomInt: n => n - 1 };
+  // B holds a starry identity: the finished samples show it on the champion and history rows.
+  const options = { id: () => `frozen-${++serial}`, now: () => at, randomInt: n => n - 1,
+    pageIdentityEffect: name => name === 'B' ? 'starry' : null };
   const base = (n, games = []) => {
     const value = room({ phase: 'settlement' });
     setStored(value, 'game', n);

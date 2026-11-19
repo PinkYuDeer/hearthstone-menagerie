@@ -20,6 +20,7 @@ import { createRoomAttachments } from '#server/http/room-attachments.mjs';
 import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
+import { createIdentityEffects } from "#server/accounts/identity-effects.mjs";
 import { RefreshCoinStore } from "#server/accounts/refresh-coins.mjs";
 import { readManagementPasswordHash } from "#server/accounts/management-login.mjs";
 import { NotificationStore } from "#server/community/notifications.mjs";
@@ -126,6 +127,7 @@ export async function createServer(options = {}) {
   const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver, observationRepository,
     pagePresence: (room, viewer) => pagePresence(room, viewer),
     pageAccountNameProtected: name => authEnabled && Boolean(accounts.findByName(name)),
+    pageIdentityEffect: name => authEnabled ? identityEffect(name) : null,
     getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
       ?? cardCatalogRegistry.getVerifiedCardCatalog,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
@@ -143,6 +145,7 @@ export async function createServer(options = {}) {
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: event => notifications.create(achievementNotification(event)),
   });
+  const identityEffect = createIdentityEffects(name => accounts.publicProfile(name));
   const notifications = new NotificationStore(discussionDb);
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });

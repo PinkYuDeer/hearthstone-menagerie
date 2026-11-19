@@ -4,6 +4,7 @@ import { SeatAction } from '../components/seat-action';
 import { SeatInvitation } from '../components/seat-invitation';
 import { Officials } from '../components/officials';
 import { RegistrationList } from '../registrations/list';
+import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
 import '../styles/phase-results.css';
 import '../styles/lobby.css';
 
@@ -20,9 +21,12 @@ function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows: PageR
   const person = display.participants.find(player => player.id === seat.playerId);
   const own = !!person && person.id === display.viewingAs.playerId;
   const name = person?.name ?? (seat.playerId ? '已入座选手' : '空位');
-  return <li class="lobby-seat" data-seat={seat.seat} data-occupied={!!seat.playerId} data-own={own || undefined}>
+  const starry = useStarrySurface([person?.id], 'seat');
+  return <li class={`lobby-seat ${starry.className}`.trim()} data-seat={seat.seat} data-occupied={!!seat.playerId}
+    data-own={own || undefined}>
+    {starry.ornament}
     <div class="lobby-seat-top"><strong>{seat.seat} 号位</strong>{own && <span>我的座位</span>}</div>
-    <h3>{name}</h3>
+    <h3><IdentityName id={person?.id} name={name} /></h3>
     <p class="lobby-seat-state">{seat.testBot ? '测试人机' : person ? person.connected ? '已入座 · 在线' : '已入座 · 离线' : '等待选手入座'}</p>
     {!!rows.length && <RosterActions {...props} rows={rows} />}
   </li>;
@@ -42,7 +46,7 @@ function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submi
   </section>;
 }
 
-export function Lobby({ display, registrations, control, busy, submit, upload, isolated }: PhaseProps) {
+function LobbyPage({ display, registrations, control, busy, submit, upload, isolated }: PhaseProps) {
   const { lobby } = display;
   const seats = lobby?.seats ?? [];
   const roster = registrations.filter(row => row.id.startsWith('roster:'));
@@ -82,4 +86,9 @@ export function Lobby({ display, registrations, control, busy, submit, upload, i
     <Officials display={display} name={name} />
     {!isolated && <SeatInvitation roomId={display.roomId} joinCode={lobby?.joinCode ?? null} />}
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Lobby(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><LobbyPage {...props} /></IdentityEffects>;
 }

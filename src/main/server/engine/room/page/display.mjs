@@ -29,6 +29,13 @@ function publicName(room, player) {
   return text(player.name) ?? '';
 }
 
+/** A public name effect granted by the account behind this seat; test bots and unknown names get none.
+ * @returns {{ identityEffect?: 'starry' }} */
+function identityEffect(options, person) {
+  const effect = person && !person.testBot && typeof person.name === 'string' ? options.pageIdentityEffect?.(person.name) : null;
+  return effect === 'starry' ? { identityEffect: effect } : {};
+}
+
 /** Confirmation of a crowd pick applies only to that game and that exact pick. */
 function visibleDraft(draft, stage, gameNumber, id, privileged, archived) {
   if (!draft || stage === 'lobby') return { animalKey: null, bans: [] };
@@ -80,7 +87,8 @@ function resultConflicts(rows = []) {
 
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
- * @param {{ruleSet?:{animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[]}}} [options]
+ * @param {{ruleSet?:{animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[]},
+ *   pageIdentityEffect?: (name: string) => string | null}} [options]
  * @returns {PageDisplay} */
 export function pageDisplay(room, viewer, options = {}) {
   const { meta, roster, current } = room;
@@ -114,6 +122,7 @@ export function pageDisplay(room, viewer, options = {}) {
       ...choice,
       placement: index >= 0 ? index + 1 : null,
       total: number(room.totals?.[player.id]) ?? 0,
+      ...identityEffect(options, player),
     };
   });
   const god = roster.god;
@@ -142,6 +151,7 @@ export function pageDisplay(room, viewer, options = {}) {
       animalKey: showPrivate ? text(draft?.godAnimalKey) : null,
       boundPlayerId: showPrivate ? text(finished ? archive?.godResult?.boundPlayerId : current.god?.boundPlayerId) : null,
       total: number(room.totals?.[god.id]) ?? 0,
+      ...identityEffect(options, god),
     } : null,
     scores,
     history,

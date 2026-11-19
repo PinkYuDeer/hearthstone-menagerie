@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
-import { publicRoomSample } from '#test/server/support/public-room-contract.mjs';
+import { contractRoom, publicRoomSample } from '#test/server/support/public-room-contract.mjs';
 
 function fixture() {
   let id = 0, token = 0;
@@ -61,4 +61,20 @@ test('未入座选手和房外裁判各获其入口；匿名无操作，座位�
   assert.equal(f.page(judge).display.lobby.seats.filter(s => s.testBot).length, 7);
   assert.ok(!f.find(judge, 'start_beta_test'));
   assert.ok(f.page(judge).control.command?.type === 'draw');
+});
+
+test('身份特效由账户身份成就给出：每个视角看到同一份公开标记，人机和未授予的名字没有', () => {
+  const granted = new Set(['GuardPlayer3#1001', 'GuardJudge#1001']);
+  const effect = name => granted.has(name) ? 'starry' : name === 'GuardPlayer5#1001' ? 'unknown' : null;
+  const s = contractRoom({}, { pageIdentityEffect: effect });
+  publicRoomSample('identity-effect-lobby-observer', { display: s.engine.getRoomPage(s.roomId, null).display });
+  s.act('draw');
+  s.act('advance');
+  s.act('choose_god_role', { animalKey: 'bear' });
+  for (const actor of [s.judge, s.players[0], s.players[3], null]) {
+    const { participants, symbiosis } = s.engine.getRoomPage(s.roomId, actor?.token).display;
+    assert.deepEqual(participants.filter(person => person.identityEffect).map(person => person.name), ['GuardPlayer3#1001']);
+    assert.equal(participants.find(person => person.name === 'GuardPlayer5#1001').identityEffect, undefined, 'only a known effect is public');
+    assert.equal(symbiosis.identityEffect, 'starry');
+  }
 });

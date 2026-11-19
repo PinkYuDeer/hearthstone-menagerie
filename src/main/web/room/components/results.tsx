@@ -1,6 +1,7 @@
 import '../styles/phase-results.css';
 import type { ComponentChildren } from 'preact';
 import { AnimalCard } from './animal-card';
+import { IdentityName, useStarrySurface } from './identity-effect';
 import type { PageDisplay, PageScore, ResultConflict } from '../types';
 
 type NameFor = (id: string) => string;
@@ -58,6 +59,21 @@ function ScoreDetail({ row, name, animalKey }: { row: PageScore; name: NameFor; 
   </details>;
 }
 
+function ScoreRow({ row, name, extraCell, animalKeyFor }: Omit<ScoreSheetProps, 'rows' | 'label'> & { row: PageScore }) {
+  const starry = useStarrySurface([row.participantId], 'table');
+  return <tr class={starry.className || undefined}>
+    <th scope="row" class={starry.className ? 'score-name identity-cell' : 'score-name'}>
+      {starry.ornament}{starry.ornament ? <div><ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} /></div>
+        : <ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} />}
+    </th>
+    <td class="score-place" data-label="名次">{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
+    <td data-label="基础">{score(row.base)}</td><td data-label="技能">{score(row.skill)}</td>
+    <td data-label="修正">{score(row.adjustment)}</td>
+    <td data-label="罚分">{score(row.penalty)}</td><td class="score-total" data-label="本局积分"><strong>{score(row.total)}</strong></td>
+    {extraCell && <td class="score-actions">{extraCell(row)}</td>}
+  </tr>;
+}
+
 export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor }: ScoreSheetProps) {
   return <div class="phase-table-wrap" tabIndex={0} role="region" aria-label={label}>
     <table class="phase-table">
@@ -65,16 +81,25 @@ export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor }: Score
       <thead><tr>{['选手 / 明细', '名次', '基础', '技能', '修正', '罚分', '本局'].map(title => <th scope="col" key={title}>{title}</th>)}
         {extraCell && <th scope="col">操作</th>}
       </tr></thead>
-      <tbody>{rows.map(row => <tr key={row.participantId}>
-        <th scope="row" class="score-name"><ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} /></th>
-        <td class="score-place" data-label="名次">{row.placement === null ? '—' : `第 ${row.placement} 名`}</td>
-        <td data-label="基础">{score(row.base)}</td><td data-label="技能">{score(row.skill)}</td>
-        <td data-label="修正">{score(row.adjustment)}</td>
-        <td data-label="罚分">{score(row.penalty)}</td><td class="score-total" data-label="本局积分"><strong>{score(row.total)}</strong></td>
-        {extraCell && <td class="score-actions">{extraCell(row)}</td>}
-      </tr>)}</tbody>
+      <tbody>{rows.map(row => <ScoreRow key={row.participantId} row={row} name={name} extraCell={extraCell}
+        animalKeyFor={animalKeyFor} />)}</tbody>
     </table>
   </div>;
+}
+
+/** One cumulative standing; a starry account's row carries its sky and lit name at every rank. */
+export function StandingRow({ person, name, prefix = '', label = `第 ${person.rank} 名` }: {
+  person: PageDisplay['standings'][number];
+  name: NameFor;
+  prefix?: string;
+  label?: string;
+}) {
+  const starry = useStarrySurface([person.id], 'leaderboard');
+  return <li class={starry.className || undefined}>
+    {starry.ornament}
+    <span><small>{label}</small> {prefix}<IdentityName id={person.id} name={name(person.id)} /></span>
+    <strong>{person.total} 分</strong>
+  </li>;
 }
 
 export function RoomScores({ display, name, id }: { display: PageDisplay; name: NameFor; id: string }) {
@@ -82,10 +107,8 @@ export function RoomScores({ display, name, id }: { display: PageDisplay; name: 
   return <section class="phase-panel" aria-label="赛事积分" id={id}>
     <h2>赛事积分</h2>
     <p class="phase-help">累计积分只计已确认的对局。</p>
-    <ol class="phase-totals" aria-label="累计积分">{standings.map(person => <li key={person.id}>
-      <span><small>第 {person.rank} 名</small> {person.id === symbiosis?.id && '上帝 · '}{name(person.id)}</span>
-      <strong>{person.total} 分</strong>
-    </li>)}</ol>
+    <ol class="phase-totals" aria-label="累计积分">{standings.map(person => <StandingRow key={person.id} person={person} name={name}
+      prefix={person.id === symbiosis?.id ? '上帝 · ' : ''} />)}</ol>
     {scores.length > 0 && <details class="phase-disclosure">
       <summary>本局积分预览（未结算）</summary><ScoreSheet rows={scores} name={name} label="按当前登记计算的本局积分" />
     </details>}

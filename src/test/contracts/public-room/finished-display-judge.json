@@ -28,7 +28,8 @@
         "animalKey": "fox",
         "bans": [],
         "placement": 2,
-        "total": 18
+        "total": 18,
+        "identityEffect": "starry"
       },
       {
         "id": "C",

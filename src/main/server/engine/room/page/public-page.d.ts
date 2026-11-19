@@ -52,9 +52,10 @@ export interface PageDisplay {
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;
   participants: { id: string; name: string; seat: number | null; number: number | null; connected: boolean; animalKey: string | null;
-    bans: string[]; placement: number | null; total: number }[];
+    bans: string[]; placement: number | null; total: number; identityEffect?: 'starry' }[];
   referees: { id: string; name: string }[];
-  symbiosis: { id: string; name: string; animalKey: string | null; boundPlayerId: string | null; total: number } | null;
+  symbiosis: { id: string; name: string; animalKey: string | null; boundPlayerId: string | null; total: number;
+    identityEffect?: 'starry' } | null;
   scores: PageScore[]; history: { gameNumber: number; scores: PageScore[]; identities?: ArchiveIdentity[];
     referees?: { name: string; role: 'god' | 'auxiliary' | null }[] }[];
 }

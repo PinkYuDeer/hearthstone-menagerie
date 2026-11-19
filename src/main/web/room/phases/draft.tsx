@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration } from '../types';
 import { DraftName, DraftPool, type AnimalNameMap } from '../components/draft-pool';
 import { Officials } from '../components/officials';
@@ -74,7 +75,7 @@ function PhaseGate({ control, busy, waiver, submit, open, returnTo }: Pick<Phase
   </section>;
 }
 
-export function Draft({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function DraftPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [asPlayer, setPlayer] = useState('');
   const [focus, setFocus] = useState<{ id: string }>();
   const stage = display.stage === 'ban';
@@ -144,4 +145,9 @@ export function Draft({ display, registrations, control, busy, submit, upload }:
     <Officials display={display} name={name} />
     <RoomScores display={display} name={name} id="draft-scores" />
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Draft(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><DraftPage {...props} /></IdentityEffects>;
 }

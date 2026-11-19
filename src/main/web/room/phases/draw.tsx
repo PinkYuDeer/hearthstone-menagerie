@@ -1,6 +1,7 @@
 import { BeijingTime } from '../components/beijing-time';
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration } from '../types';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
@@ -69,7 +70,7 @@ function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submi
   </section>;
 }
 
-export function Draw({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function DrawPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focus, setFocus] = useState<{ id: string }>();
   const draw = display.draw;
   const mine = display.viewingAs.playerId;
@@ -113,4 +114,9 @@ export function Draw({ display, registrations, control, busy, submit, upload }: 
     <Officials display={display} name={name} />
     <RoomScores display={display} name={name} id="draw-scores" />
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Draw(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><DrawPage {...props} /></IdentityEffects>;
 }

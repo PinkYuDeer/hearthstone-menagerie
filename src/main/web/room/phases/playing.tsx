@@ -6,6 +6,7 @@ import { Observations, ObservedChoices, SeatObservation } from '../components/pl
 import { Officials } from '../components/officials';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
+import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
 import '../styles/playing.css';
 
 type Seat = PageDisplay['participants'][number];
@@ -41,10 +42,12 @@ function SeatCard({ person, display, entries, jump, name }: {
   const own = display.viewingAs.playerId === person.id;
   const registered = person.placement !== null;
   const operations = entries.filter(row => row.subject.playerId === person.id && row.command && shortcuts.has(row.command.type));
-  return <li class="playing-seat" data-own={own || undefined}>
+  const starry = useStarrySurface([person.id], 'seat');
+  return <li class={`playing-seat ${starry.className}`.trim()} data-own={own || undefined}>
+    {starry.ornament}
     <div class="playing-seat-heading">
       <span class="playing-number">{person.number === null ? '—' : String(person.number).padStart(2, '0')}</span>
-      <div><h3>{person.name}{own && <small>我</small>}</h3>
+      <div><h3><IdentityName id={person.id} name={person.name} />{own && <small>我</small>}</h3>
         <p class="playing-help">{person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</p>
       </div>
     </div>
@@ -64,7 +67,7 @@ function SeatCard({ person, display, entries, jump, name }: {
   </li>;
 }
 
-export function Playing({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function PlayingPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
   const names = new Map(people.map(person => [person.id, person.name]));
@@ -106,4 +109,9 @@ export function Playing({ display, registrations, control, busy, submit, upload 
     <Officials display={display} name={name} />
     <RoomScores display={display} name={name} id="playing-scores" />
   </div>;
+}
+
+/** Name effects come from this page's participants, so every phase carries its own provider. */
+export function Playing(props: PhaseProps) {
+  return <IdentityEffects display={props.display}><PlayingPage {...props} /></IdentityEffects>;
 }

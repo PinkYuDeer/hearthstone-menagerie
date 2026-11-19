@@ -15,6 +15,8 @@ import { RoomCatalog } from './components/animal-card';
 import { RoomActions } from './components/room-actions';
 import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
+import { StarryTooltip } from './components/identity-effect';
+import { useRef } from 'preact/hooks';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
@@ -34,6 +36,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const control = client.control.value;
   const error = client.error.value;
   const reminder = useWorkReminder(display, client.registrations.value);
+  const shell = useRef<HTMLDivElement>(null);
   if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
   if (!display || !control) return <section aria-live="polite">
     <h1>赛事房间</h1>
@@ -48,7 +51,10 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value, isolated,
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
-  return <div class="room-shell" data-attention={reminder.attention ?? undefined}>
+  const starry = [...display.participants, display.symbiosis].some(person => person?.identityEffect === 'starry');
+  // The starry identity uses the old room's violet palette and eight-second Kepler period.
+  return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"
+    style={{ '--dimension-period': '8s', '--dimension-intensity': '1' }}>
     <RoomHeader display={display} connectionLabel={connections[client.connection.value]} isolated={isolated} />
     {error && <p role="alert">{error}</p>}
     <WorkReminder display={display} reminder={reminder} />
@@ -60,5 +66,6 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
       {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
     </details>}
     <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
+    {starry && <StarryTooltip root={shell} />}
   </div>;
 }
