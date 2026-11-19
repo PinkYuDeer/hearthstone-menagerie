@@ -3,7 +3,7 @@ import type { PhaseProps } from '../phase-props';
 import { IdentityEffects, IdentityName } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
 import type { PageDisplay, PageRegistration } from '../types';
-import { AnimalCard } from '../components/animal-card';
+import { CollectibleCard } from '../components/collectible-card';
 import { Officials } from '../components/officials';
 import { PreparationSummary } from '../components/preparation-summary';
 import { RoomScores } from '../components/results';
@@ -27,7 +27,7 @@ function IdentitySeat({ person, own, related, jump }: {
     <span class="pregame-seat">{person.number !== null && `序号 ${person.number} · `}
       {person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</span>
     {copy.status}
-    <AnimalCard animalKey={person.animalKey} />
+    <CollectibleCard animalKey={person.animalKey} />
     {related.length > 0 && <details class="pregame-related">
       <summary>{own ? '我的登记' : '相关登记'} · {related.length} 项</summary>
       <ul>{related.map(row => <li key={row.id}>

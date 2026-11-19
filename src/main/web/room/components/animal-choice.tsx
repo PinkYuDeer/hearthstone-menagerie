@@ -60,7 +60,10 @@ function Choice({ animalKey, label, status, selected = false, banned = false, mo
     <span>{card?.rules || card?.brief || '图鉴资料暂未加载。'}</span>
     {card?.note && <small>{card.note}</small>}
   </span>;
-  return <article class="draft-choice-card" aria-label={name} data-selected={selected || undefined} data-banned={banned || undefined}>
+  // The old pick grid lit every card the viewer could still take.
+  const selectable = mode === 'pick' && !!onSelect && !selected && !banned;
+  return <article class="draft-choice-card" aria-label={name} data-selected={selected || undefined} data-banned={banned || undefined}
+    data-selectable={selectable || undefined}>
     <header><strong>{name}</strong>{(selected || banned || status) && <small>{status || (selected ? '已选择' : '已禁用')}</small>}</header>
     <div class="draft-choice-stage" onPointerEnter={e => { if (e.pointerType === 'mouse') hover(true); }}
       onPointerLeave={() => hover(false)}>

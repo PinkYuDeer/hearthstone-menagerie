@@ -120,7 +120,7 @@
 .playing-seat[data-state="out"] {
   background: color-mix(in srgb, var(--play-ink) 6%, transparent);
 }
-.playing-seat[data-state="out"] .room-animal-card {
+.playing-seat[data-state="out"] :is(.room-animal-card, .collectible-stage) {
   opacity: .73;
   filter: grayscale(.6);
 }

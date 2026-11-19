@@ -10,9 +10,59 @@
   border: 1px solid var(--line-strong, GrayText);
   border-radius: .65rem;
   overflow-wrap: anywhere;
+  position: relative;
 }
 .draft-choice-card[data-selected] {
   border-color: var(--green, Highlight);
+}
+/* The old selected check badge and the pulsing glow around cards the viewer can still take. */
+.draft-choice-card[data-selected]::before {
+  content: "✓";
+  position: absolute;
+  z-index: 2;
+  top: -7px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  color: #fff;
+  background: var(--green, #2f8f5b);
+  border-radius: 50%;
+  box-shadow: 0 2px 3px #17233524;
+  font-size: 13px;
+  font-weight: 700;
+}
+.draft-choice-card[data-selectable] {
+  --draft-select-glow: #52df9c;
+}
+html[data-theme="dark"] .draft-choice-card[data-selectable] {
+  --draft-select-glow: #72ffb6;
+}
+.draft-choice-card[data-selectable]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 18px 3px color-mix(in srgb, var(--draft-select-glow) 72%, transparent),
+    inset 0 0 46px -12px color-mix(in srgb, var(--draft-select-glow) 34%, transparent),
+    0 0 18px 3px color-mix(in srgb, var(--draft-select-glow) 38%, transparent);
+  animation: draft-choice-pulse 1.8s ease-in-out infinite;
+}
+@keyframes draft-choice-pulse {
+  0%, 100% {
+    opacity: .6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft-choice-card[data-selectable]::after {
+    animation: none;
+    opacity: .8;
+  }
 }
 .draft-choice-card[data-banned] {
   border-color: var(--red, GrayText);

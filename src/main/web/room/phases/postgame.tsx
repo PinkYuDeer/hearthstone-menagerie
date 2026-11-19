@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
 import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration } from '../types';
-import { AnimalCard } from '../components/animal-card';
+import { CollectibleCard } from '../components/collectible-card';
 import { Officials } from '../components/officials';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
@@ -35,7 +35,7 @@ function RoundPlacements({ display, registrations, jump }: Pick<PhaseProps, 'dis
       return <li key={person.id}>
         <div><span class="postgame-place">{person.placement === null ? '名次待登记' : `第 ${person.placement} 名`}</span>
           <strong>{person.name}{person.id === display.viewingAs.playerId && '（我）'}</strong></div>
-        <AnimalCard animalKey={person.animalKey} />
+        <CollectibleCard animalKey={person.animalKey} />
         {relevant.map(row => <button type="button" key={row.id} onClick={() => jump(row)}>{row.title}</button>)}
       </li>;
     })}</ol>
