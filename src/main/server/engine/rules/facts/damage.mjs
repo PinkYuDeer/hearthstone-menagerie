@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * `damage` 的确认时点为下一回合招募开始：严格战果经同源同区间、相邻回合的完整原子榜闭合，全跨度连续。金额只取战果的生命/
+ * 护甲实际损失，榜单只证明闭合，恢复/自伤不会计入金额；投影双方各自的损失与胜负。双方对位/幽灵反证阻塞该战双方，不扩散到
+ * 无关玩家。缺闭合时只保留反证，不能补成已知；无后续招募的最后一战目前由裁判补录，幽灵临时体不产生真人损失。
+ */
 import { factSource, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factPlayerId, factGameRound, factId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';

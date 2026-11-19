@@ -8,7 +8,7 @@ import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
+import { projectRoomStates } from '#server/engine/room/projections/room-state-projection.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 // Pure DTO projection over declarations and facts authored by production commands.

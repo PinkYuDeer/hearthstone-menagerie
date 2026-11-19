@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * 黑暗之赐逐回合计数要求同一本人来源和区间从真实招募开始连续到真实战果；一次已确认主动按钮选择只计一次，发现类别和按钮累
+ * 计值不能替代次数。幽灵战果可闭合该窗口，证明由服务端检查原始载荷生成；完整窗口之外的正观察仅提供次数下界，矛盾不被完整
+ * 零值掩盖。
+ */
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factPlayerId } from '#server/engine/rules/shared/fact-records.mjs';
 import { combatResultProven } from '#server/engine/rules/facts/support/combat-result.mjs';

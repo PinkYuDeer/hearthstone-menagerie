@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * `board.combatStart` 保存同一完整开场的双方阵容，校验实体/位置唯一性、归属、完整性及时间别名；不拼半板，不把幽灵阵容镜
+ * 像为已死选手本人战斗。种族与星级使用精确build的验签目录和同帧原始CARDRACE/TECH_LEVEL，日志优先；动态主种族不拼旧双种族
+ * ，客户端元数据不能冒充日志。
+ */
 /** R1.5 通用开战阵容。只保存同一原子开场的物理信息，不选择动物或种族集合。 */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';

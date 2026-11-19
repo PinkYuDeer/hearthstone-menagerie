@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * 实际击杀以严格致死战果为候选，经同源下一招募完整原子榜确认受害者死亡；非致死后自伤/投降和幽灵不归因战斗。双方视角按受
+ * 害者/回合归并，已有死者、后续存活或非致死反证保留冲突。存活名单仅取同一确认榜，不能证明此前没有击杀；最后一战缺新榜时
+ * 仍可人工补录。
+ */
 import { factPlayerId, factGameRound, factId, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

@@ -5,7 +5,7 @@ import { RoomError } from '#server/engine/room/engine.mjs';
 import { cleanBattleTag } from '#server/accounts/battletag.mjs';
 import { catalogAnimalKey, catalogAnimalName } from '#server/engine/animal-catalog.mjs';
 import { animalStats } from '#server/engine/animal-stats.mjs';
-import { declarationForms } from '#server/engine/rules/adapters/declaration-forms.mjs';
+import { declarationForms } from '#server/engine/room/page/declaration-forms.mjs';
 import { sendContent } from '#server/http/http-content.mjs';
 import { hasSameSiteRequestSource } from '#server/http/request-source.mjs';
 import { isOracleBackingPath } from '#server/http/oracle-http.mjs';

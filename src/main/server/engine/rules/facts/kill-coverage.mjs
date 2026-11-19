@@ -1,3 +1,15 @@
+/**
+ * 取证约束：
+ * 覆盖范围读取与共享范围查询位于 `facts/kill-coverage.mjs`，通用审计引用位于 `facts/support/record-refs.mjs`。输入适配器
+ * 直接从时钟事实读取人工优先的时钟，避免单事实加载依赖整个事实目录。
+ *
+ * 战果、勇、实际损失和击杀范围按选手、类别与每个所选回合读取基础证据，缺回合不推零；人工不完整范围优先，已知对位/致死/损
+ * 失矛盾不能闭合。首次击杀对所有来源检查1至候选回合的`kills`覆盖，窗口外候选和旧嵌入注记也不能跳过。旧技能范围确认缺少物
+ * 理谓词方向，不升级为通用证明，审计原样保留。
+ *
+ * 幽灵战斗的损失/击杀范围只闭合真实本地主体：严格战果与下一回合完整原子榜须同来源、同区间且全跨度连续；不产生零事件或幽
+ * 灵本人的范围。证明须匹配当前真实对手与战果，人工更正、独立反证及不完整范围优先，不能借旧对位证明闭合另一场战斗。
+ */
 /** Physical interval proofs. Missing observations never establish a zero. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';

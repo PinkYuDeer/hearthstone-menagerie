@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
+import { projectCollaboration } from '#server/engine/room/projections/collaboration-projection.mjs';
 import { defineObligation, reconcileObligations, recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 
 // Pure DTO boundary: canonical receipts/events, no command or business state fabrication.

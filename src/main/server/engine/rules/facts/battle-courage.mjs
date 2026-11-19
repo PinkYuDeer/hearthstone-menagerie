@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * 战斗开场生命与本人造成的实际伤害要求同源、同回合、同区间的可靠开场和战果；全跨度区间切出再返回也不能关联。胜利取对手实
+ * 际生命/护甲损失之和，负/平取零，不使用攻击上限；事实层不判断生命差和奖励阈值。独立半份证明只用于发现矛盾，不能拼成完整
+ * 事实。
+ */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

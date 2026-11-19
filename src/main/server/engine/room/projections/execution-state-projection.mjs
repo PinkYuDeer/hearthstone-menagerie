@@ -1,7 +1,7 @@
 /** Execution DTOs are a view of this command's derivation, never persisted flags.
  * Source: beta completion stage 04 / record-and-projection contract. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { projectSkillNotices, projectionUses, needsForUse, godState } from '#server/engine/rules/adapters/notice-projection.mjs';
+import { projectSkillNotices, projectionUses, needsForUse, godState } from '#server/engine/room/projections/notice-projection.mjs';
 
 const active = row => ['open', 'completed'].includes(row.state);
 const unique = values => [...new Set(values)];

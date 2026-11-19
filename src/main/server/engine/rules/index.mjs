@@ -6,7 +6,7 @@ export { FACT_STATES, GRANT_ORIGINS, INSTANCE_STATES, EFFECT_KINDS, EFFECT_TAGS,
 export { at, rounds, from, until, whole, intersect, contains, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 export { instanceIdFor, approvedCopy, animalForUse, symbiosisWindow, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 export { createSourceCatalog } from '#server/engine/rules/source-catalog.mjs';
-export { BETA_SOURCE_CATALOG } from '#server/engine/rules/adapters/source-catalog.mjs';
+export { BETA_SOURCE_CATALOG } from '#server/engine/rules/beta-source-catalog.mjs';
 export { defineFact, FACT_DEFINITIONS, createFactCatalog } from '#server/engine/rules/facts/catalog.mjs';
 export { FACT_TIMEPOINTS, factTimepoint } from '#server/engine/rules/facts/support/timepoints.mjs';
 export { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
@@ -22,10 +22,8 @@ export { defineConstraint, constraintDefinitionErrors, evaluateConstraint } from
 export { CONSTRAINT_DEFINITIONS, constraintRegistryErrors, createConstraintCatalog } from '#server/engine/rules/constraints/catalog.mjs';
 export { obligationKey, defineObligation, reconcileObligations, recordObligationReceipt,
   verifiedStoredObligation, needObligations, openObligations, deriveRecordObligations } from '#server/engine/rules/kernel/obligations.mjs';
-export { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
 export { bindExecutionPenalty, reviewExecutionPenalty, assessExecutionPenalties } from '#server/engine/rules/kernel/execution-penalties.mjs';
 export { canAdvance, canDraft, evaluateLifecycleAction, hasPostgameObligations, recordDeclarationWaivers } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';
-export { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
 export { collaborationAwaitingAcknowledgement,
   isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest } from '#server/engine/rules/kernel/execution-requests.mjs';

@@ -15,7 +15,7 @@ import { coinCapEvidencePatch, projectCoinCapStates } from '#server/ingest/integ
 import { sourceActiveCombatEvents, effectiveCombatEvents, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { gameNameEvidence, validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
-import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
+import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 
 const ids = [...'ABCDEFGH'], at = '2026-11-15T12:00:00.000Z';

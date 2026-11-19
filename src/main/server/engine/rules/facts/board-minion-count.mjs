@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * 开战阵容数量核验本人完整开场、实体归属/类型/区域/位置及唯一性；完整空场才证明零。`minion.play` 复用数量推导，不从招募
+ * 行为历史推断；无法上场的例外由裁判单独确认。
+ */
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

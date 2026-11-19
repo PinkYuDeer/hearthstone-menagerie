@@ -2,7 +2,7 @@
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { assertRegistry as assertKernelRegistry, registryErrors as kernelRegistryErrors } from '#server/engine/rules/kernel/registry-check.mjs';
-import { BETA_SOURCE_CATALOG } from '#server/engine/rules/adapters/source-catalog.mjs';
+import { BETA_SOURCE_CATALOG } from '#server/engine/rules/beta-source-catalog.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 

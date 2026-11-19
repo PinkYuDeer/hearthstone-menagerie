@@ -20,8 +20,8 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
-import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
-import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
+import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
+import { projectExecutionStates } from '#server/engine/room/projections/execution-state-projection.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 
 // These first tests are pure suppression algorithms, not authored room/fact records.

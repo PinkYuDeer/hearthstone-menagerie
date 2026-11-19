@@ -1,7 +1,7 @@
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
-import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
+import { evidenceNeeds } from '#server/engine/room/evidence-needs.mjs';
 
 /** @import { PageForm, PageRegistration } from './public-page.js' */
 /** @import { ManualField } from '../../rules/declaration-types.js' */

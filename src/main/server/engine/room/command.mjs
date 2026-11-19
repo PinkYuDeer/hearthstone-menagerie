@@ -13,7 +13,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
-import { deriveGodBinding } from '#server/engine/rules/adapters/god-binding.mjs';
+import { deriveGodBinding } from '#server/engine/room/god-binding.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { allocateObligationGenerations, findCommandOperation } from '#server/engine/room/records/receipts.mjs';
 import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';

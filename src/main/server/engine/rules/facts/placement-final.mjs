@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * 最终名次要求明确稳定的结果证明；退场时的临时榜位不作为最终名次。名次修订验证同源同区间的整组、逐人旧名次锚点及连续因果
+ * 链；后续携带的相同缓存不改变原始证明时点，独立来源矛盾保留。完整终局覆盖要求原子八人榜、之前同阶段的最新八个独立结果及
+ * 随后结束边界，全跨度连续且区间一致。
+ */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

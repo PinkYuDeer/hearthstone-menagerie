@@ -31,7 +31,7 @@ test('tournament dependency is imported, re-exported or required → B6 rejects 
 
 test('kernel or animal imports the adapter layer → always rejected', () => {
   for (const [source, expected, file] of [
-    ["import { x } from '#server/engine/rules/adapters/notice-projection.mjs';", ['kernel-adapter-import'], kernel],
+    ["import { x } from '#server/engine/rules/adapters/example.mjs';", ['kernel-adapter-import'], kernel],
     ["import { x } from '../adapters/archived-effects.mjs';", ['kernel-adapter-import'], 'src/main/server/engine/rules/animals/example.mjs'],
     ["import { x } from '#server/engine/rules/facts/support/common.mjs';", [], kernel],
   ]) check(source, expected, file);
@@ -174,7 +174,7 @@ test('animal registry assembly: only the fixed discovered-file loader may use a 
   check(source, ['B6-dynamic-module'], kernel);
   check('require(modulePath);', ['B6-dynamic-module'], registry);
   check('export async function load(path){return import(path);}', ['B6-dynamic-module'], registry);
-  check(source, ['B6-dynamic-module'], 'src/main/server/engine/rules/adapters/registry.mjs');
+  check(source, ['B6-dynamic-module'], 'src/main/server/engine/rules/shared/registry.mjs');
 });
 
 test('Date, process or performance reads the current clock → B6 rejects direct and aliased clocks (§1.8)', () => {
@@ -207,8 +207,8 @@ test('hashing and recorded dice are pure inputs → B6 allows them (§1.8)', () 
   check('export const score=({locks})=>locks.dice.reduce((sum,die)=>sum+die,0);', []);
 });
 
-test('adapter, fact and ruleset modules read clocks or randomness → all rules modules remain guarded (§1.8)', () => {
-  for (const file of ['src/main/server/engine/rules/adapters/room.mjs', 'src/main/server/engine/rules/facts/example.mjs', 'src/main/server/engine/rules/ruleset.mjs']) {
+test('shared, fact and ruleset modules read clocks or randomness → all rules modules remain guarded (§1.8)', () => {
+  for (const file of ['src/main/server/engine/rules/shared/room.mjs', 'src/main/server/engine/rules/facts/example.mjs', 'src/main/server/engine/rules/ruleset.mjs']) {
     check('Date.now(); Math.random();', ['B6-time', 'B6-random'], file);
   }
 });
@@ -231,8 +231,8 @@ test('a literal RegExp executes a pure archive-text match, not database or proce
   check('export const parse=regex=>regex.exec("unproven receiver");', ['B6-io']);
 });
 
-test('adapters perform I/O and mutate their own input records → the pure-directory restriction is scoped (§1.8)', () => {
-  check("import {readFile} from 'node:fs/promises'; export async function read(room){room.loaded=true;return readFile(room.path);}", [], 'src/main/server/engine/rules/adapters/room.mjs');
+test('shared modules perform I/O and mutate their own input records → the pure-directory restriction is scoped (§1.8)', () => {
+  check("import {readFile} from 'node:fs/promises'; export async function read(room){room.loaded=true;return readFile(room.path);}", [], 'src/main/server/engine/rules/shared/room.mjs');
 });
 
 test('a parameter property is assigned, incremented or deleted → B6 rejects mutation (§1.8)', () => {
@@ -296,7 +296,7 @@ test('numeric animal IDs are compared through aliases and coercions → B7 rejec
     'export const enabled=({animalKey})=>animalKey===2;',
     'export const enabled=room=>room.current.picks.player<3;',
     'export const enabled=role=>role.id===2;',
-  ]) check(source, ['B7-numeric-animal'], 'src/main/server/engine/rules/adapters/room.mjs');
+  ]) check(source, ['B7-numeric-animal'], 'src/main/server/engine/rules/shared/room.mjs');
 });
 
 test('numeric animal membership uses an array, alias or Set → B7 rejects it (§1.8)', () => {

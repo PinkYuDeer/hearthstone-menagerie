@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * 升本取明确升级事件，或同源同区间的相邻回合战斗开始等级；比较检查整个序列的连续性。多次明确升本只产生一个事实，无观察不
+ * 产生“未升级”。
+ */
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

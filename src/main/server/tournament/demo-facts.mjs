@@ -8,7 +8,7 @@ import { definitionFor, activeUse, kindOf } from '#server/tournament/demo-rules.
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { evidenceNeeds } from '#server/engine/rules/adapters/evidence-needs.mjs';
+import { evidenceNeeds } from '#server/engine/room/evidence-needs.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 
 const factsByKind = new Map(FACT_DEFINITIONS.map(fact => [fact.kind, fact]));

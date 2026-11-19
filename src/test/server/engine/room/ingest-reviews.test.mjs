@@ -6,7 +6,7 @@ import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
-import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
+import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';

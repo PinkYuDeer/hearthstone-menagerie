@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores, runPipeline, projectSkillNotices } from '#server/engine/rules/index.mjs';
+import { RULE_SET, deriveScores, runPipeline } from '#server/engine/rules/index.mjs';
+import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
 import { sourceScenario, declare } from '#test/server/support/room.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';

@@ -9,7 +9,7 @@ import { createStaticRoutesHttp, lanUrls } from '#server/http/routes/static.mjs'
 import { createStaticHttp } from '#server/http/static-http.mjs';
 import { sendContent } from '#server/http/http-content.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT } from '#server/engine/animal-catalog.mjs';
-import { declarationForms } from '#server/engine/rules/adapters/declaration-forms.mjs';
+import { declarationForms } from '#server/engine/room/page/declaration-forms.mjs';
 
 const animalKey = 'lion';
 const animalId = catalogAnimalId(animalKey);

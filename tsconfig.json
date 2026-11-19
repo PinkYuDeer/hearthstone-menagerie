@@ -42,8 +42,8 @@
       "#server/engine/rules/kernel/recorded-obligations.mjs": [
         "./src/main/server/engine/rules/kernel/recorded-obligations.mjs"
       ],
-      "#server/engine/rules/adapters/collaboration-projection.mjs": [
-        "./src/main/server/engine/rules/adapters/collaboration-projection.mjs"
+      "#server/engine/room/projections/collaboration-projection.mjs": [
+        "./src/main/server/engine/room/projections/collaboration-projection.mjs"
       ],
       "#server/engine/rules/kernel/execution-confirmation.mjs": [
         "./src/main/server/engine/rules/kernel/execution-confirmation.mjs"
@@ -53,9 +53,6 @@
       ],
       "#server/engine/rules/shared/observation-inputs.mjs": [
         "./src/main/server/engine/rules/shared/observation-inputs.mjs"
-      ],
-      "#server/engine/rules/adapters/ingest-facts.mjs": [
-        "./src/main/server/engine/rules/adapters/ingest-facts.mjs"
       ],
       "#server/engine/rules/shared/ingest-fact-readers.mjs": [
         "./src/main/server/engine/rules/shared/ingest-fact-readers.mjs"
@@ -111,7 +108,7 @@
     "src/main/server/engine/rules/kernel/obligations.mjs",
     "src/main/server/engine/rules/kernel/execution-obligations.mjs",
     "src/main/server/engine/rules/kernel/recorded-obligations.mjs",
-    "src/main/server/engine/rules/adapters/collaboration-projection.mjs",
+    "src/main/server/engine/room/projections/collaboration-projection.mjs",
     "src/main/server/engine/rules/kernel/execution-confirmation.mjs",
     "src/main/server/engine/rules/shared/receipt-records.mjs",
     "src/main/server/ingest/integration/observation-repository.mjs",

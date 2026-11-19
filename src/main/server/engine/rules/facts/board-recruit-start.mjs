@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * 招募开始榜只还原同源、同序号/事件/区间的全员快照，不逐人拼接最新值。服务端在原始帧去重前计算人数与玩家唯一性并随私有快
+ * 照保留；要求原始八人、榜位唯一和生命齐全，同时核对帧级时点、质量与完整性，客户端自报证明无效。
+ */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';

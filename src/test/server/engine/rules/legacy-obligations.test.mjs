@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
-import { RULE_SET, runPipeline, defineObligation, projectCollaboration,
+import { RULE_SET, runPipeline, defineObligation,
   recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
+import { projectCollaboration } from '#server/engine/room/projections/collaboration-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';

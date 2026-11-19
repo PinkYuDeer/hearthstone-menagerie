@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * 招募预告按来源取最新；实际开场是同一物理时点的观察，后续缺字段战果不能抹掉已知开场，矛盾仍保留冲突。幽灵状态缺证不默认
+ * 存活，人工更正优先于自动事实。
+ */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn, factRequestId, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

@@ -1,3 +1,7 @@
+/**
+ * 取证约束：
+ * 全员初始护甲只取第一回合招募开始的完整八人原子帧；后续观察或逐人拼接不能补成初始值。
+ */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { field } from '#server/engine/rules/facts/manual-input.mjs';

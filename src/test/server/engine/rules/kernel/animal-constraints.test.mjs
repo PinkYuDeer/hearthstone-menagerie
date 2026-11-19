@@ -5,7 +5,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { defineConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { registryErrors } from '#server/engine/rules/kernel/registry-check.mjs';
 import { createSourceCatalog } from '#server/engine/rules/source-catalog.mjs';
-import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
+import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
 import { constraint as constraintEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';

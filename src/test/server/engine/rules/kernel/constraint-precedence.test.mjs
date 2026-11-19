@@ -9,7 +9,7 @@ import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
-import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
+import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
 
 const source = { instanceId: 'native:A:synthetic', animalKey: 'synthetic', ownerId: 'A', subjectId: 'A', origin: 'native' };
 const effect = (key, rule, recipient, from = 1, until = from, extra = {}) => ({ key, kind: 'constraint', rule, recipient,

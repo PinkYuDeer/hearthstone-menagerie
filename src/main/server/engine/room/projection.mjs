@@ -1,9 +1,9 @@
 /** Pure projection of the executor's one final derivation. No record writes. */
-import { projectSkillNotices } from '#server/engine/rules/adapters/notice-projection.mjs';
-import { projectExecutionStates } from '#server/engine/rules/adapters/execution-state-projection.mjs';
-import { projectRoomStates } from '#server/engine/rules/adapters/room-state-projection.mjs';
-import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
-import { projectCombatCoverageCandidates } from '#server/engine/rules/adapters/coverage-requests.mjs';
+import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
+import { projectExecutionStates } from '#server/engine/room/projections/execution-state-projection.mjs';
+import { projectRoomStates } from '#server/engine/room/projections/room-state-projection.mjs';
+import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
+import { projectCombatCoverageCandidates } from '#server/engine/room/projections/coverage-requests.mjs';
 import { currentCoverageConfirmation } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { manualEarlyGameEndCandidate, manualEarlyEnd } from '#server/engine/rules/facts/support/termination.mjs';
 import { projectPreparation } from '#server/engine/rules/kernel/preparation.mjs';

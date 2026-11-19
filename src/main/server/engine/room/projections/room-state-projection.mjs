@@ -1,7 +1,7 @@
 /** Current room DTOs from the already evaluated pipeline. No rule is rerun and
  * no public cache, synthetic skill or receipt is promoted to a record. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
-import { godBindingPendingEvidence } from '#server/engine/rules/adapters/god-binding.mjs';
+import { godBindingPendingEvidence } from '#server/engine/room/god-binding.mjs';
 
 const unique = values => [...new Set(values)];
 const severity = rows => rows.some(row => row.state === 'conflict') ? 'conflict'

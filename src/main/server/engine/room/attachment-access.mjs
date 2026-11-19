@@ -1,6 +1,6 @@
 /** Who may attach and read declaration screenshots. Routes and the demo share these rules. */
 import { abilitySource } from '#server/engine/room/ability-display.mjs';
-import { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
+import { projectCollaboration } from '#server/engine/room/projections/collaboration-projection.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 export function ownsSkill(request, viewer) {

@@ -11,7 +11,7 @@
  * - The first-game symbiosis host (`god.binding`, stage 08) is not a rule fact:
  *   its derivation need points at the God panel's bind_god form (`entry: 'god-binding'`). */
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
-import { GOD_BOARD_ROUND } from '#server/engine/rules/adapters/god-binding.mjs';
+import { GOD_BOARD_ROUND } from '#server/engine/room/god-binding.mjs';
 
 const MANUAL = new Map(FACT_DEFINITIONS.filter(fact => fact.manual).map(fact => [fact.kind, fact]));
 const COVERAGE_FACT = 'kill.coverage';

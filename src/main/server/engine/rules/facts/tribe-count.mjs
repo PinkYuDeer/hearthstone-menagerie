@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * `tribe.count` 从通用阵容按公开中文种族集合推导，双种族/全种族每只计一次，中立独立计数；不按声明选择来源或内置幽灵资格
+ * 。人工计数优先，列表按物理坐标去重，引用保留基础阵容。
+ */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, observedFact } from '#server/engine/rules/shared/fact-records.mjs';
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */

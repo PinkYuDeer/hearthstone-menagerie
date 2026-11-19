@@ -1,3 +1,11 @@
+/**
+ * 取证约束：
+ * 战果保留 Core 的严格攻击/双空场平局证明；缺幽灵字段时关联同源同区间、早于结果的开场，检查完整序列。幽灵战果保留为原始
+ * 事实，猫头鹰沿用现行 v2 资格排除计分。
+ *
+ * 战果保留严格观察到的致死状态和幽灵胜负；致死表示本场输家死亡。人工未登记致死状态时保持未知，平局不能致死；幽灵战果不生
+ * 成真人伤害、勇或击杀。
+ */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

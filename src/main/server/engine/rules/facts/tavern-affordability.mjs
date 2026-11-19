@@ -1,3 +1,9 @@
+/**
+ * 取证约束：
+ * 升本资源取招募开始冻结帧；饰品选择完成后的同源连续帧替换该边界。真实私有实体由服务端分类并绑定事件/计数证明，裸计数不
+ * 证明资源；原始手牌不进入事实值。未闭合选择、旧回合补报和选项矛盾不能生成豁免；满本须明确上限观察，资源盈余归为零缺口。
+ * 可靠无法升本沿用现行豁免语义，不生成裁判回执。
+ */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { factInput, factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

@@ -1,3 +1,11 @@
+/**
+ * 取证约束：
+ * 淘汰回合从连续、同源同区间的相邻完整招募榜确认上一回合死亡，或使用原始确认事件中的结构化持久英雄死亡证明；本人网络日志
+ * 投降独立确认实际回合，不生成战斗事实。死亡与完整榜存活状态矛盾时保留冲突；最后一战缺少同等级原始证明时由裁判补录。
+ *
+ * 淘汰事实在读取时合并当前有效击杀推导与独立淘汰证明，合并函数归该事实文件；推导不写回自动缓存，人工移动坐标即时生效。独
+ * 立死亡回合可在击杀归属争议时成立，两个已知死亡时点矛盾则保留冲突。
+ */
 import { factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { eliminationValues, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';

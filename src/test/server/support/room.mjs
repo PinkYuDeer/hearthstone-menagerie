@@ -5,7 +5,7 @@ import { createTestEngine, roomReader, observationDocuments } from '#test/server
 import { readonly } from '#server/engine/room/command.mjs';
 import { animalKeys } from '#test/server/support/animals.mjs';
 import { lastLifecycle, missingPostgameDeclarations } from '#server/engine/room/commands/phase-gates.mjs';
-import { projectCollaboration } from '#server/engine/rules/adapters/collaboration-projection.mjs';
+import { projectCollaboration } from '#server/engine/room/projections/collaboration-projection.mjs';
 
 const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
 const engineOptions = () => ({ randomInt: max => max - 1, allowedAnimalKeys: [...first, ...animalKeys.filter(key => !first.includes(key))] });

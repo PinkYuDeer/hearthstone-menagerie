@@ -10,7 +10,7 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { projectIngestStates } from '#server/engine/rules/adapters/ingest-state-projection.mjs';
+import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
 
 // Pure projection boundary: canonical room records and a real sealed reducer
 // snapshot admissions are inputs. Neither Effects nor target resolutions are mocked.
