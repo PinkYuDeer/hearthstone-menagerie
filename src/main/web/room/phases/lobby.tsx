@@ -5,6 +5,7 @@ import { SeatInvitation } from '../components/seat-invitation';
 import { Officials } from '../components/officials';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
+import { useBattleTagCopy } from '../components/battletag-copy';
 import '../styles/phase-results.css';
 import '../styles/lobby.css';
 
@@ -22,12 +23,14 @@ function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows: PageR
   const own = !!person && person.id === display.viewingAs.playerId;
   const name = person?.name ?? (seat.playerId ? '已入座选手' : '空位');
   const starry = useStarrySurface([person?.id], 'seat');
+  const copy = useBattleTagCopy(person && !seat.testBot ? person.name : null);
   return <li class={`lobby-seat ${starry.className}`.trim()} data-seat={seat.seat} data-occupied={!!seat.playerId}
-    data-own={own || undefined}>
-    {starry.ornament}
+    data-own={own || undefined} {...copy.card}>
+    {starry.ornament}{copy.hint}
     <div class="lobby-seat-top"><strong>{seat.seat} 号位</strong>{own && <span>我的座位</span>}</div>
     <h3><IdentityName id={person?.id} name={name} /></h3>
     <p class="lobby-seat-state">{seat.testBot ? '测试人机' : person ? person.connected ? '已入座 · 在线' : '已入座 · 离线' : '等待选手入座'}</p>
+    {copy.status}
     {!!rows.length && <RosterActions {...props} rows={rows} />}
   </li>;
 }
@@ -90,5 +93,5 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Lobby(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><LobbyPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><LobbyPage {...props} /></IdentityEffects>;
 }

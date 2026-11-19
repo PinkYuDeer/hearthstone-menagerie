@@ -73,5 +73,5 @@ function PostgamePage({ display, registrations, control, busy, submit, upload }:
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Postgame(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><PostgamePage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><PostgamePage {...props} /></IdentityEffects>;
 }

@@ -1,0 +1,62 @@
+/* Seat cards that copy a Battle.net ID: the old hover hint above the card and a short copy result inside it. */
+[data-copy-battletag] {
+  position: relative;
+  cursor: copy;
+}
+[data-copy-battletag] :is(button, a, input, select, textarea, label, summary) {
+  cursor: auto;
+}
+[data-copy-battletag]:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.battletag-hint {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  top: -2.1rem;
+  padding: .35rem .65rem;
+  border-radius: .45rem;
+  background: #263b37;
+  color: #f5f8f5;
+  box-shadow: 0 4px 14px #14231f30;
+  font-size: .75rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(4px);
+  transition: opacity 150ms ease, transform 150ms ease, visibility 150ms;
+}
+[data-copy-battletag]:focus-visible > .battletag-hint {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-copy-battletag]:hover > .battletag-hint {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%);
+  }
+}
+html[data-theme="dark"] .battletag-hint {
+  background: #e9dfb7;
+  color: #282634;
+  box-shadow: 0 4px 16px #0005;
+}
+.battletag-status {
+  align-self: start;
+  font-size: .8rem;
+  font-weight: 650;
+  color: var(--play-accent, currentColor);
+}
+.battletag-status[data-failed] {
+  color: var(--danger, #b3261e);
+}
+@media (prefers-reduced-motion: reduce) {
+  .battletag-hint {
+    transition: none;
+  }
+}

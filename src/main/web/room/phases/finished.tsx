@@ -150,5 +150,5 @@ function FinishedPage({ display, registrations, submit, busy, upload }: PhasePro
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Finished(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><FinishedPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><FinishedPage {...props} /></IdentityEffects>;
 }

@@ -1,6 +1,7 @@
 import { createContext, type ComponentChildren } from 'preact';
 import { useContext, useEffect, useMemo, useRef } from 'preact/hooks';
 import type { PageDisplay } from '../types';
+import { profileHref } from '../state/battletag';
 import '../styles/identity-effect.css';
 
 /** "星空之神": the starry identity an account's public identity achievement grants. The page never matches account names. */
@@ -11,7 +12,14 @@ const radii = [55, 65, 78, 93, 111, 132, 157, 187];
 const angles = [18, 145, 283, 54, 199, 318, 103, 246];
 let sequence = 0;
 
-export function IdentityEffects({ display, children }: { display: PageDisplay; children: ComponentChildren }) {
+// Names link to the player's public profile, except in isolated demo and tutorial rooms.
+const Profiles = createContext(true);
+
+export function IdentityEffects({ display, profiles = true, children }: {
+  display: PageDisplay;
+  profiles?: boolean;
+  children: ComponentChildren;
+}) {
   const effects = useMemo(() => {
     const map = new Map<string, IdentityEffect>();
     for (const person of [...display.participants, ...display.symbiosis ? [display.symbiosis] : []]) {
@@ -19,7 +27,7 @@ export function IdentityEffects({ display, children }: { display: PageDisplay; c
     }
     return map;
   }, [display.participants, display.symbiosis]);
-  return <Effects.Provider value={effects}>{children}</Effects.Provider>;
+  return <Profiles.Provider value={profiles}><Effects.Provider value={effects}>{children}</Effects.Provider></Profiles.Provider>;
 }
 
 export function useIdentityEffect(id: string | null | undefined) {
@@ -100,10 +108,12 @@ export function StarryOrnament({ context, row = false }: { context: Context; row
 /** A name with the starry light and its trailing star, or plain text. */
 export function IdentityName({ id, name }: { id: string | null | undefined; name: string }) {
   const effect = useIdentityEffect(id);
-  if (effect !== 'starry') return <>{name}</>;
-  return <span class="dimensional-name" data-identity-effect="starry">
+  const href = useContext(Profiles) && id ? profileHref(name) : null;
+  const text = effect !== 'starry' ? <>{name}</> : <span class="dimensional-name" data-identity-effect="starry">
     <span class="dimensional-name-text">{name}</span><span class="dimensional-name-orbit" aria-hidden="true" />
   </span>;
+  if (!href) return text;
+  return <a class="profile-name-link" href={href} target="_blank" rel="noopener" title={`查看 ${name.trim()} 的个人主页（新窗口）`}>{text}</a>;
 }
 
 /** Surface class plus its ornament for a region owned by one person; several owners share one sky. */

@@ -136,5 +136,5 @@ function SettlementPage({ display, registrations, control, busy, submit, upload 
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Settlement(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><SettlementPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><SettlementPage {...props} /></IdentityEffects>;
 }

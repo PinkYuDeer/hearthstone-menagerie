@@ -1,7 +1,8 @@
 import { BeijingTime } from '../components/beijing-time';
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
-import { IdentityEffects } from '../components/identity-effect';
+import { IdentityEffects, IdentityName } from '../components/identity-effect';
+import { useBattleTagCopy } from '../components/battletag-copy';
 import type { PageDisplay, PageRegistration } from '../types';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
@@ -37,24 +38,28 @@ function ActionGroup({ rows, title, ...props }: ActionProps & { rows: PageRegist
   </div>;
 }
 
+function DrawSeat({ display, draw, person }: { display: PageDisplay; draw: DrawState; person: PageDisplay['participants'][number] }) {
+  const state = draw.seats.find(row => row.playerId === person.id);
+  const own = display.viewingAs.playerId === person.id;
+  const copy = useBattleTagCopy(person.name);
+  return <li data-player-id={person.id} data-confirmed={state?.confirmed} data-own={own || undefined} {...copy.card}>
+    {copy.hint}
+    <div class="draw-seat-heading">
+      <div><small>{person.seat === null ? '参赛席位' : `${person.seat} 号位`}</small>
+        <h3><IdentityName id={person.id} name={person.name} />{own && <span>我</span>}</h3></div>
+      <small>{person.connected ? '在线' : '离线'}</small>
+    </div>
+    <DrawReveal display={display} participant={person} />
+    {draw.readinessRequired && state && <p class="draw-seat-status">{state.confirmed ? '已确认准备' : '尚无准备记录'}</p>}
+    {copy.status}
+  </li>;
+}
+
 function Results({ display, draw }: { display: PageDisplay; draw: DrawState }) {
-  const states = new Map(draw.seats.map(row => [row.playerId, row]));
   const people = [...display.participants].sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
   return <section class="phase-panel" id="draw-results" aria-label="抽签结果">
     <h2>抽签结果</h2><p class="phase-help">按座位排列。未公开的序号与动物不会在这个视角显示。</p>
-    <ol class="draw-seats">{people.map(person => {
-      const state = states.get(person.id);
-      const own = display.viewingAs.playerId === person.id;
-      return <li key={person.id} data-player-id={person.id} data-confirmed={state?.confirmed} data-own={own || undefined}>
-        <div class="draw-seat-heading">
-          <div><small>{person.seat === null ? '参赛席位' : `${person.seat} 号位`}</small>
-            <h3>{person.name}{own && <span>我</span>}</h3></div>
-          <small>{person.connected ? '在线' : '离线'}</small>
-        </div>
-        <DrawReveal display={display} participant={person} />
-        {draw.readinessRequired && state && <p class="draw-seat-status">{state.confirmed ? '已确认准备' : '尚无准备记录'}</p>}
-      </li>;
-    })}</ol>
+    <ol class="draw-seats">{people.map(person => <DrawSeat key={person.id} display={display} draw={draw} person={person} />)}</ol>
   </section>;
 }
 
@@ -118,5 +123,5 @@ function DrawPage({ display, registrations, control, busy, submit, upload }: Pha
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Draw(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><DrawPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><DrawPage {...props} /></IdentityEffects>;
 }

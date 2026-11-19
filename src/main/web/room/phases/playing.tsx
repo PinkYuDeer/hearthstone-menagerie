@@ -119,5 +119,5 @@ function PlayingPage({ display, registrations, control, busy, submit, upload }: 
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Playing(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><PlayingPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><PlayingPage {...props} /></IdentityEffects>;
 }

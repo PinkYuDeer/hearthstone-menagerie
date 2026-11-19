@@ -149,5 +149,5 @@ function DraftPage({ display, registrations, control, busy, submit, upload }: Ph
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Draft(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><DraftPage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><DraftPage {...props} /></IdentityEffects>;
 }

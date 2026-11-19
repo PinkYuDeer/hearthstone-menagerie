@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
-import { IdentityEffects } from '../components/identity-effect';
-import type { PageRegistration } from '../types';
+import { IdentityEffects, IdentityName } from '../components/identity-effect';
+import { useBattleTagCopy } from '../components/battletag-copy';
+import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { Officials } from '../components/officials';
 import { PreparationSummary } from '../components/preparation-summary';
@@ -13,28 +14,37 @@ import '../styles/pregame.css';
 type Jump = (row: PageRegistration) => void;
 const roleNames = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
 
+function IdentitySeat({ person, own, related, jump }: {
+  person: PageDisplay['participants'][number];
+  own: boolean;
+  related: PageRegistration[];
+  jump: Jump;
+}) {
+  const copy = useBattleTagCopy(person.name);
+  return <li data-own={own || undefined} {...copy.card}>
+    {copy.hint}
+    <h3><IdentityName id={person.id} name={person.name} />{own && <small>我</small>}</h3>
+    <span class="pregame-seat">{person.number !== null && `序号 ${person.number} · `}
+      {person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</span>
+    {copy.status}
+    <AnimalCard animalKey={person.animalKey} />
+    {related.length > 0 && <details class="pregame-related">
+      <summary>{own ? '我的登记' : '相关登记'} · {related.length} 项</summary>
+      <ul>{related.map(row => <li key={row.id}>
+        <button type="button" onClick={() => jump(row)}>{row.title}</button><small>{statuses[row.status]}</small>
+      </li>)}</ul>
+    </details>}
+  </li>;
+}
+
 function Identities({ display, registrations, jump }: Pick<PhaseProps, 'display' | 'registrations'> & { jump: Jump }) {
   const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
   return <section class="phase-panel" id="pregame-identities" aria-label="本局身份">
     <h2>本局身份</h2>
     <p class="phase-help">按抽签序号排列。展开动物卡可查阅公开技能，点击登记事项可打开对应表单。</p>
-    <ol class="pregame-identities">{people.map(person => {
-      const own = person.id === display.viewingAs.playerId;
-      const related = registrations.filter(row => row.subject.playerId === person.id
-        && (row.kind === 'declaration' || row.kind === 'execution' || row.blocking));
-      return <li key={person.id} data-own={own || undefined}>
-        <h3>{person.name}{own && <small>我</small>}</h3>
-        <span class="pregame-seat">{person.number !== null && `序号 ${person.number} · `}
-          {person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</span>
-        <AnimalCard animalKey={person.animalKey} />
-        {related.length > 0 && <details class="pregame-related">
-          <summary>{own ? '我的登记' : '相关登记'} · {related.length} 项</summary>
-          <ul>{related.map(row => <li key={row.id}>
-            <button type="button" onClick={() => jump(row)}>{row.title}</button><small>{statuses[row.status]}</small>
-          </li>)}</ul>
-        </details>}
-      </li>;
-    })}</ol>
+    <ol class="pregame-identities">{people.map(person => <IdentitySeat key={person.id} person={person} jump={jump}
+      own={person.id === display.viewingAs.playerId} related={registrations.filter(row => row.subject.playerId === person.id
+        && (row.kind === 'declaration' || row.kind === 'execution' || row.blocking))} />)}</ol>
   </section>;
 }
 
@@ -93,5 +103,5 @@ function PregamePage({ display, registrations, control, busy, submit, upload }: 
 
 /** Name effects come from this page's participants, so every phase carries its own provider. */
 export function Pregame(props: PhaseProps) {
-  return <IdentityEffects display={props.display}><PregamePage {...props} /></IdentityEffects>;
+  return <IdentityEffects display={props.display} profiles={!props.isolated}><PregamePage {...props} /></IdentityEffects>;
 }

@@ -666,3 +666,24 @@ html .identity-champion .finished-winners strong {
     background-position:45% 0;
   }
 }
+/* Names with a complete Battle.net ID link to that player's public profile, underlined only on hover or focus. */
+.profile-name-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: .22em;
+  transition: text-decoration-color 160ms ease;
+}
+.profile-name-link:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+.profile-name-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-name-link {
+    transition: none;
+  }
+}
