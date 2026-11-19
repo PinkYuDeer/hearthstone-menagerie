@@ -80,6 +80,7 @@ test('结算预览只加入本局一次，采用归档相同的平分顺序；�
       history: display.history.map(game => ({ gameNumber: game.gameNumber, scores: game.scores.slice(0, 1) })),
       symbiosis: display.symbiosis, scores: display.scores.filter(r => relevant(r.participantId)),
       standings: display.standings.filter(r => relevant(r.id)), settlement: { ...display.settlement,
+        identities: display.settlement.identities.filter(r => relevant(r.id)),
         previewStandings: display.settlement.previewStandings.filter(r => relevant(r.id)) } }, control, registrations: rows });
   }
   const control = page('judge').control;
@@ -90,4 +91,32 @@ test('结算预览只加入本局一次，采用归档相同的平分顺序；�
   assert.equal(finished.settlement, undefined);
   assert.deepEqual(finished.standings, expected);
   assert.equal(finished.history.length, 2);
+});
+
+test('结算阶段三个视角都看到本局身份：变色龙确认的形态、鹦鹉复制的能力与上帝共生对象；结算前不公开', () => {
+  const input = room({ phase: 'pregame' });
+  Object.assign(stored(input).draft.picks, { A: 'chameleon', B: 'parrot', C: 'cat', D: 'bear', E: 'mouse', F: 'deer', G: 'turtle',
+    H: 'viper' });
+  setStored(input, 'god', { id: 'GOD', name: 'Judge' });
+  stored(input).draft.godAnimalKey = 'skunk';
+  stored(input).decisions.godBinding = { playerId: 'C', gameRound: 1, at };
+  const f = new RoomEngine({ rooms: { room: input }, sessions: sessions() }, { now: () => at, id: () => 'identity-1', randomInt: n => n - 1 });
+  const act = (token, type, data = {}) => f.action('room', token, { ...data, type, revision: f.roomRevision('room') });
+  act('player-A', 'prepare_animal_choice', { ownerId: 'A' });
+  const form = stored(f.storedRoom('room')).draft.abilitySelections.A.options.find(key => key !== 'chameleon');
+  act('judge', 'confirm_animal_form', { ownerId: 'A', animalKey: form });
+  act('player-B', 'request_skill', { kind: 'copy', payload: { targetId: 'C' } });
+  assert.equal(f.getRoomPage('room', null).display.settlement, undefined, 'no identity panel before settlement');
+  const checkpoint = f.serialize();
+  setStored(checkpoint.rooms.room, 'phase', 'settlement');
+  f.restore(checkpoint);
+  for (const token of ['judge', 'player-D', null]) {
+    const identities = f.getRoomPage('room', token).display.settlement.identities;
+    const of = id => identities.find(row => row.id === id);
+    assert.equal(of('A').animalKey, 'chameleon');
+    assert.equal(of('A').formAnimalKey, form);
+    assert.equal(of('B').copiedAnimalKey, 'cat');
+    assert.equal(of('GOD').kind, 'god');
+    assert.equal(of('GOD').boundPlayerId, 'C');
+  }
 });

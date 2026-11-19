@@ -129,6 +129,35 @@
         }
       ],
       "rolls": [],
+      "identities": [
+        {
+          "id": "A",
+          "kind": "player",
+          "name": null,
+          "animalKey": "cat",
+          "formAnimalKey": null,
+          "copiedAnimalKey": null,
+          "boundPlayerId": null
+        },
+        {
+          "id": "B",
+          "kind": "player",
+          "name": null,
+          "animalKey": null,
+          "formAnimalKey": null,
+          "copiedAnimalKey": null,
+          "boundPlayerId": null
+        },
+        {
+          "id": "GOD",
+          "kind": "god",
+          "name": "Judge",
+          "animalKey": "skunk",
+          "formAnimalKey": null,
+          "copiedAnimalKey": null,
+          "boundPlayerId": "B"
+        }
+      ],
       "referees": [
         {
           "name": "第一位裁判",

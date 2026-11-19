@@ -2,6 +2,7 @@ import { standingStats, compareStanding } from '#server/engine/standings.mjs';
 import { roundReferees } from '#server/engine/room/commands/settlement.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
 import { postgameDisplay } from './postgame-display.mjs';
+import { archiveDetails } from './finished-display.mjs';
 
 /** Same comparator for confirmed totals and the not-yet-confirmed table. Equal histories share one rank. */
 export function rankedStandings(room) {
@@ -33,7 +34,9 @@ function previewStandings(room) {
 
 /** @returns {NonNullable<import('./public-page.js').PageDisplay['settlement']>} */
 export function settlementDisplay(room, rules) {
-  return { previewStandings: previewStandings(room), ...postgameDisplay(room, rules),
+  // Settlement reveals the round: each seat's animal, a confirmed form (chameleon), a copied ability and the God's binding.
+  const round = { ...room.current, results: room.current.skillResults };
+  return { previewStandings: previewStandings(room), ...postgameDisplay(room, rules), identities: archiveDetails(round).identities,
     referees: roundReferees(room).flatMap(ref => typeof ref.name === 'string' && ref.name
       ? [{ name: ref.name, role: ref.role === 'god' ? 'god' : 'auxiliary' }] : []) };
 }

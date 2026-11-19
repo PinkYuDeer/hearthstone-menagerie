@@ -5,7 +5,7 @@ import type { PageDisplay } from '../types';
 type Game = PageDisplay['history'][number];
 type Identity = NonNullable<Game['identities']>[number];
 
-function IdentityCard({ person, name }: { person: Identity; name: (id: string) => string }) {
+export function IdentityCard({ person, name }: { person: Identity; name: (id: string) => string }) {
   return <li data-participant-id={person.id}>
     <h4>{name(person.id)}</h4>
     <p>{person.kind === 'god' ? '上帝 · 共生' : '本局选手'}</p>

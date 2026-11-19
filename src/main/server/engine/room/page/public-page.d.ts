@@ -47,7 +47,7 @@ export interface PageDisplay {
   playing?: PlayingDisplay;
   postgame?: { rolls: { id: string; dice: number[] }[] };
   settlement?: { previewStandings: PageDisplay['standings'] | null; referees: { name: string; role: 'god' | 'auxiliary' }[];
-    rolls: { id: string; dice: number[] }[] };
+    rolls: { id: string; dice: number[] }[]; identities: ArchiveIdentity[] };
   resultConflicts: ResultConflict[];
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;
