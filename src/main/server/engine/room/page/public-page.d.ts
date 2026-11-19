@@ -28,7 +28,8 @@ export interface PlayingDisplay {
       state: 'known' | 'unknown' | 'conflict' } | null; eliminated: boolean | null; eliminationRound: number | null }[];
   choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[] }[];
   party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
-  battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null }[];
+  battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null;
+    ghost: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];
   notices: string[];
 }
 export interface ArchiveIdentity {

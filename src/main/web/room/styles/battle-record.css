@@ -1,0 +1,169 @@
+/* The old in-game leaderboard card. Parchment, dividers, battle bands and icons are the client's own textures
+   (assets/battlegrounds/NOTICE.md); the sheet keeps its parchment colours in both themes. */
+@font-face {
+  font-family: "Battlegrounds Numerals";
+  src: url('/assets/battlegrounds/numerals-client-zhcn.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+.battle-record-sheet {
+  max-width: 17rem;
+  margin: .4rem auto 0;
+  padding: 0 1rem 1.1rem;
+  color: #5a3527;
+  text-align: center;
+  border: solid transparent;
+  border-width: 2.4rem 1.2rem 1.75rem;
+  border-image: url('/assets/battlegrounds/roster-record-parchment.webp') 120 40 60 40 fill stretch;
+  filter: drop-shadow(0 .6rem 1.1rem #0007);
+}
+.battle-record-counters {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  align-items: center;
+  justify-items: center;
+  height: 2.9rem;
+}
+.battle-record-counter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.5rem;
+}
+.battle-record-counter img {
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 2px 2px #0006);
+}
+.battle-record-counter.is-tier img {
+  width: 2.1rem;
+}
+.battle-record-counter b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -58%);
+  color: #fff;
+  font-family: "Battlegrounds Numerals", system-ui, sans-serif;
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1;
+  -webkit-text-stroke: 2.5px #000;
+  paint-order: stroke fill;
+}
+.battle-record-divider {
+  display: block;
+  height: .9rem;
+  margin: .4rem -.25rem .25rem;
+  background: url('/assets/battlegrounds/roster-record-divider.webp') center / 100% 9px no-repeat;
+}
+.battle-record-sheet h4 {
+  margin: 0 0 .4rem;
+  font-size: .8rem;
+  letter-spacing: .1em;
+  color: #5a3527;
+}
+.battle-record-list {
+  display: grid;
+  gap: 4px;
+  margin: 0 -.25rem;
+  padding: 0;
+  list-style: none;
+}
+.battle-record-row {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 2.9rem;
+  padding: 0 .55rem;
+  isolation: isolate;
+}
+/* The band fades row by row, as the client's own three rows do (1, .4, .12). */
+.battle-record-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: var(--record-band, 1);
+  background: url('/assets/battlegrounds/roster-record-battle-band.webp') center / 100% 100% no-repeat;
+}
+.battle-record-face {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 5px;
+  color: #fff;
+  font-weight: 800;
+  background: #33263d url('/assets/battlegrounds/default-battlegrounds-portrait.png') center 22% / 150% no-repeat;
+  box-shadow: 0 0 0 2px #1e5f9e, 0 0 0 3px #b9e2ff, 0 2px 4px 3px #0005;
+  -webkit-text-stroke: 2px #1b0f08;
+  paint-order: stroke fill;
+}
+.battle-record-face.is-opponent {
+  box-shadow: 0 0 0 2px #8e1f19, 0 0 0 3px #ffb19c, 0 2px 4px 3px #0005;
+}
+.battle-record-face.is-ghost {
+  filter: grayscale(1) brightness(.85);
+  opacity: .7;
+}
+/* After its elimination a seat's row shows its corpse: the whole record greys. */
+.battle-record-row.is-fallen {
+  filter: grayscale(1);
+}
+.battle-record-burst {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 3rem;
+  padding: 0 4px 5px 0;
+  transform: translateY(-50%) rotate(-6deg);
+  background: url('/assets/battlegrounds/roster-record-burst.webp') center / contain no-repeat;
+  color: #fff;
+  font-family: "Battlegrounds Numerals", system-ui, sans-serif;
+  font-size: .95rem;
+  line-height: 1;
+  -webkit-text-stroke: 2.5px #000;
+  paint-order: stroke fill;
+}
+.battle-record-burst.is-self {
+  left: 2.25rem;
+}
+.battle-record-burst.is-opponent {
+  right: 2.25rem;
+  transform: translateY(-50%) rotate(6deg);
+}
+.battle-record-tie, .battle-record-skull {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.battle-record-tie {
+  width: 1.75rem;
+  filter: drop-shadow(0 1px 2px #0007);
+}
+.battle-record-skull {
+  width: 1.9rem;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.battle-record-next {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  -webkit-text-stroke: 2.5px #4a2a1c;
+  paint-order: stroke fill;
+}
+.battle-record[data-streak]:not([data-streak="0"]) > summary {
+  font-weight: 650;
+}

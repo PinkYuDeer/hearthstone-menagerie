@@ -4,6 +4,7 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { Observations, ObservedChoices, SeatObservation } from '../components/playing-observations';
 import { Officials } from '../components/officials';
+import { BattleRecord } from '../components/battle-record';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
@@ -63,6 +64,7 @@ function SeatCard({ person, display, entries, jump, name }: {
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />
     </details>}
     <SeatObservation seat={live} name={name} />
+    <BattleRecord live={display.playing} playerId={person.id} name={name} />
     <ObservedChoices choices={display.playing?.choices.filter(item => item.playerId === person.id) ?? []} />
     <p class="playing-seat-total">累计 <strong>{person.total}</strong> 分</p>
     {operations.length > 0 && <div class="playing-shortcuts" aria-label={`${person.name}的名次登记`}>

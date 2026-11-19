@@ -1,0 +1,213 @@
+{
+  "display": {
+    "stage": "playing",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "gameNumber": 1,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "D",
+        "name": "D",
+        "seat": 4,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "standings": [],
+    "resultConflicts": [],
+    "playing": {
+      "clock": {
+        "gameRound": 1,
+        "phase": "recruit"
+      },
+      "symbiosisStatus": null,
+      "stage": null,
+      "observedAt": "2026-11-07T12:10:00.000Z",
+      "observedRound": 5,
+      "seats": [
+        {
+          "playerId": "A",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 1,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null
+        },
+        {
+          "playerId": "B",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 2,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null
+        },
+        {
+          "playerId": "C",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 3,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null
+        },
+        {
+          "playerId": "D",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 4,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null
+        }
+      ],
+      "choices": [],
+      "party": null,
+      "battles": [
+        {
+          "gameRound": 2,
+          "playerId": "A",
+          "opponentId": "C",
+          "result": "loss",
+          "damage": 6,
+          "ghost": false,
+          "killerId": null,
+          "damageTaken": null,
+          "damageDealt": null
+        },
+        {
+          "gameRound": 3,
+          "playerId": "A",
+          "opponentId": "B",
+          "result": "win",
+          "damage": 4,
+          "ghost": true,
+          "killerId": null,
+          "damageTaken": null,
+          "damageDealt": null
+        },
+        {
+          "gameRound": 4,
+          "playerId": "A",
+          "opponentId": "C",
+          "result": "win",
+          "damage": 7,
+          "ghost": false,
+          "killerId": null,
+          "damageTaken": null,
+          "damageDealt": null
+        },
+        {
+          "gameRound": 5,
+          "playerId": "A",
+          "opponentId": "D",
+          "result": null,
+          "damage": null,
+          "ghost": false,
+          "killerId": null,
+          "damageTaken": null,
+          "damageDealt": null
+        }
+      ],
+      "notices": []
+    }
+  },
+  "control": {
+    "next": "settlement",
+    "command": null,
+    "blockers": [
+      "请先登记完整名次",
+      "请先完成当前规则推导",
+      "请先登记真实终局回合",
+      "当前结算事实尚未完整，不能进入空结算"
+    ]
+  }
+}
