@@ -20,70 +20,22 @@
   <link rel="stylesheet" href="/css/animal-author.css">
   <link rel="stylesheet" href="/css/animal-credit-feedback.css">
   <script src="/js/theme-assets.js" defer></script>
-  <script src="/js/roles.js" defer></script>
-  <script src="/js/rules-version-label.js" defer></script>
-  <script src="/js/animal-history-summary.js" defer></script>
-  <script src="/js/animal-credit-feedback.js" defer></script>
-  <script src="/js/animal-card-front.js" defer></script>
-  <script src="/js/animal-reference-preview.js" defer></script>
-  <script src="/js/app.js" defer></script>
   <script src="/js/achievements.js" defer></script>
   <script src="/js/prestige-materials.js" defer></script>
   <script src="/js/tutorial-versions.js" defer></script>
   <script src="/js/achievement-renderer.js" defer></script>
   <script src="/js/navigation.js" defer></script>
-  <script src="/js/catalog.js" defer></script>
+  <script type="module" src="/room-next/site.js"></script>
 </head>
-<body class="catalog-body">
+<body class="catalog-body" data-site-page="catalog">
   <a class="skip" href="#catalog-content">跳到图鉴</a>
   <div class="catalog-scenery" aria-hidden="true"><div class="catalog-sky"></div><div class="catalog-clouds"></div></div>
   <header class="topbar catalog-header">
     <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？<span class="brand-sub">萌友小酒馆·角色图鉴</span></span></a>
     <nav aria-label="赛事导航"><a data-nav-icon="catalog" href="/catalog" aria-current="page">图鉴</a><a data-nav-icon="arena" href="/arena">对战大厅</a><a data-nav-icon="bureau" href="/god-bureau">神明调度局</a><a data-nav-icon="discussions" href="/discussions">动物议事厅</a><span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/profile">个人主页</a></span></nav>
   </header>
-  <main id="catalog-content" class="catalog-main">
-    <section class="catalog-hero" aria-labelledby="catalog-title">
-      <div><p class="catalog-eyebrow">THE ZOO / COLLECTION</p><h1 id="catalog-title">图鉴</h1><p class="catalog-intro">认识每一种打法，收藏每一段经历。</p></div>
-      <div class="catalog-ledger" aria-label="图鉴收录"><p><strong id="catalog-animal-count">—</strong><span>动物身份</span></p><p><strong id="catalog-achievement-count">—</strong><span>成就与认证</span></p></div>
-    </section>
-    <div class="catalog-tabs" role="tablist" aria-label="图鉴分类">
-      <button id="catalog-tab-animals" type="button" role="tab" aria-selected="true" aria-controls="catalog-animals" data-catalog-tab="animals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><ellipse cx="12" cy="16" rx="5" ry="4"/><ellipse cx="5" cy="9" rx="2" ry="3"/><ellipse cx="10" cy="5" rx="2" ry="3"/><ellipse cx="16" cy="6" rx="2" ry="3"/><ellipse cx="20" cy="11" rx="2" ry="3"/></svg>动物<span id="catalog-animal-tab-count"></span></button>
-      <button id="catalog-tab-achievements" type="button" role="tab" aria-selected="false" aria-controls="catalog-achievements" tabindex="-1" data-catalog-tab="achievements"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m8 14-2 7 6-3 6 3-2-7M12 6v6M9 9h6"/></svg>成就<span id="catalog-achievement-tab-count"></span></button>
-    </div>
-    <section id="catalog-animals" class="catalog-panel" role="tabpanel" aria-labelledby="catalog-tab-animals">
-      <div class="catalog-toolbar"><div><h2>动物</h2><p>悬停翻面看技能，点按固定阅读。</p></div><label class="catalog-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="sr-only">搜索动物名称或技能</span><input id="catalog-animal-search" type="search" placeholder="搜索动物或技能" autocomplete="off"></label></div>
-      <p id="catalog-animal-results" class="catalog-results" role="status" aria-live="polite"></p>
-      <div id="role-grid" class="role-grid"></div>
-      <p id="catalog-animal-empty" class="catalog-empty" hidden>没有找到这只动物，试试其他名称或技能。</p>
-      <div class="catalog-footnote"><a href="/manual.html#animal-interactions">动物交互与补充规则 ↗</a><a href="/">返回首页 ↗</a></div>
-    </section>
-    <section id="catalog-achievements" class="catalog-panel" role="tabpanel" aria-labelledby="catalog-tab-achievements" hidden>
-      <div class="catalog-toolbar"><div><h2>成就</h2><p>记录园长的难忘时刻，赛事成就在结算确认后自动解锁。</p></div><a class="catalog-profile-link" href="/profile#achievements">我的成就 <span aria-hidden="true">↗</span></a></div>
-      <div class="catalog-filters" role="group" aria-label="成就分类"><button type="button" data-achievement-filter="all" aria-pressed="true">全部</button><button type="button" data-achievement-filter="gameplay" aria-pressed="false">赛事成就</button><button type="button" data-achievement-filter="tutorial" aria-pressed="false">参赛证书</button><button type="button" data-achievement-filter="identity" aria-pressed="false">身份成就</button></div>
-      <p id="catalog-achievement-status" class="catalog-results" role="status" aria-live="polite"></p>
-      <div id="catalog-achievement-groups" class="account-body">
-        <section id="catalog-category-gameplay" class="catalog-achievement-group" aria-labelledby="catalog-heading-gameplay">
-          <h3 id="catalog-heading-gameplay" class="catalog-achievement-heading">赛事成就<span id="catalog-category-gameplay-count"></span></h3>
-          <div id="catalog-achievement-rarities" class="catalog-filters catalog-rarity-filters" role="group" aria-label="赛事成就稀有度"></div>
-          <p id="catalog-gameplay-status" class="catalog-results" role="status" aria-live="polite"></p>
-          <div id="catalog-gameplay-achievements" class="catalog-achievement-grid"></div>
-          <nav id="catalog-achievement-pagination" class="catalog-pagination" aria-label="赛事成就分页" hidden>
-            <button id="catalog-achievement-prev" type="button" aria-controls="catalog-gameplay-achievements">上一页</button>
-            <span id="catalog-achievement-page" tabindex="-1" aria-live="polite"></span>
-            <button id="catalog-achievement-next" type="button" aria-controls="catalog-gameplay-achievements">下一页</button>
-          </nav>
-          <p class="catalog-achievement-note">复制或借用动物身份，同样可以达成对应赛事成就；具体触发条件以各项说明为准。</p>
-        </section>
-        <section id="catalog-category-tutorial" class="catalog-achievement-group" aria-labelledby="catalog-heading-tutorial">
-          <h3 id="catalog-heading-tutorial" class="catalog-achievement-heading">参赛证书<span id="catalog-category-tutorial-count"></span></h3>
-          <div id="catalog-tutorial-achievements" class="account-tutorial-achievements"></div>
-        </section>
-        <section id="catalog-category-identity" class="catalog-achievement-group" aria-labelledby="catalog-heading-identity">
-          <h3 id="catalog-heading-identity" class="catalog-achievement-heading">身份成就<span id="catalog-category-identity-count"></span></h3>
-          <div id="catalog-identity-achievements" class="account-identity-achievements"></div>
-        </section>
-      </div>
-    </section>
+  <main id="catalog-content" class="catalog-main" aria-busy="true">
+    <p class="catalog-results" role="status">正在整理图鉴……</p>
     <noscript><p class="catalog-empty">请启用 JavaScript 浏览图鉴，也可以<a href="/manual.html">阅读规则手册</a>。</p></noscript>
   </main>
   <footer class="catalog-footer"><p>萌友小酒馆 · 动物园大乱斗</p><a href="/manual.html">补充规则与资料 ↗</a></footer>
