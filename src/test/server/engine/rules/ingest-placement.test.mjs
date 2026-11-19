@@ -84,7 +84,6 @@ test('R1.5 终局证明边界：错阶段、帧字段损坏、榜位别名矛盾
     rows => { rows.at(-2).payload.complete = 'invalid'; },
     rows => { rows.at(-2).payload.players[0].leaderboardPlace = 2; },
     rows => { rows.at(-2).payload.players[0].quality = 'coverage_gap'; },
-    rows => { rows.at(-1).payload.gameUuid = 'unrelated-game'; },
     rows => { rows[0].payload.playState = 'LOST'; },
     rows => { rows[7].payload.playState = 'WON'; },
   ];

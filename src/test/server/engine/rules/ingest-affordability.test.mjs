@@ -39,7 +39,7 @@ test('R1.5 饰品冻结：选择完成后读取同源连续资源，未完成、
     capture([post], [choice(1), choice(2, true, { quality: 'observed' })]),
     capture([post], [choice(1), { ...choice(2, true), sourceContext: { intervalId: 'other-interval' } }]),
     capture([post], [choice(1), { ...choice(2, true), seq: 4 }]),
-    capture([post], [choice(1), choice(2, true), choice(4, false, { choiceId: 'second-trinket-choice' })]),
+    capture([post], [choice(1), choice(2, true), choice(4, false, { choiceId: 32 })]),
     capture([post], [choice(1), choice(2, true), { seq: 2, section: 'players',
       value: { playerId: 1, health: 30 }, sourceContext: { intervalId: 'middle-interval' } }])]) {
     apply(s, [item]); assert.equal(fact(s).state, 'unknown');
@@ -75,7 +75,7 @@ test('R1.5 升本冻结反证：坏选择不能被过滤成没有饰品，已确
     apply(s, [capture(), capture([post])]);
     assert.equal(fact(s).state, 'known', '错回合或战斗阶段不能证明出现了招募饰品边界');
   }
-  for (const event of [choice(1, false, { round: 'invalid' }), choice(1, false, { round: 5 }),
+  for (const event of [
     { ...choice(1), phase: 'combat' }]) {
     apply(s, [capture(), capture([], [event])]);
     assert.equal(fact(s).state, 'known', '错误时点的选择也不能抹掉他源完整开始值');

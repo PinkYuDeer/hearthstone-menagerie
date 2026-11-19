@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/ingest/storage/observations.mjs';
 /** @import { SourceInputsDocument } from './source-input-types.js' */
 /** @typedef {(value: unknown) => boolean} Check */
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -61,66 +62,13 @@ const clock = shape({ ...fields('gameRound version roomRound', number), evidence
 const clockBinding = shape({ roomRound: number, gameUuid: text, snapshotDigest: text,
   refs: array(shape({ sourceId: text, seq: number, eventId: text, intervalId: value => value === null || text(value) || number(value) },
     ['sourceId', 'seq', 'eventId', 'intervalId'])) }, ['roomRound', 'gameUuid']);
-const proofFields = { ...fields('eventId sourceEventId observedAt sessionId sourceId', text),
-  ...fields('sourceSequence seq fromSeq throughSeq offset lineStart lineEnd', integer) };
-const proof = shape(proofFields, ['eventId']);
-const mappedIds = fields('playerId localPlayerId viewPlayerId opponentPlayerId', nt);
-const snapshotCommon = { ...fields('quality trigger boundary reason kind phase source', nt), ...fields('round observedRound', nn), complete: nb, ...mappedIds };
-const eliminationEvidence = shape({ ...fields('heroEntityId transitionRound transitionLine confirmationRound confirmationLine', integer),
-  ...fields('healthBefore healthAfter', number), ...fields('transitionTag confirmationBoundary', text) });
-const playerFields = { ...snapshotCommon, framePlayerCount: integer, framePlayerIdsUnique: boolean,
-  ...fields('frameBoundary frameQuality', nt), frameComplete: nb, ...fields('placement leaderboardPlace health armor endHealth tavernTier damageCap', nn),
-  ...fields('endHealthConfirmed immune iceBlock damageCapEnabled final eliminated', nb), eliminationRound: integer, eliminationEvidence,
-  ...fields('playState placementStatus terminalEvidence', nt), evidence: value => value === null || text(value) || strings(value), iceBlockEntityIds: numbers };
-const entity = shape({ ...fields('entityId position dbId', integer), ...fields('cardId cardType zone race tribe keywordFlags', text),
-  ...fields('attack health maxHealth damage armor tier tavernTier', nn), ...fields('golden premium definitionComplete', nb),
-  ...fields('races tribes darkGifts', strings), controller: nt,
-  tags: shape(fields('TAUNT DIVINE_SHIELD WINDFURY MEGA_WINDFURY REBORN POISONOUS VENOMOUS STEALTH IMMUNE HAS_DARK_GIFT CANT_ATTACK PREMIUM TECH_LEVEL CARDRACE',
-    value => value === null || text(value) || number(value) || boolean(value))),
-  effects: array(shape({ ...fields('kind cardId', text), ...fields('entityId sourceEntityId', integer) })),
-  metadata: shape({ ...fields('race raceSource tavernTierSource catalogBuild catalogSourceSha256 gameBuild catalogVersionStatus', nt), races: strings, tavernTier: nn }) });
-const boards = fields('board friendlyBoard opponentBoard', nullable(array(entity)));
-const context = shape({ ...fields('gameUuid gameType gameTypeRaw localRole role localPlayerId perspectiveOwner', nt) });
-const resource = shape({ version: integer, validated: boolean, complete: boolean, missing: strings, inputDigest: hash, ...mappedIds,
-  counts: nullable(shape(fields('boardMinionCount handMinionCount coinSpellCount bloodCoinSpellCount corruptedCoinSpellCount', integer))), inputProof: shape(proofFields) });
-const player = shape(playerFields);
-const identifier = value => text(value) || integer(value);
-const entitiesOrIds = value => array(entity)(value) || array(identifier)(value);
+/** An event proof: the declared proof fields, naming at least its event id. */
+/** @type {Check} */ const proof = value => storedAnnotation('proof', value) && object(value) && Object.hasOwn(value, 'eventId');
+/** Values of each snapshot list, generated from the protocol table (ingest/storage/observations.mjs). */
 /** @type {Record<string, Check>} */
-const snapshotValues = {
-  players: player,
-  publicCombats: shape({ ...snapshotCommon, ...fields('gameRound damageTaken damageDealt', integer), ghost: boolean }),
-  coinCaps: shape({ ...snapshotCommon, coinCap: nn, coinCapEvidence: nt, stateQuality: text, final: boolean }),
-  combatResults: shape({ ...Object.fromEntries(Object.entries(snapshotCommon).filter(([name]) => name !== 'source')),
-    ...fields('pairingScope outcome', nt), ...fields('healthLost armorLost damageApplied attackValue damageCap', nn),
-    ...fields('attackerEntityId defenderEntityId', nn), lethal: nb, ghost: nb, issues: strings,
-    source: shape(fields('kind evidence', text)), perspective: shape({ isSpectating: nb, source: nt, watchedPlayerId: nt }) }),
-  outcomes: shape({ ...snapshotCommon, rank: integer, ...fields('placementStatus playState terminalEvidence', nt), eliminated: nb, final: nb,
-    eliminationRound: integer, outcomeEvidence: strings,
-    settlement: nullable(shape({ id: text, observationRound: integer,
-      players: array(shape({ playerId: nt, ...fields('rank previousRank eliminationRound', integer) }, ['playerId'])) })),
-    eliminationEvidence }),
-  pairings: shape({ ...snapshotCommon, pairingScope: nt, ghost: nb,
-    players: array(shape({ playerId: nt, health: nn, playState: nt }, ['playerId'])) }),
-  combatOpenings: shape({ ...snapshotCommon, ...fields('localBoardComplete friendlyBoardComplete opponentBoardComplete', nb), ...boards,
-    players: array(shape({ playerId: nt, ...fields('health armor tavernTier', nn) }, ['playerId'])) }),
-  protections: shape({ ...playerFields, players: array(player), localProtection: player, opponentProtection: player }),
-  affordability: shape({ ...snapshotCommon, ...fields('canUpgrade boardComplete handComplete', nb),
-    ...fields('upgradeCost availableCoins boardMinionCount handMinionCount coinSpellCount bloodCoinSpellCount corruptedCoinSpellCount tavernTier maximumTavernTier shortfall', nn),
-    evidence: strings, resourceProof: nullable(resource) }),
-  activities: shape({ ...snapshotCommon, ...fields('action evidence', text), ...fields('fromValue toValue fromTier toTier', nn) }),
-  selections: shape({ ...Object.fromEntries(Object.entries(snapshotCommon).filter(([name]) => name !== 'source')),
-    choiceId: identifier, selectionId: identifier, category: text, choiceType: text, countMin: nn, countMax: nn,
-    candidates: value => value === null || identifier(value) || entitiesOrIds(value),
-    selected: value => value === null || identifier(value) || entitiesOrIds(value), source: entity,
-    origin: shape({ kind: text, sourceCardId: text, ...fields('sourceEntityId round order', integer) }),
-    opportunity: shape({ ...fields('buttonEntityId remaining used', nn), ...mappedIds }) }),
-  recruitment: shape({ ...snapshotCommon, tavernTier: nn, boardComplete: nb, ...boards }),
-  buildObservations: shape({ ...snapshotCommon, ...fields('build catalogBuild catalogHash catalogStatus catalogSourceSha256 gameBuild catalogVersionStatus',
-    value => value === null || identifier(value)) }),
-  boundaries: shape({ ...snapshotCommon, ...fields('gameUuid gameType terminalEvidence', nt) }),
-  continuity: shape({ ...snapshotCommon, ...fields('from to lastCompleteSeq appliesFromSeq appliesThroughSeq', nn), beforeContext: context, afterContext: context }),
-};
+const snapshotValues = Object.fromEntries(Object.keys(SNAPSHOT_SECTIONS).map(name => [name, value => storedObservation(name, value)]));
+const player = snapshotValues.players;
+const identifier = value => text(value) || integer(value);
 const snapshotContext = shape({ gameUuid: text, gameType: text, localRole: one('player'), localPlayerId: nt, perspectiveOwner: nt,
   intervalId: identifier }, ['gameUuid', 'gameType', 'localRole', 'localPlayerId', 'perspectiveOwner']);
 /** @param {Check} value @returns {Check} */

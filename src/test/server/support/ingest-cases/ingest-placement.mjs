@@ -26,5 +26,5 @@ export const terminal = (seq = 30, ranks = Array.from({ length: 8 }, (_, index) 
     playState: rank === 1 ? 'WON' : 'LOST', evidence: ['stable_outcome_boundary:game_end', 'complete_eight_player_terminal_leaderboard'] }), phase: 'combat' })),
   { seq: seq + 8, kind: 'player_snapshot', gameRound: 5, phase: 'combat', payload: { boundary: 'game_end', quality: 'observed',
     players: ranks.map((rank, index) => ({ playerId: index + 1, placement: rank, health: rank === 1 ? 20 : -1 })) } },
-  { seq: seq + 9, kind: 'game_ended', gameRound: 5, phase: 'combat', payload: { gameUuid: 'facts-public-game' } },
+  { seq: seq + 9, kind: 'game_ended', gameRound: 5, phase: 'combat', payload: { reason: 'game_over' } },
 ];

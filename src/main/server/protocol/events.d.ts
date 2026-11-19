@@ -43,6 +43,139 @@ export type ProtocolEventKind = "board_snapshot"
 export type ProtocolVisibility = 'public' | 'owner_private';
 export type ProtocolPhase = 'unknown' | 'hero_select' | 'recruit' | 'combat' | 'complete';
 
+export type PlayerStateRow = {
+  playerId?: number;
+  placement?: number | null;
+  leaderboardPlace?: number | null;
+  finalPlacement?: number | null;
+  health?: number;
+  armor?: number;
+  endHealth?: number;
+  endHealthConfirmed?: boolean | null;
+  tavernTier?: number | null;
+  damageCap?: number | null;
+  damageCapEnabled?: boolean | null;
+  immune?: boolean | null;
+  iceBlock?: boolean | null;
+  iceBlockEntityIds?: Array<number>;
+  complete?: boolean | null;
+  final?: boolean | null;
+  eliminated?: boolean | null;
+  eliminationRound?: number;
+  eliminationEvidence?: EliminationEvidenceRow | null;
+  playState?: string | null;
+  placementStatus?: string | null;
+  terminalEvidence?: string | null;
+  settlement?: SettlementRow | null;
+  evidence?: string | Array<string> | null;
+  boundary?: string | null;
+  quality?: string | null;
+};
+export type EliminationEvidenceRow = {
+  heroEntityId?: number;
+  transitionRound?: number;
+  transitionLine?: number;
+  confirmationRound?: number;
+  confirmationLine?: number;
+  healthBefore?: number;
+  healthAfter?: number;
+  transitionTag?: string;
+  confirmationBoundary?: string;
+};
+export type SettlementRow = {
+  id?: string;
+  observationRound?: number;
+  players?: Array<SettlementPlayerRow>;
+};
+export type SettlementPlayerRow = {
+  playerId?: number;
+  rank?: number;
+  previousRank?: number;
+  eliminationRound?: number;
+};
+export type EntityRow = {
+  entityId?: number;
+  position?: number;
+  dbId?: number;
+  controller?: number;
+  cardId?: string;
+  cardType?: string;
+  zone?: string;
+  race?: string;
+  tribe?: string;
+  keywordFlags?: string;
+  attack?: number | null;
+  health?: number | null;
+  maxHealth?: number | null;
+  damage?: number | null;
+  armor?: number | null;
+  tier?: number | null;
+  tavernTier?: number | null;
+  golden?: boolean | null;
+  premium?: boolean | null;
+  definitionComplete?: boolean | null;
+  races?: Array<string>;
+  tribes?: Array<string>;
+  darkGifts?: Array<string>;
+  tags?: EntityTagsRow;
+  effects?: Array<EntityEffectRow>;
+  metadata?: EntityMetadataRow;
+};
+export type EntityTagsRow = {
+  TAUNT?: string | number | boolean | null;
+  DIVINE_SHIELD?: string | number | boolean | null;
+  WINDFURY?: string | number | boolean | null;
+  MEGA_WINDFURY?: string | number | boolean | null;
+  REBORN?: string | number | boolean | null;
+  POISONOUS?: string | number | boolean | null;
+  VENOMOUS?: string | number | boolean | null;
+  STEALTH?: string | number | boolean | null;
+  IMMUNE?: string | number | boolean | null;
+  HAS_DARK_GIFT?: string | number | boolean | null;
+  CANT_ATTACK?: string | number | boolean | null;
+  PREMIUM?: string | number | boolean | null;
+  TECH_LEVEL?: string | number | boolean | null;
+  CARDRACE?: string | number | boolean | null;
+};
+export type EntityEffectRow = {
+  kind?: string;
+  cardId?: string;
+  entityId?: number;
+  sourceEntityId?: number;
+};
+export type EntityMetadataRow = {
+  race?: string | null;
+  raceSource?: string | null;
+  tavernTierSource?: string | null;
+  catalogBuild?: string | null;
+  catalogSourceSha256?: string | null;
+  gameBuild?: string | null;
+  catalogVersionStatus?: string | null;
+  races?: Array<string>;
+  tavernTier?: number | null;
+};
+export type CombatSourceRow = {
+  kind?: string;
+  evidence?: string;
+};
+export type PerspectiveRow = {
+  isSpectating?: boolean | null;
+  source?: string | null;
+  watchedPlayerId?: number | null;
+};
+export type SelectionOriginRow = {
+  kind?: string;
+  sourceCardId?: string;
+  sourceEntityId?: number;
+  round?: number;
+  order?: number;
+};
+export type DarkGiftOpportunityRow = {
+  playerId?: number | null;
+  buttonEntityId?: number | null;
+  remaining?: number | null;
+  used?: number | null;
+};
 export type BoardSnapshotPayload = {
   round?: number;
   phase?: string;
@@ -50,12 +183,12 @@ export type BoardSnapshotPayload = {
   quality?: string;
   localPlayerId?: number | null;
   opponentPlayerId?: number | null;
-  players?: unknown[];
-  friendlyBoard?: unknown[];
-  opponentBoard?: unknown[];
+  players?: Array<PlayerStateRow>;
+  friendlyBoard?: Array<EntityRow>;
+  opponentBoard?: Array<EntityRow>;
   friendlyBoardComplete?: boolean | null;
   opponentBoardComplete?: boolean | null;
-  perspective?: Record<string, unknown> | null;
+  perspective?: PerspectiveRow | null;
 };
 export type CoinCapSnapshotPayload = {
   playerId?: number;
@@ -73,9 +206,10 @@ export type CombatPairingPayload = {
   boundary?: string;
   pairingScope?: string | null;
   source?: string;
-  players?: unknown[];
+  players?: Array<PlayerStateRow>;
   evidence?: unknown[];
-  perspective?: Record<string, unknown> | null;
+  perspective?: PerspectiveRow | null;
+  ghost?: boolean | null;
 };
 export type CombatResultPayload = {
   round?: number;
@@ -91,16 +225,17 @@ export type CombatResultPayload = {
   damageCap?: number | null;
   lethal?: boolean | null;
   quality?: string;
-  issues?: unknown[];
+  issues?: Array<string>;
   pairingScope?: string | null;
-  source?: Record<string, unknown> | null;
-  perspective?: Record<string, unknown> | null;
+  source?: CombatSourceRow | null;
+  perspective?: PerspectiveRow | null;
+  ghost?: boolean | null;
 };
 export type CombatStartProtectionPayload = {
   round?: number;
   trigger?: string;
   quality?: string;
-  players?: unknown[];
+  players?: Array<PlayerStateRow>;
 };
 export type CombatStartedPayload = {
   round?: number;
@@ -169,7 +304,7 @@ export type GameBuildObservedPayload = {
   source?: string;
 };
 export type GameEndedPayload = {
-  players?: unknown[];
+  players?: Array<PlayerStateRow>;
   reason?: string | null;
 };
 export type GameStartedPayload = {
@@ -240,11 +375,11 @@ export type PlayerOutcomePayload = {
   eliminated?: boolean | null;
   placement?: number | null;
   placementStatus?: string;
-  evidence?: unknown[];
+  evidence?: Array<string>;
   finalPlacement?: number | null;
-  settlement?: Record<string, unknown> | null;
+  settlement?: SettlementRow | null;
   eliminationRound?: number | null;
-  eliminationEvidence?: Record<string, unknown> | null;
+  eliminationEvidence?: EliminationEvidenceRow | null;
 };
 export type PlayerRegisteredPayload = {
   playerId?: number;
@@ -253,8 +388,8 @@ export type PlayerRegisteredPayload = {
 };
 export type PlayerSnapshotPayload = {
   boundary?: string;
-  players?: unknown[];
-  perspective?: Record<string, unknown> | null;
+  players?: Array<PlayerStateRow>;
+  perspective?: PerspectiveRow | null;
   quality?: string;
   victimPlayerId?: number | null;
 };
@@ -292,14 +427,14 @@ export type RecruitmentCountersPayload = {
 export type RecruitmentSnapshotPayload = {
   round?: number;
   viewPlayerId?: number | null;
-  board?: unknown[];
-  hand?: unknown[];
+  board?: Array<EntityRow>;
+  hand?: Array<EntityRow>;
   shop?: unknown[];
   frozen?: boolean | null;
   tavernTier?: number | null;
   quality?: string;
   trigger?: string;
-  perspective?: Record<string, unknown> | null;
+  perspective?: PerspectiveRow | null;
 };
 export type RecruitmentTracePayload = {
   action?: string;
@@ -347,15 +482,15 @@ export type SelectionPickedPayload = {
   choiceType?: string | null;
   playerId?: number | null;
   playerName?: string | null;
-  source?: Record<string, unknown> | null;
-  candidates?: unknown[];
-  selected?: unknown[];
+  source?: EntityRow | null;
+  candidates?: Array<EntityRow> | Array<number>;
+  selected?: Array<EntityRow> | Array<number>;
   countMin?: number | null;
   countMax?: number | null;
   quality?: string;
   evidence?: string;
-  origin?: Record<string, unknown> | null;
-  opportunity?: Record<string, unknown> | null;
+  origin?: SelectionOriginRow | null;
+  opportunity?: DarkGiftOpportunityRow | null;
 };
 export type SelectionSnapshotPayload = {
   choiceId?: number;
@@ -363,15 +498,15 @@ export type SelectionSnapshotPayload = {
   choiceType?: string | null;
   playerId?: number | null;
   playerName?: string | null;
-  source?: Record<string, unknown> | null;
-  candidates?: unknown[];
-  selected?: unknown[];
+  source?: EntityRow | null;
+  candidates?: Array<EntityRow> | Array<number>;
+  selected?: Array<EntityRow> | Array<number>;
   countMin?: number | null;
   countMax?: number | null;
   quality?: string;
   evidence?: string;
-  origin?: Record<string, unknown> | null;
-  opportunity?: Record<string, unknown> | null;
+  origin?: SelectionOriginRow | null;
+  opportunity?: DarkGiftOpportunityRow | null;
 };
 export type SessionContextPayload = {
   gameType?: string | null;
@@ -431,12 +566,12 @@ export type TavernUpgradeAffordabilityPayload = {
   bloodCoinSpellCount?: number;
   corruptedCoinSpellCount?: number;
   shortfall?: number | null;
-  board?: unknown[];
-  hand?: unknown[];
+  board?: Array<EntityRow>;
+  hand?: Array<EntityRow>;
   boardComplete?: boolean;
   handComplete?: boolean;
-  evidence?: unknown[];
-  perspective?: Record<string, unknown> | null;
+  evidence?: Array<string>;
+  perspective?: PerspectiveRow | null;
   playerAccountId?: Record<string, unknown> | null;
   tavernTier?: number | null;
   maximumTavernTier?: number | null;

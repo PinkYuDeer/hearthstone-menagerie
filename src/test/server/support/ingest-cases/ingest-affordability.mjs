@@ -24,5 +24,5 @@ export const key = s => ({ playerId: s.id(0), gameRound: 4 });
 export const fact = s => roomFacts(s).get('tavern.affordability', key(s));
 
 export const choice = (seq, picked = false, overrides = {}) => ({ seq, section: 'selections', phase: 'recruit', visibility: 'owner_private',
-  value: { playerId: 1, kind: picked ? 'selection_picked' : 'selection_snapshot', category: 'trinket', choiceId: 'trinket-choice',
+  value: { playerId: 1, kind: picked ? 'selection_picked' : 'selection_snapshot', category: 'trinket', choiceId: 31,
     quality: picked ? 'server_confirmed' : 'observed', selected: picked ? [21] : [], ...overrides } });

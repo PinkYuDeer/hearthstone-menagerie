@@ -44,7 +44,7 @@ test('R1.5 开战生命：缺失、重复或错误对手的开场不能从招募
   }
   apply(s, [opening(), result({ ghost: true })]);
   assert.notEqual(fact(s).state, 'known');
-  for (const damage of [0.5, 1_000_001]) {
+  for (const damage of [1_000_001]) {
     apply(s, [opening(), result({ healthLost: damage, armorLost: 0, damageApplied: damage })]);
     assert.equal(fact(s).state, 'unknown', '超出整数事实形状的原始值保持缺证，不使整个消费事务失败');
   }

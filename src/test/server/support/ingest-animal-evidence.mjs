@@ -142,7 +142,7 @@ export function combatOpening({ gameRound = 4, localPlayerId = 1, opponentPlayer
   return { kind: 'board_snapshot', gameRound, phase: 'combat', visibility: 'owner_private',
     evidence: { ownerPlayerId: localPlayerId }, payload: rawFields({ round: gameRound, localPlayerId, opponentPlayerId,
       trigger: 'combat_setup_complete', quality: 'complete', players,
-      localBoardComplete: true, friendlyBoardComplete: true, opponentBoardComplete: true,
+      friendlyBoardComplete: true, opponentBoardComplete: true,
       friendlyBoard, opponentBoard, ...payload }) };
 }
 
@@ -159,17 +159,17 @@ export function combatResult({ gameRound = 4, localPlayerId = 1, opponentPlayerI
 
 export function activityUpgrade({ gameRound = 4, playerId = 1, fromTier, toTier, ...payload } = {}) {
   return { kind: 'tavern_upgraded', gameRound, phase: 'recruit', payload: rawFields({ playerId,
-    action: 'upgrade_tavern', fromTier, toTier, quality: 'observed',
+    action: 'upgrade_tavern', fromTier, toTier,
     evidence: 'hero_tavern_tier_change', ...payload }) };
 }
 
 /** Core's observed protection tags, not a derived killable/survived decision.
  * Missing immune/iceBlock/damageCap observations deliberately stay missing. */
-export function combatProtection({ gameRound = 4, localPlayerId = 1, opponentPlayerId, players,
+export function combatProtection({ gameRound = 4, localPlayerId: _local = 1, opponentPlayerId: _opponent, players,
   ...payload } = {}) {
-  return { kind: 'combat_start_protection', gameRound, phase: 'combat', visibility: 'owner_private',
-    evidence: { ownerPlayerId: localPlayerId }, payload: rawFields({ round: gameRound, localPlayerId, opponentPlayerId,
-      trigger: 'combat_setup_complete', quality: 'observed_setup_boundary', players, ...payload }) };
+  return { kind: 'combat_start_protection', gameRound, phase: 'combat', visibility: 'public',
+    payload: rawFields({ round: gameRound, trigger: 'combat_setup_complete', quality: 'observed_setup_boundary', players,
+      ...payload }) };
 }
 
 // Test vocabulary only; these are the same raw event factories, not old

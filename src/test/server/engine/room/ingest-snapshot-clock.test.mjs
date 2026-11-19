@@ -20,7 +20,7 @@ const recruit = round => ({ kind: 'player_snapshot', gameRound: round, phase: 'r
 const combat = round => ({ kind: 'board_snapshot', gameRound: round, phase: 'combat', visibility: 'owner_private',
   evidence: { ownerPlayerId: 1 }, payload: { localPlayerId: 1, opponentPlayerId: 2, trigger: 'combat_setup_complete', quality: 'complete',
     players: [{ playerId: 1, health: 30, armor: 0 }, { playerId: 2, health: 30, armor: 0 }],
-    localBoardComplete: true, friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [] } });
+    friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [] } });
 const ended = round => ({ kind: 'game_ended', gameRound: round, phase: 'complete', payload: { gameUuid: 'clock-game' } });
 const gap = round => ({ kind: 'coverage_gap', gameRound: round, phase: 'combat', payload: { reason: 'capture_gap' } });
 function snapshot(input, captures) {

@@ -39,28 +39,6 @@ test('R1.5 自动阵容：缺阵容、非开战时点、缺完整性、无效实
   }
 });
 
-test('R1.5 本人阵容别名：单一/一致别名可用，矛盾完整性、不同阵容或非法回合不能被略过', () => {
-  const s = setup();
-  const legacy = opening(2);
-  legacy.value.board = legacy.value.friendlyBoard; legacy.value.localBoardComplete = true;
-  delete legacy.value.friendlyBoard; delete legacy.value.friendlyBoardComplete;
-  apply(s, [legacy]);
-  assert.equal(fact(s).value.count, 2);
-  apply(s, [opening(2, { localBoardComplete: true, board: board(2).reverse() })]);
-  assert.equal(fact(s).value.count, 2);
-  apply(s, [opening(2, { localBoardComplete: true,
-    board: board(2).map(entity => ({ ...entity, cardType: '4', zone: '1' })) })]);
-  assert.equal(fact(s).state, 'known');
-  assert.equal(fact(s).value.count, 2);
-  for (const event of [
-    opening(0, { friendlyBoardComplete: false, localBoardComplete: true }),
-    opening(0, { friendlyBoardComplete: 'invalid', localBoardComplete: true }),
-    opening(0, { localBoardComplete: true, board: board(2) }),
-    opening(2, { localBoardComplete: true, board: board(2).map(entity => ({ ...entity, entityId: entity.entityId + 20 })) }),
-    opening(0, { round: 'invalid' }),
-  ]) { apply(s, [event]); assert.equal(fact(s).state, 'unknown', JSON.stringify(event)); }
-});
-
 test('R1.5 开局前第0回合：快照可保存原始事件，但不生成非法回合事实或中断事务', () => {
   const s = setup();
   assert.doesNotThrow(() => apply(s, [{ ...opening(1, { round: 0 }), round: 0 }]));

@@ -1,7 +1,7 @@
 import { PROTOCOL_TABLE } from '#server/protocol/events.mjs';
 
 /** @typedef {import('#server/protocol/events.js').ProtocolEventKind} ProtocolEventKind */
-/** @typedef {{ visibility: string, moment: string, fields: Record<string, string> }} ProtocolEntry */
+/** @typedef {{ visibility: string, moment: string, fields: Record<string, string>, required?: string[] }} ProtocolEntry */
 
 /** @type {Record<string, ProtocolEntry>} */
 const entries = PROTOCOL_TABLE.events;
@@ -44,23 +44,63 @@ export function boundedTree(value, depth = 0) {
 }
 
 /** @type {Record<string, (value: unknown) => boolean>} */
-const scalarChecks = {
+export const scalarChecks = {
   string: value => typeof value === 'string',
   integer: value => Number.isSafeInteger(value),
   number: value => typeof value === 'number' && Number.isFinite(value),
   boolean: value => typeof value === 'boolean',
+  scalar: value => ['string', 'boolean'].includes(typeof value) || typeof value === 'number' && Number.isFinite(value),
+  player: value => Number.isSafeInteger(value),
   object,
   array: Array.isArray,
   any: () => true,
 };
+
+/** @typedef {{ base: string, list: boolean }} TypeAlternative */
+/**
+ * A field type split into its alternatives; `row` names a table row.
+ * @param {string} type
+ * @returns {{ nullable: boolean, alternatives: TypeAlternative[] }}
+ */
+export function parseType(type) {
+  const nullable = type.endsWith('?');
+  const alternatives = type.replace(/\?$/, '').split('|')
+    .map(part => part.endsWith('[]') ? { base: part.slice(0, -2), list: true } : { base: part, list: false });
+  return { nullable, alternatives };
+}
+
+/** @type {Record<string, { fields: Record<string, string>, required?: string[], closed?: boolean }>} */
+export const PROTOCOL_ROWS = PROTOCOL_TABLE.rows;
+
+/**
+ * The outer shape of one alternative: a list, a row object or a scalar.
+ * @param {TypeAlternative} alternative
+ * @param {unknown} value
+ */
+export function outerValid({ base, list }, value) {
+  if (list) return Array.isArray(value);
+  if (Object.hasOwn(PROTOCOL_ROWS, base)) return object(value);
+  return scalarChecks[base](value);
+}
 
 /**
  * @param {string} type
  * @param {unknown} value
  */
 function fieldValid(type, value) {
-  if (value === null) return type.endsWith('?');
-  return scalarChecks[type.replace(/\?$/, '')](value);
+  const { nullable, alternatives } = parseType(type);
+  if (value === null) return nullable;
+  return alternatives.some(alternative => outerValid(alternative, value));
+}
+
+/**
+ * The declared fields and required paths of an event kind or a row.
+ * @param {string} name
+ * @returns {{ fields: Record<string, string>, required: string[] }}
+ */
+export function protocolShape(name) {
+  const entry = isProtocolKind(name) ? entries[name] : PROTOCOL_ROWS[name];
+  return { fields: entry.fields, required: entry.required ?? [] };
 }
 
 /**

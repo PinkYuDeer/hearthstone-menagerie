@@ -388,10 +388,11 @@ test('finite snapshot layout retains measurement/proof bytes and rejects deep ca
     sourceContext: { gameUuid: scope.gameUuid, gameType: 'battlegrounds', localRole: 'player', localPlayerId: 'A', perspectiveOwner: 'A' },
     proof: { eventId: 'original-event', sessionId: 'original-session' }, value, missing: [] });
   data.sources.push({ sourceId: 'original', accountId: 'account', throughSeq: 9, rounds: [{ round: 1, closed: true,
-    sections: { affordability: [record({ trigger: 'original', upgradeCost: 4, resourceProof: { complete: false, counts: null } })],
-      selections: [record({ choiceId: 'original-choice', candidates: null, selected: 'original-card',
-        source: { entityId: 19, cardId: 'original-source-card' }, opportunity: { buttonEntityId: null, remaining: null, used: 0, opponentPlayerId: null } })],
-      recruitment: [record({ board: [{ entityId: 1, cardId: 'card', tags: { TAUNT: true }, effects: [{ kind: 'original', sourceEntityId: 1 }] }] })] },
+    sections: { affordability: [record({ kind: 'tavern_upgrade_affordability', trigger: 'original', upgradeCost: 4,
+      resourceProof: { complete: false, counts: null } })],
+      selections: [record({ kind: 'selection_picked', choiceId: 7, candidates: null, selected: [11],
+        source: { entityId: 19, cardId: 'original-source-card' }, opportunity: { buttonEntityId: null, remaining: null, used: 0, playerId: null } })],
+      recruitment: [record({ kind: 'recruitment_snapshot', board: [{ entityId: 1, cardId: 'card', tags: { TAUNT: true }, effects: [{ kind: 'original', sourceEntityId: 1 }] }] })] },
     players: [record({ playerId: 'A', health: 25 })], sectionCoverage: { players: { observed: 1, accepted: 1 } }, confirmedBy: { eventId: 'original-close' } }] });
   const document = { kind: 'sealed_snapshot', payload: data }, reference = { kind: document.kind, documentHash: contentHash(document) };
   const value = draft([{ ...row('snapshot', data), origin: pointer(reference, ['payload']) }], [ref, reference]);

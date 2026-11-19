@@ -66,8 +66,8 @@ public static class ProtocolEvents
     {
         ["board_snapshot"] = new HashSet<string>(StringComparer.Ordinal) { "round", "phase", "trigger", "quality", "localPlayerId", "opponentPlayerId", "players", "friendlyBoard", "opponentBoard", "friendlyBoardComplete", "opponentBoardComplete", "perspective" },
         ["coin_cap_snapshot"] = new HashSet<string>(StringComparer.Ordinal) { "playerId", "coinCap", "coinCapEvidence", "trigger", "stateQuality", "final" },
-        ["combat_pairing"] = new HashSet<string>(StringComparer.Ordinal) { "round", "playerId", "localPlayerId", "opponentPlayerId", "boundary", "pairingScope", "source", "players", "evidence", "perspective" },
-        ["combat_result"] = new HashSet<string>(StringComparer.Ordinal) { "round", "localPlayerId", "opponentPlayerId", "outcome", "attackerEntityId", "defenderEntityId", "attackValue", "damageApplied", "healthLost", "armorLost", "damageCap", "lethal", "quality", "issues", "pairingScope", "source", "perspective" },
+        ["combat_pairing"] = new HashSet<string>(StringComparer.Ordinal) { "round", "playerId", "localPlayerId", "opponentPlayerId", "boundary", "pairingScope", "source", "players", "evidence", "perspective", "ghost" },
+        ["combat_result"] = new HashSet<string>(StringComparer.Ordinal) { "round", "localPlayerId", "opponentPlayerId", "outcome", "attackerEntityId", "defenderEntityId", "attackValue", "damageApplied", "healthLost", "armorLost", "damageCap", "lethal", "quality", "issues", "pairingScope", "source", "perspective", "ghost" },
         ["combat_start_protection"] = new HashSet<string>(StringComparer.Ordinal) { "round", "trigger", "quality", "players" },
         ["combat_started"] = new HashSet<string>(StringComparer.Ordinal) { "round" },
         ["combat_trace"] = new HashSet<string>(StringComparer.Ordinal) { "action", "actorEntityId", "targetEntityId", "actorCardId", "actorName", "targetCardId", "targetName", "evidence", "timing", "localPlayerId", "opponentPlayerId", "quality", "perspective", "changes", "changeCount", "changesTruncated", "steps", "stepCount", "stepsTruncated" },

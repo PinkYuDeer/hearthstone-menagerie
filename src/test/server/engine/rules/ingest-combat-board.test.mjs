@@ -109,21 +109,6 @@ test('R1.5 独立开场：实体编号不同的相同阵容一致，缺幽灵字
   assert.equal(read(s).state, 'conflict');
 });
 
-test('R1.5 完整阵容别名：等价类型与区域编码一致，实际卡牌或完整性矛盾仍缺证', async () => {
-  const s = setup(), catalog = await signedFactCatalog();
-  const capture = combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] });
-  const value = capture.events[1].value;
-  value.board = [{ ...boardUnit('DUAL', 1), cardType: '4', zone: '1' }];
-  apply(s, [capture], catalog);
-  assert.equal(read(s).state, 'known');
-  value.board[0].cardId = 'NEUTRAL';
-  apply(s, [capture], catalog);
-  assert.equal(read(s).state, 'unknown');
-  value.board[0].cardId = 'DUAL'; value.localBoardComplete = false;
-  apply(s, [capture], catalog);
-  assert.equal(read(s).state, 'unknown');
-});
-
 test('R1.5 种族计数：无孔雀声明的通用阵容可查询任意集合；双种族与全种族每只仅计一次', async () => {
   const s = setup(), catalog = await signedFactCatalog();
   apply(s, [combatBoardCapture({ friendly: [boardUnit('DUAL', 1), boardUnit('ALL_TRIBES', 2)],

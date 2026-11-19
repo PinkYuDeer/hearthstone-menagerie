@@ -125,7 +125,7 @@ function automaticBoard(room, snapshot, options) {
       || [ownField, 'opponentBoard'].some(name => issue.startsWith(`${name}:`)
         || issue.startsWith(`${name}.`) && (/\.(entityId|controller|position|cardId|cardType|zone|definitionComplete):/.test(issue)
           || /\.metadata(\.(race|raceSource|gameBuild|tavernTier|tavernTierSource|catalogBuild|catalogSourceSha256))?:invalid$/.test(issue)
-          || /\.tags:(invalid|missing)$/.test(issue)
+          || /\.tags:(invalid|missing|unknown)$/.test(issue)
           || /\.tags\.(TECH_LEVEL|CARDRACE):invalid$/.test(issue))));
     if (!aliasesAgree || invalid || !flags.some(name => v[name] === true)
       || flags.some(name => Object.hasOwn(v, name) && v[name] !== true) || v.opponentBoardComplete !== true
