@@ -12,6 +12,7 @@ import { withinProjection } from '#server/engine/rules/adapters/fact-readers/com
 import { active } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { recordKeys } from '#server/engine/rules/adapters/fact-readers/common.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
+import { actualCombatResult } from '#server/engine/rules/facts/support/combat-result.mjs';
 
 const combatStartQualities = new Set(['complete', 'observed_complete', 'combat_setup_complete',
   'observed_setup_boundary', 'log_local_binding', 'manual_identity_binding']);
@@ -76,8 +77,7 @@ export default defineFact({
       return observedOpponent(room, record, gameRound);
     }),
     ...provenObservations(room, snapshot, 'combatResults', (record, gameRound) => {
-      if (record.value?.kind !== 'combat_result' || (record.missing ?? []).some(issue => issue.startsWith('actual:')))
-        return null;
+      if (!actualCombatResult(record, gameRound)) return null;
       return observedOpponent(room, record, gameRound);
     }),
   ] },

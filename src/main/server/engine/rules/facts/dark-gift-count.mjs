@@ -1,6 +1,6 @@
 import { executionEvidenceRows } from '#server/engine/rules/shared/decision-records.mjs';
 import { factInput, factPlayerId } from '#server/engine/rules/shared/fact-records.mjs';
-import { combatResultProven } from '#server/engine/rules/facts/battle-result.mjs';
+import { combatResultProven } from '#server/engine/rules/facts/support/combat-result.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
