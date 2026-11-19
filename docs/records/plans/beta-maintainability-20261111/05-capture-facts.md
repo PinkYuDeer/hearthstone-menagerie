@@ -79,8 +79,12 @@
   - 提交：`refactor(ingest): 协议表与通用校验`、`refactor(ingest): 连续性证明集中`（可再拆）。
   - 进度（2026-11-19）：`a3dc51df` 协议表 40 种事件、生成服务端类型与 C# 常量、网关逐条通用校验、旧伴侣得到 426 `companion_update_required`、样本 46 份；`9ebacf8b` 连续性证明集中到 `ingest/storage/continuity.mjs` 并有性质测试。
   - 调整：C# 只生成事件常量、本人私有种类和字段表；观战者上报的本人私有事件按私有处理。
-  - 未完成：迟到数据按回合收（现仍是终局确认即停传）；`rule-snapshot.mjs` 的 SCHEMAS/REQUIRED 和 `source-input-validation.mjs` 的同类清洗未换成协议表校验，快照仍按事实种类分节。
+  - 进度（2026-11-19 续）：`8cc45488` 快照校验由协议表生成：表里加嵌套行、player 类型和 required，存储层 `ingest/storage/observations.mjs` 统一保留字段、绑定座位、标注缺证，删去两处手写清洗；`f6ee89ce` 迟到数据按回合收：快照截到终局回合（下一回合只留招募开始与本局结束），帧响应写明 `after_terminal_round`，归档后才停传。
+  - 结果：全量 3723/3725（room-web 两条为联结 node_modules 的环境原因），rederive 与改前相同；回放 719 已知、21145 不适用、26306 缺证、0 冲突，与基线相同。
+  - 调整：战斗结果与配对暂留可选 ghost 字段，伴侣不报、事实层仍认显式幽灵，任务 3 清理时一并删除。
+  - 未完成：快照仍按事件种类分节，事实文件经 `continuity.mjs` 按节读取；按序的观察列表留到展示改读事实之后。
   - 查明（2026-11-19）：试做“终局后不停传、只在归档后停、帧响应列出终局后事件”，全量 3679/3679 通过，但回放变坏：一局已知由 103 降到 31（同一局单独重放可复现），一局超时。终局后的数据进了同一份快照，拖坏终局前已证明的事实，需先让存储按终局回合截断快照再放开上传；补丁存 `zoo-work/stage05/late-data-attempt.patch`，未提交。另：河豚终局 12 由第 13 回合招募开始榜确认，“终局后一律拒收”须放过下一回合的招募开始。
+  - 查明（2026-11-19 续）：上面的“103 降到 31、一局超时”是整轮回放与全量测试同时跑造成的资源争用，单独跑时不出现，整轮回放须独占机器；e96ae6:85246485 一局伴侣每次产出的事件数不同（214–220），p3 淘汰回合的缺证原因随之摇摆，未改的 beta 代码同样复现。
 
 - [ ] **任务 3. 结论只在事实文件里下**
   - 范围：`ingest/service/extractors.mjs`、`room-aggregator.mjs`、`battle-claims.mjs`、`clock-claims.mjs`、`public-combat-deaths.mjs`、`ingest/rules/`、`rules/facts/`；任务 1 表中标为“应归事实层”的各处；它们的测试。
@@ -90,7 +94,8 @@
   - 提交：`refactor(facts): <事实名> 的推导收进事实文件`。
   - 进度（2026-11-19）：战斗胜负（`582470a3`、`b9238382`）、实际对手与开战观察（`daace117`）、游戏时钟（`cc1e7c67`）收进事实文件；初始化榜改记缺证（`a00e3981`），公鸡无触发窗口截到本人出局（`b4fc9ab4`）。回放差异 3 条，均为修正（3 局开局初始化榜由冲突改为 leaderboard_initialising 缺证）；新基线 719 已知、21145 不适用、26306 缺证、0 冲突，存 zoo-work/stage05/baseline-20261119/。
   - 查明：`board.combatStart` 已知为 0，因为伴侣几乎总报 `opponentBoardComplete=false`，不是服务端读错，待任务 6 补对手阵容；双方都完整的约 6 条因 build/目录证明缺证，未逐条核实。
-  - 未完成：展示用的结论声明（extractors 的战果、种族，`public-combat-deaths`、`room-aggregator`）仍有第二套推导；名次的 `recordsFor('outcomes')` 合并仍在 rule-snapshot。
+  - 进度（2026-11-19 续）：`1d287832` 名次的观察拼接收进 `placement-final.mjs`，快照删去 outcomes 节，回放与基线相同。
+  - 未完成：展示用的结论声明（extractors 的战果、击杀、淘汰、名次、种族，`public-combat-deaths`、`room-aggregator`）仍有第二套推导。
 
 - [x] **任务 4. 事实文件成为叶子**
   - 范围：`rules/facts/`、`rules/adapters/fact-readers/`、`rules/adapters/` 中采集相关的模块（阶段 03 任务 7 的表里标为“采集相关”的那些）；它们的测试。
