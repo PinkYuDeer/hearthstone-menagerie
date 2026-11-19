@@ -1,0 +1,155 @@
+/* The old collaboration alert: a sticky rose banner, and panels whose edges pulse until the viewer acknowledges. */
+.work-reminder {
+  position: sticky;
+  top: 12px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin: 0 0 22px;
+  padding: 15px 18px;
+  border: 1px solid #e8a4ad;
+  border-radius: 10px;
+  background: #fff4f5;
+  color: #a53547;
+  box-shadow: 0 5px 18px #3d142415;
+}
+.work-reminder-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #d75064;
+  color: #fff;
+  font-size: 19px;
+  font-weight: 600;
+}
+.work-reminder > div:not(.work-reminder-actions) {
+  flex: 1;
+  min-width: 0;
+}
+.work-reminder strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.work-reminder p {
+  margin-top: 2px;
+  color: #b26874;
+  font-size: 12px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.work-reminder-sound {
+  display: inline-block;
+  margin-left: 7px;
+  color: #b26874;
+  font-size: 11px;
+  font-weight: 400;
+}
+.work-reminder-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+#room-app .work-reminder button {
+  flex: 0 0 auto;
+  padding-inline: 12px;
+  border: 1px solid #d75064;
+  color: #a53547;
+  background: #fff;
+  font-size: 13px;
+}
+#room-app .work-reminder button:hover {
+  background: #ffe6ea;
+}
+#room-app .work-reminder .work-reminder-ack {
+  color: #fff;
+  background: #bc4055;
+  border-color: #bc4055;
+}
+#room-app .work-reminder .work-reminder-ack:hover {
+  background: #a93549;
+}
+#room-app .work-reminder .work-reminder-sound-on {
+  padding-inline: 10px;
+  font-size: 11px;
+}
+.work-reminder[data-quiet] {
+  border-color: #e9cbd0;
+  box-shadow: none;
+}
+.room-shell[data-attention="alert"] :is(.phase-panel, .playing-panel, .reg-card[data-status="required"], .room-header-steps) {
+  animation: work-reminder-edge 1.8s ease-in-out infinite;
+}
+@keyframes work-reminder-edge {
+  0%, 100% {
+    border-color: #e4a6ae;
+    outline: 1px solid #dc53662b;
+    outline-offset: 0;
+    box-shadow: inset 0 0 16px 1px #df53651c, inset 0 0 42px -14px #e6485a24;
+  }
+  50% {
+    border-color: #d94f61;
+    outline: 2px solid #dc536666;
+    outline-offset: 1px;
+    box-shadow: inset 0 0 26px 3px #df536549, inset 0 0 74px -12px #e6485a45, 0 0 12px #e6485a14;
+  }
+}
+html[data-theme="dark"] .work-reminder {
+  color: #ffc0cc;
+  background: #452738ed;
+  border-color: #df7c985c;
+}
+html[data-theme="dark"] :is(.work-reminder p, .work-reminder-sound) {
+  color: #e4a6b6;
+}
+html[data-theme="dark"] #room-app .work-reminder button {
+  color: #ffc0cc;
+  background: #5f3044;
+  border-color: #d7849857;
+}
+html[data-theme="dark"] #room-app .work-reminder button:hover {
+  color: #ffdde4;
+  background: #793d55;
+}
+html[data-theme="dark"] #room-app .work-reminder .work-reminder-ack {
+  color: #fff3f6;
+  background: #a94365;
+  border-color: #d7869d;
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-shell[data-attention="alert"] :is(.phase-panel, .playing-panel, .reg-card[data-status="required"], .room-header-steps) {
+    animation: none;
+    border-color: #d94f61;
+    outline: 1px solid #dc53664a;
+    box-shadow: inset 0 0 25px 2px #df53653c, inset 0 0 65px -14px #e6485a38;
+  }
+}
+@media (max-width: 900px) {
+  .work-reminder {
+    flex-wrap: wrap;
+  }
+  .work-reminder-actions {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 41px;
+  }
+}
+@media (max-width: 640px) {
+  .work-reminder {
+    gap: 9px;
+    padding: 12px;
+  }
+  .work-reminder-icon {
+    display: none;
+  }
+  .work-reminder-actions {
+    margin-left: 0;
+  }
+}

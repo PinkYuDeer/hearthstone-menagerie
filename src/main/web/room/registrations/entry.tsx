@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { SchemaForm } from '../components/schema-form';
+import { registrationAnchor } from './anchor';
 import { measurements, subjectLabel } from './labels';
 import { statuses } from './types';
 import type { RegistrationProps } from './types';
@@ -23,9 +24,10 @@ export function Entry({ registration: row, display, submit, upload, focusRow, ca
     summary.current?.scrollIntoView?.({ block: 'nearest' });
   }, [focusRow, row.id]);
   const read = visited && !row.command ? measurements(row, display) : [];
-  return <details ref={details} class={`reg-card reg-${row.kind}`} data-status={row.status} onToggle={event => {
-    if (event.currentTarget.open) setVisited(true);
-  }}>
+  return <details ref={details} id={registrationAnchor(row.id)} class={`reg-card reg-${row.kind}`} data-status={row.status}
+    onToggle={event => {
+      if (event.currentTarget.open) setVisited(true);
+    }}>
     <summary ref={summary}>
       <span class="reg-line">
         <span class="reg-category">{category}</span>

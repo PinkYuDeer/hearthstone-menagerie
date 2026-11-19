@@ -14,6 +14,7 @@ import type { PageDisplay } from './types';
 import { RoomCatalog } from './components/animal-card';
 import { RoomActions } from './components/room-actions';
 import { Playing } from './phases/playing';
+import { useWorkReminder, WorkReminder } from './components/work-reminder';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 
@@ -32,6 +33,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const display = client.display.value;
   const control = client.control.value;
   const error = client.error.value;
+  const reminder = useWorkReminder(display, client.registrations.value);
   if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
   if (!display || !control) return <section aria-live="polite">
     <h1>赛事房间</h1>
@@ -46,9 +48,10 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value, isolated,
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
-  return <>
+  return <div class="room-shell" data-attention={reminder.attention ?? undefined}>
     <RoomHeader display={display} connectionLabel={connections[client.connection.value]} isolated={isolated} />
     {error && <p role="alert">{error}</p>}
+    <WorkReminder display={display} reminder={reminder} />
     <RoomCatalog>
       <Phase key={scope} {...props} />
     </RoomCatalog>
@@ -57,5 +60,5 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
       {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
     </details>}
     <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
-  </>;
+  </div>;
 }
