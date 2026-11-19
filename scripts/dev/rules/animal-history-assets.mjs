@@ -16,7 +16,5 @@ export function writeAnimalHistoryAssets(records, root = process.cwd()) {
   applyHistoryMetadata(records);
   mkdirSync(layout.webPathAt(root, 'data'), { recursive: true });
   writeFileSync(layout.webPathAt(root, 'data/animal-history.json'), JSON.stringify(records) + '\n');
-  writeFileSync(layout.webPathAt(root, 'data/animal-credits.json'), JSON.stringify(animalCreditSummary(records)) + '\n');
-  writeFileSync(layout.webPathAt(root, 'js/animal-history-summary.js'), '// Generated from data/animal-history.json; run an offline history generator to refresh.\nwindow.ZOO_ANIMAL_HISTORY = ' + JSON.stringify(animalCreditSummary(records)) + ';\n');
-  return records;
+  writeFileSync(layout.webPathAt(root, 'data/animal-credits.json'), JSON.stringify(animalCreditSummary(records)) + '\n');  return records;
 }

@@ -6,7 +6,7 @@ import { loadSiteModule, roomDom } from '#test/web/support/room-dom.mjs';
 
 const catalog = publicCatalog();
 const credits = { [catalog.roles[0].id]: { author: { name: '甲#1', status: 'confirmed' } } };
-const documents = ['index.html'];
+const documents = ['index.html', 'manual.html'];
 const legacy = ['roles.js', 'app.js', 'scene.js', 'interaction-display.js', 'animal-reference-preview.js', 'homepage-loader.js'];
 
 /** The real document's islands (without the hero scene) mounted from the real catalog. */
@@ -31,8 +31,9 @@ for (const filename of documents) {
   });
 }
 
-test('guide islands: role cards, timings, photo credits and one interaction entry per animal plus the god seat', async t => {
-  const page = await openGuide(t);
+for (const filename of documents) test(`${filename} islands: role cards, timings, photo credits, one interaction entry per animal and god`,
+  async t => {
+  const page = await openGuide(t, filename);
   assert.equal(page.document.querySelectorAll('#role-grid .role-card').length, catalog.roles.length);
   assert.equal(page.document.querySelectorAll('#photo-credit-list li').length, catalog.photos.length);
   const timings = catalog.globals.ZOO_TIMINGS;

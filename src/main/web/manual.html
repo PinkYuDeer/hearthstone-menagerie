@@ -33,23 +33,11 @@
   <link rel="stylesheet" href="css/theme-controls.css">
   <noscript><style>html.homepage-loading,html.homepage-loading body{overflow:auto!important;touch-action:auto}html.homepage-loading body>:is(.skip,.topbar,main,footer){opacity:1!important;visibility:visible!important;pointer-events:auto!important}.homepage-loader{display:none!important}</style></noscript>
   <script src="js/theme-assets.js" defer></script>
-  <script src="js/roles.js" defer></script>
-  <script src="js/rules-version-label.js" defer></script>
-  <script src="js/animal-history-summary.js" defer></script>
-  <script src="js/animal-credit-feedback.js" defer></script>
-  <script src="js/animal-card-front.js" defer></script>
-  <script src="js/animal-reference-preview.js" defer></script>
-  <script src="js/interaction-display.js" defer></script>
-  <script src="js/app.js" defer></script>
-  <script src="js/animal-photos.js" defer></script>
-  <script src="js/scene.js" defer></script>
-  <script src="js/god-sky-card.js" defer></script>
-  <script src="js/homepage-loader.js" defer></script>
-  <script src="js/navigation.js" defer></script>
   <script src="/js/tutorial-versions.js" defer></script>
-  <script src="/js/tutorial-entry.js" defer></script>
+  <script src="js/navigation.js" defer></script>
+  <script type="module" src="/room-next/site.js"></script>
 </head>
-<body>
+<body data-site-page="guide">
 <section id="homepage-loader" class="homepage-loader" role="dialog" aria-modal="true" aria-label="进入森林" aria-busy="true" tabindex="-1">
   <div class="homepage-loader-canopy" aria-hidden="true"></div>
   <div class="homepage-loader-copy">
@@ -117,7 +105,7 @@
     </section>
 <section id="roster" class="section roster-section" aria-labelledby="roster-title">
       <div class="section-heading"><div><p class="eyebrow dark">04 / THE COLLECTION</p><h2 id="roster-title">你的身份，你的打法。</h2></div><p class="section-aside">28 位角色 · 全部技能<br>悬停翻面看技能，点击进入完整图鉴<br>点击动物查看作者与历史</p></div>
-      <div id="role-grid" class="role-grid"></div>
+      <div data-site-island="roles"></div>
     </section>
 <section id="timing" class="section timing-section" aria-labelledby="timing-title">
       <div class="section-heading"><div><p class="eyebrow dark">05 / WHEN TO ACT</p><h2 id="timing-title">在正确的时机，出手。</h2></div><p class="section-aside">赛前、局中、局后分阶段处理<br>主动申报由裁判确认 · 被动自动生效</p></div>
