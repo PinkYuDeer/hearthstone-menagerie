@@ -24,7 +24,7 @@ const current = (overrides = {}) => ({ node: 'v26.0.0', packages: 'p1', nonCode:
 const record = { version: 1, node: 'v26.0.0', packages: 'p1', nonCode: { 'src/a.json': 'j1' },
   tests: { 't/a.test.mjs': { 't/a.test.mjs': 'ta', 'm/x.mjs': 'x1' }, 't/b.test.mjs': { 't/b.test.mjs': 'tb', 'm/y.mjs': 'y1' } } };
 
-test('test:affected selection: only tests whose loaded files changed; anything not tracked per file selects all', () => {
+test('test:affected selection: only tests whose loaded or read files changed; an added or removed non-code file selects all', () => {
   assert.deepEqual(selectAffected(record, current()), { all: false, files: [], reasons: {} });
   const changed = selectAffected(record, current({ hash: path => path === 'm/x.mjs' ? 'x2' : current().hash(path) }));
   assert.deepEqual(changed, { all: false, files: ['t/a.test.mjs'], reasons: { 't/a.test.mjs': 'changed m/x.mjs' } });
@@ -36,8 +36,12 @@ test('test:affected selection: only tests whose loaded files changed; anything n
   assert.equal(selectAffected(null, current()).all, true);
   assert.match(selectAffected(record, current({ node: 'v26.1.0' })).reason, /Node changed/);
   assert.match(selectAffected(record, current({ packages: 'p2' })).reason, /package/);
-  for (const nonCode of [{ 'src/a.json': 'j2' }, {}, { 'src/a.json': 'j1', 'src/b.html': 'h1' }])
-    assert.match(selectAffected(record, current({ nonCode })).reason, /non-code files changed/);
+  // Adding or removing a non-code file selects all; editing one selects only the tests that read it.
+  for (const nonCode of [{}, { 'src/a.json': 'j1', 'src/b.html': 'h1' }])
+    assert.match(selectAffected(record, current({ nonCode })).reason, /non-code files added or removed/);
+  const sample = { ...record, tests: { ...record.tests, 't/b.test.mjs': { ...record.tests['t/b.test.mjs'], 'src/a.json': 'j1' } } };
+  assert.deepEqual(selectAffected(sample, current({ nonCode: { 'src/a.json': 'j2' },
+    hash: path => path === 'src/a.json' ? 'j2' : current().hash(path) })).files, ['t/b.test.mjs']);
 });
 
 test('test:affected record: a full run replaces the record, a partial run replaces only the files it ran', async t => {

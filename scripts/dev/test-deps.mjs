@@ -6,9 +6,9 @@
  * last green run, plus the Node version, the package manifests and a hash of every
  * non-code file. A test is selected when it is new or one of its files changed.
  * Every test is selected when the record is missing or corrupt, Node or the
- * packages changed, or any non-code file (JSON fixtures, catalog data, pages, docs)
- * changed: reads the hook cannot see (directory listings, processes it does not
- * reach) are covered that way for everything that is not code.
+ * packages changed, or a non-code file (JSON fixtures, catalog data, pages, docs)
+ * was added or removed: directory listings the hook cannot see are covered that way.
+ * An edited non-code file selects the tests that read it, like code.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -79,9 +79,11 @@ export function selectAffected(record, current) {
   if (!record) return { all: true, reason: 'dependency record missing or corrupt' };
   if (record.node !== current.node) return { all: true, reason: `Node changed (${record.node} → ${current.node})` };
   if (record.packages !== current.packages) return { all: true, reason: 'package.json or package-lock.json changed' };
+  // A non-code file that was added or removed can change a directory listing no hook sees: select everything.
+  // An edited one is selected like code, through the tests that read it; one no test read selects nothing.
   const nonCode = new Set([...Object.keys(record.nonCode), ...Object.keys(current.nonCode)]);
-  const changed = [...nonCode].filter(path => record.nonCode[path] !== current.nonCode[path]);
-  if (changed.length) return { all: true, reason: `non-code files changed: ${changed.slice(0, 5).join(', ')}${changed.length > 5 ? ' …' : ''}` };
+  const listed = [...nonCode].filter(path => Object.hasOwn(record.nonCode, path) !== Object.hasOwn(current.nonCode, path));
+  if (listed.length) return { all: true, reason: `non-code files added or removed: ${listed.slice(0, 5).join(', ')}${listed.length > 5 ? ' …' : ''}` };
   const files = [], reasons = {}, hashes = new Map();
   const hash = path => { if (!hashes.has(path)) hashes.set(path, current.hash(path)); return hashes.get(path); };
   for (const test of current.tests) {

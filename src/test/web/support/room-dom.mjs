@@ -51,6 +51,8 @@ function loadModule(t, base, root, entry) {
       }).then(({ metafile }) => {
         for (const file of Object.keys(metafile.inputs)) {
           if (!inside(root, resolve(file))) throw new Error(`Page component imports outside its source tree: ${file}`);
+          // esbuild reads sources natively; reading each once lets the test dependency record see them.
+          readFileSync(resolve(file));
         }
         return require(outfile);
       }));
