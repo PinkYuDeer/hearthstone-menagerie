@@ -11,7 +11,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { indexLog, renderLines, lobbyFromPower } from '#scripts/dev/log-feeder/log-source.mjs';
 import { startAgent, authorizeAgent, agentRequest } from '#scripts/dev/log-feeder/agent.mjs';
 import * as layout from '#server/paths.mjs';
-import { canonicalJson } from '#server/ingest/service/store.mjs';
+import { canonicalJson } from '#server/protocol/documents.mjs';
 import { createServer } from '#server/server.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';

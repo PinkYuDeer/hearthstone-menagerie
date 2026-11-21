@@ -4,7 +4,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { factRecordRows, factInput, factReviewState, factSignatureMaterial } from '#server/engine/rules/shared/fact-records.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';

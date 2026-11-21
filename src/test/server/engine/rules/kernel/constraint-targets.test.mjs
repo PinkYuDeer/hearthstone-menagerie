@@ -1,6 +1,6 @@
 import { observationInputRoom } from '#test/server/support/observation-inputs.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/index.mjs';

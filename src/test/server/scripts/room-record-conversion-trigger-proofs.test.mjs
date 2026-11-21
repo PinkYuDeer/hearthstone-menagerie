@@ -12,7 +12,7 @@ import { finishedGameRoundFor } from '#server/achievements/archived-effects.mjs'
 import { effectiveCombatEvents, combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { coverageFingerprint } from '#server/engine/rules/kernel/coverage-records.mjs';
 import { factSignatureMaterial } from '#server/engine/rules/shared/fact-records.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 
 const clone = structuredClone, own = (value, key) => Object.hasOwn(value, key);

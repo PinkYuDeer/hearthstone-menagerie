@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { canonicalJson, contentHash, hashJson } from '#server/protocol/documents.mjs';
 import { mergeResolvedRoomContext } from "./resolved-room-context.mjs";
 import { createRuleSnapshotChunkStore, ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
 
@@ -9,56 +10,6 @@ export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
 }
 
-// Sorted-key JSON emitted directly (no intermediate sorted copies). Same
-// output and the same rejections as sorting a copy and calling JSON.stringify.
-const isIndexKey = key => /^(?:0|[1-9][0-9]*)$/.test(key) && Number(key) < 4294967295;
-function canonicalText(x) {
-  if (x === null) return 'null';
-  switch (typeof x) {
-    case 'string': return JSON.stringify(x);
-    case 'boolean': return x ? 'true' : 'false';
-    case 'number':
-      if (!Number.isFinite(x)) throw new StoreError(422, 'invalid_number');
-      return JSON.stringify(x);
-    case 'object': {
-      if (Array.isArray(x)) {
-        let text = '[';
-        for (let i = 0; i < x.length; i++) text += (i ? ',' : '') + canonicalText(x[i]);
-        return text + ']';
-      }
-      // Match the object-rebuild semantics exactly: array-index keys keep
-      // their numeric order (which Object.keys already returns first), only
-      // the remaining string keys are sorted.
-      const keys = Object.keys(x);
-      let firstString = 0;
-      while (firstString < keys.length && isIndexKey(keys[firstString])) firstString++;
-      if (firstString < keys.length) {
-        const rest = keys.slice(firstString).sort();
-        for (let i = 0; i < rest.length; i++) keys[firstString + i] = rest[i];
-      }
-      let text = '{';
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i], value = x[key];
-        if (value === undefined) throw new StoreError(422, 'undefined_field');
-        text += (i ? ',' : '') + JSON.stringify(key) + ':' + canonicalText(value);
-      }
-      return text + '}';
-    }
-    default: throw new StoreError(422, 'invalid_json');
-  }
-}
-export function canonicalJson(value) { return canonicalText(value); }
-const hashJson = json => createHash('sha256').update(json).digest('hex');
-export const contentHash = value => hashJson(canonicalJson(value));
-// Deep-frozen plain-JSON documents whose content hash was verified once (the observation repository's bodies).
-// Readers skip re-validating and re-hashing them; a changed stored body is parsed into a new, unverified object.
-const verifiedDocuments = new WeakMap();
-/** @template T @param {T} document @param {string} hash @returns {T} */
-export const markVerifiedDocument = (document, hash) => { verifiedDocuments.set(document, hash); return document; };
-/** @param {unknown} document */
-export const isVerifiedDocument = document => !!document && typeof document === 'object' && verifiedDocuments.has(document);
-/** @param {unknown} document */
-export const documentHash = document => isVerifiedDocument(document) ? verifiedDocuments.get(document) : contentHash(document);
 const parse = text => text == null ? null : JSON.parse(text);
 const FRAME_CODEC = 'events-ref-v1';
 const clone = x => structuredClone(x);

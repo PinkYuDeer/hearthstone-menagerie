@@ -4,7 +4,7 @@ import { resolveObservationInputs } from '#server/engine/room/records/observatio
 import { compilePenaltyInputDocument } from '#scripts/maintenance/room-record-conversion/penalty-inputs.mjs';
 import { compileRegistrationInputDocument } from '#scripts/maintenance/room-record-conversion/registration-inputs.mjs';
 import boardAnimal from '#server/engine/rules/animals/lion.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 import { sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 

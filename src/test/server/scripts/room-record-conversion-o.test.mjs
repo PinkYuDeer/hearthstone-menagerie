@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { temporaryRoot } from '#server/paths.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { convertRoomRecords, convertRoomRecordsCopy } from '#scripts/maintenance/convert-rooms-latest.mjs';

@@ -1,4 +1,4 @@
-import { contentHash } from "#server/ingest/service/store.mjs";
+import { contentHash } from "#server/protocol/documents.mjs";
 
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const freeze = value => {

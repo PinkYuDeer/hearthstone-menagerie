@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { contentHash } from "./store.mjs";
+import { contentHash } from "#server/protocol/documents.mjs";
 import { CONTEXT_KINDS, IDENTITY_KINDS, eventSubjects, extractRound, playerRows } from "./extractors.mjs";
 
 export const SOURCE_REDUCER_VERSION = 'source-v2-18';

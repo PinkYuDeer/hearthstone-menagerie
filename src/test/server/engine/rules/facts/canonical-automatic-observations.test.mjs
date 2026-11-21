@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { automaticFactPool, automaticFactDiagnostics, extractAutomaticFactPool, automaticFactSignatureMaterial } from '#server/engine/rules/automatic-observations.mjs';
 import { ingestObservationDigest, ingestFactSnapshotIsStale, readIngestFact } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import opponentNext from '#server/engine/rules/facts/opponent-next.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { frozenInPlace } from '#server/engine/rules/shared/immutable.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 

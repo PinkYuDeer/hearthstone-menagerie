@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { documentHash, isVerifiedDocument } from '#server/ingest/service/store.mjs';
+import { documentHash, isVerifiedDocument } from '#server/protocol/documents.mjs';
 import { assertSourceInputsDocument, isSourceInputsJson, sameSourceInputScope } from './source-input-validation.mjs';
 /** @import { SourceInputsDraft, SourceInputsDocument, SourceValueRef } from './source-input-types.js' */
 /** @import { ObservationSourceRef, ObservationDocument } from '../../../ingest/integration/observation-repository-types.js' */

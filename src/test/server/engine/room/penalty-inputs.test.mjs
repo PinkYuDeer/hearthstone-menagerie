@@ -9,7 +9,7 @@ import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversi
 import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
-import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
+import { canonicalJson, contentHash } from '#server/protocol/documents.mjs';
 import { room, at } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';
 import { setStored, stored } from '#test/server/support/room-builder.mjs';

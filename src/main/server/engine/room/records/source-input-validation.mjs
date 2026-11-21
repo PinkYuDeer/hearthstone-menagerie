@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { isVerifiedDocument } from '#server/ingest/service/store.mjs';
-import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/ingest/storage/observations.mjs';
+import { isVerifiedDocument } from '#server/protocol/documents.mjs';
+import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/protocol/snapshot.mjs';
 /** @import { SourceInputsDocument } from './source-input-types.js' */
 /** @typedef {(value: unknown) => boolean} Check */
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -65,7 +65,7 @@ const clockBinding = shape({ roomRound: number, gameUuid: text, snapshotDigest: 
     ['sourceId', 'seq', 'eventId', 'intervalId'])) }, ['roomRound', 'gameUuid']);
 /** An event proof: the declared proof fields, naming at least its event id. */
 /** @type {Check} */ const proof = value => storedAnnotation('proof', value) && object(value) && Object.hasOwn(value, 'eventId');
-/** Values of each snapshot list, generated from the protocol table (ingest/storage/observations.mjs). */
+/** Values of each snapshot list, generated from the protocol table (protocol/snapshot.mjs). */
 /** @type {Record<string, Check>} */
 const snapshotValues = Object.fromEntries(Object.keys(SNAPSHOT_SECTIONS).map(name => [name, value => storedObservation(name, value)]));
 const player = snapshotValues.players;

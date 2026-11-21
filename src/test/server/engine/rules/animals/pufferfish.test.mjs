@@ -12,7 +12,7 @@ import { scoringRuleSet } from '#test/server/engine/rules/kit/scoring-interactio
 import { ids, order as sourceOrder } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { finishedGameRoundFor } from '#server/achievements/archived-effects.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { effectiveCombatEvents, combatScope } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { buildRoom, stored, setStored } from '#test/server/support/room-builder.mjs';
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';

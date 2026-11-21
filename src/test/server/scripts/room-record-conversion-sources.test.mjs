@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
+import { canonicalJson, contentHash } from '#server/protocol/documents.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversion/source-input-decoder.mjs';
 

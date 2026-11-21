@@ -14,7 +14,7 @@ import { decodeLegacySourceSet } from '#scripts/maintenance/room-record-conversi
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { persistRoomTransition } from '#server/http/room-store.mjs';
-import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
+import { canonicalJson, contentHash } from '#server/protocol/documents.mjs';
 import { observationInputRoom, authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
 import { sealedBoard } from '#test/server/engine/room/support/sealed-board.mjs';

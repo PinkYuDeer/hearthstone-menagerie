@@ -1,6 +1,7 @@
 import { classifySource } from "./classification.mjs";
-import { contentHash } from "./store.mjs";
-import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, RULE_SNAPSHOT_EXTRACTION_REVISION, ruleSnapshotContextSignature } from "./rule-snapshot.mjs";
+import { contentHash } from "#server/protocol/documents.mjs";
+import { createRuleSnapshot, RULE_SNAPSHOT_EXTRACTION_REVISION, ruleSnapshotContextSignature } from "./rule-snapshot.mjs";
+import { RULE_SNAPSHOT_VERSION } from '#server/protocol/snapshot.mjs';
 import { sourceRosterBindings } from "./source-roster-bindings.mjs";
 import { gameLobbyIdentity } from "./lobby-identity.mjs";
 

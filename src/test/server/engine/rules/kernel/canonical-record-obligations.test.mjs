@@ -3,7 +3,7 @@ import test from 'node:test';
 import { deriveRecordObligations, reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 
 const phases = ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'pregame->playing', 'settlement->committed'];

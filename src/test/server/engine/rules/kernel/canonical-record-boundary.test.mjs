@@ -1,7 +1,7 @@
 import { submittedUse, setDeclarations } from '#test/server/support/declaration-fixtures.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { RULE_SET } from '#server/engine/rules/index.mjs';

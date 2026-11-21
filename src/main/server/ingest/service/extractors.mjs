@@ -1,5 +1,5 @@
 import { PROTOCOL_TABLE } from '#server/protocol/events.mjs';
-import { contentHash } from "./store.mjs";
+import { contentHash } from "#server/protocol/documents.mjs";
 
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each

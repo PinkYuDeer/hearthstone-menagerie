@@ -1,4 +1,4 @@
-import { canonicalJson, contentHash, markVerifiedDocument } from '#server/ingest/service/store.mjs';
+import { canonicalJson, contentHash, markVerifiedDocument } from '#server/protocol/documents.mjs';
 
 /** @typedef {import('./observation-repository-types.js').ObservationDocument} ObservationDocument */
 /** @typedef {import('./observation-repository-types.js').ObservationSourceRef} ObservationSourceRef */

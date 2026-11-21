@@ -1,4 +1,4 @@
-import { canonicalJson } from '#server/ingest/service/store.mjs';
+import { canonicalJson } from '#server/protocol/documents.mjs';
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 export const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);

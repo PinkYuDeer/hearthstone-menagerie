@@ -1,10 +1,10 @@
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { sameObservationScope, sameObservationAttempt } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { contentHash, documentHash } from '#server/ingest/service/store.mjs';
+import { contentHash, documentHash } from '#server/protocol/documents.mjs';
 import { isPenaltyInputDocument } from './penalty-inputs.mjs';
 import { isRegistrationInputDocument } from './registration-inputs.mjs';
 import { assertSourceInputsClosure } from './source-inputs.mjs';
-import { ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
+import { ruleSnapshotRosterDigest } from '#server/protocol/snapshot.mjs';
 
 /** @import { DraftRoom, DraftRound } from './room-record-types.js' */
 /** @import { ObservationRecords, ObservationScope, SealedSnapshotAdmission } from './observation-record-types.js' */

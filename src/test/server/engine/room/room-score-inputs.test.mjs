@@ -15,7 +15,7 @@ import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/kernel/symbiosis-entry.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 
 // Hand-authored persisted inputs exercise the production graph/runtime. No
 // test adapter merges S/J/F/Q into the retired activation/resolution shape.

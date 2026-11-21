@@ -11,7 +11,7 @@ import { decisionRecords } from '#server/engine/rules/shared/decision-records.mj
 import { declarationReceipt } from '#server/engine/rules/shared/receipt-records.mjs';
 import { compileSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { sourceValue } from '#server/engine/rules/shared/source-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 
 // Persisted S/J/F/Q stay separate in the production graph. Saved projections
 // below are deliberately stale: none may become another source of authority.
