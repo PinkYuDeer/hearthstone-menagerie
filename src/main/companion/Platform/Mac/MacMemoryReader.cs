@@ -33,6 +33,7 @@ internal sealed class MacMemoryReader(string executable, string frameworks) : IG
                 4 => new(null, "mac_framework_hash_mismatch"),
                 5 => new(null, "mac_framework_load_failed"),
                 6 => new(null, "mac_account_unavailable"),
+                8 => new(null, "mac_local_seat_unconfirmed"),
                 _ => new(null, "mac_identity_read_failed")
             };
         }

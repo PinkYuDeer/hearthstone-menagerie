@@ -8,6 +8,7 @@
 - (instancetype)initWithPID:(int)pid withBlocking:(BOOL)blocking;
 - (id)getAccountId;
 - (id)getBattleTag;
+- (id)getMatchInfo;
 @end
 
 static NSString *const frameworkHash = @"d359443127090188db050fa461111c193f7776ec24200cfd2313a475d4fa0898";
@@ -28,6 +29,18 @@ static NSDictionary *account(id value) {
     return @{@"hi": @(hi.unsignedLongLongValue).stringValue, @"lo": @(lo.unsignedLongLongValue).stringValue};
 }
 
+// The shared Agent accepts a seat only when Power.log independently reports
+// the same player ID and full account. A spectator's viewed seat is never self.
+static NSNumber *ownSeat(id match, NSDictionary *own) {
+    NSNumber *spectator = [match valueForKey:@"spectator"];
+    id local = [match valueForKey:@"localPlayer"];
+    NSNumber *player = [local valueForKey:@"playerId"];
+    if (![spectator isKindOfClass:NSNumber.class] || spectator.boolValue ||
+        ![player isKindOfClass:NSNumber.class] || player.integerValue <= 0 ||
+        ![own isEqual:account([local valueForKey:@"accountId"])]) return nil;
+    return player;
+}
+
 static int run(NSString *directory) {
     NSArray *games = [NSRunningApplication runningApplicationsWithBundleIdentifier:@"unity.Blizzard Entertainment.Hearthstone"];
     if (!games.count) return 2;
@@ -40,16 +53,21 @@ static int run(NSString *directory) {
     id<ZooHearthMirror> mirror = [(id<ZooHearthMirror>)[type alloc] initWithPID:game.processIdentifier withBlocking:NO];
     NSDictionary *first = account([mirror getAccountId]);
     if (!first) return 6;
+    NSNumber *seat = ownSeat([mirror getMatchInfo], first);
+    if (!seat) return 8;
     id tag = [mirror getBattleTag];
     NSString *name = [tag valueForKey:@"name"];
     id number = [tag valueForKey:@"number"];
     NSString *digits = [number isKindOfClass:NSNumber.class] ? [number stringValue] : number;
     BOOL full = [name isKindOfClass:NSString.class] && name.length > 0 && name.length <= 40 &&
         [digits isKindOfClass:NSString.class] && [digits rangeOfString:@"^[0-9]{4,10}$" options:NSRegularExpressionSearch].location != NSNotFound;
-    if (game.terminated || ![first isEqual:account([mirror getAccountId])]) return 6;
-    NSMutableDictionary *result = [@{@"source": @"mac_hearthmirror_bridge", @"account": first, @"players": @[],
+    if (game.terminated || ![first isEqual:account([mirror getAccountId])] ||
+        ![seat isEqual:ownSeat([mirror getMatchInfo], first)]) return 6;
+    NSMutableDictionary *participant = [@{@"playerId": seat, @"account": first} mutableCopy];
+    if (full) participant[@"name"] = [NSString stringWithFormat:@"%@#%@", name, digits];
+    NSMutableDictionary *result = [@{@"source": @"mac_hearthmirror_bridge", @"account": first, @"isSpectating": @NO, @"players": @[participant],
         @"observedAt": [[NSISO8601DateFormatter new] stringFromDate:NSDate.date]} mutableCopy];
-    if (full) result[@"battleTag"] = [NSString stringWithFormat:@"%@#%@", name, digits];
+    if (full) result[@"battleTag"] = participant[@"name"];
     else result[@"diagnostic"] = @"battle_tag_unavailable";
     NSData *json = [NSJSONSerialization dataWithJSONObject:result options:0 error:nil];
     if (!json) return 7;
