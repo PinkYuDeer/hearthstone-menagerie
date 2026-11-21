@@ -10,35 +10,17 @@ registerHooks({ resolve(specifier, context, nextResolve) {
     throw new Error(`Planner forbidden during frozen replay: ${resolved.url}`);
   return resolved;
 } });
-const { replaySample, commandRecorder, coverageOf, frozenCoreHash } = await import('./harness.mjs');
+const { replaySample, commandRecorder, coverageOf } = await import('./harness.mjs');
 const folder = new URL('./fixtures/', import.meta.url);
 const files = (await readdir(folder)).filter(name => name.endsWith('.json')).sort();
 const samples = await Promise.all(files.map(async name => JSON.parse(await readFile(new URL(name, folder), 'utf8'))));
 for (const name of ['auto-22', 'auto-61', 'judge-4', 'judge-11', 'player-35'])
   assert.ok(samples.some(sample => sample.name === name), `Missing original demo seed/mode ${name}`);
 
-for (const sample of samples) test(`production command replay ${sample.name}: all games, score items, trace and actual effects`, () => {
-  const result = replaySample(sample);
-  assert.equal(frozenCoreHash(sample), sample.frozenCoreSha256, 'Frozen command/output core was edited');
-  assert.deepEqual(coverageOf([sample]).animals, sample.covers.animals);
-  assert.deepEqual(coverageOf([sample]).policies, sample.covers.policyValuesOnTriggeredSources);
-  assert.equal(result.actual.phase, 'finished');
-  assert.equal(result.actual.games.length, 3);
-  assert.equal(sample.assignments.length, 3, 'All game draws must be explicitly frozen');
-  for (const game of sample.assignments) {
-    assert.equal(game.players.length, 8);
-    assert.equal(new Set(game.players.map(row => row.playerId)).size, 8);
-    assert.ok(game.players.every(row => row.animalKey));
-    assert.ok(game.god.animalKey);
-  }
-  for (const game of result.actual.games) {
-    assert.equal(game.results.length, 8);
-    assert.ok(game.results.every(row => Number.isFinite(row.finalScore)));
-    for (const row of game.results) {
-      for (const key of ['rank', 'baseScore', 'skillScore', 'skillDelta', 'adjustment', 'penaltyScore', 'finalScore'])
-        assert.ok(Object.hasOwn(row, key), `Missing frozen score item ${key}`);
-    }
-  }
+// Every frozen sample is replayed by its own file (replay-<name>.test.mjs) so the samples run in parallel.
+test('every frozen sample has its own replay test file', async () => {
+  const own = (await readdir(new URL('./', import.meta.url))).filter(name => /^replay-.+.test.mjs$/.test(name));
+  assert.deepEqual(own.sort(), files.map(name => `replay-${name.replace(/.json$/, '')}.test.mjs`).sort());
 });
 
 test('frozen expected scores are checked, not regenerated from the replay outcome', () => {
