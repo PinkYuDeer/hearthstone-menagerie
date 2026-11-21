@@ -6,7 +6,7 @@ namespace Zoo.Desktop;
 public static class ConnectionPresentation
 {
     public const string PrivacyVersion = "2026-10-16";
-    public const string PrivacySummary = "伴侣在本机读取炉石传说游戏日志，只向当前动物园网站同步房间所需的最少对局事件。原始日志文件不会上传；不会操作游戏进程。勾选“记住我”时，登录会话由 Windows 加密保存在本机，不保存密码。你可以随时退出登录或退出应用以停止采集。";
+    public const string PrivacySummary = "伴侣在本机读取炉石传说游戏日志，只向当前动物园网站同步房间所需的最少对局事件。原始日志文件不会上传；不会操作游戏进程。勾选“记住我”时，登录会话由当前系统账户加密保存在本机，不保存密码。你可以随时退出登录或退出应用以停止采集。";
 
     public static bool RemembersAccount(JsonElement status) => !status.TryGetProperty("rememberMe", out var remember) || remember.ValueKind == JsonValueKind.True;
 

@@ -76,7 +76,7 @@
                 <TextBlock Text="密码" FontSize="12" Margin="0,8,0,0" />
                 <TextBox x:Name="AccountPasswordInput" PasswordChar="●" PlaceholderText="网站账号密码" MinHeight="48" VerticalContentAlignment="Center" AutomationProperties.Name="密码" />
               </StackPanel>
-              <CheckBox x:Name="RememberMeCheck" Content="记住我" IsChecked="True" FontSize="11" Margin="0,3,0,0" ToolTip.Tip="下次自动登录；登录会话由 Windows 加密保存，不保存密码。" />
+              <CheckBox x:Name="RememberMeCheck" Content="记住我" IsChecked="True" FontSize="11" Margin="0,3,0,0" ToolTip.Tip="下次自动登录；登录会话由当前系统账户加密保存，不保存密码。" />
               <StackPanel x:Name="PrivacyPanel" Margin="0,-3,0,0" Orientation="Horizontal" Spacing="0">
                 <CheckBox x:Name="PrivacyCheck" Content="我已阅读并同意 " FontSize="11" Foreground="#B6ACA0" AutomationProperties.Name="同意隐私政策" />
                 <Button x:Name="PrivacyLink" Content="隐私政策 ↗" Classes="textLink" FontSize="11" VerticalAlignment="Center" />
