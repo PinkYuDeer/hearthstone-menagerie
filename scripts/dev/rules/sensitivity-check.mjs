@@ -1,0 +1,102 @@
+/**
+ * Break one thing at a time and check that a test notices (stage 06 task 3). Nothing on disk changes: the preload
+ * `sensitivity-hook.mjs` rewrites the module as it loads.
+ *   - every number in an animal's `params`: plus one, and if no test notices, its negation; runs the animal's tests;
+ *   - every interaction policy of an animal: each other legal value; runs the animal's tests and the interactions partition;
+ *   - every kernel pipeline stage skipped; runs the kernel and interactions partitions.
+ * Prints `对象 | 改了什么 | 哪条测试失败`; a row with no failing test is a gap. Run when adding an animal.
+ *   node scripts/dev/rules/sensitivity-check.mjs [--only <animal|stage>] [--jobs N] [--out file.json]
+ */
+import { spawn } from 'node:child_process';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+import { join, relative } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { repositoryRoot } from '#scripts/dev/test-deps.mjs';
+import { PARTITIONS } from '#scripts/dev/test-runner.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
+import { INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
+import { STAGE_POINTS } from '#scripts/dev/rules/sensitivity-hook.mjs';
+
+const HOOK = pathToFileURL(join(repositoryRoot, 'scripts/dev/rules/sensitivity-hook.mjs')).href;
+const argument = name => { const at = process.argv.indexOf(name); return at < 0 ? null : process.argv[at + 1]; };
+const only = argument('--only'), jobs = Number(argument('--jobs') ?? Math.min(8, availableParallelism())), out = argument('--out');
+const partition = name => PARTITIONS.find(row => row.name === name).directory;
+const testsIn = directory => readdirSync(join(repositoryRoot, directory), { recursive: true })
+  .filter(name => String(name).endsWith('.test.mjs')).map(name => relative(repositoryRoot, join(repositoryRoot, directory, String(name))).split('\\').join('/'));
+const animalTests = key => testsIn(partition('animals')).filter(file => {
+  const name = file.split('/').at(-1).replace(/\.test\.mjs$/, '');
+  return name === key || name.startsWith(key + '-');
+});
+
+// The catalog tests notice changed wording, not changed scoring; behaviour must be caught elsewhere.
+const behaviour = name => testsIn(partition(name)).filter(file => !file.includes('/catalog/'));
+
+/** Numeric leaves of a params object as paths. */
+const numbers = (value, path = []) => typeof value === 'number' ? [path]
+  : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => numbers(item, [...path, key])) : [];
+
+const cases = [];
+for (const animal of productionRuleSet().animals) {
+  if (only && only !== animal.key) continue;
+  const own = animalTests(animal.key);
+  for (const path of numbers(animal.params)) cases.push({ object: animal.key, change: `params.${path.join('.')}`, files: own,
+    tries: [{ type: 'param', animal: animal.key, path, op: 'inc' }, { type: 'param', animal: animal.key, path, op: 'dec' },
+      { type: 'param', animal: animal.key, path, op: 'neg' }] });
+  for (const [key, allowed] of Object.entries(INTERACTION_POLICIES)) {
+    const current = animal.interactions?.[key];
+    for (const value of allowed.filter(item => item !== current)) cases.push({ object: animal.key, change: `interactions.${key}: ${current} → ${value}`,
+      files: [...own, ...behaviour('interactions')], tries: [{ type: 'policy', animal: animal.key, key, value }] });
+  }
+}
+for (const stage of Object.keys(STAGE_POINTS)) if (!only || only === stage)
+  cases.push({ object: `内核 ${stage}`, change: '跳过这个阶段', files: [...testsIn(partition('kernel')), ...behaviour('interactions')],
+    tries: [{ type: 'stage', stage }] });
+
+function run(files, mutation) {
+  return new Promise(resolve => {
+    if (!files.length) { resolve({ code: 'no-tests', failed: null }); return; }
+    const child = spawn(process.execPath, ['--import', HOOK, '--test', '--test-reporter=tap', ...files], { cwd: repositoryRoot,
+      env: { ...process.env, ZOO_MUTATION: JSON.stringify(mutation) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let text = '';
+    child.stdout.on('data', chunk => { text += chunk; });
+    child.stderr.on('data', chunk => { text += chunk; });
+    child.on('exit', code => {
+      if (text.includes('SENSITIVITY_POINT_MISSING')) { resolve({ code: 'missing', failed: null }); return; }
+      const failed = [...text.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map(match => match[1]).find(name => !/\.test\.mjs$/.test(name))
+        ?? null;
+      const rejected = code && !failed ? /Error: (Invalid animal definition[^\n]{0,80})/.exec(text)?.[1] ?? 'load failure' : null;
+      resolve({ code, failed, rejected });
+    });
+  });
+}
+
+const rows = [];
+let next = 0;
+async function worker() {
+  while (next < cases.length) {
+    const item = cases[next++];
+    let result = null;
+    for (const mutation of item.tries) {
+      result = await run(item.files, mutation);
+      if (result.code !== 0 && !result.rejected) break; // a refused definition says nothing about the tests
+    }
+    const verdict = result.code === 0 ? '没有测试失败' : result.code === 'missing' ? '找不到替换点'
+      : result.code === 'no-tests' ? '没有自己的测试' : result.rejected ? `定义校验拦下：${result.rejected}` : result.failed;
+    rows.push({ object: item.object, change: item.change, verdict, caught: ![0, 'missing', 'no-tests'].includes(result.code) });
+    process.stderr.write(`\r${rows.length}/${cases.length}`);
+  }
+}
+await Promise.all(Array.from({ length: jobs }, worker));
+process.stderr.write('\n');
+rows.sort((a, b) => a.object.localeCompare(b.object) || a.change.localeCompare(b.change));
+console.log('对象 | 改了什么 | 哪条测试失败');
+for (const row of rows) console.log(`${row.object} | ${row.change} | ${row.verdict}`);
+const group = kind => rows.filter(row => kind(row));
+const summary = Object.fromEntries([['数值参数', row => row.change.startsWith('params.')], ['交互策略', row => row.change.startsWith('interactions.')],
+  ['内核阶段', row => row.object.startsWith('内核')]].map(([name, test]) => {
+  const all = group(test), reached = all.filter(row => !['找不到替换点', '没有自己的测试'].includes(row.verdict));
+  return [name, { checked: reached.length, missed: reached.filter(row => !row.caught).length, unreachable: all.length - reached.length }];
+}));
+console.log(`SENSITIVITY ${JSON.stringify(summary)}`);
+if (out) writeFileSync(out, JSON.stringify({ summary, rows }, null, 2));
