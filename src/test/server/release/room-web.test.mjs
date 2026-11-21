@@ -33,6 +33,8 @@ const hash = data => createHash('sha256').update(data).digest('hex').slice(0, 12
 
 test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，旧哈希仍可加载', { timeout: 15000 }, async t => {
   const f = await fixture(t), changed = Promise.withResolvers();
+  await f.put('pages/sample/page.html', '<html><head><!--page-assets--></head><body><main id="sample"></main></body></html>');
+  await f.put('pages/sample/main.tsx', "import { text } from '../../room/state'; document.getElementById('sample')!.textContent = text;");
   const compiler = await buildRoomWeb({ ...f, watch: true, onBuild(files) {
     if ([...files.values()].some(data => data.includes('second-build'))) changed.resolve();
   } });
@@ -54,6 +56,11 @@ test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，
   assert.equal(after, `app.${hash(data)}.js`);
   assert.ok(data.includes('second-build'));
   assert.ok((await load('/room-next/' + before)).includes('first-build'));
+  const page = await readFile(join(f.directory, 'sample.html'), 'utf8'), pageJs = page.match(/src="\/room-next\/(sample\.[a-f0-9]{12}\.js)"/)[1];
+  assert.ok(page.startsWith('<html><head><script type="module"') && page.includes('<main id="sample"></main>'), 'a page keeps its own shell');
+  assert.ok((await load('/room-next/sample.html')).equals(Buffer.from(page)));
+  assert.ok((await load('/room-next/' + pageJs)).includes('second-build'), 'a page bundle follows the modules it imports');
+  await assert.rejects(load('/pages/sample/main.tsx'), { status: 404 });
   await assert.rejects(load('/room/main.tsx'), { status: 404 });
   await assert.rejects(load('/js/../room/state.ts'), { status: 404 });
 });

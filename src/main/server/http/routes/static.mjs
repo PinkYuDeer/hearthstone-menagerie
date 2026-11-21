@@ -31,6 +31,15 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
   return [...new Set(candidates.map((candidate) => candidate.url))];
 }
 
+// Pages compiled from src/main/web/pages keep their public addresses.
+const compiledPages = {
+  '/index.html': '/room-next/home.html',
+  '/manual.html': '/room-next/manual.html',
+  '/catalog': '/room-next/catalog.html',
+  '/catalog.html': '/room-next/catalog.html',
+  '/animal.html': '/room-next/animal.html',
+};
+
 export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
   refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces }) {
   async function pre(request, response, url) {
@@ -133,8 +142,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
       json(response, 405, { error: '请求方法不支持' });
       return true;
     }
-    // Existing homepage, manual and catalog consumers retain their
-    // synchronous globals while reading the same catalog as animal details.
+    // The discussion page still reads the catalog through these synchronous globals.
     if (path === '/js/roles.js') {
       if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
       const script = animalCatalog.browserScript();
@@ -145,10 +153,10 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     let pathname;
     try {
       pathname = decodeURIComponent(path === '/'
-        ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/index.html')
-        : path === '/arena' ? '/room-next/index.html' : path === '/catalog' ? '/catalog.html'
-        : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
-        : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path);
+        ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/room-next/home.html')
+        : path === '/arena' ? '/room-next/index.html' : compiledPages[path]
+        ?? (path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
+        : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
     } catch { throw new RoomError('路径无效'); }
     if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) {
       json(response, 404, { error: '文件不存在' });
