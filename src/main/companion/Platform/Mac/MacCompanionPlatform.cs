@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
+
+[assembly: SupportedOSPlatform("macos")]
 
 namespace Zoo.Platform.Mac;
 
@@ -8,10 +11,8 @@ public sealed class MacCompanionPlatform : ICompanionPlatform
     public IFileIdentity Files { get; } = new MacFileIdentity();
     public ICredentialProtector Credentials { get; } = new MacCredentials();
     public ILocalChannels Channels { get; } = new MacLocalChannels();
-    public IAppActivation Activation { get; }
+    public IAppActivation Activation { get; } = new MacActivation();
     public ICompanionPrograms Programs { get; } = new MacPrograms();
-
-    public MacCompanionPlatform() => Activation = new MacActivation(Channels);
 
     public IGameMemoryReader CreateMemoryReader(string readerPath, string libraryDirectory) => new MacMemoryReader(readerPath, libraryDirectory);
     public ICompanionUpdater CreateUpdater(string applicationDirectory, string? dataDirectory,

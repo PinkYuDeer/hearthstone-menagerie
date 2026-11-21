@@ -4,9 +4,12 @@ using Zoo.Platform.Mac;
 
 namespace Zoo.Companion.Tests;
 
+[System.Runtime.Versioning.SupportedOSPlatform("macos")]
 public sealed class MacLogTests
 {
-    [Fact]
+    public static bool RunsOnMac => OperatingSystem.IsMacOS();
+
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public void RecognizesTheInstallationAndSession()
     {
         using var temp = new TestDirectory();
@@ -20,10 +23,9 @@ public sealed class MacLogTests
         Assert.Equal(session, GameLogSessions.CurrentSession(Path.Combine(temp.Path, "Logs")));
     }
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public void OpenHandleKeepsIdentityAcrossRenameAndReplacement()
     {
-        if (!OperatingSystem.IsMacOS()) return;
         using var temp = new TestDirectory();
         var files = new MacFileIdentity();
         string path = Path.Combine(temp.Path, "Power.log");
@@ -37,7 +39,7 @@ public sealed class MacLogTests
         Assert.Equal(1, files.LinkCount(replacement));
     }
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public void AgentProducesSameOpeningObservationForLfAndCrlf()
     {
         using var temp = new TestDirectory();

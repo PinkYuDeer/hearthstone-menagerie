@@ -1,13 +1,11 @@
 using System.Diagnostics;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-
 namespace Zoo.Platform.Mac;
 
-public sealed class MacActivation(ILocalChannels channels) : IAppActivation
+public sealed class MacActivation : IAppActivation
 {
     public bool RegisterBrowserCallback(string scheme, string description, string launcherPath)
     {
@@ -36,12 +34,16 @@ public sealed class MacActivation(ILocalChannels channels) : IAppActivation
         }
     }
 
-    public IDisposable? TryAcquireInstance(string name)
+    private static string LockPath(string name)
     {
         var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Zoo", "Locks");
-        Directory.CreateDirectory(folder);
-        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
-        var file = fopen(Path.Combine(folder, key), "a+e");
+        Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return Path.Combine(folder, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name))));
+    }
+
+    public IDisposable? TryAcquireInstance(string name)
+    {
+        var file = fopen(LockPath(name), "a+e");
         if (file == IntPtr.Zero) throw new IOException($"无法打开伴侣单实例锁（{Marshal.GetLastPInvokeError()}）。");
         var lease = Lease.Own(file);
         if (flock(fileno(file), 2 | 4) == 0) return lease;
@@ -53,44 +55,52 @@ public sealed class MacActivation(ILocalChannels channels) : IAppActivation
 
     public IReadySignal CreateReadySignal(string name)
     {
-        try { return new Listener(channels.CreateServer(name, 1)); }
-        catch (IOException e) { throw new InvalidOperationException("无法创建重启确认通道。", e); }
+        var lease = TryAcquireInstance("signal:" + name) ?? throw new InvalidOperationException("重启确认信号已存在。");
+        string path = LockPath("signal:" + name) + ".ready";
+        try
+        {
+            // A crashed creator may leave a flag. New opens must see this generation's inode.
+            File.Delete(path);
+            var stream = new FileStream(path, new FileStreamOptions {
+                Mode = FileMode.CreateNew, Access = FileAccess.ReadWrite, Share = FileShare.ReadWrite | FileShare.Delete,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            });
+            return new Signal(stream, lease);
+        }
+        catch { lease.Dispose(); throw; }
     }
 
     public IReadySignal OpenReadySignal(string name)
     {
-        var pipe = channels.CreateClient(name);
-        try
-        {
-            pipe.Connect(1500);
-            if (!channels.IsOwnedByCurrentUser(pipe)) throw new UnauthorizedAccessException();
-            return new Sender(pipe);
-        }
-        catch (TimeoutException) { pipe.Dispose(); throw new WaitHandleCannotBeOpenedException(); }
-        catch { pipe.Dispose(); throw; }
+        using var unused = TryAcquireInstance("signal:" + name);
+        if (unused is not null) throw new WaitHandleCannotBeOpenedException();
+        string path = LockPath("signal:" + name) + ".ready";
+        try { return new Signal(new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)); }
+        catch (FileNotFoundException) { throw new WaitHandleCannotBeOpenedException(); }
     }
 
-    private sealed class Sender(NamedPipeClientStream pipe) : IReadySignal
+    private sealed class Signal(FileStream stream, IDisposable? owner = null) : IReadySignal
     {
-        public void Set() { pipe.WriteByte(1); pipe.Flush(); }
-        public bool Wait(TimeSpan timeout) => throw new InvalidOperationException("发送端不能等待重启信号。");
-        public void Dispose() => pipe.Dispose();
-    }
+        private int disposed;
+        public void Set() => RandomAccess.Write(stream.SafeFileHandle, [1], 0);
 
-    private sealed class Listener(NamedPipeServerStream pipe) : IReadySignal
-    {
-        public void Set() => throw new InvalidOperationException("接收端不能发送重启信号。");
         public bool Wait(TimeSpan timeout)
         {
-            using var timer = new CancellationTokenSource(timeout);
-            try
+            var clock = Stopwatch.StartNew();
+            Span<byte> flag = stackalloc byte[1];
+            while (true)
             {
-                if (!pipe.IsConnected) pipe.WaitForConnectionAsync(timer.Token).GetAwaiter().GetResult();
-                byte[] signal = new byte[1];
-                return pipe.ReadAsync(signal, timer.Token).AsTask().GetAwaiter().GetResult() == 1 && signal[0] == 1;
+                if (RandomAccess.Read(stream.SafeFileHandle, flag, 0) == 1 && flag[0] == 1) return true;
+                if (timeout != Timeout.InfiniteTimeSpan && clock.Elapsed >= timeout) return false;
+                Thread.Sleep(10);
             }
-            catch (OperationCanceledException) { return false; }
         }
-        public void Dispose() => pipe.Dispose();
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+            try { if (owner is not null) File.Delete(stream.Name); }
+            finally { stream.Dispose(); owner?.Dispose(); }
+        }
     }
 }

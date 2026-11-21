@@ -3,14 +3,16 @@ using Zoo.Platform.Mac;
 
 namespace Zoo.Companion.Tests;
 
+[System.Runtime.Versioning.SupportedOSPlatform("macos")]
 public sealed class MacPlatformTests
 {
+    public static bool RunsOnMac => OperatingSystem.IsMacOS();
+
     private readonly MacCompanionPlatform platform = new();
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public async Task PipeAuthenticatesBothPeers()
     {
-        if (!OperatingSystem.IsMacOS()) return;
         string name = Guid.NewGuid().ToString("N");
         using var server = platform.Channels.CreateServer(name, 1);
         using var client = platform.Channels.CreateClient(name);
@@ -20,10 +22,9 @@ public sealed class MacPlatformTests
         Assert.True(platform.Channels.IsOwnedByCurrentUser(server));
     }
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public void InstanceLockAndRestartSignalCrossIndependentHandles()
     {
-        if (!OperatingSystem.IsMacOS()) return;
         string name = Guid.NewGuid().ToString("N");
         using (var first = platform.Activation.TryAcquireInstance(name))
         {
@@ -34,14 +35,16 @@ public sealed class MacPlatformTests
         Assert.NotNull(next);
         using var receiver = platform.Activation.CreateReadySignal(name);
         using var sender = platform.Activation.OpenReadySignal(name);
+        Assert.Throws<InvalidOperationException>(() => platform.Activation.CreateReadySignal(name));
+        Assert.False(sender.Wait(TimeSpan.Zero));
         sender.Set();
         Assert.True(receiver.Wait(TimeSpan.FromSeconds(3)));
+        Assert.True(sender.Wait(TimeSpan.Zero));
     }
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public void KeychainRoundTripBindsPurpose()
     {
-        if (!OperatingSystem.IsMacOS()) return;
         var secret = RandomNumberGenerator.GetBytes(32);
         var service = "Zoo.Companion.Test." + Guid.NewGuid().ToString("N");
         var credentials = new MacCredentials(service);
@@ -59,7 +62,7 @@ public sealed class MacPlatformTests
         }
     }
 
-    [Fact]
+    [Fact(Skip = "需要 macOS", SkipUnless = nameof(RunsOnMac))]
     public async Task ProgramsUpdatesAndMemoryExposeMacCapabilities()
     {
         Assert.Equal("Zoo.Agent", platform.Programs.ExecutableName("Zoo.Agent"));
