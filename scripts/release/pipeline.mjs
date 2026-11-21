@@ -9,7 +9,7 @@ import { readTree, buildRelease, writeReleaseTree, verifyVersionDirectory } from
 import { buildRoomWeb } from './room-web.mjs';
 
 export const DEFAULT_REPO = layout.repositoryRoot;
-export const DEFAULT_ENTRIES = ['index.html', 'room-next/index.html', 'profile.html'];
+export const DEFAULT_ENTRIES = ['room-next/home.html', 'room-next/index.html', 'profile.html'];
 
 export function smoke(repo) {
   const result = process.platform === 'win32'
@@ -83,7 +83,7 @@ export async function publishRelease(rawOptions = {}) {
   if (options.skipSmoke && !options.buildOnly && !options.dryRun) throw new Error('--skip-smoke requires --build-only or --dry-run');
   if (!options.skipSmoke) await (options.runSmoke || smoke)(options.repo);
   const id = assertReleaseId(options.id || new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID().slice(0, 8));
-  const source = await readTree(options.sourceRoot, '', new Set(['room', 'room-next']));
+  const source = await readTree(options.sourceRoot, '', new Set(['room', 'room-next', 'pages']));
   // Only the compiler output goes into the public manifest, not TypeScript, tests or obsolete generated assets.
   if (options.entries.includes('room-next/index.html') || await fs.stat(path.join(options.sourceRoot, 'room')).then(() => true,
     error => { if (error.code !== 'ENOENT') throw error; return false; })) {
