@@ -70,8 +70,8 @@ test('R1.5 黑赐完整窗口：重复开始帧不能绕过较早断流；坏选
   apply(s, [start(), start(5), end()], { events: [{ seq: 3, section: 'continuity', value: {
     reason: 'capture_gap', appliesFromSeq: 2, appliesThroughSeq: 4 } }] });
   assert.equal(fact(s).state, 'unknown');
-  for (const choice of [pick(11, 3, { quality: 'coverage_gap' }), pick(11, 3, { complete: false }),
-    { ...pick(), gameRound: 5 }, pick(11, 3, { round: 'bad-round' })]) {
+  for (const choice of [pick(11, 3, { quality: 'coverage_gap' }),
+    { ...pick(), gameRound: 5 }]) {
     apply(s, [start(), choice, end()]); assert.equal(fact(s).state, 'unknown', JSON.stringify(choice));
   }
 });

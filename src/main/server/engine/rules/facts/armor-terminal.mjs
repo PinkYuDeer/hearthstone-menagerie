@@ -1,3 +1,8 @@
+/**
+ * 取证约束：
+ * 战斗结束护甲只认本人伴侣在这一回合战果出来时读到的本人持久英雄绝对护甲；不用开场护甲减损失，也不借下一回合招募时的值。
+ * 裁判补录（夺冠护甲战报）优先于自动值。
+ */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput, factReview, factReviewState, factWithdrawn } from '#server/engine/rules/shared/fact-records.mjs';
 import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
@@ -15,6 +20,8 @@ import { selected } from '#server/engine/rules/facts/support/common.mjs';
 import { withinProjection } from '#server/engine/rules/facts/support/common.mjs';
 import { active } from '#server/engine/rules/facts/support/common.mjs';
 import { recordKeys } from '#server/engine/rules/facts/support/common.mjs';
+import { provenObservations } from '#server/ingest/storage/continuity.mjs';
+import { combatResultProven } from '#server/engine/rules/facts/support/combat-result.mjs';
 
 const references = (room, collection) => ({ refs: row => sourceRefs(room, row, row.factCollection ?? collection) });
 
@@ -47,11 +54,19 @@ function terminalArmor(room, key, context = {}) {
     ? { playerId: factPlayerId(row), gameRound: factGameRound(row), armor: factInput(row).armor } : null, 'battleReports', references(room, 'battleReports'));
 }
 
+function automaticArmor(record, gameRound) {
+  const v = record.value;
+  if (!combatResultProven(record, gameRound) || v.localPlayerId !== record.playerId || !integer(v.localArmor, 0, 100_000)
+    || (record.missing ?? []).some(issue => issue.startsWith('localArmor'))) return null;
+  return { key: { playerId: record.playerId, gameRound }, state: 'known', value: { armor: v.localArmor } };
+}
+
 /** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
 
 export default defineFact({
+  automatic: { extract: (room, snapshot) => provenObservations(room, snapshot, 'combatResults', automaticArmor) },
   manual: manualInput({ title: '战斗结束护甲', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { armor: countField('战斗结束护甲') } }),
-  "kind":"armor.terminal","scope":"turnPlayer","shape":{"armor":"integer","gameRound":"integer"},"boundary":"combatResult","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"terminal-armor","authority":"judge"},"ingest":{"sections":["players"]}},"merge":"humanOverAuto",
+  "kind":"armor.terminal","scope":"turnPlayer","shape":{"armor":"integer","gameRound":"integer"},"boundary":"combatResult","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"terminal-armor","authority":"judge"},"ingest":{"sections":["combatResults"]}},"merge":"humanOverAuto",
   read: terminalArmor, keys: terminalArmorKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('armor'),
 });

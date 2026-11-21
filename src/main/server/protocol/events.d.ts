@@ -228,6 +228,7 @@ export type CombatResultPayload = {
   pairingScope?: string | null;
   source?: CombatSourceRow | null;
   perspective?: PerspectiveRow | null;
+  localArmor?: number | null;
 };
 export type CombatStartProtectionPayload = {
   round?: number;

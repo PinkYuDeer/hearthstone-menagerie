@@ -24,7 +24,8 @@
     "issues": [],
     "pairingScope": "sample-pairingScope",
     "source": {},
-    "perspective": {}
+    "perspective": {},
+    "localArmor": 2
   },
   "evidence": {
     "eventId": "sample-capture:1",
