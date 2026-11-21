@@ -1,6 +1,6 @@
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { sameObservationScope, sameObservationAttempt } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash, documentHash } from '#server/ingest/service/store.mjs';
 import { isPenaltyInputDocument } from './penalty-inputs.mjs';
 import { isRegistrationInputDocument } from './registration-inputs.mjs';
 import { assertSourceInputsClosure } from './source-inputs.mjs';
@@ -166,7 +166,7 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       document = null;
       inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
     }
-    if (!document || document.kind !== reference.kind || contentHash(document) !== reference.documentHash) {
+    if (!document || document.kind !== reference.kind || documentHash(document) !== reference.documentHash) {
       if (!document) inputs.diagnostics.push({ code: 'observation_document_missing', reference });
       else inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
       invalid(reference);

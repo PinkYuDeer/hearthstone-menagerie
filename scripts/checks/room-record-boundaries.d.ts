@@ -29,4 +29,7 @@ declare module '#server/engine/rules/facts/game-clock.mjs' {
 declare module '#server/ingest/service/store.mjs' {
   export function canonicalJson(value: unknown): string;
   export function contentHash(value: unknown): string;
+  export function markVerifiedDocument<T>(document: T, hash: string): T;
+  export function isVerifiedDocument(document: unknown): boolean;
+  export function documentHash(document: unknown): string;
 }

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { isVerifiedDocument } from '#server/ingest/service/store.mjs';
 import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/ingest/storage/observations.mjs';
 /** @import { SourceInputsDocument } from './source-input-types.js' */
 /** @typedef {(value: unknown) => boolean} Check */
@@ -174,9 +175,16 @@ export function isSourceInputsJson(value, ancestors = new Set()) {
   ancestors.delete(value);
   return valid;
 }
+const validDocuments = new WeakSet();
 /** Structural validation only. No old tags, ledger plans, animal modules or rule evaluation.
  * @param {unknown} value @returns {value is SourceInputsDocument} */
-export function isSourceInputsDocument(value) { return isSourceInputsJson(value) && documentShape(value); }
+export function isSourceInputsDocument(value) {
+  if (isVerifiedDocument(value) && validDocuments.has(/** @type {object} */ (value))) return true;
+  const valid = (isVerifiedDocument(value) || isSourceInputsJson(value)) && documentShape(value);
+  // A verified document is deep-frozen, so its shape cannot change after this check.
+  if (valid && isVerifiedDocument(value)) validDocuments.add(/** @type {object} */ (value));
+  return valid;
+}
 /** @param {unknown} value @returns {asserts value is SourceInputsDocument} */
 export function assertSourceInputsDocument(value) {
   if (!isSourceInputsDocument(value)) throw new TypeError('invalid_source_inputs:shape');

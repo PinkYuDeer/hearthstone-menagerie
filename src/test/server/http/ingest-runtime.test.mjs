@@ -58,7 +58,7 @@ const savedRevision = f => stored(JSON.parse(f.db.prepare('SELECT state FROM roo
 
 test('封印经房间事务进入并推送，重复通知不改房间；进程在采集已提交、网站未接纳时中断，重启后事实与不中断时相同', async t => {
   const direct = fixture(t), snapshot = sealedSnapshot(direct);
-  const runtime = createIngestRuntime({ ...direct.options, ingest: { latestSnapshot: () => snapshot } });
+  const runtime = createIngestRuntime({ ...direct.options, ingest: { refresh() {}, latestSnapshot: () => snapshot } });
   runtime.schedule(direct.roomId);
   await runtime.settle();
   assert.deepEqual(admitted(direct), { digest: snapshot.digest, admissions: 1 });
@@ -74,7 +74,7 @@ test('封印经房间事务进入并推送，重复通知不改房间；进程�
   assert.equal(again.digest, snapshot.digest);
   // The capture store holds the seal; the website never admitted it before the process died.
   assert.deepEqual(admitted(interrupted), { digest: null, admissions: 0 });
-  const restarted = createIngestRuntime({ ...interrupted.options, ingest: { latestSnapshot: () => again } });
+  const restarted = createIngestRuntime({ ...interrupted.options, ingest: { refresh() {}, latestSnapshot: () => again } });
   restarted.start();
   await restarted.settle();
   assert.deepEqual(admitted(interrupted), admitted(direct));
@@ -84,7 +84,7 @@ test('封印经房间事务进入并推送，重复通知不改房间；进程�
 test('卡表发布后重新评估依赖它的房间一次；卡表与封印都没变时不碰房间', async t => {
   const f = fixture(t), snapshot = sealedSnapshot(f);
   let transactions = 0;
-  const runtime = createIngestRuntime({ ...f.options, ingest: { latestSnapshot: () => snapshot },
+  const runtime = createIngestRuntime({ ...f.options, ingest: { refresh() {}, latestSnapshot: () => snapshot },
     transaction: (...args) => { transactions++; return f.options.transaction(...args); } });
   runtime.schedule(f.roomId);
   await runtime.settle();

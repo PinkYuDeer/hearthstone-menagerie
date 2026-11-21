@@ -1,4 +1,4 @@
-import { canonicalJson, contentHash } from '#server/ingest/service/store.mjs';
+import { canonicalJson, contentHash, markVerifiedDocument } from '#server/ingest/service/store.mjs';
 
 /** @typedef {import('./observation-repository-types.js').ObservationDocument} ObservationDocument */
 /** @typedef {import('./observation-repository-types.js').ObservationSourceRef} ObservationSourceRef */
@@ -13,6 +13,7 @@ const immutable = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(immutable); Object.freeze(value); }
   return value;
 };
+const DURABLE_CACHE_CHARACTERS = 96_000_000;
 /** @param {ObservationSourceRef} reference */
 function validReference(reference) {
   return reference && kinds.has(reference.kind) && /^[a-f0-9]{64}$/.test(reference.documentHash)
@@ -67,6 +68,20 @@ export function createObservationRepository({ db = null } = {}) {
   /** @type {string[]} */
   const pendingOrder = [];
   const persistenceAttempted = new Set();
+  // Verified durable bodies by hash, kept while their stored text is unchanged; least recently used are dropped.
+  /** @type {Map<string, {text: string, document: ObservationDocument}>} */
+  const durable = new Map();
+  let durableCharacters = 0;
+  /** @param {string} hash @param {string} text @param {ObservationDocument} document */
+  function remember(hash, text, document) {
+    const previous = durable.get(hash);
+    if (previous) { durable.delete(hash); durableCharacters -= previous.text.length; }
+    durable.set(hash, { text, document }); durableCharacters += text.length;
+    for (const [oldest, entry] of durable) {
+      if (durableCharacters <= DURABLE_CACHE_CHARACTERS || oldest === hash) break;
+      durable.delete(oldest); durableCharacters -= entry.text.length;
+    }
+  }
   /** @param {ObservationSourceRef} reference @returns {ObservationDocument | null} */
   function resolve(reference) {
     if (!validReference(reference)) invalid('reference');
@@ -79,13 +94,21 @@ export function createObservationRepository({ db = null } = {}) {
       return staged ?? null;
     }
     if (typeof row !== 'object' || !('payload_json' in row) || typeof row.payload_json !== 'string') invalid('stored_document');
+    const cached = durable.get(reference.documentHash);
+    if (cached && cached.text === row.payload_json && 'kind' in row && row.kind === reference.kind
+      && cached.document.kind === reference.kind) {
+      remember(reference.documentHash, cached.text, cached.document);
+      return cached.document;
+    }
     let document;
     try { document = JSON.parse(row.payload_json); }
     catch (error) { if (error instanceof SyntaxError) invalid('stored_json'); throw error; }
     const actual = referenceFor(document);
     if (actual.documentHash !== reference.documentHash || actual.kind !== reference.kind
       || !('kind' in row) || row.kind !== reference.kind) invalid('content_hash');
-    return immutable(document);
+    markVerifiedDocument(immutable(document), actual.documentHash);
+    remember(reference.documentHash, row.payload_json, document);
+    return document;
   }
   function begin() {
     /** @type {Map<string, ObservationDocument>} */
@@ -100,6 +123,7 @@ export function createObservationRepository({ db = null } = {}) {
         // Canonical encoding validates JSON before cloning; it cannot silently
         // drop undefined fields, turn non-finite numbers into null, or add dates.
         const body = immutable(JSON.parse(canonicalJson(document)));
+        markVerifiedDocument(body, reference.documentHash);
         staged.set(reference.documentHash, body);
         return reference;
       },

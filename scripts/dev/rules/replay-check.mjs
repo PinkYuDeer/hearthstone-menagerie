@@ -4,6 +4,7 @@ import { resolve, relative, isAbsolute, join } from 'node:path';
 import { readFile, writeFile, readdir, mkdir, realpath, open, mkdtemp } from 'node:fs/promises';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -30,13 +31,14 @@ const inside = (root, path) => {
 };
 export function parseReplayArguments(argv) {
   const options = { limit: null, discover: false, out: resolve(outputRoot, 'current'),
-    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null, jobs: 1,
+    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null, jobs: 1, latency: false,
     agent: layout.buildPath('bin/Agent/Release/net10.0/Zoo.Agent.exe'),
     bridge: layout.buildPath('bin/ReplayIdentityBridge/Release/net10.0/ReplayIdentityBridge.exe') };
   const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat', '--jobs': 'jobs',
     '--game': 'game', '--agent': 'agent', '--bridge': 'bridge' };
   for (let index = 0; index < argv.length; index++) {
     if (argv[index] === '--discover') { options.discover = true; continue; }
+    if (argv[index] === '--latency') { options.latency = true; continue; }
     const name = names[argv[index]];
     if (!name || argv[index + 1] === undefined) throw new Error(`未知或缺值参数：${argv[index]}`);
     const raw = argv[++index];
@@ -334,6 +336,21 @@ async function waitFor(load, valid, label, milliseconds = 90_000) {
 }
 const orderedAnimals = orderedReplayAnimals(ANIMAL_KEYS);
 
+/** `--latency`: while the companion uploads, a judge page read every 250 ms (more than real viewers ask for), how long
+ * each read takes and how long the shared event loop was blocked. Written to each game's transport diagnostic. */
+function measurePageLatency(read) {
+  const loop = monitorEventLoopDelay({ resolution: 10 }), samples = [];
+  loop.enable();
+  const timer = setInterval(() => { const started = performance.now(); read(); samples.push(performance.now() - started); }, 250);
+  return { stop() {
+    clearInterval(timer); loop.disable();
+    if (!samples.length) return null;
+    const sorted = samples.toSorted((a, b) => a - b), at = q => Math.round(sorted[Math.floor(q * (sorted.length - 1))] ?? 0);
+    return { reads: sorted.length, readP50Ms: at(0.5), readP90Ms: at(0.9), readMaxMs: at(1),
+      loopDelayP99Ms: Math.round(loop.percentile(99) / 1e6), loopDelayMaxMs: Math.round(loop.max / 1e6) };
+  } };
+}
+
 async function replayGame(game, options, root) {
   if (game.reasons.length) return { ...publicGame(game), status: 'unreplayable', facts: [] };
   const work = await mkdtemp(join(await privateDirectory(join(root, 'work')), 'game-'));
@@ -342,7 +359,7 @@ async function replayGame(game, options, root) {
   const identity = await privateDirectory(join(work, 'identity'));
   const dataDirectory = join(work, 'agent');
   const handle = await open(join(session, 'Power.log'), 'wx');
-  let website, child, engine, context;
+  let website, child, engine, context, latency;
   const token = randomBytes(32).toString('hex');
   try {
     const source = await readFile(game.file);
@@ -378,6 +395,7 @@ async function replayGame(game, options, root) {
     await handle.write(rendered);
     await handle.sync();
     const sourcePath = join(session, 'Power.log');
+    if (options.latency) latency = measurePageLatency(() => engine.getRoomPage(context.id, context.judge.token));
     // A busy machine slows a game down but does not stop it: give up only when parsing and upload stop advancing.
     let progress = null, progressAt = Date.now();
     const status = await waitFor(() => agentRequest(dataDirectory, 'getStatus'), value => {
@@ -388,7 +406,9 @@ async function replayGame(game, options, root) {
         throw Object.assign(new Error('agent_input_or_upload_stalled'), { replayCode: 'agent_input_or_upload_stalled' });
       return replayInputComplete(value, { path: sourcePath, bytes: rendered.length });
     }, 'agent_input_or_upload_incomplete', 30 * 60_000);
+    const uploadLatency = latency?.stop() ?? null;
     const ingest = website.ingest;
+    ingest.refresh(context.id);
     const reference = ingest.store.getLatestRuleSnapshotRef(context.id);
     if (!reference) throw Object.assign(new Error('rule_snapshot_missing'), { replayCode: 'rule_snapshot_missing' });
     const snapshot = ingest.store.getRuleSnapshot(reference.snapshotId);
@@ -421,7 +441,7 @@ async function replayGame(game, options, root) {
       sourceWatermarks: Object.values(snapshot.sourceWatermarks), snapshotThroughSeq: snapshot.sources.map(source => source.throughSeq),
       endedObservations: snapshot.sources.flatMap(source => source.rounds.flatMap(round => round.sections.boundaries ?? []))
         .filter(record => record.value.kind === 'game_ended').length,
-      rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)) }, null, 2));
+      rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)), uploadLatency }, null, 2));
     return { ...publicGame(game), status: 'replayed', rounds: coverage.observedRounds, roundCoverage: coverage,
       players, facts: rows, factCounts: countFacts(rows), missing: [...game.reasons, ...coverage.missing] };
   } catch (error) {
@@ -429,6 +449,7 @@ async function replayGame(game, options, root) {
       message: error.message }, null, 2));
     return { ...publicGame(game), status: 'failed', reason: error.replayCode ?? error.code ?? error.name, facts: [] };
   } finally {
+    latency?.stop();
     if (child?.exitCode === null) {
       const exit = once(child, 'exit');
       child.kill();

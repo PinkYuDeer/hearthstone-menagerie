@@ -4,7 +4,6 @@ import { createRuleSnapshot, RULE_SNAPSHOT_VERSION, RULE_SNAPSHOT_EXTRACTION_REV
 import { sourceRosterBindings } from "./source-roster-bindings.mjs";
 import { gameLobbyIdentity } from "./lobby-identity.mjs";
 
-const roomIdOf = capture => capture?.context?.roomId;
 // A judge's beta test restart starts a new attempt within the same website
 // round. Captures last bound to an earlier attempt belong to the discarded
 // game and must not merge into (or conflict with) the new one.
@@ -81,16 +80,8 @@ export function createRoomSeals(store) {
     return ruleSnapshot.digest;
   }
   return {
-    /** After a frame commits (inside its transaction): reseal the capture's room. */
-    accept(captureId) {
-      const capture = store.getCapture(captureId), roomId = roomIdOf(capture), context = roomId && store.getRoomContext(roomId);
-      if (!context || !sameScope(capture, context)) return null;
-      return seal(roomId);
-    },
-    /** A new roster, binding or boundary can change every source's mapping. */
-    contextChanged(roomId) {
-      return seal(roomId);
-    },
+    /** Seal the room when its inputs changed: a new frame, roster, binding or boundary. */
+    seal,
     /** Which sources the room has and what each saw; the website names its test bots from `observedTags`. */
     status(roomId) {
       const base = store.getRoomStatus(roomId), { context, candidates } = roomInputs(roomId);
