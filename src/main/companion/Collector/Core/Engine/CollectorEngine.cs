@@ -135,28 +135,7 @@ public sealed partial class CollectorEngine
         if (SelectionLogParser.Parse(line) is { } selectionSignal)
         { ObserveSelectionSignal(selectionSignal); return true; }
         CompleteSelectionPacket();
-        // These Power.log markers are also used by HDT's Power watcher. They can
-        // precede CREATE_GAME; the observer's signed-in account is not a game participant.
-        if (line.Contains("Begin Spectating", StringComparison.Ordinal)
-            || line.Contains("Start Spectator", StringComparison.Ordinal)
-            || line.Contains("BeginSpectating", StringComparison.Ordinal))
-        {
-            SetSpectating(true, "power_spectator_marker");
-            return true;
-        }
-        if (line.Contains("End Spectator", StringComparison.Ordinal)
-            || line.Contains("End Spectating", StringComparison.Ordinal)
-            || line.Contains("EndSpectating", StringComparison.Ordinal))
-        {
-            if (spectating == true)
-            {
-                EndCombat();
-                Emit("spectator_ended", Perspective());
-                active = false; phase = "complete";
-            }
-            SetSpectating(false, "power_spectator_marker");
-            return true;
-        }
+        if (ObserveSpectatorMarker(line)) return true;
         if (line.Contains("CREATE_GAME", StringComparison.Ordinal))
         {
             FlushPowerObservations(); ResetPowerObservations();
@@ -549,30 +528,6 @@ public sealed partial class CollectorEngine
         var real = players.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
         var dummy = players.Where(e => !NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
         return players.Length == 2 && real.Length == 1 && dummy.Length == 1 ? real[0] : null;
-    }
-    private void SetSpectating(bool value, string source)
-    {
-        var changed = spectating != value;
-        if (changed) nativeWarbandSignatures.Clear();
-        if (changed && (value || spectating == true)) ClearZoneLobbyAccounts(clearPending: true);
-        spectating = value; perspectiveSource = source;
-        if (value) sessionWasSpectated = true;
-        if (value && identity?.Source == "battlegrounds_log_local")
-        {
-            // Discard an earlier inferred log perspective; it was not a verified account read.
-            identity = null;
-        }
-        ResolveLocal();
-        if (changed)
-        {
-            Emit("perspective_changed", Perspective());
-            watchedSignature = sessionId + ":" + input.SourceId + ":" + spectating + ":" + Perspective().WatchedPlayerId;
-        }
-    }
-    private ObservationPerspective Perspective()
-    {
-        var viewed = spectating == true ? BattlegroundsPerspectivePlayer() : null;
-        return new(spectating, viewed?.PlayerId, viewed?.Name, viewed?.Account, perspectiveSource);
     }
     private int? Opponent()
     {

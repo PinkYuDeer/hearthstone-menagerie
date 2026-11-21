@@ -35,7 +35,7 @@ public sealed partial class CollectorEngine
         if (changed) Emit(EventKinds.PlayerNameObserved, new { playerId = id, name, source = "power_debug_print_game" });
         pendingPlayerHistoryObservation = true;
         ResolveLocal();
-        if (previousPerspective != null && previousPerspective != Perspective()) Emit("perspective_changed", Perspective());
+        if (previousPerspective != null && previousPerspective != Perspective()) EmitPerspectiveChanged();
         if (changed && !initialPlayerFrame)
         {
             // Names can arrive before any hero. Publish them over the existing
