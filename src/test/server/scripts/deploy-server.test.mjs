@@ -107,8 +107,8 @@ test('部署图鉴：stage候选定义而非未提交worktree生成三产物，m
   const f = await fixture(t);
   // Old tracked bundles must be omitted even while the source commit still has them.
   for (const name of artifacts) await f.put(`src/main/web/${name}`, 'stale tracked catalog');
-  await f.put('scripts/dev/rules/replay-check.mjs', "import '#test/server/dev/fixtures/animal-scenarios.mjs';\n");
-  await f.put('src/test/server/dev/fixtures/animal-scenarios.mjs', 'export const fixture = true;\n');
+  await f.put('scripts/dev/rules/replay-check.mjs', "import '#test/server/replay/fixtures/animal-scenarios.mjs';\n");
+  await f.put('src/test/server/replay/fixtures/animal-scenarios.mjs', 'export const fixture = true;\n');
   const commit = f.commit();
   await f.put('src/main/server/catalog-fixture.mjs', "export default { name: 'uncommitted-worktree' };\n");
   await f.put('src/main/web/room/main.tsx', 'uncommitted-room');

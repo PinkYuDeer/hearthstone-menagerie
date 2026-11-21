@@ -22,7 +22,7 @@ import { normalizeGameType } from '#server/ingest/service/classification.mjs';
 import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
 import { rounds as roundWindow } from '#server/engine/rules/shared/windows.mjs';
 // This developer replay owns a disposable synthetic room, not an animal registry.
-import { orderedReplayAnimals, replayGodAnimal } from '#test/server/dev/fixtures/animal-scenarios.mjs';
+import { orderedReplayAnimals, replayGodAnimal } from '#test/server/replay/fixtures/animal-scenarios.mjs';
 
 const outputRoot = layout.logPath('rules/replay');
 const inside = (root, path) => {

@@ -3,9 +3,9 @@ import test from 'node:test';
 import { stored } from '#test/server/support/room-builder.mjs';
 import assert from 'node:assert/strict';
 import { COMMAND_TIMING_ANIMALS, COMMAND_TIMING_AT, COMMAND_TIMING_TOKEN,
-  commandTimingSpecimen } from '#test/server/dev/fixtures/command-timing.mjs';
+  commandTimingSpecimen } from '#test/server/replay/fixtures/command-timing.mjs';
 import { orderedReplayAnimals, replayGodAnimal, refreshPreviewGodAnimal }
-  from '#test/server/dev/fixtures/animal-scenarios.mjs';
+  from '#test/server/replay/fixtures/animal-scenarios.mjs';
 
 test('独立回放房保持原八动物优先顺序与剩余输入顺序，预览God选择不变', () => {
   const first = ['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck'];

@@ -16,7 +16,7 @@ import { performance } from 'node:perf_hooks';
 import { Session } from 'node:inspector';
 // Only this opt-in developer tool consumes these explicit synthetic test inputs.
 import { COMMAND_TIMING_ANIMALS as ANIMALS, COMMAND_TIMING_AT as AT, COMMAND_TIMING_TOKEN as TOKEN,
-  commandTimingSpecimen } from '#test/server/dev/fixtures/command-timing.mjs';
+  commandTimingSpecimen } from '#test/server/replay/fixtures/command-timing.mjs';
 // Check before importing production modules: golden hooks execute at import time.
 for (const key of ['ZOO_RULES_GOLDEN_DIR', 'ZOO_RULES_GOLDEN_REPLAY', 'NODE_V8_COVERAGE'])
   if (process.env[key]) throw new Error(`${key} must be unset: baseline must not activate external recording/coverage`);

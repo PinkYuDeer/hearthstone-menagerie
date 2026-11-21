@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from "#server/server.mjs";
 import { DiscussionStore } from "#server/community/discussions.mjs";
 // Explicit disposable preview input, never imported by production modules.
-import { refreshPreviewGodAnimal } from '#test/server/dev/fixtures/animal-scenarios.mjs';
+import { refreshPreviewGodAnimal } from '#test/server/replay/fixtures/animal-scenarios.mjs';
 
 // Deliberately disposable: never open the normal data directory or real accounts.
 const directory = await mkdtemp(join(tmpdir(), 'zoo-refresh-preview-'));
