@@ -30,7 +30,7 @@ for (const origin of ['http://127.0.0.1:4175', 'https://test.pinkyudeer.asia']) 
   if (login.status !== 401) throw new Error(`Invalid website login returned ${login.status}`);
   await login.body?.cancel(); results.push({ origin, path: '/api/auth/login', status: 401 });
 }
-for (const origin of ['http://127.0.0.1:4182', 'https://test.pinkyudeer.asia']) {
+for (const origin of ['http://127.0.0.1:4175', 'https://test.pinkyudeer.asia']) {
   const health = await fetch(origin + '/ingest/v2/health', { signal: AbortSignal.timeout(15_000) });
   if (health.status !== 200 || (await health.json()).ready !== true) throw new Error('Ingest readiness failed');
   results.push({ origin, path: '/ingest/v2/health', status: 200 });

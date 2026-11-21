@@ -6,11 +6,11 @@ import { buildPath } from '#server/paths.mjs';
 import { ingestV2DeploymentConfig, parseIngestV2Arguments } from "./v2-config.mjs";
 import { startFormalBetaIngestV2 } from "./run-v2.mjs";
 
-export async function runFormalV2Smoke({ websitePort = 4176, ingestPort = 4183,
+export async function runFormalV2Smoke({ websitePort = 4176,
   dataDirectory = buildPath('formal-beta-v2/smoke') } = {}) {
-  const config = ingestV2DeploymentConfig({ websitePort, ingestPort, dataDirectory });
+  const config = ingestV2DeploymentConfig({ websitePort, dataDirectory });
   const runtime = await startFormalBetaIngestV2(config);
-  const report = { status: 'running', architecture: 'ingest-v2', websiteOrigin: config.websiteOrigin, ingestOrigin: config.ingestOrigin };
+  const report = { status: 'running', architecture: 'ingest-v2', websiteOrigin: config.websiteOrigin };
   try {
     const info = await fetch(new URL('/api/info', config.websiteOrigin));
     assert.equal(info.status, 200); report.websiteInfo = await info.json();

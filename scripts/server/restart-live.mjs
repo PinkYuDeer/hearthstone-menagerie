@@ -1,7 +1,7 @@
 import * as layout from '#server/paths.mjs';
-// Restart the live beta site (website 4175 + ingest 4182) in place.
+// Restart the live beta site (one process on 4175, capture module included) in place.
 //
-// 1. Pre-check: a child starts the website and ingest with the beta options on
+// 1. Pre-check: a child starts the website with the beta options on
 //    free ports and throwaway data; it must answer before the live process is touched.
 // 2. Stop only the run-v2 process of this repository that owns 4175, reusing
 //    its arguments so the live configuration is preserved.
@@ -76,12 +76,12 @@ async function probe(url, expected) {
 async function precheckChild() {
   const parent = workPath('tmp', 'beta-precheck'); await mkdir(parent, { recursive: true });
   const directory = await mkdtemp(join(parent, 'run-'));
-  const runtime = await startFormalBetaIngestV2({ dataDirectory: directory, websitePort: 0, ingestPort: 0,
-    host: '127.0.0.1', publicOrigin: 'http://127.0.0.1:1', websiteOrigin: 'http://127.0.0.1:1', ingestOrigin: 'http://127.0.0.1:1', authEnabled: false });
+  const runtime = await startFormalBetaIngestV2({ dataDirectory: directory, websitePort: 0,
+    host: '127.0.0.1', publicOrigin: 'http://127.0.0.1:1', websiteOrigin: 'http://127.0.0.1:1', authEnabled: false });
   try {
     const websiteOrigin = `http://127.0.0.1:${runtime.website.address().port}`;
     await probe(websiteOrigin + '/', [200, 303]); await probe(websiteOrigin + '/api/info', [200]);
-    await probe(`http://127.0.0.1:${runtime.ingest.server.address().port}/ingest/v2/health`, [200]);
+    await probe(websiteOrigin + '/ingest/v2/health', [200]);
   } finally {
     await runtime.stop();
     await rm(directory, { recursive: true, force: true });
@@ -105,7 +105,7 @@ async function main(argv) {
   if (!args) throw new Error('nothing is running on 4175; pass run-v2 arguments after --');
   requireIdle();
   if (!skipPrecheck) {
-    console.log('pre-check: website + ingest on free ports …');
+    console.log('pre-check: website on a free port …');
     execFileSync(process.execPath, [import.meta.filename, '--precheck-child'], { cwd: ROOT, stdio: 'inherit', timeout: 120_000 });
     console.log('pre-check ok');
   }
@@ -119,10 +119,8 @@ async function main(argv) {
   await appendFile(LOG, `\n=== restart ${new Date().toISOString()} args: ${args.join(' ')}\n`);
   console.log(`started runner via pid ${startIndependent(args)}; log ${LOG}`);
   try {
-    await waitForListen(4175, true);
-    // A reducer version change replays the durable journal before ingest
-    // listens. Keep the normal readiness probe after that bounded recovery.
-    await waitForListen(4182, true, 300_000);
+    // A reducer version change replays the capture journal before the website listens.
+    await waitForListen(4175, true, 300_000);
     const config = JSON.parse(execFileSync(process.execPath, [RUNNER, ...args, '--check'], { cwd: ROOT, encoding: 'utf8' }));
     for (const line of await Promise.all([
       probe('http://127.0.0.1:4175/api/info', config.authEnabled ? [401] : [200]),

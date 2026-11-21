@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
+import { randomBytes } from 'node:crypto';
 import { loadState, openRoomStore, persistRoomTransition, createRoomTransactions }
   from '#server/http/room-store.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
@@ -48,6 +49,8 @@ import { prepareAccountStartup } from '#server/http/account-bootstrap.mjs';
 import { createAccountHistory } from '#server/http/account-history.mjs';
 import { createTestBotRuntime } from '#server/http/test-bot-runtime.mjs';
 import { createIngestRuntime } from '#server/http/ingest-runtime.mjs';
+import { createIngestService } from '#server/ingest/service/main.mjs';
+import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createVerifiedCardCatalogRegistry } from "#server/engine/verified-card-catalog.mjs";
 import { createIngestCompanionPresence, projectIngestCompanionContext } from "#server/ingest/integration/ingest-companion-state.mjs";
 import { createIngestLiveStageProjector } from "#server/ingest/integration/ingest-live-stage.mjs";
@@ -227,7 +230,7 @@ export async function createServer(options = {}) {
     companionMatchmaking: id => ingestCompanionPresence.matchmaking(id),
     projectLiveStage });
   // Every change is pushed immediately; only bursts inside this gap are merged.
-  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestOrigin ? 250 : 0);
+  const ssePublishIntervalMs = options.ssePublishIntervalMs ?? (options.ingestDatabase ? 250 : 0);
   const maxSseBufferBytes = options.maxSseBufferBytes ?? 512 * 1024;
   const maxSsePendingEvents = options.maxSsePendingEvents ?? 8;
   const roomStreams = createRoomStreams({ storedRoom, actorForToken,
@@ -261,32 +264,33 @@ export async function createServer(options = {}) {
     }
   }
   const expireIngestPresence = () => publishIngestPresenceEdges(ingestCompanionPresence.expire());
-  const ingestPresenceTimer = options.ingestOrigin && options.ingestCompanionPollMs !== 0
+  const ingestPresenceTimer = options.ingestDatabase && options.ingestCompanionPollMs !== 0
     ? setInterval(() => { void expireIngestPresence().catch(error => console.error('companion presence expiry failed', error.message)); }, 1000) : null;
   ingestPresenceTimer?.unref();
 
   // Restore the same reconnect buffer for claimed player seats and auxiliary judges.
   for (const roomId of engine.roomIds()) synchronizePresence(roomId);
 
-  const ingestRuntime = createIngestRuntime({ engine, store, queueMutation, transaction, NO_MUTATION, publish,
-    isStopping: () => stopping, ingestOrigin: options.ingestOrigin,
-    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
-    fetchImpl: options.ingestFetch, batchSize: options.ingestRoomEventBatchSize, pollMs: options.ingestRoomEventPollMs,
-    cardCatalogRegistry, cardCatalogService, getVerifiedCardCatalog: options.getVerifiedCardCatalog });
-  const { prepareCardCatalogs, loadRuleEvidence, drain: drainIngestRoomEvents, cardCatalogHttp } = ingestRuntime;
-
-  // The legacy formal companion was retired in favor of ingest-v2 room
-  // projections. Keep a loud guard for stale callers instead of dynamically
-  // loading the removed runtime and silently starting the old stack.
+  // In-app update downloads: the capture module issues short-lived capabilities and the website verifies them.
+  const updateAccessSecret = options.companionUpdateSecret ?? randomBytes(32).toString('hex');
+  // Capture module of this process: its own SQLite file; it names the room whose sealed evidence changed.
+  let ingestRuntime = null;
+  const ingest = options.ingestDatabase ? createIngestService({
+    config: loadIngestConfig({ ...options.ingestEnv, ZOO_INGEST_DATABASE: options.ingestDatabase }),
+    resolveCapture, updateAccessSecret, onRoomEvidence: roomId => ingestRuntime?.schedule(roomId),
+    now: options.ingestNow, scheduleBatch: options.ingestScheduleBatch,
+    livenessSweepMs: options.ingestLivenessSweepMs }) : null;
+  ingestRuntime = createIngestRuntime({ engine, transaction, NO_MUTATION, publish, isStopping: () => stopping, ingest,
+    catalogRefreshMs: options.ingestCatalogRefreshMs, cardCatalogRegistry, cardCatalogService,
+    getVerifiedCardCatalog: options.getVerifiedCardCatalog });
+  const { prepareCardCatalogs, loadRuleEvidence, cardCatalogHttp } = ingestRuntime;
   const extension = options.extension?.({ engine, accounts, db: discussionDb, transaction, json, bodyJson,
     broadcast: room => publish(room) });
   const companionHttp = createCompanionHttp({ updatesDirectory: options.companionUpdatesDirectory,
     packageFile: options.companionPackageFile, authEnabled, clientIp: request => oracleGate.clientIp(request),
-    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
-  const ingestPairing = createIngestPairingHttp({ ingestOrigin: options.ingestOrigin,
-    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
-  const logFeeder = createLogFeederHttp({ engine, feederToken: options.feederToken, ingestOrigin: options.ingestOrigin,
-    internalToken: options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN, sameSecret, readBodyJson, json,
+    updateAccessSecret });
+  const ingestPairing = createIngestPairingHttp({ ingest });
+  const logFeeder = createLogFeederHttp({ engine, feederToken: options.feederToken, ingest, sameSecret, readBodyJson, json,
     transaction, publish, presence: ingestCompanionPresence, publishPresenceEdges: publishIngestPresenceEdges });
   const sessionHttp = createSessionHttp({ engine, authEnabled, json, bodyJson, bearer, transaction, migrateDiscussionIdentity,
     onIdentityCommitted: result => {
@@ -296,9 +300,7 @@ export async function createServer(options = {}) {
         publish(room);
       }
     } });
-  const ingestHttp = createIngestHttp({ ingestOrigin: options.ingestOrigin,
-    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN,
-    readBodyJson, json, sameSecret, resolveCapture: async body => {
+  async function resolveCapture(body) {
       let account;
       try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
       if (!account && options.feederToken && (engine.options?.betaTestRoomsEnabled ?? options.betaTestRooms === true)) {
@@ -321,7 +323,8 @@ export async function createServer(options = {}) {
         partyRevision: ingestCompanionPresence.partyRevision(capture.deviceId),
         selectionsRevision: ingestCompanionPresence.selectionsRevision(capture.deviceId),
         matchmakingRevision: ingestCompanionPresence.matchmakingRevision(capture.deviceId) };
-    } });
+  }
+  const ingestHttp = createIngestHttp({ ingest, readBodyJson, json });
   const roomHttp = createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid: UUID, transaction,
     hasAccountName: name => accounts.findByName(name), refreshCoins, prepareCardCatalogs, loadRuleEvidence,
     viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
@@ -335,11 +338,10 @@ export async function createServer(options = {}) {
       const url = new URL(request.url, 'http://localhost');
       const path = url.pathname;
       if (await cardCatalogHttp(request, response, url)) return;
-      if (await ingestHttp.internal(request, response, url)) return;
       if (await logFeeder(request, response, path)) return;
       const streamPath = /^\/api\/rooms\/([^/]+)\/events$/.exec(path);
       if (streamPath) request.roomToken = streamCookieToken(request, engine.resolveRoomId(streamPath[1]), url.searchParams.get('viewer'));
-      if (await ingestHttp.proxy(request, response, url)) return;
+      if (await ingestHttp.companion(request, response)) return;
       await accountHttp.authenticate(request, response);
       if (await ingestPairing(request, response, url, readBodyJson)) return;
       if (await ingestHttp.website(request, response, url)) return;
@@ -375,16 +377,18 @@ export async function createServer(options = {}) {
   server.notificationStore = notifications;
   server.sponsorshipStore = sponsorships;
   server.managementApplicationStore = managementApplications;
-  server.drainIngestRoomEvents = () => drainIngestRoomEvents();
+  server.ingest = ingest;
+  server.settleIngest = () => ingestRuntime.settle();
+  ingestRuntime.start();
   const discussionExpiry = startDiscussionExpiry({ discussionStore, queueMutation, isStopping: () => stopping });
   const testBotRuntime = createTestBotRuntime({ enabled: betaTestRoomsEnabled, engine, transaction, NO_MUTATION, publish,
-    isStopping: () => stopping, ingestOrigin: options.ingestOrigin,
-    internalToken: () => options.platformInternalToken ?? process.env.PLATFORM_INTERNAL_TOKEN });
+    isStopping: () => stopping, ingest });
   server.closeEventStreams = () => {
     stopping = true;
     testBotRuntime.close();
     discussionExpiry.close();
     ingestRuntime.close();
+    ingest?.close();
     if (ingestPresenceTimer) clearInterval(ingestPresenceTimer);
     demoRooms.close();
     mengSite.close();

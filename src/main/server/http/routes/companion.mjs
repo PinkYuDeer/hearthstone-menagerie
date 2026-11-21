@@ -7,10 +7,10 @@ import { hasSameSiteRequestSource } from '#server/http/request-source.mjs';
 
 /** Updates run after account authentication but before the account gate;
  * the complete-package download stays after the gate. The caller keeps both positions. */
-export function createCompanionHttp({ updatesDirectory, packageFile, authEnabled, clientIp, internalToken }) {
+export function createCompanionHttp({ updatesDirectory, packageFile, authEnabled, clientIp, updateAccessSecret }) {
   const updates = createCompanionUpdateHttp({ repositoryDirectory: updatesDirectory, clientIp,
     authorize: authEnabled ? request => Boolean(request.account || verifyCompanionUpdateAccess(
-      /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: internalToken() })) : undefined });
+      /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1], { secret: updateAccessSecret })) : undefined });
 
   async function download(request, response, url) {
     if (url.pathname !== '/companion/download') return false;

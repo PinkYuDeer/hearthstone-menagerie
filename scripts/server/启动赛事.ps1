@@ -1,5 +1,5 @@
 param([switch]$CheckRuntime, [switch]$CheckOnly, [string]$DataDirectory)
-# 正式内测启动入口：网站 4175 + ingest 4182（公网 test.pinkyudeer.asia）。
+# 正式内测启动入口：网站与采集同一进程 4175（公网 test.pinkyudeer.asia）。
 # 由 scripts/server/restart-live.mjs 先在空闲端口预检，再原地重启运行中的内测
 # （沿用其原参数），分离启动并探测本机与公网。主站 4173 用主站仓库自己的启动赛事。
 $ErrorActionPreference = 'Stop'
@@ -23,7 +23,7 @@ try {
     # Arguments after -- are used only when no beta is running; a running beta keeps its own.
     $taskArguments = @((Join-Path $PSScriptRoot 'restart-live.mjs'), '--', '--auth-enabled', '--data-directory', $DataDirectory)
     if ($CheckOnly) { Write-Host ("内测启动命令：{0} {1}" -f $taskNodeExe, ($taskArguments -join ' ')); exit 0 }
-    Write-Host '正在启动正式内测：网站 4175 + ingest 4182 …'
+    Write-Host '正在启动正式内测：网站 4175 …'
     & $taskNodeExe @taskArguments
     $taskCode = $LASTEXITCODE
     if ($taskCode -eq 0) { Write-Host '正式内测已启动：https://test.pinkyudeer.asia' -ForegroundColor Green; Start-Sleep -Seconds 5 }

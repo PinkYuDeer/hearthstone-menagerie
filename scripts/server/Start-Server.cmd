@@ -13,7 +13,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-pwsh.exe -NoProfile -File "%~dp0restart.ps1" -WebsitePort 4175 -PlatformPort 4182
+pwsh.exe -NoProfile -File "%~dp0restart.ps1" -WebsitePort 4175
 if errorlevel 1 (
   echo Formal server startup failed. Check the error above and the configured server logs.
   pause

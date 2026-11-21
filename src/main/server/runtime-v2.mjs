@@ -4,19 +4,14 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from "#server/server.mjs";
-import { startIngest } from "#server/ingest/service/main.mjs";
-import { loadIngestConfig } from "#server/ingest/service/config.mjs";
 
 
 
-export async function startFormalBetaIngestV2(config, {
-  createWebsite = createServer,
-  startIngestService = startIngest,
-} = {}) {
-  let website = null, ingest = null;
+/** One process: the website with its capture module (observations in their own SQLite file). */
+export async function startFormalBetaIngestV2(config, { createWebsite = createServer } = {}) {
+  let website = null;
   try {
     await mkdir(config.dataDirectory, { recursive: true });
-    const token = randomBytes(32).toString('hex');
     // The local log feeder (tools/log-feeder) reads this per-start token from
     // the ignored data directory; it unlocks only the internal feeder routes.
     const feederToken = randomBytes(32).toString('hex');
@@ -26,7 +21,7 @@ export async function startFormalBetaIngestV2(config, {
     website = await createWebsite({ dataFile: join(config.dataDirectory, 'rooms.json'),
       sqliteFile: join(config.dataDirectory, 'website.sqlite'),
       developerInviteFile: join(localDirectory, 'developer-invite.json'), mengConfig: null, authEnabled: config.authEnabled,
-      joinOrigin: config.publicOrigin, platformInternalToken: token, ingestOrigin: config.ingestOrigin,
+      joinOrigin: config.publicOrigin, ingestDatabase: join(config.dataDirectory, 'ingest.sqlite'),
       legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true, feederToken,
       // Like the CLI default: the first-round draw confirmation and animal
       // refresh (also used by test-bot rooms) need refresh coins, which
@@ -38,27 +33,20 @@ export async function startFormalBetaIngestV2(config, {
       cardDataDirectory: process.env.ZOO_CARD_DATA_DIRECTORY ?? layout.runPath('companion/card-data'),
       cardDataTrustFile: process.env.ZOO_CARD_DATA_TRUST_FILE ?? layout.runPath("companion/app/deployment.json") });
     website.listen(config.websitePort, config.host); await once(website, 'listening');
-    const ingestConfig = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token,
-      ZOO_INGEST_DATABASE: join(config.dataDirectory, 'ingest.sqlite'), ZOO_INGEST_PORT: String(config.ingestPort || 4183),
-      ZOO_INGEST_HOST: config.host, ZOO_INGEST_WEBSITE_URL: config.websiteOrigin });
-    ingest = await startIngestService({ config: { ...ingestConfig, port: config.ingestPort } });
     let stopped;
-    return { website, ingest, config,
-      stop: () => stopped ??= closeRuntime({ website, ingest }) };
+    return { website, config,
+      stop: () => stopped ??= closeRuntime({ website }) };
   } catch (error) {
-    try { await closeRuntime({ website, ingest }); }
+    try { await closeRuntime({ website }); }
     catch (cleanupError) { error.cleanupError = cleanupError; }
     throw error;
   }
 }
 
-async function closeRuntime({ website, ingest }) {
-  const closing = [];
-  if (ingest) closing.push(Promise.resolve().then(() => ingest.close()));
-  if (website) closing.push(new Promise((accept, reject) => {
+async function closeRuntime({ website }) {
+  if (!website) return;
+  await new Promise((accept, reject) => {
     website.closeAllConnections?.();
     website.close(error => error && error.code !== 'ERR_SERVER_NOT_RUNNING' ? reject(error) : accept());
-  }));
-  const results = await Promise.allSettled(closing), failures = results.filter(item => item.status === 'rejected');
-  if (failures.length) throw new AggregateError(failures.map(item => item.reason), 'Failed to close formal beta v2 resources');
+  });
 }

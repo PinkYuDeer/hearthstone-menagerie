@@ -70,9 +70,9 @@ export class RoomEngine {
   reconcileRules(id, snapshot, options = {}) {
     // The sealed command also carries the website room-event cursor metadata;
     // the display projection is derived from the admitted evidence on read.
-    const { roomEvent = null, refreshCatalog = false, ...admission } = options;
+    const { refreshCatalog = false, ...admission } = options;
     return runIngestCommand(this, id, { type: 'reconcile_rules', snapshot,
-      ...(roomEvent ? { roomEvent } : {}), ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'reconcile', admission);
+      ...(refreshCatalog ? { refreshCatalog: true } : {}) }, 'reconcile', admission);
   }
   /** Public result reads: frozen archive when finished, last projection otherwise.
    * Pure reads — they never derive, refresh or write the room record. */

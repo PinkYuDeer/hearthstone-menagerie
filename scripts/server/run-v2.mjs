@@ -18,7 +18,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename
     if (process.argv.includes('--check')) console.log(JSON.stringify({ architecture: 'ingest-v2', deployment, ...config }, null, 2));
     else {
       const runtime = await module.startFormalBetaIngestV2(config);
-      console.log(`FORMAL_BETA_INGEST_V2_READY ${runtime.config.websiteOrigin}/ (ingest ${runtime.config.ingestOrigin}) deployment=${deployment.id}`);
+      console.log(`FORMAL_BETA_INGEST_V2_READY ${runtime.config.websiteOrigin}/ deployment=${deployment.id}`);
       for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void runtime.stop().then(() => process.exit(0)); });
     }
   } catch (error) { console.error('FORMAL_BETA_INGEST_V2_START_FAILED ' + error.message); process.exitCode = 1; }

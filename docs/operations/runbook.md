@@ -3,7 +3,7 @@
 ## 启动与停止
 
 - beta 定位是开发伴侣与验证改动，无外部用户：按需启动、验完即停，平时停止是预期的，不需要开机自启。
-- 公开源固定为 `https://test.pinkyudeer.asia`；默认网站 4175、ingest 4182。隔离验证使用 4176/4183 或独立回环端口。
+- 公开源固定为 `https://test.pinkyudeer.asia`；默认网站 4175，采集模块在同一进程里（伴侣上传走 `/ingest/v2/`）。隔离验证使用 4176 或独立回环端口。
 - 部署当前提交并启动：`node scripts/release/deploy-server.mjs --restart`。
 - 不重新部署，只启动或重启：`node scripts/server/restart-live.mjs`；没有进程在跑时在后面加 `-- --auth-enabled --data-directory data/live`。
 - 两条命令成功时都输出 `BETA_RESTART_OK`，并已做完本机与公网探测；单独探测公网用 `node scripts/server/probe.mjs`。
