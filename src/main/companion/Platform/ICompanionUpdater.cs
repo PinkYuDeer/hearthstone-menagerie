@@ -29,6 +29,8 @@ public interface ICompanionUpdater
     string CurrentVersion { get; }
     long CurrentBuild { get; }
     string? ReadyVersion { get; }
+    /// <summary>此平台是否有发布更新的渠道。渠道异常仍须按原规则检查。</summary>
+    bool HasUpdateChannel => true;
     bool IsAvailable { get; }
     string? AvailabilityError { get; }
 

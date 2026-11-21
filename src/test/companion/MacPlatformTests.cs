@@ -64,6 +64,7 @@ public sealed class MacPlatformTests
     {
         Assert.Equal("Zoo.Agent", platform.Programs.ExecutableName("Zoo.Agent"));
         var updates = platform.CreateUpdater(".", null, null);
+        Assert.False(updates.HasUpdateChannel);
         Assert.False(updates.IsAvailable);
         Assert.Contains("Mac 暂不支持", updates.AvailabilityError);
         var memory = platform.CreateMemoryReader("", "");

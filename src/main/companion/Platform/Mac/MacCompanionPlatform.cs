@@ -51,6 +51,7 @@ internal sealed class MacUpdater : ICompanionUpdater
     public string CurrentVersion => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "unknown";
     public long CurrentBuild => 0;
     public string? ReadyVersion => null;
+    public bool HasUpdateChannel => false;
     public bool IsAvailable => false;
     public string AvailabilityError => "Mac 暂不支持自动更新：缺少独立签名清单。";
 

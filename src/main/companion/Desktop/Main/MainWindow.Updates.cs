@@ -132,6 +132,12 @@ public sealed partial class MainWindow
                 _startupUpdateOffered = false;
                 C<TextBlock>("UpdateStatusText").Text = "登录状态暂时无法确认，请重试连接。";
             }
+            else if (_updates?.HasUpdateChannel == false)
+            {
+                _startupVersionCheckFailed = false;
+                _startupUpdateOffered = false;
+                C<TextBlock>("UpdateStatusText").Text = _updates.AvailabilityError;
+            }
             else if (!UpdatePresentation.CanDownload(_latestStatus))
             {
                 _startupVersionCheckFailed = false;
