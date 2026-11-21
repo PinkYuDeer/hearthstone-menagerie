@@ -278,8 +278,7 @@ export async function createServer(options = {}) {
   const ingest = options.ingestDatabase ? createIngestService({
     config: loadIngestConfig({ ...options.ingestEnv, ZOO_INGEST_DATABASE: options.ingestDatabase }),
     resolveCapture, updateAccessSecret, onRoomEvidence: roomId => ingestRuntime?.schedule(roomId),
-    now: options.ingestNow, scheduleBatch: options.ingestScheduleBatch,
-    livenessSweepMs: options.ingestLivenessSweepMs }) : null;
+    now: options.ingestNow, scheduleBatch: options.ingestScheduleBatch }) : null;
   ingestRuntime = createIngestRuntime({ engine, transaction, NO_MUTATION, publish, isStopping: () => stopping, ingest,
     catalogRefreshMs: options.ingestCatalogRefreshMs, cardCatalogRegistry, cardCatalogService,
     getVerifiedCardCatalog: options.getVerifiedCardCatalog });

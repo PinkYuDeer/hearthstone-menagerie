@@ -2,40 +2,27 @@ import { createIngestStore } from "./store.mjs";
 import { createIngestGateway } from "./gateway.mjs";
 import { loadIngestConfig } from "./config.mjs";
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from "./source-reducer.mjs";
-import { createRoomConsumer } from "./room-consumer.mjs";
+import { createRoomSeals } from "./room-seals.mjs";
 
 /** The capture module of the website process. Its observations live in their own SQLite file; the website resolves
- * membership in-process and is told which room has new sealed evidence (`onRoomEvidence`). */
+ * membership in-process and is told which room has a new sealed snapshot (`onRoomEvidence`). */
 export function createIngestService({ config = loadIngestConfig(), store, resolveCapture, updateAccessSecret,
-  onRoomEvidence = () => {}, now = Date.now, scheduleBatch,
-  sourceTtlMs = config.clockSourceTtlMs ?? 20_000, livenessSweepMs = config.clockLivenessSweepMs ?? 1000 } = {}) {
+  onRoomEvidence = () => {}, now = Date.now, scheduleBatch } = {}) {
   const ownsStore = !store;
   store ??= createIngestStore({ path: config.databasePath, sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now });
-  const roomConsumer = createRoomConsumer(store, { now, sourceTtlMs });
+  const seals = createRoomSeals(store);
   const sealed = roomId => { if (roomId) onRoomEvidence(roomId); };
-  const roomOf = captureId => store.getCapture(captureId)?.context?.roomId;
-  // The room seal commits in the same transaction as its frame, so a crash
-  // can never leave an acknowledged frame without its rule snapshot.
-  store.setFrameHooks({ beforeAppend: (captureId, { receivedAt }) => roomConsumer.heartbeat(captureId, receivedAt ?? now()),
-    afterAppend: captureId => roomConsumer.accept(captureId),
-    onRollback: captureIds => roomConsumer.invalidate(captureIds) });
+  // The room's snapshot commits in the same transaction as its frame, so an acknowledged frame is always sealed.
+  store.setFrameHooks({ afterAppend: captureId => { seals.accept(captureId); } });
   const gateway = createIngestGateway({ store, config, now, scheduleBatch, resolveCapture, updateAccessSecret,
-    roomStatus: roomId => roomConsumer.status(roomId),
-    onCaptureSeen: (captureId, at) => { const result = roomConsumer.heartbeat(captureId, at); if (result.expired) sealed(result.roomId); },
-    onContext: roomId => { roomConsumer.contextChanged(roomId); sealed(roomId); },
-    onFrameAccepted: captureId => sealed(roomOf(captureId)) });
-  const expire = () => { for (const result of roomConsumer.expire()) sealed(result.roomId); };
-  expire();
+    roomStatus: roomId => seals.status(roomId),
+    onContext: roomId => { seals.contextChanged(roomId); sealed(roomId); },
+    onFrameAccepted: captureId => sealed(store.getCapture(captureId)?.context?.roomId) });
   for (const roomId of new Set(store.listCaptures().map(capture => capture.context?.roomId).filter(Boolean)))
-    roomConsumer.contextChanged(roomId);
-  const livenessTimer = livenessSweepMs > 0 ? setInterval(() => {
-    try { expire(); }
-    catch (error) { console.error('ingest clock expiry paused', error.code ?? error.name); }
-  }, livenessSweepMs) : null;
-  livenessTimer?.unref();
+    seals.contextChanged(roomId);
   let closed = false;
   const decoded = new Map();
-  return { ...gateway, store, roomConsumer, expire,
+  return { ...gateway, store,
     /** The latest sealed snapshot of a room, read straight from the capture store; decoded once per seal. */
     latestSnapshot(roomId) {
       const reference = store.getLatestRuleSnapshotRef(roomId);
@@ -49,7 +36,6 @@ export function createIngestService({ config = loadIngestConfig(), store, resolv
     close() {
       if (closed) return;
       closed = true;
-      clearInterval(livenessTimer);
       gateway.close();
       if (ownsStore) store.close();
     } };
