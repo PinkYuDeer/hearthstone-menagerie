@@ -1,0 +1,191 @@
+{
+  "display": {
+    "stage": "playing",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "gameNumber": 1,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "C",
+        "name": "C",
+        "seat": 3,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "standings": [],
+    "resultConflicts": [],
+    "playing": {
+      "clock": {
+        "gameRound": 3,
+        "phase": "combat"
+      },
+      "symbiosisStatus": null,
+      "stage": null,
+      "observedAt": "2026-11-07T12:10:00.000Z",
+      "observedRound": 3,
+      "seats": [
+        {
+          "playerId": "A",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": 0,
+          "tavernTier": null,
+          "place": 1,
+          "board": {
+            "gameRound": 3,
+            "state": "unknown",
+            "count": null
+          },
+          "eliminated": null,
+          "eliminationRound": null,
+          "heroCard": {
+            "cardId": "TB_BaconShop_HERO_01",
+            "name": "艾德温·范克里夫",
+            "text": "",
+            "imageId": "TB_BaconShop_HERO_01"
+          },
+          "heroPower": {
+            "cardId": "BG20_HERO_100p",
+            "name": "战斗的荣耀",
+            "text": "在友方随从消灭敌人后，使其永久获得+1攻击力。",
+            "imageId": "BG20_HERO_100p"
+          },
+          "trinkets": [
+            {
+              "slot": "lesser",
+              "cardId": "BG30_MagicItem_406",
+              "name": "屠夫钩镰",
+              "text": "获取一张宰割。在每个回合开始时，再获取一张。",
+              "imageId": "BG30_MagicItem_406"
+            }
+          ],
+          "triples": 2,
+          "warband": {
+            "gameRound": 3,
+            "tribe": "BEAST",
+            "count": 3,
+            "darkGifts": [
+              {
+                "cardId": "BG36_MidGameEffect_000t",
+                "name": "进攻献祭",
+                "text": "+10攻击力。亡语：使另一个友方随从获得本随从的攻击力。",
+                "imageId": "BG36_MidGameEffect_000t",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "playerId": "B",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 2,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null,
+          "heroCard": {
+            "cardId": "BG20_HERO_100",
+            "name": "洛卡拉",
+            "text": "",
+            "imageId": "BG20_HERO_100"
+          },
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
+        },
+        {
+          "playerId": "C",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 3,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
+        }
+      ],
+      "choices": [],
+      "party": null,
+      "battles": [],
+      "notices": []
+    }
+  },
+  "control": {
+    "next": "settlement",
+    "command": null,
+    "blockers": [
+      "请先登记完整名次",
+      "请先完成当前规则推导",
+      "请先登记真实终局回合",
+      "当前结算事实尚未完整，不能进入空结算"
+    ]
+  }
+}

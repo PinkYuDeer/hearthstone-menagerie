@@ -16,11 +16,10 @@ const categories: Record<string, string> = {
 };
 export function SeatObservation({ seat, name }: { seat?: Seat; name: NameFor }) {
   if (!seat) return null;
-  const { board, partners, health, armor, tavernTier, place, companionConnected, skill, hero, coinCap } = seat;
+  const { board, partners, health, armor, tavernTier, place, companionConnected, skill, coinCap } = seat;
   return <>
     {skill && <p class="playing-skill">{skill}</p>}
     {partners.length > 0 && <p class="playing-partners">关联选手：{partners.map(name).join('、')}</p>}
-    {hero && <p><span class="playing-help">英雄：</span>{hero}</p>}
     <dl class="playing-seat-values">
       {health !== null && <div><dt>生命</dt><dd>{health}</dd></div>}
       {armor !== null && <div><dt>护甲</dt><dd>{armor}</dd></div>}

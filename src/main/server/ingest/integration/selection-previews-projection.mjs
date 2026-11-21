@@ -27,6 +27,12 @@ const stage = fact => Number.isSafeInteger(fact.payload.gameRound) && fact.paylo
 export const FORMAL_SELECTION_CATEGORIES = Object.freeze(['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
 /** Catalog card type, or null when the card is not in the shared catalog. */
 export const catalogCardType = cardId => faces[cardId]?.type ?? null;
+/** A shared catalog card by CardID or dbfId, of the given type when one is named; null when the catalog lacks it. */
+export function catalogCard(id, type = null) {
+  const cardId = Number.isSafeInteger(id) ? byDbf.get(id)?.cardId : safeId(id), face = cardId ? faces[cardId] : null;
+  if (!face || type && face.type !== type) return null;
+  return { cardId, name: face.name, text: face.text || '', imageId: safeId(face.imageId) };
+}
 
 const count = (value, maximum) => Number.isSafeInteger(value) && value >= 0 && value <= maximum ? value : null;
 // A quest's target, progress and reward as the companion read them. The card

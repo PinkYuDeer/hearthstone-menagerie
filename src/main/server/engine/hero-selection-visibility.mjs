@@ -1,4 +1,5 @@
-const hero = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value)
+/** A chosen hero's portrait CardID, never the hero-selection placeholder. */
+export const hero = value => typeof value === 'string' && /^[A-Za-z0-9_]{1,128}$/.test(value)
   && !['TB_BaconShop_HERO_PH', 'TB_BaconShop_HERO_KelThuzad'].includes(value);
 
 /** A viewer's own confirmed pick unlocks public selected heroes. Candidate

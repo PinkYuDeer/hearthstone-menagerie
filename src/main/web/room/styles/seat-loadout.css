@@ -1,0 +1,212 @@
+/* The seat's in-game leaderboard loadout. Frames, portraits and icons are the client's own textures
+   (assets/battlegrounds/NOTICE.md); card art comes from HearthstoneJSON, as on the old roster. */
+.seat-loadout {
+  --loadout-gold: color-mix(in srgb, var(--gold, #c99a3a) 80%, var(--play-ink, CanvasText));
+  --loadout-tip: #1b2238f5;
+  position: relative;
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+.seat-loadout-head {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-width: 0;
+}
+.seat-loadout-portrait {
+  position: relative;
+  flex: 0 0 4.6rem;
+  width: 4.6rem;
+  aspect-ratio: 242 / 275;
+}
+.seat-loadout-portrait.is-default {
+  background: url('/assets/battlegrounds/default-battlegrounds-portrait.png') center / contain no-repeat;
+}
+.seat-loadout-portrait-art {
+  position: absolute;
+  inset: 5% 9% 7% 6%;
+  background-color: #241d3c;
+  background-size: cover;
+  background-position: center 25%;
+  clip-path: polygon(0% 100%, 0% 50%, 12% 22%, 30% 8%, 50% 0%, 70% 8%, 88% 22%, 100% 50%, 100% 100%);
+}
+.seat-loadout-frame {
+  position: absolute;
+  inset: 0;
+  background: url('/assets/battlegrounds/hero-frame.png') center / 100% 100% no-repeat;
+  filter: drop-shadow(0 4px 8px #0b173266);
+  pointer-events: none;
+}
+.playing-seat[data-state="out"] :is(.seat-loadout-portrait, .seat-loadout-art) {
+  filter: grayscale(1);
+  opacity: .6;
+}
+.seat-loadout-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .7rem;
+  min-width: 0;
+}
+.seat-loadout-hero {
+  display: grid;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  line-height: 1.3;
+}
+.seat-loadout-hero small, .seat-loadout-label small {
+  color: var(--muted, GrayText);
+  font-size: .72rem;
+}
+.seat-loadout-counter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2rem;
+}
+.seat-loadout-counter img {
+  max-width: 100%;
+  max-height: 100%;
+  filter: drop-shadow(0 2px 2px #0006);
+}
+.seat-loadout-counter b {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -58%);
+  color: #fff;
+  font-size: 1.15rem;
+  line-height: 1;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+}
+.seat-loadout-tribe {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .3rem;
+  margin: 0;
+  font-weight: 600;
+}
+.seat-loadout-tribe small {
+  color: var(--muted, GrayText);
+  font-size: .72rem;
+  font-weight: 400;
+}
+.seat-loadout-equipment {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem .7rem;
+  min-width: 0;
+}
+.seat-loadout-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  max-width: 11rem;
+  font-size: .78rem;
+  cursor: help;
+}
+/* Round in-game icons: bronze rim, gold bezel (hero power slightly larger, the lesser trinket silver). */
+.seat-loadout-art {
+  flex: 0 0 2.2rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background-color: #2a2134;
+  background-size: 135%;
+  background-position: center 30%;
+  box-shadow: inset 0 0 0 2px #f0d58a, inset 0 0 6px 2px #0008, 0 0 0 2px #7a552b, 0 0 0 4px #b48a4c, 0 0 0 5px #3b2913;
+}
+.seat-loadout-card.is-power .seat-loadout-art {
+  flex-basis: 2.5rem;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.seat-loadout-card.is-lesser .seat-loadout-art {
+  box-shadow: inset 0 0 0 2px #d9dde6, inset 0 0 6px 2px #0008, 0 0 0 2px #6d5a42, 0 0 0 4px #a08a68, 0 0 0 5px #352a1c;
+}
+.seat-loadout-art.is-empty {
+  background-color: color-mix(in srgb, var(--play-ink, CanvasText) 12%, transparent);
+}
+.seat-loadout-label {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.seat-loadout-label strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-loadout-gifts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.seat-loadout-gift {
+  position: relative;
+  padding: .1rem .5rem;
+  border: 1px solid color-mix(in srgb, var(--loadout-gold) 40%, transparent);
+  border-radius: .25rem;
+  background: color-mix(in srgb, var(--loadout-gold) 9%, transparent);
+  font-size: .78rem;
+  cursor: help;
+}
+.seat-loadout-gift-keyword {
+  color: var(--loadout-gold);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.seat-loadout-gift-keyword i {
+  margin-right: .25rem;
+  font-style: normal;
+}
+/* Hover or focus tips never change the card's height. */
+.seat-loadout-tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + .45rem);
+  z-index: 20;
+  width: max-content;
+  max-width: 16rem;
+  margin: 0;
+  padding: .55rem .7rem;
+  border-radius: .55rem;
+  background: var(--loadout-tip);
+  color: #f3efff;
+  font-size: .78rem;
+  font-weight: 400;
+  line-height: 1.6;
+  white-space: pre-line;
+  box-shadow: 0 10px 24px #0b173255;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: opacity .16s ease, transform .16s ease, visibility 0s linear .16s;
+  pointer-events: none;
+}
+.seat-loadout-tip[data-pending] {
+  color: #c9c3e3;
+}
+:is(.seat-loadout-card, .seat-loadout-gift):is(:hover, :focus-visible, :focus-within) > .seat-loadout-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+.playing-seat:has(:is(.seat-loadout-card, .seat-loadout-gift):is(:hover, :focus-visible, :focus-within)) {
+  z-index: 5;
+}
+@media (prefers-reduced-motion: reduce) {
+  .seat-loadout-tip {
+    transition: none;
+  }
+}

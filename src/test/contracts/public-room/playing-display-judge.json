@@ -81,7 +81,12 @@
           "place": 1,
           "board": null,
           "eliminated": null,
-          "eliminationRound": 4
+          "eliminationRound": 4,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
         },
         {
           "playerId": "B",
@@ -106,7 +111,12 @@
             "count": 0
           },
           "eliminated": null,
-          "eliminationRound": null
+          "eliminationRound": null,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
         }
       ],
       "choices": [

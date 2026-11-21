@@ -20,7 +20,8 @@ export const PROTOCOL_TABLE = Object.freeze({
       complete: 'boolean?', final: 'boolean?', eliminated: 'boolean?', eliminationRound: 'integer',
       eliminationEvidence: 'eliminationEvidence?', playState: 'string?', placementStatus: 'string?',
       terminalEvidence: 'string?', settlement: 'settlement?', evidence: 'string|string[]?', boundary: 'string?',
-      quality: 'string?'
+      quality: 'string?', heroCardId: 'string?', heroPowerCardId: 'string?', heroPowerDbId: 'integer?',
+      lesserTrinketDbId: 'integer?', greaterTrinketDbId: 'integer?'
     } },
     eliminationEvidence: { fields: {
       heroEntityId: 'integer', transitionRound: 'integer', transitionLine: 'integer', confirmationRound: 'integer',

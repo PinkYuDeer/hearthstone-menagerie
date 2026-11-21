@@ -1,4 +1,5 @@
-import { projectIngestCompanionDisplay } from '#server/ingest/integration/ingest-companion-projection.mjs';
+import { projectIngestCompanionDisplay, projectIngestOpenings } from '#server/ingest/integration/ingest-companion-projection.mjs';
+import { catalogCard } from '#server/ingest/integration/selection-previews-projection.mjs';
 import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-visibility.mjs';
 import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
@@ -9,6 +10,26 @@ const number = value => Number.isFinite(value) ? value : null;
 const text = value => typeof value === 'string' && value ? value : null;
 const flag = value => typeof value === 'boolean' ? value : null;
 const known = (readings, id) => readings?.find(row => row.playerId === id && row.outcome.state === 'known')?.outcome.value;
+
+const unknownCard = name => ({ cardId: null, name, text: '', imageId: null });
+/** A catalog card by dbfId (preferred) or CardID; zero means nothing equipped. */
+function card(dbfId, cardId, type, missing) {
+  if (dbfId === 0 || dbfId == null && !text(cardId)) return null;
+  return (Number.isSafeInteger(dbfId) ? catalogCard(dbfId, type) : null) ?? (text(cardId) ? catalogCard(cardId, type) : null)
+    ?? unknownCard(missing);
+}
+/** The seat's leaderboard loadout as the companion read it: hero, hero power, trinkets and triples. */
+function loadout(row, chosen) {
+  const trinkets = [['lesser', row?.lesserTrinketDbId], ['greater', row?.greaterTrinketDbId]]
+    .map(([slot, id]) => [slot, card(id, null, 'BATTLEGROUND_TRINKET', '未识别的饰品')]).filter(([, value]) => value)
+    .map(([slot, value]) => ({ slot, ...value }));
+  return { heroCard: card(null, row?.heroCardId ?? chosen?.cardId, 'HERO', '未识别的英雄'),
+    heroPower: card(row?.heroPowerDbId, row?.heroPowerCardId, 'HERO_POWER', '未识别的英雄技能'), trinkets, triples: number(row?.triples) };
+}
+/** The dominant tribe and dark gifts of the seat's latest combat-start board. */
+const warband = opening => opening ? { gameRound: opening.gameRound, tribe: opening.tribe, count: opening.tribeCount,
+  darkGifts: opening.darkGifts.map(gift => ({ ...catalogCard(gift.cardId) ?? unknownCard('未识别的黑暗之赐'), cardId: gift.cardId,
+    count: gift.count })) } : null;
 
 /** A complete opening is a physical observation, private to its seat and judges. Never treat a missing opening as an empty board. */
 function latestBoards(room, viewer) {
@@ -40,6 +61,7 @@ export function playingDisplay(room, actor, options) {
   const inputs = skillDisplayInputs(room), states = publicSkillStates(room, viewer, false, rules, inputs);
   const links = visibleDuckBindings(room, viewer, false, rules, inputs);
   const board = latestBoards(room, viewer);
+  const openings = viewer.isJudge || viewer.playerId ? projectIngestOpenings(room) : new Map();
   const judgedClock = viewer.isJudge ? readGameClock(room) : null;
   const measuredClock = judgedClock ? judgedClock.state === 'known' ? judgedClock.value : null : currentIngestGameClock(room);
   const clock = measuredClock ? { gameRound: measuredClock.gameRound, phase: measuredClock.phase } : null;
@@ -48,6 +70,8 @@ export function playingDisplay(room, actor, options) {
   const seats = room.roster.players.map(({ id: playerId }) => {
     const row = live?.rosterStatus?.players.find(player => player.playerId === playerId);
     const chosen = choices.find(choice => choice.category === 'hero_selection' && choice.status === 'selected' && choice.playerId === playerId);
+    const picked = live?.selectionPreviews?.players.find(choice => choice.category === 'hero_selection' && choice.status === 'selected'
+      && choice.playerId === playerId)?.selected[0];
     const copy = inputs.find(use => use.playerId === playerId && use.actorType !== 'god' && use.kind === 'copy' && use.status === 'approved');
     const cap = (viewer.isJudge || viewer.playerId === playerId) && room.current.ruleProjection?.coinCaps?.find(c => c.playerId === playerId);
     return { playerId, skill: states[playerId]?.label ?? null,
@@ -59,7 +83,8 @@ export function playingDisplay(room, actor, options) {
       hero: chosen?.selected[0] ?? null, health: number(row?.health), armor: number(row?.armor),
       tavernTier: number(row?.tavernTier), place: number(row?.leaderboardPlace ?? row?.place), board: board.get(playerId) ?? null,
       // The companion's own marker and the room's accepted elimination round; neither one is a registered placement.
-      eliminated: flag(row?.eliminated), eliminationRound: number(known(room.current.ruleProjection?.physicalEliminations, playerId)) };
+      eliminated: flag(row?.eliminated), eliminationRound: number(known(room.current.ruleProjection?.physicalEliminations, playerId)),
+      ...loadout(row, picked), warband: warband(viewer.isJudge || viewer.playerId === playerId ? openings.get(playerId) : null) };
   });
   const binding = room.roster.god && room.current.god;
   const symbiosisStatus = !binding ? null : binding.bindingNotRequired ? '本局无需绑定共生对象'

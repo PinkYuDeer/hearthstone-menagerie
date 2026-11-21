@@ -6,6 +6,7 @@ import { CollectibleCard } from '../components/collectible-card';
 import { Observations, ObservedChoices, SeatObservation } from '../components/playing-observations';
 import { Officials } from '../components/officials';
 import { BattleRecord } from '../components/battle-record';
+import { SeatLoadout } from '../components/seat-loadout';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
@@ -60,6 +61,7 @@ function SeatCard({ person, display, entries, jump, name }: {
       </div>
     </div>
     <span class="playing-placement" data-placed={registered || undefined}>{placement}{round}</span>
+    <SeatLoadout seat={live} />
     <CollectibleCard animalKey={person.animalKey} />
     {live?.effectiveAnimalKey && live.effectiveAnimalKey !== person.animalKey && <details class="playing-disclosure">
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />
