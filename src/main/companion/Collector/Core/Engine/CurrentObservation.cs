@@ -21,7 +21,7 @@ public sealed partial class CollectorEngine
                 CaptureRecruitmentState(RecruitmentState("midgame_start"));
                 if (lastShop?.Round == round) Emit("shop_snapshot", lastShop);
             }
-            else if (lastBattle?.Round == round) Emit("board_snapshot", lastBattle);
+            else if (lastBattle?.Round == round) EmitBoardSnapshot(lastBattle);
         }
     }
 }
