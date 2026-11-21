@@ -352,7 +352,7 @@ async function replayGame(game, options, root) {
     let counter = 0;
     website = await createServer({ dataFile: join(work, 'rooms.json'), mengConfig: null, authEnabled: false,
       betaTestRooms: true, presenceGraceMs: 0, ingestDatabase: join(work, 'ingest.sqlite'), feederToken: token,
-      ingestLivenessSweepMs: 0, ingestCatalogRefreshMs: 0,
+      ingestCatalogRefreshMs: 0,
       pagesFromDist: true, ingestCompanionPollMs: 0,
       engineOptions: { randomInt: n => n - 1, allowedAnimalKeys: orderedAnimals,
         id: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}` },
@@ -378,10 +378,16 @@ async function replayGame(game, options, root) {
     await handle.write(rendered);
     await handle.sync();
     const sourcePath = join(session, 'Power.log');
+    // A busy machine slows a game down but does not stop it: give up only when parsing and upload stop advancing.
+    let progress = null, progressAt = Date.now();
     const status = await waitFor(() => agentRequest(dataDirectory, 'getStatus'), value => {
       if (child.exitCode !== null) throw new Error('agent_exited');
+      const now = JSON.stringify([value.ingestV2Ack, value.pendingFrames, value.sources?.map(row => row.spooledOffset)]);
+      if (now !== progress) { progress = now; progressAt = Date.now(); }
+      else if (Date.now() - progressAt > 60_000)
+        throw Object.assign(new Error('agent_input_or_upload_stalled'), { replayCode: 'agent_input_or_upload_stalled' });
       return replayInputComplete(value, { path: sourcePath, bytes: rendered.length });
-    }, 'agent_input_or_upload_incomplete', 180_000);
+    }, 'agent_input_or_upload_incomplete', 30 * 60_000);
     const ingest = website.ingest;
     const reference = ingest.store.getLatestRuleSnapshotRef(context.id);
     if (!reference) throw Object.assign(new Error('rule_snapshot_missing'), { replayCode: 'rule_snapshot_missing' });
