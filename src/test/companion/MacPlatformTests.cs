@@ -68,6 +68,8 @@ public sealed class MacPlatformTests
         Assert.False(updates.IsAvailable);
         Assert.Contains("Mac 暂不支持", updates.AvailabilityError);
         var memory = platform.CreateMemoryReader("", "");
+        var identity = await new Zoo.Collector.Core.IdentityBridgeClient(memory).ReadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("mac_hearthmirror_bridge", identity.Source);
         foreach (var query in Enum.GetValues<GameMemoryQuery>())
         {
             var result = await memory.ReadAsync(query, TestContext.Current.CancellationToken);

@@ -28,6 +28,7 @@
 - 打包内的 Agent 在隔离的 4176/4183 端口通过网站账号批准设备并入房。合成 LF 日志在 ingest.sqlite 落下 game_started、role_changed、round_changed、session_context 各 1 条；无模式头时保留队列、未上传。
 
 - 本人身份适配器已编译：从用户已安装的 HSTracker 加载与 3.7.4 一致的框架，核对二进制 SHA-256，读取账号前后校验一致，输出 Hi/Lo 及可用的完整 BattleTag。无游戏运行时实测返回 not_running；缺库、超时、组队不支持均有诊断。C# 定向项目 25/25。
+- 为 Mac 修共用代码：身份桥失败时由平台提供来源名，Mac 的缺库记录保留 mac_hearthmirror_bridge。已验证默认 Windows 来源和 Mac 路径编译，伴侣项目 25/25。
 
 ## 等用户的事
 

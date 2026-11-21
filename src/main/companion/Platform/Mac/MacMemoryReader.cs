@@ -4,6 +4,7 @@ namespace Zoo.Platform.Mac;
 
 internal sealed class MacMemoryReader(string executable, string frameworks) : IGameMemoryReader
 {
+    public string Source => "mac_hearthmirror_bridge";
     private const string PartyUnavailable = "Mac 暂不支持开局前组队名单：HearthMirror 3.7.4 未提供此接口。";
 
     public async Task<GameMemoryResult> ReadAsync(GameMemoryQuery query, CancellationToken cancellationToken)

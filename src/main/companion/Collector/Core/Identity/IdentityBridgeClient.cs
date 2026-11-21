@@ -71,7 +71,7 @@ public sealed class IdentityBridgeClient(IGameMemoryReader reader)
         ulong.TryParse(account.Hi, out _) && ulong.TryParse(account.Lo, out var lo) && lo != 0;
 
     // The source name is part of the upload protocol and stays unchanged.
-    private static IdentityObservation Failure(string diagnostic) =>
-        new(null, null, null, Array.Empty<LobbyParticipant>(), "windows_hearthmirror_bridge",
+    private IdentityObservation Failure(string diagnostic) =>
+        new(null, null, null, Array.Empty<LobbyParticipant>(), reader.Source,
             DateTimeOffset.UtcNow, diagnostic);
 }

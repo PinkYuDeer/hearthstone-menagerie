@@ -17,6 +17,9 @@ public sealed record GameMemoryResult(string? Json, string? Failure);
 /// <summary>读取游戏进程内存（身份与组队名单）。输出是读取程序的 JSON 行，解析在平台无关的代码里。</summary>
 public interface IGameMemoryReader
 {
+    /// <summary>读取失败时仍保留实际的观测来源。</summary>
+    string Source => "windows_hearthmirror_bridge";
+
     /// <summary>读取一次；超时、启动失败等返回带诊断的结果，只有调用方取消才抛出。</summary>
     Task<GameMemoryResult> ReadAsync(GameMemoryQuery query, CancellationToken cancellationToken);
 
