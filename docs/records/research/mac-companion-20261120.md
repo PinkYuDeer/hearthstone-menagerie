@@ -1,9 +1,9 @@
 ## 调查结论
 
 - 2026-11-21 本机 macOS 26.7.3（25G342），x86_64。已安装官方 gh 2.105.0 并核对 SHA-256；原有 nvm Node 26.13.1，npm ci 成功。
-- 已找到 /Applications/Hearthstone/Hearthstone.app/Contents/MacOS/Hearthstone；/Applications 无 HSTracker。安装目录尚无 Logs，用户偏好目录尚无 log.config。
+- 已找到 /Applications/Hearthstone/Hearthstone.app/Contents/MacOS/Hearthstone；/Applications 无 HSTracker。初查时安装目录无 Logs，用户偏好目录无 log.config；后者现已由伴侣启用。
 - Arena Tracker 文档给出的默认配置为 ~/Library/Preferences/Blizzard/Hearthstone/log.config，日志为安装目录 Logs 下每次启动一个会话目录。Mac 实际编码、BOM、换行和时间戳待首次实测。[上游说明](https://triodo.gitbook.io/arena-tracker-documentation)
-- Agent、Contracts、Core、Replay、Desktop、平台接口及 Windows 平台程序集目标都是 net10.0。Collector/Windows 是 net10.0-windows，IdentityBridge 是 net472 且需私有依赖。Mac 可直接选项目构建，EnableWindowsTargeting 不能提供第三方 DLL。
+- Agent、Contracts、Core、Replay、Desktop、平台接口及 Windows 平台程序集目标都是 net10.0。Collector/Windows 是 net10.0-windows，IdentityBridge 是 net472 且需私有依赖。测试项目、ReplayIdentityBridge、SakuraControl 也是 net10.0。Mac 可直接选 Agent、Desktop、Replay 或测试项目构建，EnableWindowsTargeting 不能提供第三方 DLL。
 - HSTracker 历史代码使用独立 HearthMirror.framework，上游报告游戏更新后出现附加成功但读不到数据。当前上游默认分支 9d20d5ee 只有说明和 .github，无法从当前发布树确认 framework 重分发权或稳定的组队接口。旧版应用的 MIT 许可不能证明独立二进制许可。[上游](https://github.com/HearthSim/HSTracker) · [兼容性记录](https://github.com/HearthSim/HSTracker/issues/1419)
 - Apple 的调试授权取决于调用方和目标的签名权限，单有管理员授权不能保证可读。手写内存布局维护成本高。Arena Tracker 的日志路径可借鉴，目前没有可核验的组队或完整本人身份输出。[Apple 调试权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.debugger)
 - 本机 security find-identity 未找到有效签名身份。本地构建可测试；网络下载带隔离属性，首次启动受 Gatekeeper 检查。面向玩家正常分发需要开发者计划的 Developer ID 签名和公证。[Apple 分发说明](https://developer.apple.com/developer-id/)
@@ -19,7 +19,7 @@
 
 ## 进度
 
-- 已同步 beta 的 b68c7a99，创建 mac-collector 分支；原空仓库元数据保存在相邻的 zoo-empty-git.dlvj3N。
+- 已同步 beta 的 b68c7a99，创建 mac-collector 分支；原空仓库元数据保存在相邻的 zoo-empty-git.dlvj3N；Finder 在仓库根生成的 .DS_Store 也已移入该备份目录。
 - 官方脚本安装 .NET SDK 10.0.404，运行时 10.0.15，RID osx-x64；Replay 实机构建零警告零错误。本地网站 4190 与 ingest 4191 启动成功，健康接口返回 ready。
 - 已实现 Mac 日志定位及基于打开句柄的文件身份。LF 与 CRLF 合成开局经 Agent 落盘观察的种类、顺序、阶段、数据一致。定向项目 21/21；既有测试假管道在本机默认 TMPDIR 路径过长，本轮设 TMPDIR=/tmp。真实日志仍待游戏写出。
 - Agent 和 Desktop 已接入 Mac 平台。实测登录钥匙串加解密、用途隔离、同 UID 套接字、单实例争用、重启信号、文件身份与缺库诊断。默认 TMPDIR 下 C# 项目 25/25。Avalonia.Native 打开正式窗口，截图为 2200×1504。
@@ -36,6 +36,11 @@
 - 本机验证 3.7.4 的 getMatchInfo、localPlayer、playerId 和 accountId 选择器。身份桥将本人绑定到同账号的非观战座位，供现有 Agent 独立比对日志。原生合成验证本人、观战、账号冲突、缺失对局四项；真局仍待复核。
 - 已用临时应用完成 LaunchAgent 注册、装载和注销；测试结束后无自启项。实际 Zoo.app 经 LaunchServices 打开并输出 2200×1504 窗口截图。
 
+- 已合入 beta 的 9fb7258f，Mac 使用共用的现行协议。合并后的 C# 定向测试 40/40，本地打包版再经过设备批准、入房和合成日志上传；SQLite 复核 1 帧、序号 1–4、ACK 4，四种观察各一条。
+- 最终生成本机 Intel 自包含包 run/companion-mac/Zoo.app，打包单入口检查通过。交付包配置 beta 站点，本地端到端使用相同脚本构建的回环站点包。
+- 合并后源码、ESLint、导入、语法、TypeScript 检查通过；规则边界检查 1131 个文件、0 项发现。
+- 全量 npm test 仅运行一次，3704/3710 通过，耗时 437 秒。三项部署测试使用不适用于 nvm 的 npm-cli.js 路径，一项 Windows runner 测试需要 powershell.exe。测试中合并 beta 后一项已删除的旧测试出现模块缺失，另一项 HTTP 用例报 500，合并后该文件单跑 23/23。
+
 ## 等用户的事
 
 - 启动或重启游戏并打一局酒馆战棋；随后用本机日志复核字节格式、会话目录、回放事件数量和缺证项。
@@ -47,3 +52,4 @@
 
 - 本机暂缺真实对局样本。组队、战队摘要和公开战斗缓存均未接入；本人身份尚无活跃对局核验。
 - 自动更新缺少独立的 Mac 签名清单，界面可查看诊断；浏览器唤醒尚未注册，可返回伴侣轮询完成授权。原生叠层毛玻璃未实现。
+- 桌面的数据目录迁移检查依赖 Windows 安装布局，Mac 包目前不能通过界面迁移数据目录。
