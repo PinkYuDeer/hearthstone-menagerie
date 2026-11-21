@@ -26,7 +26,7 @@
 | 账号、成就、统计 | `accounts` | `server/accounts/` |
 | `scripts/` 下的工具、发布、转换 | `scripts` | `server/scripts/` |
 | 页面组件 | `web` | `web/` |
-| 伴侣 | `companion`（C# 用 `dotnet test`） | `companion/` |
+| 伴侣 | `companion`（同时跑 C# 测试；本机没有 dotnet 时报错） | `companion/` |
 | 机器人整局样本 | `replay` | `server/replay/` |
 | 建房到结算的完整流程 | `smoke`（`npm run test:smoke`） | `server/smoke/` |
 

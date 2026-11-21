@@ -58,7 +58,7 @@ export function runTests(files, { suite, budget, record = false, full = false })
   const start = performance.now();
   return new Promise(resolveRun => {
     const child = spawn(process.execPath, [...(record ? ['--import', HOOK] : []), '--test', '--test-concurrency',
-      String(Math.min(8, availableParallelism())), ...files],
+      String(Math.min(16, availableParallelism())), ...files],
     { cwd: repositoryRoot, stdio: 'inherit', env: { ...process.env, ...(record ? { ZOO_TEST_DEPS_DIR: directory } : {}) } });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill(); }, budget);
