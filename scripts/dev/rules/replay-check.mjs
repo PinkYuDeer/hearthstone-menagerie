@@ -19,7 +19,7 @@ import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-c
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { normalizeGameType } from '#server/ingest/service/classification.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys } from '#server/engine/rules/bootstrap.mjs';
 import { rounds as roundWindow } from '#server/engine/rules/shared/windows.mjs';
 // This developer replay owns a disposable synthetic room, not an animal registry.
 import { orderedReplayAnimals, replayGodAnimal } from '#test/server/replay/fixtures/animal-scenarios.mjs';
@@ -335,7 +335,7 @@ async function waitFor(load, valid, label, milliseconds = 90_000) {
     await delay(100);
   }
 }
-const orderedAnimals = orderedReplayAnimals(ANIMAL_KEYS);
+const orderedAnimals = orderedReplayAnimals(productionAnimalKeys());
 
 /** `--latency`: while the companion uploads, a judge page read every 250 ms (more than real viewers ask for), how long
  * each read takes and how long the shared event loop was blocked. Written to each game's transport diagnostic. */

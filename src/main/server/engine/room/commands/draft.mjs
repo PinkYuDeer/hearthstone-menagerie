@@ -2,7 +2,7 @@
 /** Latest sequential-v3 draft blocks moved from the retired old room engine. Commands write
  * only committed choices/random inputs; four turn/order fields are projections. */
 import { reject as fail } from '#server/engine/room/authority.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { activePlayer, validSeat, rosterLocked, roomRecordPatch, drawClock, drawSeatOpensAt, animalRefreshAvailability, allowedAnimals } from '#server/engine/room/commands/room-roster.mjs';
@@ -39,7 +39,7 @@ export const MIN_ALLOWED_ANIMAL_ROLE_COUNT = 15;
 /** A configured test pool must cover a three-game sequential draft: six bans, eight picks and one
  * unused God ability need fifteen distinct legal animals. Checked once when the engine starts. */
 export function validateAllowedAnimalKeys(value) {
-  const legal = new Set(RULE_SET.animals.map(animal => animal.key));
+  const legal = new Set(productionRuleSet().animals.map(animal => animal.key));
   if (!Array.isArray(value) || value.length < MIN_ALLOWED_ANIMAL_ROLE_COUNT || value.length > legal.size
     || new Set(value).size !== value.length || value.some(animalKey => !legal.has(animalKey)))
     fail(`可用动物池必须包含至少 ${MIN_ALLOWED_ANIMAL_ROLE_COUNT} 个互不重复的合法动物`, 400);
@@ -238,7 +238,7 @@ export function godRoleChoices(room) {
   const banned = new Set(Object.values(draft.bans).flat());
   const taken = new Set(Object.values(draft.picks));
   const released = allowedAnimals(room);
-  const shared = new Set(RULE_SET.animals.filter(animal => animal.draft.godCanSharePick).map(animal => animal.key));
+  const shared = new Set(productionRuleSet().animals.filter(animal => animal.draft.godCanSharePick).map(animal => animal.key));
   const refusal = key => banned.has(key) ? '上帝不能选择被禁用的动物能力'
     : taken.has(key) && !shared.has(key) ? '上帝只能选择未被选用的动物能力；允许同选的能力除外' : null;
   return { keys: released.filter(key => !refusal(key)), refusal };

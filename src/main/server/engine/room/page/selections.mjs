@@ -1,4 +1,4 @@
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { selectionHolders, selectionRecord, canChangeSelection } from '#server/engine/rules/shared/ability-selection.mjs';
 import { selectionRefusal } from '#server/engine/room/commands/ability-selection.mjs';
 
@@ -9,7 +9,7 @@ import { selectionRefusal } from '#server/engine/room/commands/ability-selection
  * @param {DraftRoom} room @param {PageViewer} viewer @returns {PageRegistration[]} */
 export function selectionRegistrations(room, viewer, offer, options) {
   if (viewer.role === 'observer' || !['draw', 'pregame'].includes(room.meta.phase)) return [];
-  const ruleSet = options.ruleSet ?? RULE_SET;
+  const ruleSet = options.ruleSet ?? productionRuleSet();
   const names = new Map(ruleSet.animals.map(animal => [animal.key, animal.catalog.name]));
   /** @type {PageRegistration[]} */
   const rows = [];

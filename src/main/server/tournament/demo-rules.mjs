@@ -2,27 +2,27 @@ import { factRecords, factRecordRows, factInput, factGameRound, eliminationValue
 import { declarationUses, declarationReview, declarationIsWithdrawn } from '#server/engine/rules/shared/declaration-records.mjs';
 /** Pure helpers shared by the isolated demonstrations. They read animal metadata
  * and public room projections only; no rule derivation and no room writes. */
-import { RULE_SET, animalKeyOf } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, animalKeyOf } from '#server/engine/rules/index.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { declarationIdentity, abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 
-export const ANIMALS = new Map(RULE_SET.animals.map(animal => [animal.key, animal]));
+export const ANIMALS = new Map(productionRuleSet().animals.map(animal => [animal.key, animal]));
 export const definitionFor = animalKey => {
   try { return ANIMALS.get(animalKeyOf(animalKey)) ?? null; } catch { return null; }
 };
 /** Passive animals have no declaration row; the demo never submits one for them. */
-export const PASSIVE_ROLES = new Set(RULE_SET.animals.filter(isPassiveAnimal).map(animal => animal.key));
-export const TRIBES = Object.freeze([...new Set(RULE_SET.animals.flatMap(animal => animal.params?.tribes ?? []))]);
+export const PASSIVE_ROLES = new Set(productionRuleSet().animals.filter(isPassiveAnimal).map(animal => animal.key));
+export const TRIBES = Object.freeze([...new Set(productionRuleSet().animals.flatMap(animal => animal.params?.tribes ?? []))]);
 export const lessonFor = (key, ctx) => definitionFor(key)?.demo?.lesson?.(ctx) ?? null;
-export const openingRefreshRole = () => RULE_SET.animals.find(animal => animal.demo?.opening?.refresh === true)?.key ?? null;
+export const openingRefreshRole = () => productionRuleSet().animals.find(animal => animal.demo?.opening?.refresh === true)?.key ?? null;
 export function openingAnimals(visitor = false) {
   const slots = new Map();
-  for (const animal of RULE_SET.animals) {
+  for (const animal of productionRuleSet().animals) {
     const order = animal.demo?.opening?.order;
     if (Number.isFinite(order)) slots.set(order, animal.key);
   }
-  if (visitor) for (const animal of RULE_SET.animals) {
+  if (visitor) for (const animal of productionRuleSet().animals) {
     const order = animal.demo?.opening?.visitorOrder;
     if (Number.isFinite(order)) slots.set(order, animal.key);
   }
@@ -30,7 +30,7 @@ export function openingAnimals(visitor = false) {
 }
 export function openingGodRole(mode) {
   if (mode !== 'judge') return null;
-  return RULE_SET.animals.filter(animal => Number.isFinite(animal.demo?.opening?.judgeGodOrder))
+  return productionRuleSet().animals.filter(animal => Number.isFinite(animal.demo?.opening?.judgeGodOrder))
     .toSorted((left, right) => left.demo.opening.judgeGodOrder - right.demo.opening.judgeGodOrder)[0]?.key ?? null;
 }
 export const kindOf = request => request?.kind;
@@ -41,7 +41,7 @@ export const stageFor = room => ({ pregame: 'pre', playing: 'during', postgame: 
 /** Effective animal identity of a public skill row: parrot copies borrow their
  * donor's animal, the God borrows the declared round role. */
 export function effectiveRole(room, declaration, review = null) {
-  if (declaration) return declarationIdentity(room, declaration, RULE_SET).animalKey;
+  if (declaration) return declarationIdentity(room, declaration, productionRuleSet()).animalKey;
   if (!review?.abilityRef) return null;
   const references = abilityReferenceInputs(room, deriveGrants(room));
   if (references.diagnostics.some(row => row.useId === review.id)) return null;

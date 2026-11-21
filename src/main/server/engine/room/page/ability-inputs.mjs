@@ -1,5 +1,5 @@
 /** One animal-declared input per actual source, use and eligible participant. */
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
 import { sameObservationScope, observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { animalInputChoices, visibleInputSource } from '#server/engine/room/commands/animal-inputs.mjs';
@@ -28,7 +28,7 @@ export function inputRegistrations(room, viewer, offer, options = {}) {
   /** @type {import('./public-page.js').PageRegistration[]} */
   const rows = [];
   let ballot = 0;
-  for (const { source, registration: reg, coordinates } of animalInputChoices(room, viewer, options.ruleSet ?? RULE_SET)) {
+  for (const { source, registration: reg, coordinates } of animalInputChoices(room, viewer, options.ruleSet ?? productionRuleSet())) {
     const { definition, instance, use } = source;
     const owner = instance.origin !== 'symbiosis' && viewer.role === 'player' && viewer.playerId === instance.owner;
     const publicInput = reg.visibility === 'public' && (visibleInputSource(stage, instance, viewer)

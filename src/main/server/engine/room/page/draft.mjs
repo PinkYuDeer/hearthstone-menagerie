@@ -1,6 +1,6 @@
 import { RoomError } from '#server/engine/room/authority.mjs';
 import { allowedAnimals, canConfirmPick, crowdPickReady, draftPoolPolicy, draftSeat } from '#server/engine/room/commands/draft.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 
 /** @import {PageRegistration, PageDisplay, PageViewer, PageForm} from './public-page.js' */
 /** No unconfirmed choices or counts here: identities are shown only by the viewer-clipped participant list.
@@ -25,7 +25,7 @@ export function draftRegistrations(room, viewer, offer, options = {}) {
   const staged = draftPhase === 'ban', type = staged ? 'stage_draft' : 'pick';
   const { current } = room, { draft } = current.records;
   const seats = staged ? [current.draftTurnId] : viewer.role === 'judge' ? current.pickOrder : [viewer.playerId];
-  const pool = allowedAnimals(room), animals = options.ruleSet?.animals ?? RULE_SET.animals;
+  const pool = allowedAnimals(room), animals = options.ruleSet?.animals ?? productionRuleSet().animals;
   const names = new Map(animals.map(animal => [animal.key, animal.catalog.name]));
   /** @type {PageRegistration[]} */
   const rows = [];

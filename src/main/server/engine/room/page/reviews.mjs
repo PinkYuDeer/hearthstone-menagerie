@@ -1,4 +1,4 @@
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { observationScope, sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { canSeeCombatCheck, currentCombatCheck, checkPostgameAction } from '#server/engine/room/commands/postgame-checks.mjs';
@@ -110,7 +110,7 @@ function ingestRows(room, ctx, rules, offer) {
 export function reviewRegistrations(room, viewer, offer, options = {}) {
   if (viewer.role === 'observer' || !['playing', 'postgame', 'settlement'].includes(room.meta.phase)) return [];
   const ctx = { actor: viewer, scope: observationScope(room), projection: room.current.ruleProjection, obligations: room.current.obligations };
-  const rules = options.ruleSet ?? RULE_SET, rows = combatRows(room, viewer, ctx, offer);
+  const rules = options.ruleSet ?? productionRuleSet(), rows = combatRows(room, viewer, ctx, offer);
   if (viewer.role === 'judge') rows.push(...coverageRows(room, ctx, offer), ...ingestRows(room, ctx, rules, offer),
     ...decisionRows(room, ctx, offer, rules));
   return structuredClone(rows);

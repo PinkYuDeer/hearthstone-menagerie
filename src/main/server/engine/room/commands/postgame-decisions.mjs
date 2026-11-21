@@ -9,7 +9,7 @@ import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/facts/support/common.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { animalForUse, deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { bindExecutionPenalty, reviewExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
@@ -62,16 +62,16 @@ export function animalDecisionSource(room, payload, ctx, commandType) {
       fail('请选择当前有效技能来源', 409);
     let animalKey;
     try { animalKey = use ? animalForUse(room, use) : identity.animalKey; } catch { fail('技能授予来源不明确', 409); }
-    if (!supports(RULE_SET.animals.find(row => row.key === animalKey))) fail('当前技能不支持本项裁定', 409);
+    if (!supports(productionRuleSet().animals.find(row => row.key === animalKey))) fail('当前技能不支持本项裁定', 409);
   }
-  const grants = deriveGrants(room).filter(grant => supports(RULE_SET.animals.find(row => row.key === grant.animalKey))
+  const grants = deriveGrants(room).filter(grant => supports(productionRuleSet().animals.find(row => row.key === grant.animalKey))
     && grant.state === 'active' && (payload.instanceId == null || grant.instanceId === payload.instanceId)
     && (payload.playerId == null || grant.subject === payload.playerId)
     && (!identity || grant.owner === (identity.actorType === 'god' ? identity.ownerId : identity.playerId)
       && (grant.origin === 'symbiosis') === (identity.actorType === 'god')));
   if (grants.length !== 1) fail('请明确选择唯一实际技能来源', 409);
   const grant = grants[0];
-  const definition = RULE_SET.animals.find(row => row.key === grant.animalKey), registration = supports(definition);
+  const definition = productionRuleSet().animals.find(row => row.key === grant.animalKey), registration = supports(definition);
   const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
   return { use, review, grant, definition, registration, previous };
@@ -91,7 +91,7 @@ export function penaltyCandidate(room, payload, ctx) {
   if (!record || !sameScope(sourceScope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
   const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);
   if (payload.version !== undefined && payload.version !== (previousReview?.version ?? record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
-  const definition = RULE_SET.constraints.find(row => row.penalty.requirement === record.requirement && row.penalty.delta === record.delta);
+  const definition = productionRuleSet().constraints.find(row => row.penalty.requirement === record.requirement && row.penalty.delta === record.delta);
   if (!definition) fail('罚分种类不受当前规则支持');
   // Current bindings must identify the original source exactly. A retired source
   // can be reviewed explicitly; the kernel binds that review to its full state.
@@ -108,7 +108,7 @@ export function penaltyCandidate(room, payload, ctx) {
       && row.digest === binding.digest && row.generation === binding.generation;
   });
   if (current) {
-    const expected = bindExecutionPenalty(record, obligations, RULE_SET.constraints);
+    const expected = bindExecutionPenalty(record, obligations, productionRuleSet().constraints);
     if (expected.obligationBindings.some(binding => !record.obligationBindings.some(original => original.key === binding.key
       && original.digest === binding.digest && original.generation === binding.generation))) fail('罚分义务来源已变化，请明确复核旧代', 409);
   }
@@ -138,7 +138,7 @@ export function affordabilityCandidate(room, payload) {
   const use = declarationUses(room).find(row => row.id === payload.requestId);
   if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
   let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
-  const definition = RULE_SET.animals.find(row => row.key === animalKey);
+  const definition = productionRuleSet().animals.find(row => row.key === animalKey);
   if (!definition?.registrations?.some(row => row.command === payload.type)) fail('当前技能不支持升本能力复核', 409);
   const gameRound = use.payload?.effectiveRound ?? Number(use.payload?.gameRound) + 1;
   if (!Number.isSafeInteger(gameRound) || payload.gameRound !== gameRound) fail('资源观察须对应声明生效回合', 409);
@@ -202,7 +202,7 @@ const commands = [
         const audit = { id: saved.id, kind: saved.kind, payload: clone(use.payload),
           createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note };
         use.judgeUpdates = [...(use.judgeUpdates ?? []), audit];
-        Object.assign(use, recordAnimalReviewProof(use, audit, RULE_SET.animals.find(row => row.key === value.grant.animalKey)));
+        Object.assign(use, recordAnimalReviewProof(use, audit, productionRuleSet().animals.find(row => row.key === value.grant.animalKey)));
       }
       return /** @satisfies {DraftRecordPatch} */ (
 { 'current.records.decisions.declarationReviews': reviews,

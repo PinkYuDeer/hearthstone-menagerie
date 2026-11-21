@@ -4,7 +4,7 @@ import { declarationUses, declarationReview, declarationReviews } from '#server/
 import { randomInt } from 'node:crypto';
 import { RoomEngine, RoomError } from '#server/engine/room/engine.mjs';
 import { allowedAnimals } from '#server/engine/room/commands/draft.mjs';
-import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { productionRuleSet } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { demoBoardPlan } from '#server/tournament/demo-lion.mjs';
 import { demoDeclarationCandidates } from '#server/engine/rules/shared/demo-declarations.mjs';
@@ -338,7 +338,7 @@ export class DemoController {
   selectionPlan(input, judgeToken) {
     const room = this.internal(input);
     if (room.meta?.phase !== 'pregame') return null;
-    for (const holder of selectionHolders(room, RULE_SET)) {
+    for (const holder of selectionHolders(room, productionRuleSet())) {
       const token = holder.actorType === 'god' ? judgeToken : this.botToken(room, holder.ownerId);
       if (!token || this.frozen(room, holder.ownerId)) continue;
       const record = selectionRecord(room, holder.ownerId);
@@ -426,7 +426,7 @@ export class DemoController {
         : request.actorType !== 'god' && request.playerId === source.playerId);
       if (own.some(request => declarationReview(room, request)?.status === 'pending')) continue;
       const copy = own.find(request => kindOf(request) === 'copy' && declarationReview(room, request)?.status === 'approved');
-      const selected = resolveSelectedAbility(room, source, RULE_SET);
+      const selected = resolveSelectedAbility(room, source, productionRuleSet());
       if (selected == null) continue;
       const grantsAbility = isGrantProvider(selected);
       if (grantsAbility && !copy) {
@@ -458,7 +458,7 @@ export class DemoController {
   /** Validate a candidate declaration against the current public projection. */
   declaration(room, source, animalKey, kind, payload) {
     try {
-      validateDeclaration(RULE_SET, room, { playerId: source.playerId ?? null, animalKey, kind, payload,
+      validateDeclaration(productionRuleSet(), room, { playerId: source.playerId ?? null, animalKey, kind, payload,
         ...(source.actorType === 'god' ? { actorType: 'god', ownerId: source.ownerId } : {}) });
       return true;
     } catch { return false; }
@@ -637,7 +637,7 @@ export class DemoController {
     for (const player of numbered(room.roster.players)) {
       const token = this.botToken(room, player.id);
       if (!token || this.frozen(room, player.id)) continue;
-      const animal = resolveSelectedAbility(room, { playerId: player.id }, RULE_SET);
+      const animal = resolveSelectedAbility(room, { playerId: player.id }, productionRuleSet());
       const own = declarationUses(room).filter(request => activeUse(room, request) && request.actorType !== 'god'
         && request.playerId === player.id);
       if (own.length && !PASSIVE_ROLES.has(animal)) continue;

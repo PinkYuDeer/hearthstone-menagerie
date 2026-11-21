@@ -5,7 +5,7 @@
  * placeholders) plus `present.formKey`, which names one of the page's
  * dedicated components only for the complex forms. Functions (`validate`)
  * stay on the server; the server validates every declaration again. */
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 
 const plain = value => JSON.parse(JSON.stringify(value ?? null));
 
@@ -30,6 +30,6 @@ export function declarationForm(animal) {
 let cached = null;
 /** `{ [animalKey]: descriptor }` for every animal of the current rule set. */
 export function declarationForms() {
-  cached ??= Object.freeze(Object.fromEntries(RULE_SET.animals.map(animal => [animal.key, declarationForm(animal)])));
+  cached ??= Object.freeze(Object.fromEntries(productionRuleSet().animals.map(animal => [animal.key, declarationForm(animal)])));
   return cached;
 }
