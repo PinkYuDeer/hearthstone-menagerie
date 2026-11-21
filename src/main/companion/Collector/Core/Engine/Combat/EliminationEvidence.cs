@@ -56,6 +56,6 @@ public sealed partial class CollectorEngine
                     ? "stable_outcome_boundary:game_end_settlement" : "stable_outcome_boundary:recruit_settlement" }).Distinct().ToArray(), settlement);
         }
         foreach (var player in changed) CapturePlayerOutcome(entities[player.HeroEntityId!.Value]);
-        Emit("player_snapshot", new PlayerStateFrame("elimination_settlement", players, Perspective(), PlayerHistoryQuality(players)));
+        EmitPlayerSnapshot(new PlayerStateFrame("elimination_settlement", players, Perspective(), PlayerHistoryQuality(players)));
     }
 }

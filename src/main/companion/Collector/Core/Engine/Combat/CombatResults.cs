@@ -95,7 +95,7 @@ public sealed partial class CollectorEngine
         if (lastCombat.Lethal == true)
         {
             var players = HistoryPlayers();
-            Emit("player_snapshot", new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), Owner(d)));
+            EmitPlayerSnapshot(new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), Owner(d)));
         }
     }
     private void ObserveClearedCombat()
