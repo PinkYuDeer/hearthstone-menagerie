@@ -101,3 +101,20 @@ test('局中发动机会由真实战斗时钟与抑制决定，不让玩家看�
   assert.ok(!offer(cat, 'request_skill'), 'suppressed during this round');
   assert.ok(offer(judge, 'request_god_skill'), 'another target can be chosen in a different round');
 });
+
+test('上帝席位移交给已进房的另一位裁判后，只有接手的裁判拿到并能提交共生声明，原裁判提交被拒绝', () => {
+  const { s, offer, submit } = pregame('monkey');
+  const heir = s.engine.createSession({ name: '接手裁判#1001', role: 'judge' });
+  s.act('join_judge', {}, heir);
+  assert.ok(offer(s.judge, 'request_god_skill', { kind: 'use' }));
+  assert.ok(!offer(heir, 'request_god_skill'));
+  const transfer = s.engine.getRoomPage(s.roomId, s.judge.token).control.actions
+    .find(action => action.command.type === 'transfer_god' && action.command.payload.judgeName === '接手裁判#1001');
+  submit(s.judge, transfer, {});
+  assert.ok(!offer(s.judge, 'request_god_skill'), 'the original judge no longer holds the God seat');
+  const row = offer(heir, 'request_god_skill', { kind: 'use' });
+  const predictions = Array.from({ length: 8 }, (_, seat) => ({ playerId: s.id(seat), rank: seat + 1 }));
+  assert.throws(() => s.act(row.command.type, { ...row.command.payload, payload: { predictions } }), { status: 403 });
+  submit(heir, row, { payload: { predictions } });
+  assert.ok(!offer(heir, 'request_god_skill', { kind: 'use' }), 'the heir\'s declaration was accepted and spent the charge');
+});
