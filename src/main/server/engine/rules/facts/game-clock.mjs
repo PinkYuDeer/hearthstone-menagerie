@@ -159,7 +159,7 @@ const clockFact = defineFact({
   kind: 'game.clock', scope: 'game', shape: { gameRound: 'integer', phase: 'recruit|combat|complete' },
   lifecycle: 'round', boundary: 'recruit', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'game-clock', authority: 'judge' },
-    ingest: { claimKinds: ['game.clock'], sections: ['boundaries'] } },
+    ingest: { sections: ['players', 'boundaries', 'combatOpenings', 'protections', 'continuity'] } },
   manual: manualInput({ title: '当前实际游戏回合', value: { gameRound: roundField(),
     phase: field('enum', '实际阶段', { options: ['recruit', 'combat', 'complete'],
       optionLabels: { recruit: '招募中', combat: '战斗中', complete: '已结束' } }) } }),

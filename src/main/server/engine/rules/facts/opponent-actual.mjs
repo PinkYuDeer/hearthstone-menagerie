@@ -90,6 +90,6 @@ export default defineFact({
   kind: 'opponent.actual', scope: 'turnPlayer', shape: { opponentId: 'player', ghost: 'boolean' },
   boundary: 'combatStart', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'actual-opponent', authority: 'judge' },
-    ingest: { claimKinds: ['battle.pair'], sections: ['battles', 'combatOpenings'] } },
+    ingest: { sections: ['combatOpenings', 'combatResults'] } },
   read: opponent, keys: opponentKeys, sourceModule: import.meta.url,
 });

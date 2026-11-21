@@ -1,9 +1,10 @@
 /** Source capabilities are supplied by adapters, without site or engine dependencies. */
+import { SNAPSHOT_SECTIONS } from '#server/ingest/storage/observations.mjs';
+
 const catalogs = new WeakSet();
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const applies = (source, site) => !source.sites || source.sites.includes(site);
-const names = (values, label, { optional = false } = {}) => {
-  if (optional && values === undefined) return Object.freeze([]);
+const names = (values, label) => {
   if (!Array.isArray(values) || Array.from(values).some(value => !text(value)) || Object.keys(values).length !== values.length)
     throw new TypeError(`${label} must be an array of nonempty names`);
   return Object.freeze([...new Set(values)]);
@@ -33,38 +34,12 @@ function manualProvider(source) {
     ...(form ? { form } : {}), ...(source.validate ? { validate: source.validate } : {}), ...sites(source) });
 }
 
-function ingestProvider(source) {
-  const produce = source?.produce ?? source?.producer?.produce;
-  if (typeof source?.read !== 'function' || typeof produce !== 'function')
-    throw new TypeError('Ingest sources require callable producer and reader capabilities');
-  const bindings = readers(source);
-  const claimKinds = names(source.claimKinds, 'Ingest claimKinds', { optional: true });
-  const sections = names(source.sections, 'Ingest sections', { optional: true });
-  if (!claimKinds.length && !sections.length) throw new TypeError('Ingest sources must expose a claim or section');
-  const producedKinds = source.producer ? names(source.producer.claimKinds, 'Producer claimKinds') : [];
-  if (claimKinds.length && (source.producer?.produce !== produce
-      || !claimKinds.every(kind => producedKinds.includes(kind))))
-    throw new TypeError('Ingest claims must belong to the bound producer capability');
-  const reader = source.read({}, { includePrivate: true });
-  if (typeof reader?.claims !== 'function' || typeof reader.section !== 'function')
-    throw new TypeError('Ingest reader must provide claims and section capabilities');
-  for (const section of sections) {
-    try {
-      if (!Array.isArray(reader.section(section))) throw new TypeError('section must return records');
-    } catch (cause) { throw new TypeError(`Ingest reader cannot read section ${section}`, { cause }); }
-  }
-  return Object.freeze({ read: source.read, produce, ...(source.producer
-    ? { producer: Object.freeze({ produce, claimKinds: producedKinds }) } : {}),
-    readers: bindings, claimKinds, sections, ...sites(source) });
-}
-
-/** Register real readers and input capabilities. Extend these arrays for an L2 source. */
-export function createSourceCatalog({ manual = [], ingest = [] } = {}) {
-  if (!Array.isArray(manual) || !Array.isArray(ingest)
-      || Object.keys(manual).length !== manual.length || Object.keys(ingest).length !== ingest.length)
-    throw new TypeError('Source channels must be arrays of capability registrations');
-  const catalog = Object.freeze({ manual: Object.freeze(Array.from(manual, manualProvider)),
-    ingest: Object.freeze(Array.from(ingest, ingestProvider)) });
+/** Register the manual forms and their readers. Automatic input needs no registration: a fact names the sealed
+ * snapshot lists it reads, and those lists are fixed by storage. */
+export function createSourceCatalog({ manual = [] } = {}) {
+  if (!Array.isArray(manual) || Object.keys(manual).length !== manual.length)
+    throw new TypeError('Manual sources must be an array of capability registrations');
+  const catalog = Object.freeze({ manual: Object.freeze(Array.from(manual, manualProvider)) });
   catalogs.add(catalog);
   return catalog;
 }
@@ -84,18 +59,9 @@ export function sourceErrors(catalog, fact, site) {
   }
   const ingest = fact.sources.ingest;
   if (ingest && applies(ingest, site)) {
-    const providers = catalog.ingest.filter(source => applies(source, site));
-    const bound = providers.filter(source => source.readers.includes(fact.read));
-    let complete = true;
-    for (const [field, label] of [['claimKinds', 'claim'], ['sections', 'section']])
-      for (const name of ingest[field] ?? []) {
-        if (!providers.some(source => source[field].includes(name))) {
-          errors.push(`Fact ${fact.kind} ingest ${label} ${name} is unavailable at ${site}`); complete = false;
-        } else if (!bound.some(source => source[field].includes(name))) {
-          errors.push(`Fact ${fact.kind} has no reader for ingest ${label} ${name} at ${site}`); complete = false;
-        }
-      }
-    if (complete) available = true;
+    const unknown = ingest.sections.filter(name => !Object.hasOwn(SNAPSHOT_SECTIONS, name));
+    for (const name of unknown) errors.push(`Fact ${fact.kind} reads snapshot list ${name}, which storage does not seal`);
+    if (!unknown.length) available = true;
   }
   if (!available) errors.push(`Fact ${fact.kind} has no source at ${site}`);
   return errors;

@@ -9,7 +9,7 @@ export default defineFact({
   kind: 'opponent.next', scope: 'turnPlayer', shape: { opponentId: 'player', ghost: 'boolean' },
   lifecycle: 'round', boundary: 'recruitStart', coverage: null, visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'next-opponent', authority: 'judge' },
-    ingest: { claimKinds: ['battle.pair'], sections: ['battles'] } },
+    ingest: { sections: ['pairings'] } },
   automatic: { latestPerSource: true, extract: (room, snapshot) => provenObservations(room, snapshot, 'pairings', (record, gameRound) => {
     const value = record.value;
     if (record.phase !== 'recruit' || value?.kind !== 'combat_pairing' || value.source !== 'next_opponent_player_id'

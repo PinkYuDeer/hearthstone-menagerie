@@ -125,6 +125,6 @@ export default defineFact({
   shape: { id: 'event|null', playerId: 'player', gameRound: 'integer|null', alivePlayerIds: 'players' },
   boundary: 'combatResult', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'combat', authority: 'judge' },
-    ingest: { claimKinds: ['kill.actor', 'battle.result'], sections: ['battles', 'eliminations'] } },
+    ingest: { sections: ['combatResults', 'players'] } },
   read: firstKill, keys: firstKillKeys, sourceModule: import.meta.url,
 });

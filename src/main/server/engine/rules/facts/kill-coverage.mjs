@@ -219,6 +219,6 @@ export default defineFact({
     value: { closed: field('boolean', '范围是否闭合'), complete: field('boolean', '该范围是否完整'),
       noTrigger: field('boolean', '该范围是否无记录') },
     check: (_room, key) => key.throughRound >= key.fromRound }),
-  "kind":"kill.coverage","scope":"game","shape":{"closed":"boolean","complete":"boolean","noTrigger":"boolean"},"boundary":"effectWindow","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat-complete","authority":"judge"},"ingest":{"claimKinds":["kill.actor","battle.result"],"sections":["battles","eliminations"]}},"merge":"humanOverAuto",
+  "kind":"kill.coverage","scope":"game","shape":{"closed":"boolean","complete":"boolean","noTrigger":"boolean"},"boundary":"effectWindow","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat-complete","authority":"judge"},"ingest":{"sections":["combatOpenings","combatResults","players"]}},"merge":"humanOverAuto",
   read: killCoverage, keys: () => [], sourceModule: import.meta.url, readCoverage: coverageFor,
 });

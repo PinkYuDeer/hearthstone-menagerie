@@ -64,14 +64,10 @@ const malformed = [
   ['manual sites sparse', { sources: { manual: { formKey: 'refresh-count', sites: Array(1) } } }],
   ['ingest source string', { sources: { manual: { formKey: 'refresh-count' }, ingest: 'player.refresh' } }],
   ['unconfigured ingest', { sources: { manual: { formKey: 'refresh-count' }, ingest: {} } }],
-  ['ingest claim kind string', { sources: { ingest: { claimKinds: 'player.refresh' } } }],
-  ['ingest claim kind item', { sources: { ingest: { claimKinds: [123] } } }],
-  ['ingest claim kind empty', { sources: { ingest: { claimKinds: [' '] } } }],
-  ['ingest claim kinds sparse', { sources: { ingest: { claimKinds: Array(1) } } }],
   ['ingest sections string', { sources: { ingest: { sections: 'players' } } }],
   ['ingest sections item', { sources: { ingest: { sections: [null] } } }],
+  ['ingest sections empty', { sources: { ingest: { sections: [] } } }],
   ['ingest sites string', { sources: { ingest: { sections: ['players'], sites: 'beta' } } }],
-  ['ingest unused invalid list', { sources: { ingest: { claimKinds: ['player.refresh'], sections: false } } }],
   ['unknown source channel', { sources: { manual: { formKey: 'refresh-count', sites: ['master'] }, other: {} } }],
 ];
 
@@ -96,7 +92,7 @@ test('facts architecture §15.2: custom names and nested descriptors → valid d
   const value = fact({ boundary: 'recruitStart', lifecycle: 'round', coverage: 'custom.coverage',
     shape: { count: 'custom.counter', tuple: ['integer', 'boolean'], rows: [{ owner: 'player', tags: ['custom.tag'] }] },
     sources: { manual: { formKey: 'custom-form', authority: 'custom-judge', sites: ['custom-site'] },
-      ingest: { claimKinds: ['custom.refresh'], sections: ['customSection'], sites: ['custom-site'] } } });
+      ingest: { sections: ['customSection'], sites: ['custom-site'] } } });
   const registered = defineFact(value);
   assert.equal(registered.boundary, value.boundary);
   assert.deepEqual(registered.shape, value.shape);
@@ -106,9 +102,7 @@ test('facts architecture §15.2: custom names and nested descriptors → valid d
 });
 
 test('facts architecture §15.2: manual-only or ingest-only source → usable custom fact', () => {
-  for (const sources of [{ manual: { formKey: 'refresh-count' } },
-    { ingest: { claimKinds: ['player.refresh'] } }, { ingest: { sections: ['refreshes'] } },
-    { ingest: { claimKinds: [], sections: ['refreshes'] } }]) {
+  for (const sources of [{ manual: { formKey: 'refresh-count' } }, { ingest: { sections: ['refreshes'] } }]) {
     const value = defineFact(fact({ sources, boundary: 'recruit', coverage: null }));
     assert.equal(createFactCatalog([value]).get(value.kind).kind, value.kind);
     assert.ok(registryErrors({ ...RULE_SET, facts: [value] }).length > 0);
@@ -116,11 +110,11 @@ test('facts architecture §15.2: manual-only or ingest-only source → usable cu
 });
 
 test('facts architecture §15.2: definition is registered → metadata detached and deeply immutable', () => {
-  const value = fact({ sources: { ingest: { claimKinds: ['player.refresh'], sites: ['beta'] } } });
+  const value = fact({ sources: { ingest: { sections: ['players'], sites: ['beta'] } } });
   const registered = defineFact(value);
   value.shape.count = 'modified';
-  value.sources.ingest.claimKinds.push('another.claim');
+  value.sources.ingest.sections.push('selections');
   assert.equal(registered.shape.count, 'integer');
-  assert.deepEqual(registered.sources.ingest.claimKinds, ['player.refresh']);
+  assert.deepEqual(registered.sources.ingest.sections, ['players']);
   assert.throws(() => registered.sources.ingest.sites.push('another-site'), TypeError);
 });

@@ -111,6 +111,6 @@ export default defineFact({
     check: (_room, key, value) => key.playerId !== value.opponentId
       && !(value.outcome === 'tie' && value.lethal === true),
     project: (value, key) => ({ ...value, ...key, id: JSON.stringify([key.playerId, value.opponentId, key.gameRound]) }) }),
-  "kind":"battle.result","scope":"turnPlayer","shape":{"outcome":"win|loss|tie","opponentId":"player"},"boundary":"combatResult","coverage":"battles","visibility":"judge","sources":{"manual":{"formKey":"skill-battle","authority":"judge"},"ingest":{"claimKinds":["battle.result"],"sections":["battles","combatOpenings"]}},"merge":"humanOverAuto",
+  "kind":"battle.result","scope":"turnPlayer","shape":{"outcome":"win|loss|tie","opponentId":"player"},"boundary":"combatResult","coverage":"battles","visibility":"judge","sources":{"manual":{"formKey":"skill-battle","authority":"judge"},"ingest":{"sections":["combatOpenings","combatResults"]}},"merge":"humanOverAuto",
   read: battleResult, keys: battleKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('battles'),
 });

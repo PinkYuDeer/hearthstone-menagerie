@@ -195,6 +195,6 @@ export default defineFact({
   shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', ghost: 'boolean|omitted' },
   visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'survival', authority: 'judge' },
-    ingest: { claimKinds: ['battle.damage'], sections: ['battles', 'combatOpenings', 'protections', 'buildObservations'] } },
+    ingest: { sections: ['combatOpenings', 'protections', 'combatResults', 'buildObservations'] } },
   read: survival, keys: survivalKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('survival'),
 });

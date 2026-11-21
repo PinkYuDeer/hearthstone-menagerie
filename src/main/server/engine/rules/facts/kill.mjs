@@ -97,6 +97,6 @@ export default defineFact({
         unordered: true, items: playerField('仍在场的选手') }) },
     check: (_room, key, value) => value.lethal === true && key.victimId !== value.killerId,
     project: (value, key) => ({ ...key, ...value, id: JSON.stringify(['kill', key.victimId, key.gameRound]) }) }),
-  "kind":"kill","scope":"event","shape":{"killerId":"player","victimId":"player","gameRound":"integer","lethal":"boolean"},"boundary":"recruitStart","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat","authority":"judge"},"ingest":{"claimKinds":["kill.actor","battle.result"],"sections":["battles","eliminations","players"]}},"merge":"humanOverAuto",
+  "kind":"kill","scope":"event","shape":{"killerId":"player","victimId":"player","gameRound":"integer","lethal":"boolean"},"boundary":"recruitStart","coverage":"kills","visibility":"judge","sources":{"manual":{"formKey":"combat","authority":"judge"},"ingest":{"sections":["combatResults","players"]}},"merge":"humanOverAuto",
   read: kill, keys: combatKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('kills'),
 });

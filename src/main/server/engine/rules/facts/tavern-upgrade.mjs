@@ -81,6 +81,6 @@ export default defineFact({
     check: (_room, _key, value) => value.explicitEvent && value.upgraded
       || value.fromTier != null && value.toTier != null && value.upgraded === (value.toTier > value.fromTier),
     project: (value, key) => ({ ...key, ...value, closed: true, cannotUpgrade: false }) }),
-  "kind":"tavern.upgrade","scope":"turnPlayer","shape":{"upgraded":"boolean","fromTier":"integer|null","toTier":"integer|null"},"boundary":"combatStart","coverage":"activities","visibility":"judge","sources":{"manual":{"formKey":"upgrade","authority":"judge"},"ingest":{"claimKinds":["player.tavern_tier"],"sections":["players","activities","combatOpenings"]}},"merge":"humanOverAuto",
+  "kind":"tavern.upgrade","scope":"turnPlayer","shape":{"upgraded":"boolean","fromTier":"integer|null","toTier":"integer|null"},"boundary":"combatStart","coverage":"activities","visibility":"judge","sources":{"manual":{"formKey":"upgrade","authority":"judge"},"ingest":{"sections":["activities","combatOpenings"]}},"merge":"humanOverAuto",
   read: () => unknown('fact_missing'), keys: () => [], sourceModule: import.meta.url, readCoverage: metricCoverage('activities'),
 });

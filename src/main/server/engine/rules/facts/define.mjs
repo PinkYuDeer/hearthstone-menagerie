@@ -4,8 +4,7 @@ import { factTimepoint } from '#server/engine/rules/facts/support/timepoints.mjs
 const text = value => typeof value === 'string' && value.trim().length > 0;
 const record = value => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-const strings = (value, allowEmpty = false) => Array.isArray(value)
-  && (allowEmpty || value.length > 0) && Array.from(value).every(text);
+const strings = value => Array.isArray(value) && value.length > 0 && Array.from(value).every(text);
 
 // Type names stay open: new facts can describe new values without kernel changes.
 function shape(value, ancestors = new Set()) {
@@ -23,9 +22,7 @@ function source(value, channel) {
   if (!record(value) || (value.sites !== undefined && !strings(value.sites))) return false;
   if (channel === 'manual') return text(value.formKey)
     && (value.authority === undefined || text(value.authority));
-  return (value.claimKinds === undefined || strings(value.claimKinds, true))
-    && (value.sections === undefined || strings(value.sections, true))
-    && (value.claimKinds?.length > 0 || value.sections?.length > 0);
+  return strings(value.sections);
 }
 
 /**

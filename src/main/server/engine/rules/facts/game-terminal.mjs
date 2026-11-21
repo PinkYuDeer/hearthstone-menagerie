@@ -36,7 +36,7 @@ const terminalFact = defineFact({
   manual: manualInput({ title: '本局实际终局回合', key: { kind: field('enum', '终局判定', {
     options: ['rules'], optionLabels: { rules: '本局实际终局' } }) },
     value: { gameRound: roundField('本局终局回合') }, project: value => value.gameRound }),
-  "kind":"game.terminal","scope":"game","shape":{"kind":"rules|clock","gameRound":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"early-game-end","authority":"judge"},"ingest":{"claimKinds":["game.ended","player.ended","game.clock"],"sections":["boundaries","players"]}},"merge":"humanOverAuto",
+  "kind":"game.terminal","scope":"game","shape":{"kind":"rules|clock","gameRound":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"early-game-end","authority":"judge"},"ingest":{"sections":["boundaries","players"]}},"merge":"humanOverAuto",
   read(room, key, context) {
     if ((key.kind ?? 'rules') !== 'rules') return terminal(room, key);
     // Base fact queries are physical. A pipeline-local blast terminal is applied

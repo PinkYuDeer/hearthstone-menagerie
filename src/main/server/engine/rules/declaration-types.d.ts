@@ -252,10 +252,8 @@ export type FactLifecycle = 'game' | 'round';
 export type FactBoundary = 'gameStart' | 'elimination' | 'gameEnd' | 'effectWindow'
   | 'recruitStart' | 'recruit' | 'combatStart' | 'combatResult';
 export interface ManualFactSource { formKey: string; authority?: string; sites?: readonly string[] }
-export type IngestFactSource = {
-  sites?: readonly string[];
-} & ({ claimKinds: readonly string[]; sections?: readonly string[] }
-  | { claimKinds?: readonly string[]; sections: readonly string[] });
+/** The sealed snapshot lists (storage's SNAPSHOT_SECTIONS) the fact reads. */
+export type IngestFactSource = { sections: readonly string[]; sites?: readonly string[] };
 export type FactSources = { manual: ManualFactSource; ingest?: IngestFactSource }
   | { manual?: ManualFactSource; ingest: IngestFactSource };
 export type ManualFieldType = 'player' | 'playerRecord' | 'integer' | 'number'

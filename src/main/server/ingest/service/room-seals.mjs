@@ -46,8 +46,7 @@ export function createRoomSeals(store) {
         if (typeof gameUuid === 'string' && gameUuid) context = { ...context,
           sourceGameUuids: { ...context.sourceGameUuids, [sourceId]: gameUuid } };
         candidates.push({ sourceId, transportCaptureId: capture.captureId, viewStartSeq: view.game?.startSeq ?? null,
-          accountId: capture.accountId, summary: { ...view, captureId: sourceId,
-            gameClaims: view.gameClaims ?? view.rounds?.[0]?.claims ?? [] } });
+          accountId: capture.accountId, summary: { ...view, captureId: sourceId } });
       }
     }
     context = sourceRosterBindings(context, candidates);
