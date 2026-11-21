@@ -128,7 +128,18 @@
           "candidates": [
             "待识别卡牌 T_PRIVATE_TRINKET"
           ],
-          "selected": []
+          "selected": [],
+          "cards": [
+            {
+              "cardId": "T_PRIVATE_TRINKET",
+              "name": "待识别卡牌 T_PRIVATE_TRINKET",
+              "text": "",
+              "imageId": null,
+              "selected": false,
+              "power": null,
+              "darkGifts": []
+            }
+          ]
         }
       ],
       "party": {

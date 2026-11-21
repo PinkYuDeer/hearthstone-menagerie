@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
 import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
@@ -7,6 +7,8 @@ import { Observations, ObservedChoices, SeatObservation } from '../components/pl
 import { Officials } from '../components/officials';
 import { BattleRecord } from '../components/battle-record';
 import { SeatLoadout } from '../components/seat-loadout';
+import { SelectionPreview } from '../components/selection-preview';
+import { useRowSlide } from '../state/roster-motion';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
@@ -62,6 +64,7 @@ function SeatCard({ person, display, entries, jump, name }: {
     </div>
     <span class="playing-placement" data-placed={registered || undefined}>{placement}{round}</span>
     <SeatLoadout seat={live} />
+    <SelectionPreview choices={display.playing?.choices.filter(item => item.playerId === person.id) ?? []} />
     <CollectibleCard animalKey={person.animalKey} />
     {live?.effectiveAnimalKey && live.effectiveAnimalKey !== person.animalKey && <details class="playing-disclosure">
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />
@@ -78,7 +81,16 @@ function SeatCard({ person, display, entries, jump, name }: {
 
 function PlayingPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
-  const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
+  const [byPlace, setByPlace] = useState(false);
+  const lineup = useRef<HTMLUListElement>(null);
+  const byNumber = (a: Seat, b: Seat) => (a.number ?? Infinity) - (b.number ?? Infinity);
+  const people = [...display.participants].sort(byNumber);
+  const places = new Map(display.playing?.seats.map(seat => [seat.playerId, seat.place]) ?? []);
+  const ranked = [...places.values()].some(place => place !== null);
+  // The old roster followed the leaderboard; registered placements come first, then the live place.
+  const place = (person: Seat) => person.placement ?? places.get(person.id) ?? Infinity;
+  const shown = byPlace && ranked ? [...people].sort((a, b) => place(a) - place(b) || byNumber(a, b)) : people;
+  useRowSlide(lineup, shown.map(person => person.id).join(','));
   const names = new Map(people.map(person => [person.id, person.name]));
   if (display.symbiosis) names.set(display.symbiosis.id, display.symbiosis.name);
   const name = (id: string) => names.get(id) ?? '未识别选手';
@@ -108,8 +120,13 @@ function PlayingPage({ display, registrations, control, busy, submit, upload }: 
     </section>
     <Observations live={display.playing} name={name} />
     <section class="playing-panel" aria-label="本局选手" id="playing-lineup">
-      <h2>本局选手</h2><p class="playing-help">按抽签序号排列。场上排名来自采集，不代替已登记的本局名次。</p>
-      <ul class="playing-lineup-grid">{people.map(person => <SeatCard key={person.id} person={person} display={display}
+      <h2>本局选手</h2>
+      <p class="playing-help">{byPlace && ranked ? '按场上排名排列' : '按抽签序号排列'}。场上排名来自采集，不代替已登记的本局名次。</p>
+      {ranked && <div class="playing-order" role="group" aria-label="选手排列方式">
+        <button type="button" aria-pressed={!byPlace} onClick={() => setByPlace(false)}>抽签序号</button>
+        <button type="button" aria-pressed={byPlace} onClick={() => setByPlace(true)}>场上排名</button>
+      </div>}
+      <ul class="playing-lineup-grid" ref={lineup}>{shown.map(person => <SeatCard key={person.id} person={person} display={display}
         entries={registrations} jump={jump} name={name} />)}</ul>
     </section>
     <div id="playing-work">

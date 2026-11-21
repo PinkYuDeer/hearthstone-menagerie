@@ -30,7 +30,8 @@ export interface PlayingDisplay {
       state: 'known' | 'unknown' | 'conflict' } | null; eliminated: boolean | null; eliminationRound: number | null;
     heroCard: PageCard | null; heroPower: PageCard | null; trinkets: (PageCard & { slot: 'lesser' | 'greater' })[]; triples: number | null;
     warband: { gameRound: number; tribe: string | null; count: number | null; darkGifts: (PageCard & { count: number })[] } | null }[];
-  choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[] }[];
+  choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[];
+    cards: (PageCard & { selected: boolean; power: PageCard | null; darkGifts: PageCard[] })[] }[];
   party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
   battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null;
     ghost: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];

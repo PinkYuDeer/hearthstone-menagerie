@@ -1,4 +1,6 @@
 import type { PageCard, PageDisplay } from '../types';
+import { useDarkGiftMotes } from '../state/dark-gift-motes';
+import { useCrossFade } from '../state/roster-motion';
 import '../styles/seat-loadout.css';
 
 type Seat = NonNullable<PageDisplay['playing']>['seats'][number];
@@ -27,15 +29,27 @@ export function HeroPortrait({ card }: { card: PageCard | null }) {
   </span>;
 }
 
-/** The seat's in-game leaderboard loadout: hero, hero power, trinkets, triples, its board's tribe and dark gifts. */
-export function SeatLoadout({ seat }: { seat?: Seat }) {
+type View = Pick<Seat, 'heroCard' | 'heroPower' | 'trinkets' | 'triples' | 'warband'> & { heroName: string | null };
+const viewOf = (seat?: Seat): View | null => {
   if (!seat) return null;
-  const { heroCard, heroPower, trinkets, triples, warband } = seat;
-  const heroName = heroCard?.name ?? seat.hero;
-  if (!heroName && !heroPower && !trinkets.length && triples === null && !warband) return null;
-  const gifts = warband?.darkGifts ?? [];
+  const { heroCard, heroPower, trinkets, triples, warband } = seat, heroName = heroCard?.name ?? seat.hero;
+  return heroName || heroPower || trinkets.length || triples !== null || warband
+    ? { heroCard, heroPower, trinkets, triples, warband, heroName } : null;
+};
+
+function Gift({ gift, motes }: { gift: NonNullable<Seat['warband']>['darkGifts'][number]; motes: boolean }) {
+  const ref = useDarkGiftMotes<HTMLLIElement>(motes);
+  return <li ref={ref} class="seat-loadout-gift" tabIndex={motes ? 0 : -1}>
+    <span class="seat-loadout-gift-keyword"><i aria-hidden="true">✦</i>{gift.name}
+      {gift.count > 1 && <small title="携带此赐福的场上随从数"> ×{gift.count}</small>}</span>
+    <span class="seat-loadout-tip">{gift.text || '赐福效果说明尚未识别'}</span>
+  </li>;
+}
+
+function Body({ view, live }: { view: View; live: boolean }) {
+  const { heroCard, heroPower, trinkets, triples, warband, heroName } = view, gifts = warband?.darkGifts ?? [];
   const tribe = warband && (warband.tribe ? tribes[warband.tribe] ?? '随从类型待核对' : '混编战团');
-  return <section class="seat-loadout" aria-label="阵容">
+  return <>
     <div class="seat-loadout-head">
       <HeroPortrait card={heroCard} />
       <div class="seat-loadout-summary">
@@ -53,11 +67,20 @@ export function SeatLoadout({ seat }: { seat?: Seat }) {
       {trinkets.map(card => <Equipment key={card.slot} card={card} label={slots[card.slot]} kind={card.slot} />)}
     </div>}
     {gifts.length > 0 && <ul class="seat-loadout-gifts" aria-label={`场上黑暗之赐（第 ${warband?.gameRound} 回合开战）`}>
-      {gifts.map(gift => <li key={gift.cardId ?? gift.name} class="seat-loadout-gift" tabIndex={0}>
-        <span class="seat-loadout-gift-keyword"><i aria-hidden="true">✦</i>{gift.name}
-          {gift.count > 1 && <small title="携带此赐福的场上随从数"> ×{gift.count}</small>}</span>
-        <span class="seat-loadout-tip">{gift.text || '赐福效果说明尚未识别'}</span>
-      </li>)}
+      {gifts.map(gift => <Gift key={gift.cardId ?? gift.name} gift={gift} motes={live} />)}
     </ul>}
+  </>;
+}
+
+/** The seat's in-game leaderboard loadout: hero, hero power, trinkets, triples, its board's tribe and dark gifts. A change
+ * cross-fades: the previous loadout stays as a decorative copy that never duplicates accessible text. */
+export function SeatLoadout({ seat }: { seat?: Seat }) {
+  const view = viewOf(seat);
+  const { leaving, generation, done } = useCrossFade(view, JSON.stringify(view));
+  if (!view && !leaving) return null;
+  return <section class="seat-loadout" aria-label="阵容" data-changing={leaving ? '' : undefined}>
+    {view && <div class="seat-loadout-current" key={generation}><Body view={view} live /></div>}
+    {leaving && <div class="seat-loadout-previous" aria-hidden="true" {...{ inert: true }} onAnimationEnd={done}>
+      <Body view={leaving} live={false} /></div>}
   </section>;
 }

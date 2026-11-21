@@ -205,6 +205,44 @@
 .playing-seat:has(:is(.seat-loadout-card, .seat-loadout-gift):is(:hover, :focus-visible, :focus-within)) {
   z-index: 5;
 }
+/* A changed loadout: the previous copy fades out over the new one, which fades in. */
+.seat-loadout-previous {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: start;
+  gap: .5rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+.seat-loadout-current {
+  display: grid;
+  gap: .5rem;
+  min-width: 0;
+}
+.seat-loadout-gift .dark-gift-motes {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5.4rem;
+  height: 5.9rem;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .seat-loadout-previous {
+    animation: seat-loadout-out .16s ease-out forwards;
+  }
+  .seat-loadout[data-changing] > .seat-loadout-current {
+    animation: seat-loadout-in .24s ease-in-out 60ms backwards;
+  }
+}
+@keyframes seat-loadout-out {
+  to { opacity: 0; }
+}
+@keyframes seat-loadout-in {
+  from { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .seat-loadout-tip {
     transition: none;

@@ -1,0 +1,196 @@
+{
+  "display": {
+    "stage": "playing",
+    "viewingAs": {
+      "role": "judge",
+      "playerId": null
+    },
+    "gameNumber": 1,
+    "participants": [
+      {
+        "id": "A",
+        "name": "A",
+        "seat": 1,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      },
+      {
+        "id": "B",
+        "name": "B",
+        "seat": 2,
+        "number": null,
+        "connected": true,
+        "animalKey": null,
+        "bans": [],
+        "placement": null,
+        "total": 0
+      }
+    ],
+    "standings": [],
+    "resultConflicts": [],
+    "playing": {
+      "clock": {
+        "gameRound": 4,
+        "phase": "recruit"
+      },
+      "symbiosisStatus": null,
+      "stage": {
+        "kind": "in_game",
+        "gameRound": 4
+      },
+      "observedAt": "2026-11-07T12:10:00.000Z",
+      "observedRound": 4,
+      "seats": [
+        {
+          "playerId": "A",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": null,
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 1,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
+        },
+        {
+          "playerId": "B",
+          "skill": "无需发动",
+          "coinCap": {
+            "gameRound": null,
+            "final": false,
+            "state": "pending_evidence",
+            "amount": null
+          },
+          "effectiveAnimalKey": null,
+          "partners": [],
+          "companionConnected": null,
+          "hero": "洛卡拉",
+          "health": 30,
+          "armor": null,
+          "tavernTier": null,
+          "place": 2,
+          "board": null,
+          "eliminated": null,
+          "eliminationRound": null,
+          "heroCard": {
+            "cardId": "BG20_HERO_100",
+            "name": "洛卡拉",
+            "text": "",
+            "imageId": "BG20_HERO_100"
+          },
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
+        }
+      ],
+      "choices": [
+        {
+          "playerId": "B",
+          "category": "hero_selection",
+          "status": "selected",
+          "gameRound": 0,
+          "candidates": [
+            "艾德温·范克里夫",
+            "洛卡拉",
+            "泽瑞拉",
+            "迦拉克隆"
+          ],
+          "selected": [
+            "洛卡拉"
+          ],
+          "cards": [
+            {
+              "cardId": "TB_BaconShop_HERO_01",
+              "name": "艾德温·范克里夫",
+              "text": "",
+              "imageId": "TB_BaconShop_HERO_01",
+              "selected": false,
+              "power": {
+                "cardId": "TB_BaconShop_HP_001",
+                "name": "打磨利刃",
+                "text": "使一个随从获得+2/+2。在你购买4张牌后提升。",
+                "imageId": "TB_BaconShop_HP_001"
+              },
+              "darkGifts": []
+            },
+            {
+              "cardId": "BG20_HERO_100",
+              "name": "洛卡拉",
+              "text": "",
+              "imageId": "BG20_HERO_100",
+              "selected": true,
+              "power": {
+                "cardId": "BG20_HERO_100p",
+                "name": "战斗的荣耀",
+                "text": "在友方随从消灭敌人后，使其永久获得+1攻击力。",
+                "imageId": "BG20_HERO_100p"
+              },
+              "darkGifts": []
+            },
+            {
+              "cardId": "BG20_HERO_101",
+              "name": "泽瑞拉",
+              "text": "",
+              "imageId": "BG20_HERO_101",
+              "selected": false,
+              "power": {
+                "cardId": "BG20_HERO_101p",
+                "name": "亲见圣光",
+                "text": "选择酒馆中的一个随从，将其属性值变为2并置入你的手牌。",
+                "imageId": "BG20_HERO_101p"
+              },
+              "darkGifts": []
+            },
+            {
+              "cardId": "TB_BaconShop_HERO_02",
+              "name": "迦拉克隆",
+              "text": "",
+              "imageId": "TB_BaconShop_HERO_02",
+              "selected": false,
+              "power": {
+                "cardId": "TB_BaconShop_HP_011",
+                "name": "迦拉克隆的贪婪",
+                "text": "选择酒馆中的一个随从，另选一个更高等级的随从将其替换。",
+                "imageId": "TB_BaconShop_HP_011"
+              },
+              "darkGifts": []
+            }
+          ]
+        }
+      ],
+      "party": null,
+      "battles": [],
+      "notices": []
+    }
+  },
+  "control": {
+    "next": "settlement",
+    "command": null,
+    "blockers": [
+      "请先登记完整名次",
+      "请先完成当前规则推导",
+      "请先登记真实终局回合",
+      "当前结算事实尚未完整，不能进入空结算"
+    ]
+  }
+}

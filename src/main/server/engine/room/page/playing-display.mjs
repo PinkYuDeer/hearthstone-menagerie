@@ -31,6 +31,13 @@ const warband = opening => opening ? { gameRound: opening.gameRound, tribe: open
   darkGifts: opening.darkGifts.map(gift => ({ ...catalogCard(gift.cardId) ?? unknownCard('未识别的黑暗之赐'), cardId: gift.cardId,
     count: gift.count })) } : null;
 
+const shown = card => ({ cardId: text(card?.cardId), name: card?.name ?? '未识别卡牌', text: card?.text ?? '', imageId: text(card?.imageId) });
+const same = (left, right) => left.entityId && right.entityId ? left.entityId === right.entityId : left.cardId === right.cardId;
+/** The offered cards face up, as the game shows them: a hero with its hero power, a card with the dark gifts it carries. */
+const choiceCards = row => (row.candidates.length ? row.candidates : row.selected).map(card => ({ ...shown(card),
+  selected: row.selected.some(pick => same(pick, card)),
+  power: card.powers?.[0] ? shown(card.powers[0]) : null, darkGifts: (card.effects ?? []).map(shown) }));
+
 /** A complete opening is a physical observation, private to its seat and judges. Never treat a missing opening as an empty board. */
 function latestBoards(room, viewer) {
   const boards = new Map();
@@ -57,7 +64,8 @@ export function playingDisplay(room, actor, options) {
   const live = viewer.isJudge || viewer.playerId ? projectHeroSelectionVisibility(physical ?? {}, viewer,
     { phase: room.meta.phase, selectionPreviews: previews }) : null;
   const choices = (live?.selectionPreviews?.players ?? []).map(row => ({ playerId: row.playerId, category: row.category,
-    status: row.status, gameRound: row.gameRound, candidates: row.candidates.map(card => card.name), selected: row.selected.map(card => card.name) }));
+    status: row.status, gameRound: row.gameRound, candidates: row.candidates.map(card => card.name), selected: row.selected.map(card => card.name),
+    cards: choiceCards(row) }));
   const inputs = skillDisplayInputs(room), states = publicSkillStates(room, viewer, false, rules, inputs);
   const links = visibleDuckBindings(room, viewer, false, rules, inputs);
   const board = latestBoards(room, viewer);
