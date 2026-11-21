@@ -45,7 +45,7 @@ try
         Console.WriteLine(response.GetRawText()); return;
     }
     var options = new AgentOptions { DataDirectory = dataDirectory, ServerUrl = values.GetValueOrDefault("--server") ?? "http://127.0.0.1:4180", FixedServerUrl = values.GetValueOrDefault("--fixed-server"), LogDirectory = values.GetValueOrDefault("--log-dir"), FixtureInput = values.GetValueOrDefault("--fixture-input"), StartFromEnd = fromNow, DiagnosticRaw = diagnosticRaw, IdentityBridgePath = values.GetValueOrDefault("--identity-bridge"), IdentityLibraryDirectory = values.GetValueOrDefault("--identity-library-dir") };
-    await using (var host = new AgentHost(options, platform))
+    await using (var host = new AgentHost(AgentPlatforms.WithPackagedMemoryReader(options), platform))
     {
         // Created only after the Agent has acquired and validated its data scope.
         runtimeDiagnostics = new AgentRuntimeDiagnostics(options.DataDirectory, diagnosticRaw);

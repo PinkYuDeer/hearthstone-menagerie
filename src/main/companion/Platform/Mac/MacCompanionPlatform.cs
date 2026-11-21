@@ -13,7 +13,7 @@ public sealed class MacCompanionPlatform : ICompanionPlatform
 
     public MacCompanionPlatform() => Activation = new MacActivation(Channels);
 
-    public IGameMemoryReader CreateMemoryReader(string readerPath, string libraryDirectory) => new MacMemoryReader();
+    public IGameMemoryReader CreateMemoryReader(string readerPath, string libraryDirectory) => new MacMemoryReader(readerPath, libraryDirectory);
     public ICompanionUpdater CreateUpdater(string applicationDirectory, string? dataDirectory,
         Func<CancellationToken, Task<string>>? downloadAccess) => new MacUpdater();
 }
@@ -27,22 +27,6 @@ internal sealed class MacPrograms : ICompanionPrograms
     {
         using var process = Process.Start(new ProcessStartInfo("/usr/bin/open")
             { UseShellExecute = false, ArgumentList = { target } });
-    }
-}
-
-internal sealed class MacMemoryReader : IGameMemoryReader
-{
-    private const string Reason = "Mac 暂不支持内存读取：尚无已核验的 HearthMirror 运行库。";
-    public Task<GameMemoryResult> ReadAsync(GameMemoryQuery query, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(new GameMemoryResult(null, Reason));
-    }
-    public Task WatchPartyAsync(int intervalMs, Action<string> onLine, Action<string> onFailure, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        onFailure(Reason);
-        return Task.CompletedTask;
     }
 }
 

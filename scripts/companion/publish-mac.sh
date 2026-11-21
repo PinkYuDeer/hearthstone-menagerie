@@ -22,6 +22,7 @@ for project in Agent Desktop; do
   dotnet publish "src/main/companion/$project/$project.csproj" -c Release -r "$rid" --self-contained true \
     -p:DebugType=None -p:DebugSymbols=false -p:NuGetLockFilePath="$stage/$project.lock.json" -o "$app"
 done
+clang -fobjc-arc -O2 -framework AppKit src/main/companion/Platform/Mac/Identity/read-identity.m -o "$app/Zoo.Identity"
 node --input-type=module - "$server" "$app/deployment.json" <<'JS'
 import {writeFileSync} from 'node:fs';
 const url = new URL(process.argv[2]);

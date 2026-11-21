@@ -8,6 +8,9 @@
 - Apple 的调试授权取决于调用方和目标的签名权限，单有管理员授权不能保证可读。手写内存布局维护成本高。Arena Tracker 的日志路径可借鉴，目前没有可核验的组队或完整本人身份输出。[Apple 调试权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.debugger)
 - 本机 security find-identity 未找到有效签名身份。本地构建可测试；网络下载带隔离属性，首次启动受 Gatekeeper 检查。面向玩家正常分发需要开发者计划的 Developer ID 签名和公证。[Apple 分发说明](https://developer.apple.com/developer-id/)
 
+- 另核 [HSTracker 3.7.4 官方发行包](https://github.com/HearthSim/HSTracker-Releases/releases/tag/3.7.4)，校验发布 SHA-256 与框架签名。HearthMirror 是 x86_64/arm64 通用库，仅依赖系统库。本机独立加载后确认 getAccountId、getBattleTag、getBattlegroundsLobbyInfo；后者给出对局大厅玩家，未发现开局前组队成员接口。发行包未附可核验的框架重分发授权，仓库和伴侣包均不含它。
+- 本机 SIP 开启；游戏签名 Team ID 为 G847MC6JZ5，未见 get-task-allow。尚未对实际游戏进程验证读取权限。
+
 ## 路线
 
 - 共用日志解析、观察编码、上传和重试。Mac 适配安装目录、进程和文件句柄身份；用合成日志验证 LF/CRLF，再用私有样本验证实际格式和事件数。
@@ -24,13 +27,16 @@
 - osx-x64 自包含 Zoo.app 已构建；实测顶层唯一入口，打包检查 7/7。自启脚本位于 Contents/Resources/mac-login-item.sh，显式 enable 或 disable。
 - 打包内的 Agent 在隔离的 4176/4183 端口通过网站账号批准设备并入房。合成 LF 日志在 ingest.sqlite 落下 game_started、role_changed、round_changed、session_context 各 1 条；无模式头时保留队列、未上传。
 
+- 本人身份适配器已编译：从用户已安装的 HSTracker 加载与 3.7.4 一致的框架，核对二进制 SHA-256，读取账号前后校验一致，输出 Hi/Lo 及可用的完整 BattleTag。无游戏运行时实测返回 not_running；缺库、超时、组队不支持均有诊断。C# 定向项目 25/25。
+
 ## 等用户的事
 
 - 下载完成后，启用 Power 日志、重启游戏并打一局酒馆战棋；随后用本机日志复核字节格式、会话目录、回放事件数量和缺证项。
-- 待本地链路跑通后，用测试账号在 beta 房间批准设备并打一局，核对服务器观察和续传。
+- beta 测试窗口开放时，用测试账号在 beta 房间批准设备并打一局，核对服务器观察和续传。
+- 如要核验本人身份，把 HSTracker 3.7.4 放在 /Applications，按上游提示授权并进入游戏；随后核验读到的本人账号及 BattleTag，只记录是否匹配。
 - 如需对外分发，准备 Developer ID 证书和公证授权，随后签名、提交公证并验证下载后的首次启动。
 
 ## 没解决的问题
 
-- 本机暂缺真实对局样本。第三方 Mac 内存库授权、当前版本兼容性及可读字段待核验。
+- 本机暂缺真实对局样本。组队、战队摘要和公开战斗缓存均未接入；本人身份尚无活跃对局核验。
 - 自动更新缺少独立的 Mac 签名清单，界面可查看诊断；浏览器唤醒尚未注册，可返回伴侣轮询完成授权。原生叠层毛玻璃未实现。
