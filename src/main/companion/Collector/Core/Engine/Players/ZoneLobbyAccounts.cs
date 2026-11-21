@@ -187,7 +187,7 @@ public sealed partial class CollectorEngine
         // authoritative Power clock, ordinal, build, combat or current entity.
         var previousInput = input; var previousTime = logTime; var previousOrdinal = ordinal;
         input = source; logTime = Time.Match(source.Text).Groups[1].Value; ordinal = 0;
-        try { Emit("player_snapshot", new PlayerStateFrame(reason, HistoryPlayers(), Perspective(), "observed_partial")); }
+        try { EmitPlayerSnapshot(new PlayerStateFrame(reason, HistoryPlayers(), Perspective(), "observed_partial")); }
         finally { input = previousInput; logTime = previousTime; ordinal = previousOrdinal; }
     }
 

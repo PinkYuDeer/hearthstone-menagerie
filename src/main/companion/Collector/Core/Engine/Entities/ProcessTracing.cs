@@ -3,7 +3,6 @@ namespace Zoo.Collector.Core;
 public sealed partial class CollectorEngine
 {
     private readonly HashSet<int> pendingProcessSpawns = [];
-    private readonly HashSet<(int Player, string Action, int From, int To, int Round)> observedPlayerActivities = [];
     private string? ProcessTiming()
     {
         foreach (var block in blockContexts)
@@ -36,7 +35,7 @@ public sealed partial class CollectorEngine
             else
             {
                 var after = CombatState("observed_effect");
-                Emit("combat_trace", new CombatTrace("combat_effect", step.RelatedEntityId, step.After.EntityId,
+                EmitCombatTrace(new CombatTrace("combat_effect", step.RelatedEntityId, step.After.EntityId,
                     null, null, step.After.CardId, step.After.Name, after, after, [], step.Evidence,
                     [step], blockContexts.Reverse().ToArray(), step.Timing));
             }
@@ -85,29 +84,5 @@ public sealed partial class CollectorEngine
         if (!reborn && creator is not > 0 && blockContexts.Count == 0) return;
         AddProcessStep(new(lines, reborn ? "reborn" : "summoned", null, Snapshot(entity), creator,
             reborn ? "has_been_reborn_tag" : "created_visible_entity", blockContexts.Reverse().ToArray(), reborn ? "reborn" : ProcessTiming()));
-    }
-    private void AfterPlayerActivityTag(Entity entity, string tag, string value, string? old, int? tierBefore = null)
-    {
-        if (!active || current != null || !int.TryParse(value, out var to)) return;
-        // A complete entity omits zero-valued counters. An attached partial
-        // history still has no baseline, and an initial definition is not an action.
-        var previous = old ?? (entity.DefinitionComplete
-            && (tag == "PLAYER_TRIPLES" || tag == "ARMOR" && PersistentHistoryHero(entity)) ? "0" : null);
-        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER")
-        {
-            previous = tierBefore?.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (ObservedTavernTier(entity) is not int observedTier) return;
-            to = observedTier;
-        }
-        if (!int.TryParse(previous, out var from) || to <= from) return;
-        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" && from <= 0) return;
-        if (!(PersistentHistoryHero(entity) || entity.Account is not null && entity.Account != new AccountKey("0", "0")
-            && entity.Tag("BACON_DUMMY_PLAYER") != "1")) return;
-        var action = tag switch { "PLAYER_TECH_LEVEL" or "TAVERN_TIER" => "upgrade_tavern", "PLAYER_TRIPLES" => "triple", "ARMOR" when PersistentHistoryHero(entity) => "gain_armor", _ => null };
-        var player = entity.PlayerId ?? Owner(entity);
-        if (action == null || player is not > 0) return;
-        if (!observedPlayerActivities.Add((player.Value, action, from, to, round))) return;
-        Emit("player_activity", new PlayerActivity(player.Value, HistoryPlayers().FirstOrDefault(p => p.PlayerId == player)?.Name,
-            action, from, to, "persistent_" + tag.ToLowerInvariant() + "_increase", PlayerSource(entity), entity.CardId));
     }
 }

@@ -1,5 +1,6 @@
 namespace Zoo.Collector.Core;
 
+// combat_trace: each attack and outer combat effect with the boards before and after it.
 public sealed partial class CollectorEngine
 {
     private sealed class CombatBatch(string action, Entity? actor, Entity? target, BattleSnapshot before)
@@ -80,9 +81,10 @@ public sealed partial class CollectorEngine
     {
         if (!combatTraces.Remove(depth, out var batch)) return;
         if (batch.Action == "combat_effect" && batch.Changes.Count == 0 && batch.Steps.Count == 0) return;
-        Emit("combat_trace", new CombatTrace(batch.Action, batch.ActorId, batch.TargetId,
+        EmitCombatTrace(new CombatTrace(batch.Action, batch.ActorId, batch.TargetId,
             batch.ActorCardId, batch.ActorName, batch.TargetCardId, batch.TargetName,
             batch.Before, CombatState("after_" + batch.Action), batch.Changes.ToArray(),
             batch.Action == "attack" ? "attack_block_end" : "outer_effect_block_end", batch.Steps.ToArray(), batch.Effects.ToArray(), ProcessTiming()));
     }
+    private void EmitCombatTrace(CombatTrace trace) => Emit(EventKinds.CombatTrace, trace);
 }
