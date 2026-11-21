@@ -33,7 +33,6 @@ public sealed partial class CollectorEngine
     private readonly Stack<string> blocks = [];
     private readonly Stack<ReplayBlock> blockContexts = [];
     private readonly Dictionary<string, int> playerAliases = new(StringComparer.Ordinal);
-    private readonly HashSet<(int PlayerId, int From, int To, int Round)> upgrades = [];
     private string? sessionSourceId;
     private IReadOnlyList<LobbyParticipant> lobbyPlayers = [];
     private string? lobbySessionId;
@@ -352,15 +351,7 @@ public sealed partial class CollectorEngine
             Emit("replay_attack", new ReplayAttack(replayAttacker, replayDefender, blocks.Count)); pendingReplayAttacker = null;
             UpdateCombatTraceTarget(replayDefender);
         }
-        // A tag update on an already known persistent hero confirms a tier increase.
-        // Initial tags and new combat copies merely describe the existing tier.
-        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" && current == null && RealHero(e)
-            && phase == "recruit" && tierBefore is > 0 and var fromTier
-            && ObservedTavernTier(e) is int toTier && toTier > fromTier && e.PlayerId is > 0 and var tierPlayer
-            && upgrades.Add((tierPlayer, fromTier, toTier, round)))
-            Emit("tavern_upgraded", new RecruitmentAction("upgrade_tavern", "tier_changed", tierPlayer,
-                null, null, null, fromTier, toTier, "hero_" + tag.ToLowerInvariant() + "_change",
-                Players().FirstOrDefault(p => p.PlayerId == tierPlayer)?.Name));
+        ObserveTavernUpgrade(e, tag, tierBefore);
         ObserveHeroAttackDefender(e, tag, value);
         if (tag == "PLAYER_ID" && int.TryParse(value, out var p)) e.PlayerId = p;
         if (e.Account != null && old != value && tag is "PLAYER_ID" or "BACON_DUMMY_PLAYER") zoneLobbyRevalidate = true;

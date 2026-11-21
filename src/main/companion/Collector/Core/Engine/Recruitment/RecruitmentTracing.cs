@@ -139,7 +139,7 @@ public sealed partial class CollectorEngine
         if (action != null && actor.Number("CONTROLLER") == localPlayer && !string.IsNullOrEmpty(actor.CardId))
         {
             if (action == "play_minion" && round <= 2 && localPlayer is int playedBy)
-                Emit("player_activity", new PlayerActivity(playedBy, null, "play_minion", null, null,
+                EmitPlayerActivity(new PlayerActivity(playedBy, null, "play_minion", null, null,
                     "gamestate_play_block"));
             actionBatch.Actions.Add(new(action, "play_record", Owner(actor), actor.Id,
                 target?.Id, actor.CardId, Snapshot(actor).Name, "gamestate_play_block", target?.CardId,
