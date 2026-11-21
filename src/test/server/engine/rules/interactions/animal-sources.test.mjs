@@ -1,7 +1,6 @@
 import test from 'node:test';
-import { animalKeys } from '#test/server/support/animals.mjs';
-import { animalCase } from '#test/server/support/animal-cases.mjs';
+import { REPRESENTATIVE_ANIMALS, animalCase } from '#test/server/support/animal-cases.mjs';
 
-for (const [offset, key] of animalKeys.slice(0, 7).entries())
-  for (const [sourceIndex, source] of ['native', 'copy', 'god'].entries())
-    test(`A${String(1 + offset).padStart(2, '0')}-${sourceIndex + 1} ${key}/${source}: catalog trigger → public settlement score`, () => animalCase(key, source));
+for (const key of REPRESENTATIVE_ANIMALS)
+  for (const source of ['native', 'copy', 'god'])
+    test(`room source path ${key}/${source}: public room commands → settlement score`, () => animalCase(key, source));
