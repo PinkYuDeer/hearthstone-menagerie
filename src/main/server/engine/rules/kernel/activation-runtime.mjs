@@ -68,7 +68,7 @@ export function prepareAnimalRuntime({ instances, records, links, facts, game, o
   const interrupted = id => runtimeState.interruptions?.some(row => row.useId === id);
   const blocked = id => runtimeState.blockedUseIds?.includes(id) || runtimeState.quarantinedUseIds?.includes(id) || interrupted(id);
   const identities = [...links.links.filter(link => link.identity).map(link => ({ ...link.identity,
-    legacyRequestId: link.use.id })), ...links.abilityReferences];
+    anchorUseId: link.use.id })), ...links.abilityReferences];
   const reviews = records.decisions?.declarationReviews ?? [];
   for (const instance of instances.filter(row => row.state === 'active')) {
     if (!['emit', 'intercept', 'placement', 'finalize', 'grants'].some(facet => instance.definition?.[facet])) {
@@ -79,7 +79,7 @@ export function prepareAnimalRuntime({ instances, records, links, facts, game, o
       && row.ownerId === instance.owner && row.subjectId === instance.subject && row.animalKey === instance.animalKey
       && row.origin === instance.origin && row.grantUseId === (instance.sourceUseId ?? null));
     const initialFor = (use, review, identity, source) => {
-      if (blocked(use?.id) || blocked(source.grantUseId) || blocked(source.legacyRequestId)) return;
+      if (blocked(use?.id) || blocked(source.grantUseId) || blocked(source.anchorUseId)) return;
       const initial = Object.freeze({ instance, use, review, identity, source: immutable(source), window: instance.grantWindow });
       const skillWindow = instance.definition.window?.(initial, contextFor(initial)) ?? whole();
       activations.push(Object.freeze({ ...initial, window: intersect(instance.grantWindow, skillWindow) }));
@@ -93,7 +93,7 @@ export function prepareAnimalRuntime({ instances, records, links, facts, game, o
         instanceId: instance.instanceId, candidateUseIds: aliases.map(row => row.useId).sort() });
       const alias = aliases.length === 1 ? aliases[0] : null;
       const source = { instanceId: instance.instanceId, useId: null, grantUseId: instance.sourceUseId ?? null,
-        legacyRequestId: alias?.useId ?? null,
+        anchorUseId: alias?.useId ?? null,
         selectedAnimalKey: alias ? alias.selectedAnimalKey : instance.selectedAnimalKey ?? instance.animalKey,
         animalKey: instance.animalKey, origin: instance.origin, actorType: instance.origin === 'symbiosis' ? 'god' : 'player',
         ownerId: instance.owner, subjectId: instance.subject };

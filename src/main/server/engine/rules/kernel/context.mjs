@@ -5,7 +5,7 @@ import { suppressedRounds } from '#server/engine/rules/kernel/suppression.mjs';
 
 export function createAnimalContext({ definition, activation, facts, instances, records, links, game,
   observations, runtimeState = {}, qualifiedCoverageReviews = [], interactions, diagnostic }) {
-  const useId = activation.use?.id ?? activation.source?.useId ?? activation.source?.legacyRequestId ?? null;
+  const useId = activation.use?.id ?? activation.source?.useId ?? activation.source?.anchorUseId ?? null;
   const observationRounds = [...suppressedRounds({ windows: runtimeState.windows ?? [], subjectId: activation.instance.subject,
     origin: activation.instance.origin, scope: game.scope })];
   const restricted = facts.restrict(definition.uses, { requestId: useId, subjectId: activation.instance.subject,

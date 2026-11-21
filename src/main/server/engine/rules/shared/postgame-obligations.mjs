@@ -5,7 +5,7 @@ import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
 export function animalObligation(activation, { kind = 'postgameCheck', slot, content,
   audience = [activation.instance.owner], blocks = ['postgame->settlement', 'settlement->committed'],
   resolved = false, resolution = null }) {
-  return defineObligation({ useId: activation.use?.id ?? activation.source?.legacyRequestId ?? null,
+  return defineObligation({ useId: activation.use?.id ?? activation.source?.anchorUseId ?? null,
     instanceId: activation.instance.instanceId, kind, slot, audience, blocks,
     visibility: ['judge', activation.instance.owner], receiptRole: null,
     content: { animalKey: activation.instance.animalKey, subjectId: activation.instance.subject, ...content },
@@ -29,7 +29,7 @@ export function matchesReviewScope(review, content) {
 }
 
 export function combatReviewObligation(activation, ctx, content) {
-  const useId = activation.use?.id ?? activation.source?.legacyRequestId ?? null;
+  const useId = activation.use?.id ?? activation.source?.anchorUseId ?? null;
   const reviews = ctx.qualifiedCoverageReviews.filter(row => row.kind === 'postgameReview' && row.current === true
     && row.instanceId === activation.instance.instanceId && (row.useId == null || row.useId === useId)
     && matchesReviewScope(row, content));

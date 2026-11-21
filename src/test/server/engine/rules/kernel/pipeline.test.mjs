@@ -231,7 +231,7 @@ test('pipeline refs/trace contract: FactRefs and external trace fields → retai
   const passive = { id: 'legacy-passive', status: 'approved', reviewAuthority: 'human', abilityRef: { playerId: 'A', ownerId: 'A', actorType: 'player', animalKey: 'elephant' } };
   const result = pipeline(saved({ decisions: { declarationReviews: [passive] } }), [animal]), effect = result.effects[0], trace = person(result).trace[0];
   assert.equal(effect.refs[0].kind, 'placement.final'); assert.deepEqual(effect.refs[0].identity, { playerId: 'A' });
-  assert.equal(effect.source.useId, null); assert.equal(effect.source.legacyRequestId, passive.id);
+  assert.equal(effect.source.useId, null); assert.equal(effect.source.anchorUseId, passive.id);
   assert.equal(trace.requestId, passive.id); assert.equal(trace.animalKey, animal.key);
   assert.equal(Object.hasOwn(trace, 'roleId'), false); assert.equal(trace.sourceId, 'A'); assert.equal(trace.playerId, 'A');
   assert.equal(effect.round, 9); assert.equal(trace.effectRound, rules.SETTLEMENT_PARAMS.untimedLegacyRound);
@@ -333,7 +333,7 @@ test('passive context provenance: own Panda ruling alias → available to its in
     emit(activation, ctx) {
       assert.equal(activation.use, null);
       assert.equal(activation.review, ctx.records.decisions.declarationReviews.find(row => row.id === `passive-${activation.instance.subject}`));
-      assert.equal(activation.source.legacyRequestId, `passive-${activation.instance.subject}`);
+      assert.equal(activation.source.anchorUseId, `passive-${activation.instance.subject}`);
       assert.deepEqual(activation.review.payload.simultaneousPlayerIds, ['C']);
       assert.equal(ctx.links.abilityReferences.find(row => row.useId === activation.review.id).instanceId, activation.instance.instanceId);
       return { effects: [], needs: [] };

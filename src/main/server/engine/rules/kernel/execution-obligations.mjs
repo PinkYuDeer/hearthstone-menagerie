@@ -10,13 +10,13 @@ import { canonical, frozenInPlace, immutable } from '#server/engine/rules/shared
 
 const encoded = value => JSON.stringify(canonical(value));
 /** @param {import('../../room/records/receipt-record-types.js').ExecutionEffectSource} source */
-const root = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
+const root = source => source.useId ?? source.anchorUseId ?? source.instanceId;
 const exits = ['playing->postgame', 'playing->settlement', 'postgame->settlement', 'settlement->committed'];
 const sourceMatches = (activation, source) => activation.instance.instanceId === source.instanceId
-  && (activation.use?.id ?? activation.source?.legacyRequestId ?? null) === (source.useId ?? source.legacyRequestId ?? null);
+  && (activation.use?.id ?? activation.source?.anchorUseId ?? null) === (source.useId ?? source.anchorUseId ?? null);
 
 /** @type {(keyof import('../../room/records/receipt-record-types.js').ExecutionSource)[]} */
-const sourceFields = ['instanceId', 'animalKey', 'origin', 'ownerId', 'subjectId', 'useId', 'grantUseId', 'legacyRequestId'];
+const sourceFields = ['instanceId', 'animalKey', 'origin', 'ownerId', 'subjectId', 'useId', 'grantUseId', 'anchorUseId'];
 // The resolved identity changes execution; the originally selected animal is
 // presentation metadata and must not invalidate an otherwise identical receipt.
 /** @param {import('../../room/records/receipt-record-types.js').ExecutionSource} source

@@ -122,7 +122,7 @@ test('architecture §5 passive without synthetic S → use and legacy alias stay
   assert.equal(active.length, 1);
   assert.equal(active[0].use, null);
   assert.equal(active[0].source.useId, null);
-  assert.equal(active[0].source.legacyRequestId, null);
+  assert.equal(active[0].source.anchorUseId, null);
   assert.deepEqual(derive(productionRuleSet(), input).links.links, []);
   assert.deepEqual(stored(input).receipts.declarationReceipts, []);
 });
@@ -140,12 +140,12 @@ test('facts-contract F8: only a unique real passive J alias is retained while S 
   const first = anchor('elephant', { id: 'passive' }, {}, { replies: [{ id: 'receipt', role: 'judge', actorId: 'G', body: 'registered observation' }] });
   const input = room([first], { picks: { A: 'elephant' } }), graph = derive(productionRuleSet(), input), active = runtime(input).activations[0];
   assert.equal(graph.links.abilityReferences[0].useId, 'passive');
-  assert.equal(active.source.legacyRequestId, 'passive');
+  assert.equal(active.source.anchorUseId, 'passive');
   assert.equal(active.source.useId, null);
   assert.equal(active.use, null);
   assert.deepEqual(graph.records.receipts.declarationReceipts[0].replies, first.execution.replies);
   const ambiguous = runtime(room([first, { declaration: null, review: { ...first.review, id: 'duplicate' } }], { picks: { A: 'elephant' } }));
-  assert.equal(ambiguous.activations[0].source.legacyRequestId, null);
+  assert.equal(ambiguous.activations[0].source.anchorUseId, null);
   assert.equal(ambiguous.projectPlacement().diagnostics.some(row => row.code === 'ambiguous_passive_alias'), true);
 });
 
@@ -439,7 +439,7 @@ test('architecture §5 public actions: God parrot copied mouse retains symbiosis
   assert.equal(active.source.origin, 'symbiosis');
   assert.equal(active.source.actorType, 'god');
   assert.equal(active.source.grantUseId, grantId);
-  assert.equal(active.source.legacyRequestId, useId);
+  assert.equal(active.source.anchorUseId, useId);
   assert.equal(active.source.selectedAnimalKey, 'parrot');
   assert.equal(active.source.animalKey, 'mouse');
   assert.equal(active.source.subjectId, g.subject);

@@ -22,6 +22,7 @@ import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isAnimalKey } from '#server/engine/rules/ruleset.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
 const ANIMAL_KEYS = Object.freeze(loadAllAnimals().map(animal => animal.key));
 import { backupsRoot, logsRoot } from '#server/paths.mjs';
 import { restoreKnownAssistantReferees } from '#server/migrations/assistant-referees.mjs';
@@ -39,6 +40,8 @@ const RENAMED = Object.freeze({ roleId: 'animalKey', borrowedRoleId: 'borrowedAn
   effectiveRoleId: 'effectiveAnimalKey', expectedRoleId: 'expectedAnimalKey', notificationRoleId: 'notificationAnimalKey',
   targetRoleId: 'targetAnimalKey', fromRoleId: 'fromAnimalKey', toRoleId: 'toAnimalKey' });
 const RENAMED_LISTS = Object.freeze({ sourceRoleIds: 'sourceAnimalKeys', allowedAnimalRoleIds: 'allowedAnimalKeys' });
+// Key renames whose value is kept as is.
+const RENAMED_FIELDS = Object.freeze({ legacyRequestId: 'anchorUseId' });
 const VERSION_FIELDS = new Set(['draftWorkflowVersion', 'executionWorkflowVersion', 'rulesVersionAssignment']);
 const SETTINGS_VERSIONS = ['godWorkflowVersion', 'draftWorkflowVersion', 'pregameConfirmationVersion',
   'postgameConfirmationVersion', 'animalRulesVersion'];
@@ -118,6 +121,9 @@ function rewrite(node, path, changes, skip) {
     if (Object.hasOwn(RENAMED, key)) {
       entries.push([RENAMED[key], animalKey(value, at), key]); changes.add(`identity.${key}`); continue;
     }
+    if (Object.hasOwn(RENAMED_FIELDS, key)) {
+      entries.push([RENAMED_FIELDS[key], rewrite(value, at, changes, skip), key]); changes.add(`field.${key}`); continue;
+    }
     if (Object.hasOwn(RENAMED_LISTS, key)) {
       entries.push([RENAMED_LISTS[key], Array.isArray(value) ? value.map((item, index) => animalKey(item, `${at}[${index}]`)) : value, key]);
       changes.add(`identity.${key}`); continue;
@@ -143,6 +149,41 @@ function rewrite(node, path, changes, skip) {
   return result;
 }
 
+/** Renames the keys in RENAMED_FIELDS anywhere in a record-shape room; values are kept. */
+function renameFields(node, changes) {
+  if (Array.isArray(node)) return node.map(item => renameFields(item, changes));
+  if (!plain(node)) return node;
+  const result = {};
+  for (const [key, value] of Object.entries(node)) {
+    const name = Object.hasOwn(RENAMED_FIELDS, key) ? RENAMED_FIELDS[key] : key;
+    if (name !== key) changes.add(`field.${key}`);
+    if (Object.hasOwn(result, name)) throw new Error(`新旧字段同时存在：${key} 与 ${name}`);
+    result[name] = renameFields(value, changes);
+  }
+  return result;
+}
+
+/** An obligation's digest covers its content, so a renamed key inside changes it. Each changed definition is checked
+ * against its old digest, recomputed by the engine, and the new digest replaces the old one everywhere it is stored. */
+function redigest(input, renamed, changes) {
+  const digests = new Map();
+  const visit = (before, after) => {
+    if (Array.isArray(before)) { before.forEach((item, index) => visit(item, after[index])); return; }
+    if (!plain(before)) return;
+    const definition = before.definition;
+    if (plain(definition) && typeof definition.digest === 'string' && plain(definition.content)
+      && JSON.stringify(definition) !== JSON.stringify(after.definition)) {
+      if (defineObligation(definition).digest !== definition.digest) throw new Error(`义务摘要与内容不符：${definition.key}`);
+      digests.set(definition.digest, defineObligation(after.definition).digest);
+    }
+    for (const [key, value] of Object.entries(before)) visit(value, after[Object.hasOwn(RENAMED_FIELDS, key) ? RENAMED_FIELDS[key] : key]);
+  };
+  visit(input, renamed);
+  if (!digests.size) return renamed;
+  changes.add('field.obligationDigest');
+  return JSON.parse(JSON.stringify(renamed).replace(/[0-9a-f]{64}/g, value => digests.get(value) ?? value));
+}
+
 /** Saved score totals, summed so the report can prove nothing was recalculated. */
 export function scoreSummary(room) {
   let rounds = 0, results = 0, finalScore = 0, totals = 0;
@@ -158,8 +199,11 @@ export function scoreSummary(room) {
 /** Converts one saved room. Returns a new room; the input is not modified. */
 export function convertRoom(input, { table = 'rooms', now = new Date() } = {}) {
   const changes = new Changes();
-  // A row already in the record shape (meta instead of the old root phase) has no stage-10 step left.
-  if (own(input, 'meta') && !own(input, 'phase')) return { room: input, changes, score: scoreSummary(input), changed: false };
+  // A row already in the record shape (meta instead of the old root phase) only gets the later field renames.
+  if (own(input, 'meta') && !own(input, 'phase')) {
+    const next = redigest(input, renameFields(input, changes), changes);
+    return { room: next, changes, score: scoreSummary(next), changed: JSON.stringify(next) !== JSON.stringify(input) };
+  }
   const room = structuredClone(input);
   const unfinished = table === 'rooms' && room.phase !== 'finished';
   const incomplete = unfinished || !!room.closedIncomplete;

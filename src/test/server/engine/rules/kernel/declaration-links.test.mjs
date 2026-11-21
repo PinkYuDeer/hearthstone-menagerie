@@ -37,7 +37,7 @@ test('links preserve original S/J references and first-review semantics, exposin
   assert.deepEqual(result.links[0].identity, { useId: original.id, instanceId: 'native:A:mouse',
     selectedAnimalKey: 'mouse', animalKey: 'mouse', origin: 'native', actorType: 'player',
     ownerId: 'A', subjectId: 'A', grantUseId: null });
-  for (const field of ['payload', 'status', 'withdrawal', 'approvedAt', 'legacyRequestId', 'revision'])
+  for (const field of ['payload', 'status', 'withdrawal', 'approvedAt', 'anchorUseId', 'revision'])
     assert.equal(Object.hasOwn(result.links[0].identity, field), false);
   assert.throws(() => result.links.push({}), TypeError);
   assert.throws(() => { result.links[0].identity.animalKey = 'deer'; }, TypeError);
@@ -70,7 +70,7 @@ test('explicit old copy FK survives reordered S/J and cannot be revived by a new
     assert.equal(activation.use, derived.records.declarations.uses.find(row => row.id === currentUse.id));
     assert.equal(activation.review, derived.records.decisions.declarationReviews.find(row => row.id === currentUse.id));
     assert.equal(activation.identity.grantUseId, current.id);
-    assert.equal(runtime.activations.every(row => row.source.legacyRequestId === row.use.id), true);
+    assert.equal(runtime.activations.every(row => row.source.anchorUseId === row.use.id), true);
     stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     const reordered = linkDeclarations(input, instances);
     assert.deepEqual(byId(reordered, oldUse.id).identity, byId(linked, oldUse.id).identity);
@@ -196,8 +196,8 @@ test('passive J anchors remain references with unchanged 0/1/many diagnostics an
     assert.equal(linked.abilityReferences.length, count);
     const activation = runtime.activations[0];
     assert.equal(activation.use, null); assert.equal(activation.source.useId, null);
-    assert.equal(activation.source.legacyRequestId, count === 1 ? reviews[0].id : null);
-    assert.equal((activation.source.useId ?? activation.source.legacyRequestId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
+    assert.equal(activation.source.anchorUseId, count === 1 ? reviews[0].id : null);
+    assert.equal((activation.source.useId ?? activation.source.anchorUseId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
     assert.equal(runtime.projectPlacement().diagnostics.some(row => row.code === 'ambiguous_passive_alias'), count > 1);
     assert.deepEqual(stored(input).declarations.uses, []); assert.deepEqual(input, before);
     if (count === 1) {

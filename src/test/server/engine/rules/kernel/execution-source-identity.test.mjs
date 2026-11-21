@@ -16,7 +16,7 @@ function instructions(selectedAnimalKey, change = source => source) {
     use: { id: 'cat-use' } };
   const effect = constraint(owner, 'operation', 'B', 'synthetic.mustUpgrade', { round: 2 });
   const source = change({ instanceId: 'native:C:skunk', animalKey: 'skunk', origin: 'native', ownerId: 'C',
-    subjectId: 'C', useId: 'skunk-use', grantUseId: null, legacyRequestId: 'skunk-use',
+    subjectId: 'C', useId: 'skunk-use', grantUseId: null, anchorUseId: 'skunk-use',
     ...(selectedAnimalKey == null ? {} : { selectedAnimalKey }) });
   const reflected = { ...effect, notificationWindow: { fromRound: 2, throughRound: 2 },
     reflectionLayers: [{ key: 'layer', nonScoreReward: 0.5, selfReflection: false, source }] };

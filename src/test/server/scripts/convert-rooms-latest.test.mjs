@@ -7,6 +7,7 @@ import { readdirSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { temporaryRoot } from '#server/paths.mjs';
 import { convertRoomsDatabase, convertRoom, scoreSummary } from '#scripts/maintenance/convert-rooms-latest.mjs';
+import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
 import { persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { lobby, secondRound } from '#test/server/support/room.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
@@ -134,6 +135,16 @@ test('convert-rooms-latest: the stage-10 step rewrites old animal numbers, versi
   assert.equal(closed.phase, 'finished'); assert.equal(closed.closedIncomplete.at, now.toISOString());
   const latest = { id: 'latest', meta: { phase: 'playing' }, roster: { players: [] }, games: [], current: { records: {} } };
   assert.equal(convertRoom(latest).changed, false, 'a row already in the record shape has no stage-10 step');
+  const anchored = { ...latest, games: [{ skillTrace: [{ sources: [{ legacyRequestId: 'u1', delta: 1 }] }] }] };
+  const renamed = convertRoom(anchored);
+  assert.deepEqual(renamed.room.games[0].skillTrace[0].sources[0], { anchorUseId: 'u1', delta: 1 });
+  assert.equal(renamed.changes.counts['field.legacyRequestId'], 1);
+  const define = id => defineObligation({ instanceId: 'i1', kind: 'acknowledge', audience: ['p1'], content: { source: { [id]: 'u1' } } });
+  const signed = { ...latest, games: [{ records: { obligations: { k: { history: [{ definition: structuredClone(define('legacyRequestId')) }],
+    receipts: [{ digest: define('legacyRequestId').digest }] } } } }] };
+  const row = convertRoom(signed).room.games[0].records.obligations.k;
+  assert.deepEqual(row.history[0].definition, structuredClone(define('anchorUseId')), 'the digest is recomputed for the new name');
+  assert.equal(row.receipts[0].digest, define('anchorUseId').digest, 'stored copies of the digest follow it');
 });
 
 test('convert-rooms-latest: an unknown animal number or a conflicting old and new field stops the conversion', () => {

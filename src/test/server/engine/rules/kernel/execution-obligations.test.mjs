@@ -350,7 +350,7 @@ function exemptExecution({ layerCount = 1, gameRound = 5, self = false, satisfie
     definition: { uses: ['execution.confirmed', 'game.clock'], execution: { mode: 'mechanical' } } },
   use: { id: 'sleep-use' }, review: { id: 'sleep-use', status: 'approved' },
   source: { instanceId: 'native:A:sleep', animalKey: 'synthetic', origin: 'native', ownerId: 'A', subjectId: 'A',
-    useId: 'sleep-use', grantUseId: null, legacyRequestId: 'sleep-use' }, window: whole() };
+    useId: 'sleep-use', grantUseId: null, anchorUseId: 'sleep-use' }, window: whole() };
   const origins = ['native', 'copy', 'symbiosis'];
   const layers = reflectionLayerLedger(Array.from({ length: layerCount }, (_, index) => ({ key: `layer-${index}`,
     origin: origins[index], source: { instanceId: `reflection-${index}`, animalKey: 'synthetic', origin: origins[index],

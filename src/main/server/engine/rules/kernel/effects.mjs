@@ -40,7 +40,7 @@ export function sourceOf(activation) {
     origin: instance.origin, ownerId: instance.owner, subjectId: instance.subject,
     useId: activation.use?.id ?? activation.source?.useId ?? null,
     grantUseId: instance.sourceUseId ?? null,
-    legacyRequestId: activation.source?.legacyRequestId ?? null };
+    anchorUseId: activation.source?.anchorUseId ?? null };
 }
 
 export function validateEffect(effect) {

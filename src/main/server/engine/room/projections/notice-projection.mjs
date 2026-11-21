@@ -2,7 +2,7 @@
  * call legacy targeting, immunity or reflection. Source: checklist 4.6 / D1. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
-export const executionRoot = source => source.useId ?? source.legacyRequestId ?? source.instanceId;
+export const executionRoot = source => source.useId ?? source.anchorUseId ?? source.instanceId;
 export function projectionUses(derivation) {
   const result = new Map();
   const add = (identity, declaration = null, review = null) => {
@@ -35,7 +35,7 @@ const declaredTargets = use => use.payload?.targetIds ?? use.payload?.prediction
   ?? (use.payload?.targetId == null ? [] : [use.payload.targetId]);
 
 function reflectionLayer(layer, effect) {
-  return { requestId: layer.source.useId ?? layer.source.legacyRequestId,
+  return { requestId: layer.source.useId ?? layer.source.anchorUseId,
     instanceId: layer.source.instanceId, actorType: layer.source.origin === 'symbiosis' ? 'god' : 'player',
     ...(layer.source.origin === 'symbiosis' ? { ownerId: layer.source.ownerId } : {}), sourceId: layer.source.subjectId,
     animalKey: layer.source.selectedAnimalKey,
@@ -100,7 +100,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
   const restrictionReversals = global || aggregate ? segments.filter(effect => effect.reflectionLayers?.length && !effect.immune).map(effect => ({
     originalTargetId: original(effect), targetId: effect.recipient, effectRound: start(effect),
     reversed: effect.reflectionLayers.length % 2 === 1,
-    reflectionRequestIds: effect.reflectionLayers.map(layer => layer.source.useId ?? layer.source.legacyRequestId),
+    reflectionRequestIds: effect.reflectionLayers.map(layer => layer.source.useId ?? layer.source.anchorUseId),
     reflectionLayers: effect.reflectionLayers.map(layer => reflectionLayer(layer, effect)) })) : [];
   const instructions = instructionText(constraints, room, derivation.constraints ?? derivation.ruleSet?.constraints ?? []);
   let receiptWindow;
@@ -125,7 +125,7 @@ function constraintNotice(input, derivation, room, { includeClosed = false, cloc
     ...(aggregate ? { originalTargetIds: unique(segments.map(original)), executionEffects: segments.map(effect => ({
       originalTargetId: original(effect), targetIds: [effect.recipient], immune: !!effect.immune,
       ineffective: !!effect.immune, effectRound: start(effect), effectiveFromRound: start(effect),
-      reflectionRequestIds: (effect.reflectionLayers ?? []).map(layer => layer.source.useId ?? layer.source.legacyRequestId),
+      reflectionRequestIds: (effect.reflectionLayers ?? []).map(layer => layer.source.useId ?? layer.source.anchorUseId),
       reflectionLayers: (effect.reflectionLayers ?? []).map(layer => reflectionLayer(layer, effect)) })) } : {}),
     ...(policy.omitWhenClosed && !awaitingTarget ? { activeTargetIds: windowClosed ? [] : [...targetIds], windowClosed, bindingSuspended: false } : {}),
     summary: awaitingTarget ? `${instance.definition.catalog?.name ?? instance.animalKey}：等待当前生效目标的可靠事实`

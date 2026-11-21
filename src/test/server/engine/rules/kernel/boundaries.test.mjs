@@ -64,7 +64,7 @@ test('animal reads evidence provenance through a member, destructuring or comput
     "export const derive=fact=>fact['reportId'];",
     'export const derive=fact=>fact[`authority`];',
     'export const derive=fact=>fact.ingestKillCoverageThroughRound;',
-    'export const derive=activation=>activation.source.legacyRequestId;',
+    'export const derive=activation=>activation.source.anchorUseId;',
     'export const metadata={battleReportId:null};',
   ]) check(source, ['C2-evidence'], 'src/main/server/engine/rules/animals/example.mjs');
   check('export const derive=fact=>({round:fact.value.gameRound,refs:fact.refs});', [], 'src/main/server/engine/rules/animals/example.mjs');

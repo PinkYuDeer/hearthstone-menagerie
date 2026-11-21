@@ -64,20 +64,20 @@ test('canonical S.id remains the effect root and source while original grant and
     const input = activation();
     Object.assign(input.instance, { origin, selectedAnimalKey: 'parrot', sourceUseId: origin === 'native' ? null : 'saved-copy' });
     input.use = { id: 'original/id', payload: {} };
-    input.source = { useId: 'must-not-replace-S', legacyRequestId: 'original/id' };
+    input.source = { useId: 'must-not-replace-S', anchorUseId: 'original/id' };
     const effect = score(input, 'slot', 'B', 1);
     assert.equal(effect.key, 'original%2Fid:slot:"B"');
     assert.equal(effect.source.useId, 'original/id');
     assert.equal(effect.source.grantUseId, origin === 'native' ? null : 'saved-copy');
-    assert.equal(effect.source.legacyRequestId, 'original/id');
+    assert.equal(effect.source.anchorUseId, 'original/id');
     assert.equal(Object.hasOwn(input.use, 'useId'), false);
   }
   const passive = activation();
-  passive.source = { useId: null, legacyRequestId: 'real-Q-anchor' };
+  passive.source = { useId: null, anchorUseId: 'real-Q-anchor' };
   const effect = score(passive, 'slot', 'B', 1);
   assert.equal(effect.key, 'native%3AA%3Atest:slot:"B"');
   assert.equal(effect.source.useId, null); assert.equal(effect.source.grantUseId, null);
-  assert.equal(effect.source.legacyRequestId, 'real-Q-anchor'); assert.equal(passive.use, null);
+  assert.equal(effect.source.anchorUseId, 'real-Q-anchor'); assert.equal(passive.use, null);
 });
 
 test('effects architecture §6.5: missing and conflicting evidence → distinct needs, never score zero', () => {
