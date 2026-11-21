@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { publicCatalog } from '#server/engine/rules/catalog/public-catalog.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+import { createAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
 
 const original = JSON.parse(await readFile(new URL('./fixtures/original-public-catalog.json', import.meta.url), 'utf8'));
 const originalIds = new Set(original.roles.map(role => role.id));
@@ -75,4 +76,11 @@ test('public field allowlists never expose executable definitions, params, recor
   assert.equal(JSON.stringify(data).includes('private'), false);
   data.roles[0].name = 'modified';
   assert.notEqual(input.catalog.name, 'modified');
+});
+
+test('the catalog sample read by page tests equals the catalog the server publishes', async () => {
+  const url = new URL('../../../../../contracts/catalog/roles.json', import.meta.url), roles = createAnimalCatalogSeed().roles;
+  if (process.env.UPDATE_PUBLIC_ROOM_CONTRACTS === '1') await writeFile(url, `${JSON.stringify(roles, null, 2)}
+`);
+  assert.deepEqual(roles, JSON.parse(await readFile(url, 'utf8')), '图鉴样本变化：contracts/catalog/roles.json');
 });
