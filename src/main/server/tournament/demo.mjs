@@ -27,12 +27,16 @@ const roleOf = pick => pick;
 const numbered = players => [...players].sort((a, b) => (a.number ?? a.seat ?? 9) - (b.number ?? b.seat ?? 9));
 const prep = room => room.current.preparation ?? {};
 const postgame = room => room.current.postgamePreparation ?? {};
+// A frozen record never changes, so its redacted copy is kept for the next planning call on the same revision.
+const redactedCopies = new WeakMap();
 const readonlyDemo = value => {
   if (!value || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return Object.freeze(value.map(readonlyDemo));
-  return Object.freeze(Object.fromEntries(Object.entries(value)
+  if (redactedCopies.has(value)) return redactedCopies.get(value);
+  const copy = Array.isArray(value) ? Object.freeze(value.map(readonlyDemo)) : Object.freeze(Object.fromEntries(Object.entries(value)
     .filter(([key]) => !/token|password|secret|authorization|cookie/i.test(key))
     .map(([key, child]) => [key, readonlyDemo(child)])));
+  if (Object.isFrozen(value)) redactedCopies.set(value, copy);
+  return copy;
 };
 
 /** The isolated demonstration owns its own engine; the live room never sees it. */
