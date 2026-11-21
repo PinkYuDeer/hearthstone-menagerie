@@ -4,7 +4,7 @@ import fc from 'fast-check';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
-import { seeded } from '#test/server/support/demo-views.mjs';
+import { seeded } from '#test/server/support/seeded.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 const at = '2026-11-16T12:00:00.000Z';

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { startJudgeTestBots } from '#server/tournament/test-bot-room.mjs';
 import { tickBetaTestBots } from '#server/tournament/beta-test-bots.mjs';
-import { driver, seeded } from '#test/server/support/demo-views.mjs';
+import { driver } from '#test/server/support/demo-views.mjs';
+import { seeded } from '#test/server/support/seeded.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 

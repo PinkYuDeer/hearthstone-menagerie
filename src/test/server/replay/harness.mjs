@@ -8,10 +8,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
 
 const clone = structuredClone;
 const START = Date.parse('2026-11-14T00:00:00.000Z');
-export const seeded = initial => {
-  let seed = initial >>> 0;
-  return () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
-};
+import { seeded } from '#test/server/support/seeded.mjs';
 
 export const frozenCoreHash = sample => createHash('sha256')
   .update(JSON.stringify({ events: sample.events, expected: sample.expected, evidence: sample.evidence })).digest('hex');

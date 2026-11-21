@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DemoRooms } from '#server/tournament/demo-rooms.mjs';
 
 export const AT = Date.parse('2026-11-08T15:00:00.000Z');
-export const seeded = seed => () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
+import { seeded } from '#test/server/support/seeded.mjs';
 
 export function fixture({ seed = 29, accountId = null } = {}) {
   const random = seeded(seed), clock = { now: AT };

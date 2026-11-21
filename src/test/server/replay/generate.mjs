@@ -2,7 +2,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DemoController } from '#server/tournament/demo.mjs';
-import { commandRecorder, seeded, settledOutcome, replaySample, coverageOf, frozenCoreHash, animalAssignments } from './harness.mjs';
+import { seeded } from '#test/server/support/seeded.mjs';
+import { commandRecorder, settledOutcome, replaySample, coverageOf, frozenCoreHash, animalAssignments } from './harness.mjs';
 import { timedCoveragePlanner } from './coverage-plans.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
