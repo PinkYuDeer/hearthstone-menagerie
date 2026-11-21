@@ -15,7 +15,8 @@ const animalKey = 'lion';
 const animalId = catalogAnimalId(animalKey);
 const detail = { id: animalId, key: animalKey, name: 'isolated catalog response' };
 const browserScript = 'globalThis.fixtureCatalog = { source: "isolated-catalog" };\n';
-const pageNames = ['room-next/home', 'room-next/index', 'room-next/animal', 'room-next/catalog', 'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
+const pageNames = ['room-next/home', 'room-next/manual', 'room-next/index', 'room-next/animal', 'room-next/catalog',
+  'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
 
 function json(response, status, value) {
   sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
@@ -260,7 +261,8 @@ test('静态文档HTTP：页面别名与房间查询保持映射，GET/HEAD及�
   const aliases = { '/': '/room-next/home.html', '/index.html': '/room-next/home.html', '/?r=': '/room-next/index.html', '/?room=fixture': '/room-next/index.html',
     '/arena?room=fixture': '/room-next/index.html', '/arena': '/room-next/index.html', '/catalog': '/room-next/catalog.html',
     '/catalog.html': '/room-next/catalog.html', '/discussions': '/discussions.html',
-    '/profile': '/profile.html', '/god-bureau': '/god-bureau.html', '/refresh-coins': '/refresh-coins.html', '/animal.html': '/room-next/animal.html' };
+    '/profile': '/profile.html', '/god-bureau': '/god-bureau.html', '/refresh-coins': '/refresh-coins.html', '/animal.html': '/room-next/animal.html',
+    '/manual.html': '/room-next/manual.html' };
   for (const [path, file] of Object.entries(aliases)) {
     const get = await h.request(path, { headers: { Origin: 'https://outside.example' } });
     assert.equal(get.status, 200);

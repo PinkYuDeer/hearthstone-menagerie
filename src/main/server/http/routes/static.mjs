@@ -34,6 +34,7 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
 // Pages compiled from src/main/web/pages keep their public addresses.
 const compiledPages = {
   '/index.html': '/room-next/home.html',
+  '/manual.html': '/room-next/manual.html',
   '/catalog': '/room-next/catalog.html',
   '/catalog.html': '/room-next/catalog.html',
   '/animal.html': '/room-next/animal.html',
@@ -141,8 +142,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
       json(response, 405, { error: '请求方法不支持' });
       return true;
     }
-    // Existing homepage, manual and catalog consumers retain their
-    // synchronous globals while reading the same catalog as animal details.
+    // The discussion page still reads the catalog through these synchronous globals.
     if (path === '/js/roles.js') {
       if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
       const script = animalCatalog.browserScript();
