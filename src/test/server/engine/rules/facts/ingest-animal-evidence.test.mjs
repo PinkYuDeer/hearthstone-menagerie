@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evidenceGame, placementEvidence, recruitmentBoard, combatOpening, combatResult, activityUpgrade, combatProtection } from '#test/server/support/ingest-animal-evidence.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 import { signedFactCatalog, boardUnit, boardBuild } from '#test/server/support/combat-board-facts.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -101,7 +101,7 @@ for (const animal of ['cat', 'rabbit']) test(`采集 ${animal}：实际酒馆升
   assert.equal(companionFact(g, 'tavern.upgrade', { playerId: g.subject, gameRound: 4 }).upgraded, true);
   const result = g.derive(), effects = result.effects.filter(effect => effect.source.animalKey === animal && effect.kind === 'constraint');
   assert.ok(effects.some(effect => effect.recipient === g.subject && effect.rule === (animal === 'cat' ? 'tavern.noUpgrade' : 'tavern.mustUpgrade')));
-  const definition = RULE_SET.constraints.find(row => row.rule === (animal === 'cat' ? 'tavern.noUpgrade' : 'tavern.mustUpgrade'));
+  const definition = productionRuleSet().constraints.find(row => row.rule === (animal === 'cat' ? 'tavern.noUpgrade' : 'tavern.mustUpgrade'));
   const outcome = evaluateConstraint(definition, g.facts(), { playerId: g.subject, gameRound: 4 });
   assert.equal(outcome.state, animal === 'cat' ? 'violated' : 'satisfied');
 });

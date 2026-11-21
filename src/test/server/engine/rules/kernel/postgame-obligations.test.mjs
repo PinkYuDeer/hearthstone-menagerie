@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores, projectPreparation } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, deriveScores, projectPreparation } from '#server/engine/rules/index.mjs';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { qualifyCoverageReviews } from '#server/engine/rules/kernel/coverage-reviews.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
@@ -11,16 +11,16 @@ import { stored } from '#test/server/support/room-builder.mjs';
 const raw = s => s.stored().room;
 
 const work = (s, animalKey, slot) => {
-  const result = deriveScores(RULE_SET, raw(s));
+  const result = deriveScores(productionRuleSet(), raw(s));
   const row = result.obligations.find(row => row.content.animalKey === animalKey && row.slot === slot);
   assert.ok(row, `${animalKey}/${slot}`);
   return result.obligationState[row.key];
 };
 
 test('passive postgame checks without declaration aliases → each instance retains its owner and private DTO', () => {
-  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'rooster').pick('B', 'parrot')
+  const s = scenario({ ruleSet: productionRuleSet() }).players().pick('A', 'rooster').pick('B', 'parrot')
     .copy('B', 'A', { status: 'approved' }).god('rooster', { bind: 'D' });
-  const room = s.productRoom(), derived = deriveScores(RULE_SET, room);
+  const room = s.productRoom(), derived = deriveScores(productionRuleSet(), room);
   const checks = projectPreparation(room, derived, 'post', { isJudge: true }).combatChecks;
   assert.equal(checks.length, 3);
   assert.deepEqual(checks.map(row => [row.participantId, row.playerId, row.kind]).sort(),
@@ -39,7 +39,7 @@ test('spider G15: no kill → mandatory postgame check; player submission → op
   assert.equal(JSON.stringify(raw(s)), before);
   s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true }, s.players[0]);
-  const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
+  const pending = projectPreparation(raw(s), deriveScores(productionRuleSet(), raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(pending.playerId, s.id(0)); assert.equal(pending.kind, 'player');
   assert.equal(pending.noTrigger, true); assert.equal(pending.hasTrigger, false);
   assert.equal(pending.submittedAt, s.stored().facts.coverageClaims[0].createdAt);
@@ -59,7 +59,7 @@ test('spider G15: new combat after an approved no-trigger check → obsolete app
   s.act('record_combat', { skillRequestId: q.id, killerId: s.id(0), victimId: s.id(3), gameRound: 20 });
   const changed = work(s, 'spider', 'combat');
   assert.equal(changed.state, 'open'); assert.equal(changed.resolution, null);
-  const check = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).combatChecks[0];
+  const check = projectPreparation(raw(s), deriveScores(productionRuleSet(), raw(s)), 'post', { isJudge: true }).combatChecks[0];
   assert.equal(check.status, 'waiting'); assert.equal(check.stale, true); assert.equal(check.hasTrigger, true);
   assert.equal(check.noTrigger, false); assert.equal(check.trigger.killerId, s.id(0));
   assert.equal(check.trigger.victimId, s.id(3));
@@ -79,7 +79,7 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   assert.equal(work(s, 'rooster', 'combat').state, 'completed');
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
   s.act('record_skill_battle', { playerId: s.id(0), metric: 'armored_win', gameRound: 20, armor: 0 }, s.players[0]);
-  const pending = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
+  const pending = projectPreparation(raw(s), deriveScores(productionRuleSet(), raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(pending.status, 'pending'); assert.equal(pending.armor, 0); assert.equal(pending.stale, false);
   assert.equal(pending.reportId, s.stored().facts.battleClaims[0].id);
   assert.equal(work(s, 'rooster', 'armor').state, 'open');
@@ -89,7 +89,7 @@ test('rooster G16: champion zero armor → separate required work, pending repor
   s.act('set_elimination_round', { playerId: s.id(1), gameRound: 21 });
   const corrected = work(s, 'rooster', 'armor');
   assert.equal(corrected.state, 'open'); assert.notEqual(corrected.digest, approved.digest);
-  const stale = projectPreparation(raw(s), deriveScores(RULE_SET, raw(s)), 'post', { isJudge: true }).armorChecks[0];
+  const stale = projectPreparation(raw(s), deriveScores(productionRuleSet(), raw(s)), 'post', { isJudge: true }).armorChecks[0];
   assert.equal(stale.status, 'waiting'); assert.equal(stale.stale, true); assert.equal(stale.gameRound, 21);
 });
 
@@ -108,8 +108,8 @@ test('postgame canonical qualification: current automatic check → no fabricate
   const s = sourceScenario('spider', 'native'), q = declare(s, { targetId: s.id(3) });
   s.start(); rank(s); s.act('finish_game');
   s.act('submit_postgame_combat_check', { skillRequestId: q.id, noTrigger: true });
-  const real = raw(s), derivation = derive(RULE_SET, real);
-  assert.equal(qualifyCoverageReviews(real, derivation.links, { ...derivation, animals: RULE_SET.animals }).length, 1);
+  const real = raw(s), derivation = derive(productionRuleSet(), real);
+  assert.equal(qualifyCoverageReviews(real, derivation.links, { ...derivation, animals: productionRuleSet().animals }).length, 1);
   // Canonical boundary inputs retain a reachable current fingerprint while
   // changing transport authority; no business outcome is constructed here.
   for (const source of [{ submittedBy: { role: 'system' } },
@@ -123,8 +123,8 @@ test('postgame canonical qualification: current automatic check → no fabricate
       stored(automatic).decisions.reportReviews.coverageClaims = [];
     }
     const before = structuredClone(automatic);
-    const derived = derive(RULE_SET, automatic);
-    assert.deepEqual(qualifyCoverageReviews(automatic, derived.links, { ...derived, animals: RULE_SET.animals }), []);
+    const derived = derive(productionRuleSet(), automatic);
+    assert.deepEqual(qualifyCoverageReviews(automatic, derived.links, { ...derived, animals: productionRuleSet().animals }), []);
     assert.deepEqual(automatic, before);
   }
 });

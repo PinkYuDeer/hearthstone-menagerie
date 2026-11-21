@@ -2,7 +2,7 @@ import { observationInputRoom } from '#test/server/support/observation-inputs.mj
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, createConstraintCatalog, defineConstraint, evaluateConstraint, registryErrors,
+import { productionRuleSet, createConstraintCatalog, defineConstraint, evaluateConstraint, registryErrors,
   createRoomFacts, constraintRegistryErrors } from '#server/engine/rules/index.mjs';
 
 // Pure catalog contracts intentionally supply fact outcomes directly; actual
@@ -15,8 +15,8 @@ const verdict = (rule, outcome, exceptions = {}) => evaluateConstraint(catalog.g
 }, { requestId: 'use', playerId: 'p', gameRound: 2 }).state;
 
 test('§15.3 current constraints → reciprocal inverses and registered compliance facts', () => {
-  assert.deepEqual(constraintRegistryErrors(RULE_SET.constraints, RULE_SET.facts), []);
-  assert.deepEqual(registryErrors(RULE_SET), []);
+  assert.deepEqual(constraintRegistryErrors(productionRuleSet().constraints, productionRuleSet().facts), []);
+  assert.deepEqual(registryErrors(productionRuleSet()), []);
   for (const definition of catalog.definitions) {
     if (definition.onReflect.inverse)
       assert.equal(catalog.get(definition.onReflect.inverse).onReflect.inverse, definition.rule);
@@ -29,13 +29,13 @@ test('§15.3 unknown compliance or exception fact → registration rejects', () 
   for (const replacement of [
     { ...original, compliance: { ...original.compliance, fact: 'missing.fact' } },
     { ...original, exceptions: [{ ...original.exceptions[0], fact: 'missing.exception' }] },
-  ]) assert.ok(constraintRegistryErrors([replacement], RULE_SET.facts).some(error => error.includes('unregistered fact')));
+  ]) assert.ok(constraintRegistryErrors([replacement], productionRuleSet().facts).some(error => error.includes('unregistered fact')));
 });
 
 test('§15.3 missing/one-sided inverse and duplicate rule → registration rejects', () => {
   const a = catalog.get('tavern.noUpgrade'), b = catalog.get('tavern.mustUpgrade');
-  assert.ok(constraintRegistryErrors([a], RULE_SET.facts).length);
-  assert.ok(constraintRegistryErrors([a, { ...b, onReflect: { redirect: 'source' } }], RULE_SET.facts).length);
+  assert.ok(constraintRegistryErrors([a], productionRuleSet().facts).length);
+  assert.ok(constraintRegistryErrors([a, { ...b, onReflect: { redirect: 'source' } }], productionRuleSet().facts).length);
   assert.throws(() => createConstraintCatalog([a, a]), TypeError);
 });
 

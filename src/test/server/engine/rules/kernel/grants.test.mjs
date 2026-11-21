@@ -2,7 +2,7 @@ import { buildRoom, stored, setStored } from '#test/server/support/room-builder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveGrants, animalForUse, instanceIdFor,
-  KERNEL_PARAMS, GRANT_PRIORITY, RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+  KERNEL_PARAMS, GRANT_PRIORITY, productionRuleSet, deriveScores } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 
@@ -14,8 +14,8 @@ const room = () => buildRoom({ players: ['A', 'B'], god: { id: 'G' },
   draft: { picks: { A: 'parrot', B: 'bear' }, godAnimalKey: 'parrot' }, binding: { boundPlayerId: null } });
 
 test('grant provider comes from the supplied grants capability and preserves the original selected identity', () => {
-  const provider = { ...RULE_SET.animals.find(row => row.key === 'parrot'), key: 'cat' };
-  const donor = RULE_SET.animals.find(row => row.key === 'deer');
+  const provider = { ...productionRuleSet().animals.find(row => row.key === 'parrot'), key: 'cat' };
+  const donor = productionRuleSet().animals.find(row => row.key === 'deer');
   const animals = [provider, donor];
   const input = room(); stored(input).draft.picks = { A: 'cat', B: 'deer' }; setStored(input, 'binding', {}); stored(input).draft.godAnimalKey = null;
   stored(input).declarations.uses = [
@@ -48,9 +48,9 @@ test('grant provider comes from the supplied grants capability and preserves the
 });
 
 test('copy prohibition comes from donor interactions rather than a copied animal name', () => {
-  const provider = RULE_SET.animals.find(row => row.key === 'parrot');
-  const donor = { ...RULE_SET.animals.find(row => row.key === 'deer'), interactions: {
-    ...RULE_SET.animals.find(row => row.key === 'deer').interactions, copy: 'forbidden' } };
+  const provider = productionRuleSet().animals.find(row => row.key === 'parrot');
+  const donor = { ...productionRuleSet().animals.find(row => row.key === 'deer'), interactions: {
+    ...productionRuleSet().animals.find(row => row.key === 'deer').interactions, copy: 'forbidden' } };
   const input = room(); stored(input).draft.picks.B = 'deer'; setStored(input, 'binding', {}); stored(input).draft.godAnimalKey = null;
   stored(input).declarations.uses = [
     choice('parrot', { id: 'forbidden-copy', playerId: 'A', kind: 'copy', payload: { copiedAnimalKey: 'deer' } })
@@ -62,7 +62,7 @@ test('copy prohibition comes from donor interactions rather than a copied animal
 
 test('parrot grant-only choice with complete placements → no unmigrated score blocker', () => {
   const s = scenario().players().pick('A', 'parrot').rankings(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']);
-  const d = deriveScores(RULE_SET, s.productRoom());
+  const d = deriveScores(productionRuleSet(), s.productRoom());
   assert.equal(d.diagnostics.some(row => row.kind === 'unmigratedAnimal'), false);
   assert.equal(d.settlement.state, 'ready');
   assert.equal(d.effects.some(row => row.source.animalKey === 'parrot' && row.kind === 'score'), false);
@@ -70,7 +70,7 @@ test('parrot grant-only choice with complete placements → no unmigrated score 
 
 test('current ruleset grant callback → product derivation and scenario use the supplied definition', () => {
   let calls = 0;
-  const ruleSet = { ...RULE_SET, animals: RULE_SET.animals.map(animal => animal.key === 'parrot'
+  const ruleSet = { ...productionRuleSet(), animals: productionRuleSet().animals.map(animal => animal.key === 'parrot'
     ? { ...animal, grants: () => { calls++; return []; } } : animal) };
   const s = scenario().players().pick('A', 'parrot').pick('B', 'bear');
   deriveScores(ruleSet, s.productRoom());

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys, productionAnimalNames, productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { deriveScores } from '#server/engine/rules/index.mjs';
 import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
@@ -42,11 +42,11 @@ test('pufferfish catalog: simultaneous natural deaths and protected survivors re
 });
 
 test('shipped catalog: all animal identities and global reference sections remain complete', () => {
-  assert.equal(seed.roles.length, ANIMAL_KEYS.length);
-  assert.deepEqual(new Set(seed.roles.map(role => role.key)), new Set(ANIMAL_KEYS));
-  for (const key of ANIMAL_KEYS) {
+  assert.equal(seed.roles.length, productionAnimalKeys().length);
+  assert.deepEqual(new Set(seed.roles.map(role => role.key)), new Set(productionAnimalKeys()));
+  for (const key of productionAnimalKeys()) {
     const role = seed.roles.find(row => row.key === key);
-    assert.equal(role.name, ANIMAL_NAMES[key]);
+    assert.equal(role.name, productionAnimalNames()[key]);
     for (const field of ['title', 'skill', 'effect', 'brief', 'when', 'rules', 'note', 'position'])
       assert.equal(typeof role[field], 'string');
     assert.ok(role.interactions.length > 0);
@@ -64,7 +64,7 @@ test('shipped catalog: all animal identities and global reference sections remai
 test('pufferfish catalog facts: public non-combat death waits for physical next board, then projects the real blast notice', () => {
   const g = publicCombatGame({ picks: { 0: 'pufferfish', 1: 'bear' } });
   g.start();
-  const notices = () => projectSkillNotices(g.room(), deriveScores(RULE_SET, g.room()), { isJudge: true })
+  const notices = () => projectSkillNotices(g.room(), deriveScores(productionRuleSet(), g.room()), { isJudge: true })
     .filter(notice => animalKeyOf(notice.animalKey) === 'pufferfish');
   assert.deepEqual(notices(), []);
   g.action(g.judge, 'record_rule_fact', { kind: 'eliminationRound', key: { playerId: g.ids[0] },
@@ -73,7 +73,7 @@ test('pufferfish catalog facts: public non-combat death waits for physical next 
   assert.equal(waiting.length, 1);
   assert.equal(waiting[0].sourceId, g.ids[0]);
   assert.equal(waiting[0].awaitingRankings, true);
-  assert.equal(deriveScores(RULE_SET, g.room()).blasts.length, 0);
+  assert.equal(deriveScores(productionRuleSet(), g.room()).blasts.length, 0);
   g.action(g.judge, 'record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 11 },
     value: { players: [...g.ids.slice(1), g.ids[0]].map((playerId, index) => ({ playerId, place: index + 1,
       health: playerId === g.ids[0] ? 0 : 20 })) }, operationId: 'catalog-next-recruit-board' });

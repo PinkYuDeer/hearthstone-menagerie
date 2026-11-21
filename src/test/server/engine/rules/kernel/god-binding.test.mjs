@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGodBinding, godBindingPendingEvidence, GOD_BOARD_ROUND } from '#server/engine/room/god-binding.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
@@ -39,7 +39,7 @@ test('god binding: a missing round-eight board does not bind and reports pending
   const value = room();
   assert.deepEqual(deriveGodBinding(value).pending.label, '首局共生对象');
   assert.ok(['round_eight_board_missing', 'accepted_fact_missing_or_scope'].includes(deriveGodBinding(value).pending.reason));
-  const derivation = deriveScores(RULE_SET, value);
+  const derivation = deriveScores(productionRuleSet(), value);
   const pending = godBindingPendingEvidence(value, derivation);
   assert.equal(pending.length, 1);
   assert.equal(pending[0].label, '首局共生对象');

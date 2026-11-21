@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, defineObligation, reconcileObligations, recordObligationReceipt,
+import { productionRuleSet, defineObligation, reconcileObligations, recordObligationReceipt,
   collaborationAwaitingAcknowledgement, isExecutionRequest, isGlobalNotificationRequest, isTwoStepRequest }
   from '#server/engine/rules/index.mjs';
 
 // Stage04: animal definitions and the executor's current projection are authority.
-const definition = key => RULE_SET.animals.find(row => row.key === key);
+const definition = key => productionRuleSet().animals.find(row => row.key === key);
 test('execution requests: metadata declares execution work → accepted; copying the grant itself is never work', () => {
-  for (const animal of RULE_SET.animals)
+  for (const animal of productionRuleSet().animals)
     assert.equal(isExecutionRequest(animal, { kind: 'use' }), !!animal.execution, animal.key);
   assert.equal(isExecutionRequest(definition('lion'), { kind: 'copy' }), false);
   assert.equal(isExecutionRequest(definition('lion'), { kind: 'copy', payload: {} }), false);
@@ -16,7 +16,7 @@ test('execution requests: metadata declares execution work → accepted; copying
 });
 
 test('execution requests: global notification follows metadata → no animal-name or cached target inference', () => {
-  for (const animal of RULE_SET.animals) assert.equal(isGlobalNotificationRequest(animal, { kind: 'use' }),
+  for (const animal of productionRuleSet().animals) assert.equal(isGlobalNotificationRequest(animal, { kind: 'use' }),
     !!animal.execution && animal.execution.notice?.targets === 'global', animal.key);
   assert.equal(isGlobalNotificationRequest({ key: 'future', execution: { notice: { targets: 'global' } } }, { kind: 'use' }), true);
   assert.equal(isGlobalNotificationRequest(definition('goshawk'), { kind: 'use', payload: {} }), false);
@@ -24,7 +24,7 @@ test('execution requests: global notification follows metadata → no animal-nam
 });
 
 test('execution requests: two-step follows animal execution mode → workflow and old collaboration flags have no effect', () => {
-  for (const animal of RULE_SET.animals) assert.equal(isTwoStepRequest(animal, { kind: 'use' }),
+  for (const animal of productionRuleSet().animals) assert.equal(isTwoStepRequest(animal, { kind: 'use' }),
     !!animal.execution && animal.execution.mode === 'two_step', animal.key);
   const old = { kind: 'use', collaboration: { mode: 'two_step' } };
   assert.equal(isTwoStepRequest(definition('deer'), old), false);

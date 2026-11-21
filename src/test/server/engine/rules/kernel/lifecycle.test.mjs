@@ -2,7 +2,7 @@ import { cloneObservationRoom } from '#server/engine/room/clone-observation-room
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
+import { productionRuleSet, deriveScores, canAdvance, canDraft, evaluateLifecycleAction, projectPreparation,
   recordDeclarationWaivers, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { sourceScenario, secondRound, declare, rank } from '#test/server/support/room.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
@@ -18,7 +18,7 @@ const derive = (s, state = null) => {
     stored(room).decisions.declarationWaivers = state.declarationWaivers
       ?? state.records?.decisions?.declarationWaivers ?? stored(room).decisions.declarationWaivers;
   }
-  return deriveScores(RULE_SET, room);
+  return deriveScores(productionRuleSet(), room);
 };
 const progressFields = ['participants', 'requiredCount', 'submittedCount', 'confirmedCount', 'waitingIds', 'pendingCount'];
 const compareProgress = (actual, expected) => {
@@ -168,7 +168,7 @@ test('rabbit optional receipts: absent digital acknowledgements → progression 
     const room = cloneObservationRoom(raw(s));
     if (extra === 'evidence') stored(room).decisions.declarationReviews.find(row => row.id === q.id).evidenceRequired = true;
     else setStored(room, 'testRoom', { ...stored(room).testRoom, fullCompanionTest: true });
-    const blocked = evaluateLifecycleAction(room, deriveScores(RULE_SET, room), 'finish_game');
+    const blocked = evaluateLifecycleAction(room, deriveScores(productionRuleSet(), room), 'finish_game');
     assert.equal(blocked.ok, false, extra);
     assert.ok(blocked.blockers.some(row => row.code === (extra === 'evidence' ? 'evidence' : 'confirmExecution')));
   }

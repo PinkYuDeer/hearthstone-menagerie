@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateLegacyObligations } from '#scripts/dev/rules/legacy-obligations.mjs';
-import { RULE_SET, runPipeline, defineObligation,
+import { productionRuleSet, runPipeline, defineObligation,
   recordObligationReceipt, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { projectCollaboration } from '#server/engine/room/projections/collaboration-projection.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -14,15 +14,15 @@ import { stored } from '#test/server/support/room-builder.mjs';
 // they are not a room lifecycle, upload authorization or real-game fixture.
 function fixture() {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
+  const s = scenario({ ruleSet: productionRuleSet() }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'D' }, { stage: 'pre' })
     .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
-  const room = cloneObservationRoom(s.build(RULE_SET).room);
+  const room = cloneObservationRoom(s.build(productionRuleSet()).room);
   const declaration = stored(room).declarations.uses.find(row => row.id === 'use:A');
   const review = stored(room).decisions.declarationReviews.find(row => row.id === declaration.id);
   review.evidenceRequired = true; review.evidenceRevision = 1;
-  const run = recordedObligations => runPipeline({ ruleSet: RULE_SET, ...derive(RULE_SET, room), recordedObligations });
+  const run = recordedObligations => runPipeline({ ruleSet: productionRuleSet(), ...derive(productionRuleSet(), room), recordedObligations });
   const result = run();
   const request = { ...declaration, ...review };
   stored(room).live.skills = [...(stored(room).live.skills ?? []).filter(row => row.id !== request.id), request];
@@ -54,9 +54,9 @@ test('§7 current matching legacy ledgers → import exact receipts and screensh
 });
 
 test('§7 undelivered obligation → no collaboration; actual acknowledgement → preserve its completion time', () => {
-  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'cat')
+  const s = scenario({ ruleSet: productionRuleSet() }).players().pick('A', 'cat')
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
-  const input = s.build(RULE_SET), first = runPipeline(input);
+  const input = s.build(productionRuleSet()), first = runPipeline(input);
   assert.equal(projectCollaboration(first.obligationState, 'use:A'), null);
   let recorded = first.obligationState;
   for (const row of first.obligations.filter(row => ['notify', 'acknowledge'].includes(row.kind))) {
@@ -78,16 +78,16 @@ test('§7 undelivered obligation → no collaboration; actual acknowledgement �
 
 test('§7 factual completion without an observed transaction time → project completed state without inventing a timestamp', () => {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'cat')
+  const s = scenario({ ruleSet: productionRuleSet() }).players(ids).pick('A', 'cat')
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
   for (const playerId of ids) s.record('tavern.upgrade', { playerId, gameRound: 2 },
     { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false });
-  const first = runPipeline(s.build(RULE_SET));
+  const first = runPipeline(s.build(productionRuleSet()));
   let state = first.obligationState;
   for (const row of first.obligations.filter(row => row.kind === 'notify'))
     state = recordObligationReceipt(state, { id: row.key, key: row.key, digest: row.digest,
       generation: state[row.key].generation, kind: row.kind, actorId: 'delivery', actorRole: 'system', at: 'delivery-time' });
-  const result = runPipeline({ ...s.build(RULE_SET), recordedObligations: state });
+  const result = runPipeline({ ...s.build(productionRuleSet()), recordedObligations: state });
   const projection = projectCollaboration(result.obligationState, 'use:A');
   assert.deepEqual(projection.completedPlayerIds, ids);
   assert.equal(projection.completedAt, null);
@@ -97,9 +97,9 @@ test('§7 factual completion without an observed transaction time → project co
 });
 
 test('§7 partial notification → collaboration contains only delivered recipients', () => {
-  const s = scenario({ ruleSet: RULE_SET }).players().pick('A', 'cat')
+  const s = scenario({ ruleSet: productionRuleSet() }).players().pick('A', 'cat')
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' });
-  const result = runPipeline(s.build(RULE_SET));
+  const result = runPipeline(s.build(productionRuleSet()));
   const row = result.obligations.find(row => row.kind === 'notify' && row.audience.includes('B'));
   const state = recordObligationReceipt(result.obligationState, { id: 'notify-B', key: row.key,
     digest: row.digest, generation: result.obligationState[row.key].generation,
@@ -172,10 +172,10 @@ test('§7 completed migration then changed requirement → fresh generation, nev
 
 test('§7 legacy field-wide reflection has no per-player digest → preserve audit without promoting ambiguous receipts', () => {
   const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
-  const s = scenario({ ruleSet: RULE_SET }).players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
+  const s = scenario({ ruleSet: productionRuleSet() }).players(ids).pick('A', 'cat').pick('C', 'skunk').rankings(ids)
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'E' }, { stage: 'pre' });
-  const result = runPipeline(s.build(RULE_SET)), room = structuredClone(s.productRoom());
+  const result = runPipeline(s.build(productionRuleSet())), room = structuredClone(s.productRoom());
   const declaration = stored(room).declarations.uses[0];
   const request = { ...declaration, ...stored(room).decisions.declarationReviews.find(row => row.id === declaration.id) };
   stored(room).live.skills = [...(stored(room).live.skills ?? []).filter(row => row.id !== request.id), request];

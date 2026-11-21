@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { evidenceGame, placementEvidence, recruitmentBoard } from '#test/server/support/ingest-animal-evidence.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 import { collaborationIn } from '#test/server/support/room.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
@@ -151,7 +151,7 @@ test('采集自动能力组 bear/turtle/pangolin/koi：真实免疫、护甲、�
     assert.ok(constraints.length > 0);
     assert.ok(constraints.some(effect => effect.recipient === g.ids[target] && effect.rule === 'minion.noPlay' && effect.round === 1));
     assert.equal(constraints.some(effect => effect.recipient === g.subject), false);
-    assert.equal(evaluateConstraint(RULE_SET.constraints.find(row => row.rule === 'minion.noPlay'), g.facts(),
+    assert.equal(evaluateConstraint(productionRuleSet().constraints.find(row => row.rule === 'minion.noPlay'), g.facts(),
       { playerId: g.ids[target], gameRound: 1 }).state, 'satisfied');
   }
   {

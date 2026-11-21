@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { defineFact, createFactCatalog, createRoomFacts, loadRuleSet, FACT_DEFINITIONS, FACT_TIMEPOINTS,
-  registryErrors, RULE_SET } from '#server/engine/rules/index.mjs';
+  registryErrors, productionRuleSet } from '#server/engine/rules/index.mjs';
 
 test('R1.5 单文件事实：击杀、覆盖、淘汰、战果与招募榜各自冷加载 → 无目录初始化顺序依赖', () => {
   for (const [file, kind] of [['kill', 'kill'], ['kill-coverage', 'kill.coverage'], ['elimination-round', 'eliminationRound'],
@@ -75,7 +75,7 @@ for (const [condition, patch] of malformed) test(`facts architecture §15.2: ${c
   const value = fact(patch);
   assert.throws(() => defineFact(value), TypeError);
   assert.throws(() => createFactCatalog([value]), TypeError);
-  assert.ok(registryErrors({ ...RULE_SET, facts: [value] }).length > 0);
+  assert.ok(registryErrors({ ...productionRuleSet(), facts: [value] }).length > 0);
   assert.throws(() => loadRuleSet({ facts: [value] }), error => error.code === 'rules_registry');
 });
 
@@ -85,7 +85,7 @@ test('facts architecture §15.2: current catalog metadata → every definition r
     assert.equal(catalog.get(definition.kind).kind, definition.kind);
     assert.equal(defineFact(definition).read, definition.read);
   }
-  assert.equal(registryErrors(RULE_SET).length, 0);
+  assert.equal(registryErrors(productionRuleSet()).length, 0);
 });
 
 test('facts architecture §15.2: custom names and nested descriptors → valid definition requires its source registration', () => {
@@ -96,8 +96,8 @@ test('facts architecture §15.2: custom names and nested descriptors → valid d
   const registered = defineFact(value);
   assert.equal(registered.boundary, value.boundary);
   assert.deepEqual(registered.shape, value.shape);
-  assert.ok(registryErrors({ ...RULE_SET, facts: [registered] }, { site: 'custom-site' }).length > 0);
-  assert.ok(registryErrors({ ...RULE_SET, facts: [registered] }, { site: 'beta' }).length > 0);
+  assert.ok(registryErrors({ ...productionRuleSet(), facts: [registered] }, { site: 'custom-site' }).length > 0);
+  assert.ok(registryErrors({ ...productionRuleSet(), facts: [registered] }, { site: 'beta' }).length > 0);
   assert.equal(createRoomFacts({}, { catalog: [registered] }).get(registered.kind).value.count, 0);
 });
 
@@ -105,7 +105,7 @@ test('facts architecture §15.2: manual-only or ingest-only source → usable cu
   for (const sources of [{ manual: { formKey: 'refresh-count' } }, { ingest: { sections: ['refreshes'] } }]) {
     const value = defineFact(fact({ sources, boundary: 'recruit', coverage: null }));
     assert.equal(createFactCatalog([value]).get(value.kind).kind, value.kind);
-    assert.ok(registryErrors({ ...RULE_SET, facts: [value] }).length > 0);
+    assert.ok(registryErrors({ ...productionRuleSet(), facts: [value] }).length > 0);
   }
 });
 

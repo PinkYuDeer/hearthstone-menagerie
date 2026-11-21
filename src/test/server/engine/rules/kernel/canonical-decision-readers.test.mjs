@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 
 // Stage-04 table B: original S/J and scoped observation inputs, not the retired
@@ -26,7 +26,7 @@ function input(submissions, { automatic = {}, ...live } = {}) {
 }
 const ledger = registrations => ({ scope, registrations });
 const viperHit = { gameRound: 10, targetRank: 2, targetId: 'C' };
-const runtime = value => prepareAnimalRuntime({ ...derive(RULE_SET, value), constraints: RULE_SET.constraints });
+const runtime = value => prepareAnimalRuntime({ ...derive(productionRuleSet(), value), constraints: productionRuleSet().constraints });
 function resolution(value) {
   const prepared = runtime(value), activation = prepared.activations.find(row => row.instance.animalKey === 'viper');
   assert.ok(activation, 'the original accepted viper S must have a production activation');
@@ -43,7 +43,7 @@ test('stage04 lion/fox: saved binding caches → no second target authority besi
   const fox = use('fox', { id: 'fox', playerId: 'B', payload: { gameRound: 3, effectiveRound: 4 } });
   lion.execution = { id: lion.declaration.id }; poison(lion.execution, ['lionSelection', 'lionTargetState']);
   fox.execution = { id: fox.declaration.id }; poison(fox.execution, ['foxWindow', 'ingestFoxSuspended', 'ingestFoxManualTarget']);
-  const value = input([lion, fox]), graph = derive(RULE_SET, value), prepared = runtime(value);
+  const value = input([lion, fox]), graph = derive(productionRuleSet(), value), prepared = runtime(value);
   assert.deepEqual(graph.observations.registrations, []);
   assert.deepEqual(graph.links.diagnostics, []);
   assert.deepEqual(prepared.activations.map(row => row.instance.animalKey), ['lion', 'fox']);
@@ -75,7 +75,7 @@ test('stage04 viper: original automatic binding is not suspended by its status c
   assert.equal(result.state, 'bound');
   assert.equal(result.value.targetId, viperHit.targetId);
   assert.equal(result.value.targetAuthority, 'automatic');
-  assert.equal(derive(RULE_SET, value).observations.registrations[0].proof.status, 'suspended');
+  assert.equal(derive(productionRuleSet(), value).observations.registrations[0].proof.status, 'suspended');
 });
 
 test('stage04 viper: manual revision and explicit withdrawals retain exact targets, proof and retirement audit', () => {
@@ -97,12 +97,12 @@ test('stage04 viper: manual revision and explicit withdrawals retain exact targe
   assert.equal(withdrawn.needs[0].state, 'unknown');
   assert.equal(withdrawn.needs[0].reason, 'withdrawn');
   assert.equal(Object.hasOwn(withdrawn, 'value'), false);
-  assert.equal(derive(RULE_SET, value).observations.registrations[0].withdrawn, true);
+  assert.equal(derive(productionRuleSet(), value).observations.registrations[0].withdrawn, true);
   saved.withdrawn = false;
   authorAutomaticField(value, 'ingestSettlementLedger', ledger({ 'viper:viper:0': saved }), scope);
   stored(value).declarations.uses[0].withdrawal.active = true;
   assert.deepEqual(runtime(value).activations, []);
-  assert.equal(derive(RULE_SET, value).links.links[0].use.withdrawal.active, true);
+  assert.equal(derive(productionRuleSet(), value).links.links[0].use.withdrawal.active, true);
 });
 
 test('stage04 viper: stale scope or changed applied coordinates → strict failure, unknown or conflict, never guessed target', () => {
@@ -128,7 +128,7 @@ test('stage04 fox: raw judge binding review retains audit without a second legac
   const update = { id: 'binding-review', kind: 'formal_fox_opponent_binding', gameRound: 4, targetId: 'C', source: 'judge', scope, createdAt: at };
   const request = use('fox', { payload: { gameRound: 3, effectiveRound: 4 } }, { judgeUpdates: [update] });
   request.execution = { id: request.declaration.id }; poison(request.execution, ['ingestFoxManualTarget']);
-  const value = input([request]), expected = structuredClone(update), result = derive(RULE_SET, value);
+  const value = input([request]), expected = structuredClone(update), result = derive(productionRuleSet(), value);
   assert.deepEqual(result.observations.registrations, []);
   assert.deepEqual(result.records.decisions.declarationReviews[0].judgeUpdates, [expected]);
   assert.deepEqual(declarationReview(value, request.declaration).judgeUpdates, [expected]);
@@ -141,7 +141,7 @@ test('stage04 penalty: original value and judge review → suppression caches ne
   stored(value).live.formalExecutionPenalties = [{ ...penalty }];
   poison(stored(value).live.formalExecutionPenalties[0], ['suppressedByAssessment', 'suppressedByConflict', 'suppressedByTargetConflict', 'suppressedByLionTarget']);
   stored(value).decisions.executionPenaltyReviews = [{ id: 'penalty', active: true, reviewedAt: at, reviews: [{ active: true, reviewedAt: at }], obligationReview: review }];
-  const graph = derive(RULE_SET, value), result = graph.observations.penalties[0], adjudication = graph.records.decisions.executionPenaltyReviews[0];
+  const graph = derive(productionRuleSet(), value), result = graph.observations.penalties[0], adjudication = graph.records.decisions.executionPenaltyReviews[0];
   assert.equal(result.delta, -2);
   assert.equal(result.active, true);
   assert.deepEqual(adjudication.obligationReview, review);

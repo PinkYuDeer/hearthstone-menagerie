@@ -4,7 +4,7 @@ import { compileSourceInputs } from '#server/engine/room/records/source-inputs.m
 import { contentHash } from '#server/protocol/documents.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { productionRuleSet } from '#server/engine/rules/index.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
@@ -50,7 +50,7 @@ function copyRoom(room) {
   return { ...structuredClone(persisted), observationInputs: { ...structuredClone(boundary),
     ...(resolveSourceValue ? { resolveSourceValue } : {}) } };
 }
-const reviews = room => { const derived = derive(RULE_SET, room); return qualifyCoverageReviews(room, derived.links, { ...derived, animals: RULE_SET.animals }); };
+const reviews = room => { const derived = derive(productionRuleSet(), room); return qualifyCoverageReviews(room, derived.links, { ...derived, animals: productionRuleSet().animals }); };
 
 test('fact facade requires canonical coordinates and never exposes legacy timing queries', () => {
   const room = physical(), before = copyRoom(room), facts = createRoomFacts(room);

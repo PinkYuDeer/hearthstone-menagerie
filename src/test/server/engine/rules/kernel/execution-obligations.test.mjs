@@ -1,7 +1,7 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, derive, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, derive, runPipeline, recordObligationReceipt, deriveScores, reconcileObligations } from '#server/engine/rules/index.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
@@ -18,7 +18,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Persisted records behind the redacted public DTO.
 const raw = s => s.stored().room;
 function base(animal = 'cat', matchRound = 2) {
-  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
+  const s = scenario({ matchRound, ruleSet: productionRuleSet() }).players(ids);
   [animal, 'bear', 'skunk', 'turtle', 'parrot', 'monkey', 'weasel', 'deer']
     .forEach((key, index) => s.pick(ids[index], key));
   return s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
@@ -30,8 +30,8 @@ function pipelineInput(s, { mechanical = false, notificationConfirmations = [], 
   if (evidence != null) for (const review of stored(room).decisions.declarationReviews) {
     review.evidenceRequired = evidence; review.evidenceRevision = evidenceRevision;
   }
-  const input = derive(RULE_SET, resolvedObservationRoom(room, s.observationRepository));
-  return { ...input, ruleSet: RULE_SET, game: { ...input.game, mechanical } };
+  const input = derive(productionRuleSet(), resolvedObservationRoom(room, s.observationRepository));
+  return { ...input, ruleSet: productionRuleSet(), game: { ...input.game, mechanical } };
 }
 const run = (s, recordedObligations = {}, mechanical = false, notificationConfirmations = []) =>
   runPipeline({ ...pipelineInput(s, { mechanical, notificationConfirmations }), recordedObligations });
@@ -54,7 +54,7 @@ test('cat execution: notification alone → no reward; actual acknowledgement �
   const acknowledged = run(s, receipt(delivered, work(delivered, 'acknowledge', 'D'), 'D', 'player'));
   assert.equal(acknowledged.obligationState[work(acknowledged, 'confirmExecution', 'D').key].state, 'completed');
   assert.equal(rewards(acknowledged).length, 1); assert.equal(rewards(acknowledged)[0].recipient, 'C');
-  assert.equal(rewards(acknowledged)[0].delta, RULE_SET.animals.find(row => row.key === 'skunk').params.nonScoreReward);
+  assert.equal(rewards(acknowledged)[0].delta, productionRuleSet().animals.find(row => row.key === 'skunk').params.nonScoreReward);
   assert.ok(rewards(acknowledged)[0].tags.includes('derived'));
 });
 
@@ -81,7 +81,7 @@ test('cat three-layer reflection: completed actual instruction → native/copy/G
     .request('E', { mode: 'use', targetId: 'D' }, { stage: 'pre' }).god('skunk', { bind: 'H' })
     .request('god', { targetId: 'D' }, { stage: 'pre' });
   const first = run(s), complete = run(s, receipt(first, work(first, 'confirmExecution', 'D'), 'judge', 'judge'));
-  const reward = RULE_SET.animals.find(row => row.key === 'skunk').params.nonScoreReward;
+  const reward = productionRuleSet().animals.find(row => row.key === 'skunk').params.nonScoreReward;
   assert.deepEqual(Object.fromEntries(rewards(complete).map(row => [row.source.origin, row.delta])),
     { native: reward, copy: -reward, symbiosis: reward });
   const self = base().request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
@@ -150,7 +150,7 @@ test('public native pregame request auto-accepted → derived declaration work c
   s.act('request_skill', { payload: {} }, s.players[0]);
   const request = declarationUses(raw(s)).findLast(row => row.playerId === s.id(0)), before = structuredClone(raw(s));
   assert.equal(declarationReview(raw(s), request).status, 'approved');
-  const first = deriveScores(RULE_SET, raw(s)), review = first.obligations.find(row => row.kind === 'review' && row.useId === request.id);
+  const first = deriveScores(productionRuleSet(), raw(s)), review = first.obligations.find(row => row.kind === 'review' && row.useId === request.id);
   assert.equal(first.obligationState[review.key].state, 'completed');
   assert.ok(review.blocks.includes('pregame->playing'));
   assert.deepEqual(raw(s), before);
@@ -203,7 +203,7 @@ test('G08 receipt-only rabbit → postgame execution is not made mandatory witho
 });
 
 function continuous({ terminal = null, reflected = false, evidence = false, evidenceRevision = 0 } = {}) {
-  const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'goshawk').rankings(ids)
+  const s = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids).pick('A', 'goshawk').rankings(ids)
     .request('A', {}, { stage: 'pre' })
     .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   if (terminal != null) s.record('game.terminal', { kind: 'rules' }, { gameRound: terminal });
@@ -274,7 +274,7 @@ for (const change of ['reflection', 'evidenceRevision', 'evidencePolicy'])
 
 test('until-game-end changed target or grant start → previous notification is not rebound to the new declaration', () => {
   const build = ({ target = 'D', fromRound = 9 } = {}) => {
-    const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids)
+    const s = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids)
       .god('goshawk', { bind: 'A', fromRound }).request('god', {}, { stage: 'pre' })
       .record('armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 2 : id === target ? 10 : 0])) });
     return recorded => run(s, recorded ?? {});
@@ -305,7 +305,7 @@ test('until-game-end complete current physical counts → finite execution compl
 test('until-game-end native/copy/symbiosis: first finite endpoint keeps each actual grant notification, never transfers ownership', () => {
   for (const origin of ['native', 'copy', 'symbiosis']) {
     const build = terminal => {
-      const s = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids);
+      const s = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids);
       if (origin === 'native') s.pick('A', 'goshawk');
       if (origin === 'copy') s.pick('B', 'goshawk').pick('A', 'parrot')
         .request('A', { mode: 'copy', targetId: 'B' }, { id: 'copy:A', stage: 'pre' });

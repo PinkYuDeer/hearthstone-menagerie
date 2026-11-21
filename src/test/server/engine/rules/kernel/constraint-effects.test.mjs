@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline, recordObligationReceipt } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, runPipeline, recordObligationReceipt } from '#server/engine/rules/index.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { createProductionFacts } from '#test/server/engine/rules/kit/production-facts.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
@@ -9,7 +9,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
 // Only explicitly named legacy-reader guards corrupt detached old input copies.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup(animalKey, { reflect = 'D', end = 12, matchRound = 2 } = {}) {
-  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
+  const s = scenario({ matchRound, ruleSet: productionRuleSet() }).players(ids);
   for (const [index, key] of [animalKey, 'bear', 'skunk', 'turtle', 'elephant', 'koi', 'deer', 'weasel'].entries()) s.pick(ids[index], key);
   s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: end });
   if (reflect) s.request('C', { targetId: reflect }, { stage: 'pre' });
@@ -20,10 +20,10 @@ function setup(animalKey, { reflect = 'D', end = 12, matchRound = 2 } = {}) {
   return s;
 }
 function derive(s, { recordedObligations = {} } = {}) {
-  return runPipeline({ ...s.build(RULE_SET), recordedObligations });
+  return runPipeline({ ...s.build(productionRuleSet()), recordedObligations });
 }
 function legacyLionTarget(s, targetId) {
-  const input = s.build(RULE_SET);
+  const input = s.build(productionRuleSet());
   // A stale old adapter cache is not a judge fact or an authored legal target.
   const scoreInputs = { ...input.scoreInputs, resolutions: [{ kind: 'lionTarget', state: 'known',
     useId: 'use:A', gameRound: 11, targetId }] };
@@ -120,7 +120,7 @@ test('goshawk armor: missing fact or corrupt legacy partial map → explicit nee
   assert.throws(() => s.record('armor.initial', {}, partial));
   s.record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 0, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
   // Old malformed storage is a read-protection case, not a legal command fixture.
-  const input = s.build(RULE_SET), room = structuredClone(input.room);
+  const input = s.build(productionRuleSet()), room = structuredClone(input.room);
   stored(room).facts.entries.find(row => row.kind === 'armor.initial').value = partial;
   const result = runPipeline({ ...input, room, facts: createProductionFacts(room) });
   assert.ok(result.needs.some(need => need.query.kind === 'goshawk.armor'));

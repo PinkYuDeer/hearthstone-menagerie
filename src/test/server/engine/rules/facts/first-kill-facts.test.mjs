@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, FACT_DEFINITIONS, deriveScores, whole, until } from '#server/engine/rules/index.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys } from '#server/engine/rules/bootstrap.mjs';
 import rooster from '#server/engine/rules/animals/rooster.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -18,7 +18,7 @@ const inert = key => ({ key, emit: () => ({ effects: [], needs: [] }), present: 
   interactions: { targeting: 'notDirected', immunity: 'none', reflection: 'none',
     armor: 'none', copy: 'allowed', symbiosis: 'window' } });
 const productRules = createRuleSet([rooster, parrot,
-  ...ANIMAL_KEYS.filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], { facts: FACT_DEFINITIONS });
+  ...productionAnimalKeys().filter(key => !['rooster', 'parrot'].includes(key)).map(inert)], { facts: FACT_DEFINITIONS });
 const authored = () => scenario({ ruleSet: rules }).players(players).pick('A', 'rooster')
   .rankings(['B', 'A', ...players.slice(2)]).record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'terminal' });
 // A lone kill or a historical annotation does not close the 1..first-candidate range.

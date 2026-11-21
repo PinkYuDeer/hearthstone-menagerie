@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, runPipeline } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, runPipeline } from '#server/engine/rules/index.mjs';
 import { runtimeSkillEffect } from '#server/achievements/archived-effects.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { pangolinPlayRequired } from '#server/engine/rules/shared/animal-holders.mjs';
@@ -9,7 +9,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup({ reflect = null, matchRound = 2, god = false } = {}) {
-  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
+  const s = scenario({ matchRound, ruleSet: productionRuleSet() }).players(ids);
   const keys = ['pangolin', god ? 'elephant' : 'parrot', 'skunk', 'bear', 'deer', 'weasel', 'mouse', 'koi'];
   keys.forEach((key, index) => s.pick(ids[index], key));
   s.rankings(ids).record('game.terminal', { kind: 'rules' }, { gameRound: 12 });
@@ -19,7 +19,7 @@ function setup({ reflect = null, matchRound = 2, god = false } = {}) {
   if (reflect) s.request('C', { targetId: reflect }, { stage: 'pre' });
   return s;
 }
-const rows = s => runPipeline(s.build(RULE_SET)).effects.filter(effect => effect.kind === 'constraint'
+const rows = s => runPipeline(s.build(productionRuleSet())).effects.filter(effect => effect.kind === 'constraint'
   && effect.source.animalKey === 'pangolin');
 function runtime(s, subject = 'A') {
   const room = structuredClone(s.persisted());

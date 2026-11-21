@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { derive } from '#server/engine/rules/index.mjs';
 import { roomScope as lionScope } from '#server/engine/rules/facts/support/common.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import lion from '#server/engine/rules/animals/lion.mjs';
 import fox from '#server/engine/rules/animals/fox.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
@@ -19,7 +19,7 @@ import { setStored, stored } from '#test/server/support/room-builder.mjs';
 // consumes physical facts; old target bindings cannot become a second authority.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function room(animalKey, gameRound) {
-  const s = scenario({ ruleSet: RULE_SET }).players(ids);
+  const s = scenario({ ruleSet: productionRuleSet() }).players(ids);
   for (const id of ids) s.pick(id, id === 'A' ? animalKey : 'elephant');
   s.declare('A', { gameRound, effectiveRound: gameRound + 1 }, { status: 'approved' });
   const value = structuredClone(s.productRoom());
@@ -27,8 +27,8 @@ function room(animalKey, gameRound) {
   return observationInputRoom(value, { scope: { roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null } });
 }
 function resolve(value, definition) {
-  const derived = derive(RULE_SET, value);
-  const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+  const derived = derive(productionRuleSet(), value);
+  const runtime = prepareAnimalRuntime({ ...derived, constraints: productionRuleSet().constraints });
   const activation = runtime.activations.find(row => row.instance.animalKey === definition.key);
   const context = runtime.contextFor(activation);
   assert.equal(Object.hasOwn(context, 'resolutions'), false);
@@ -83,7 +83,7 @@ test('lion/stage04: physical next-recruit board → last living target, never ca
 for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
   test(`lion/stage04: stale physical source ${field} → target remains unknown without payload fallback`, () => {
     const value = room('lion', 10); observeBoard(value);
-    const derived = derive(RULE_SET, value), runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+    const derived = derive(productionRuleSet(), value), runtime = prepareAnimalRuntime({ ...derived, constraints: productionRuleSet().constraints });
     const activation = runtime.activations.find(row => row.instance.animalKey === lion.key);
     const boundary = value.observationInputs, resolveSourceValue = boundary.resolveSourceValue;
     // Keep the selected input and proof closure intact; change only its persisted room coordinates.
@@ -91,7 +91,7 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid'])
     else if (field === 'roomRound') setStored(value, 'game', 99);
     else stored(value).observations.scope = { ...stored(value).observations.scope, [field]: 'other' };
     stored(value).live.skills[0].payload.targetId = 'H';
-    const facts = createRoomFacts(value, { catalog: RULE_SET.facts });
+    const facts = createRoomFacts(value, { catalog: productionRuleSet().facts });
     const context = createAnimalContext({ definition: lion, activation, facts, instances: derived.instances,
       records: derived.records, links: derived.links, game: gameContext(value, { facts, mechanical: derived.game.mechanical }) });
     assert.equal(value.observationInputs, boundary);

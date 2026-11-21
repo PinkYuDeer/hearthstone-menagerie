@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET, derive, createRoomFacts } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, derive, createRoomFacts } from '#server/engine/rules/index.mjs';
 import { preparationWork } from '#server/engine/rules/kernel/preparation-work.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
@@ -11,14 +11,14 @@ import { stored } from '#test/server/support/room-builder.mjs';
 // boundary consumes a derivation without requiring a finished score pipeline.
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 function setup({ animal = 'mouse', hostAnimal = 'elephant', matchRound = 1, bind = 'D' } = {}) {
-  const s = scenario({ matchRound, ruleSet: RULE_SET }).players(ids);
+  const s = scenario({ matchRound, ruleSet: productionRuleSet() }).players(ids);
   for (const id of ids) s.pick(id, id === 'D' ? hostAnimal : 'cat');
   s.god(animal, { bind }).rankings(ids);
   return s;
 }
 function preparationDerivation(room) {
-  const derived = derive(RULE_SET, room);
-  const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+  const derived = derive(productionRuleSet(), room);
+  const runtime = prepareAnimalRuntime({ ...derived, constraints: productionRuleSet().constraints });
   return { ...derived, activations: runtime.activations };
 }
 function preparation(s, extra = {}) {
