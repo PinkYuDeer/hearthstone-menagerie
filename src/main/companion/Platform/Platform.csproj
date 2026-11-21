@@ -4,6 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>Zoo.Platform</AssemblyName>
     <RootNamespace>Zoo.Platform</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Ui/**;Windows/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Ui/**;Windows/**;Mac/**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>
