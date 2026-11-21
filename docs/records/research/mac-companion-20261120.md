@@ -1,0 +1,29 @@
+## 调查结论
+
+- 2026-11-21 本机 macOS 26.7.3（25G342），x86_64。已安装官方 gh 2.105.0 并核对 SHA-256；原有 nvm Node 26.13.1，npm ci 成功。
+- 已找到 /Applications/Hearthstone/Hearthstone.app/Contents/MacOS/Hearthstone；/Applications 无 HSTracker。安装目录尚无 Logs，用户偏好目录尚无 log.config。
+- Arena Tracker 文档给出的默认配置为 ~/Library/Preferences/Blizzard/Hearthstone/log.config，日志为安装目录 Logs 下每次启动一个会话目录。Mac 实际编码、BOM、换行和时间戳待首次实测。[上游说明](https://triodo.gitbook.io/arena-tracker-documentation)
+- Agent、Contracts、Core、Replay、Desktop、平台接口及 Windows 平台程序集目标都是 net10.0。Collector/Windows 是 net10.0-windows，IdentityBridge 是 net472 且需私有依赖。Mac 可直接选项目构建，EnableWindowsTargeting 不能提供第三方 DLL。
+- HSTracker 历史代码使用独立 HearthMirror.framework，上游报告游戏更新后出现附加成功但读不到数据。当前上游默认分支 9d20d5ee 只有说明和 .github，无法从当前发布树确认 framework 重分发权或稳定的组队接口。旧版应用的 MIT 许可不能证明独立二进制许可。[上游](https://github.com/HearthSim/HSTracker) · [兼容性记录](https://github.com/HearthSim/HSTracker/issues/1419)
+- Apple 的调试授权取决于调用方和目标的签名权限，单有管理员授权不能保证可读。手写内存布局维护成本高。Arena Tracker 的日志路径可借鉴，目前没有可核验的组队或完整本人身份输出。[Apple 调试权限](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.debugger)
+- 本机 security find-identity 未找到有效签名身份。本地构建可测试；网络下载带隔离属性，首次启动受 Gatekeeper 检查。面向玩家正常分发需要开发者计划的 Developer ID 签名和公证。[Apple 分发说明](https://developer.apple.com/developer-id/)
+
+## 路线
+
+- 共用日志解析、观察编码、上传和重试。Mac 适配安装目录、进程和文件句柄身份；用合成日志验证 LF/CRLF，再用私有样本验证实际格式和事件数。
+- 凭据使用登录钥匙串，本机管道验证对端 UID，单实例用系统锁，自启用 LaunchAgent。窗口使用 Avalonia 原生 macOS 后端。更新需独立 Mac 包及验签清单。
+- 内存数据优先从已许可、版本匹配的独立上游库取得，未验证前给出诊断，继续日志采集。本人、组队、战队摘要和公开战斗缓存分别核验。
+
+## 进度
+
+- 已同步 beta 的 b68c7a99，创建 mac-collector 分支；原空仓库元数据保存在相邻的 zoo-empty-git.dlvj3N。
+
+## 等用户的事
+
+- 下载完成后，启用 Power 日志、重启游戏并打一局酒馆战棋；随后用本机日志复核字节格式、会话目录、回放事件数量和缺证项。
+- 待本地链路跑通后，用测试账号在 beta 房间批准设备并打一局，核对服务器观察和续传。
+- 如需对外分发，准备 Developer ID 证书和公证授权，随后签名、提交公证并验证下载后的首次启动。
+
+## 没解决的问题
+
+- 本机暂缺真实对局样本。第三方 Mac 内存库授权、当前版本兼容性及可读字段待核验。
