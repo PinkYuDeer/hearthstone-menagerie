@@ -35,7 +35,7 @@ public sealed partial class CollectorEngine
             else
             {
                 var after = CombatState("observed_effect");
-                Emit("combat_trace", new CombatTrace("combat_effect", step.RelatedEntityId, step.After.EntityId,
+                EmitCombatTrace(new CombatTrace("combat_effect", step.RelatedEntityId, step.After.EntityId,
                     null, null, step.After.CardId, step.After.Name, after, after, [], step.Evidence,
                     [step], blockContexts.Reverse().ToArray(), step.Timing));
             }
