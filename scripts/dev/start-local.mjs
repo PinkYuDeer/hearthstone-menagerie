@@ -10,7 +10,7 @@ import { ROOT } from "#scripts/server/config.mjs";
 import { workPath } from "#scripts/maintenance/work-root.mjs";
 
 const HOST = '127.0.0.1';
-const RESERVED_PORTS = new Set([4173, 4175, 4176, 4177, 4182, 4183]);
+const RESERVED_PORTS = new Set([4173, 4175, 4176, 4177]);
 
 export function parseDevArguments(args) {
   const options = { websitePort: 4190, fixture: null,
