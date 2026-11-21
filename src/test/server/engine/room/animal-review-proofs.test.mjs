@@ -9,7 +9,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { POSTGAME_DECISION_COMMANDS } from '#server/engine/room/commands/postgame-decisions.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { room, setup, physicalFact, ids, at, command } from '#test/server/engine/room/support/fixture.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
@@ -19,7 +19,7 @@ function freeze(value) {
   if (value && typeof value === 'object') { Object.values(value).forEach(freeze); Object.freeze(value); }
   return value;
 }
-const definition = key => RULE_SET.animals.find(animal => animal.key === key);
+const definition = key => productionRuleSet().animals.find(animal => animal.key === key);
 
 test('definition dispatch and single-update reducers never inspect the previous judgeUpdates', () => {
   for (const key of ['panda', 'viper', 'deer']) {
@@ -102,7 +102,7 @@ for (const existing of [false, true]) for (const empty of [false, true]) {
     assert.equal(JSON.stringify(review.judgeUpdates), JSON.stringify(audits));
     assert.equal(discarded.some(row => row.path.join('.').includes('payload.overrides') || row.path.join('.').includes('payload.simultaneousPlayerIds')), false);
     const view = { ...conversionOptions.room, current: section };
-    const resolved = resolveAbilityReferenceIdentity(view, review, { animals: RULE_SET.animals });
+    const resolved = resolveAbilityReferenceIdentity(view, review, { animals: productionRuleSet().animals });
     assert.equal(resolved.identity.animalKey, 'panda'); assert.equal(resolved.identity.grantUseId, 'old-copy');
     assert.equal(resolved.identity.selectedAnimalKey, 'parrot'); assert.deepEqual(resolved.diagnostics, []);
     assert.deepEqual(input, before);
@@ -368,7 +368,7 @@ test('review record boundary accepts only owned extensions and hides future inte
     assert.throws(() => f.act('edit_review', { fields }), /Record contains a projected field/);
     assert.deepEqual(f.engine.serialize(), before);
   }
-  const ruleSet = { ...RULE_SET, animals: RULE_SET.animals.map(animal => animal.key !== 'panda' ? animal
+  const ruleSet = { ...productionRuleSet(), animals: productionRuleSet().animals.map(animal => animal.key !== 'panda' ? animal
     : { ...animal, records: { ...animal.records, recordFields: () => ['futureReviewProof'] } }) };
   const g = setup([edit], { ruleSet }, pandaInput(true));
   g.act('edit_review', { fields: { futureReviewProof: { recordId: 'future-original' } } });

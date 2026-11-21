@@ -27,7 +27,3 @@ export const productionRuleSet = () => production ??= loadRuleSet();
 export const productionAnimalKeys = () => keys ??= Object.freeze(productionRuleSet().animals.map(animal => animal.key));
 export const productionAnimalNames = () => names ??= Object.freeze(Object.fromEntries(productionRuleSet().animals
   .map(animal => [animal.key, animal.catalog.name])));
-// Transitional: the eager values stay until every reader calls the functions above.
-export const RULE_SET = productionRuleSet();
-export const ANIMAL_KEYS = productionAnimalKeys();
-export const ANIMAL_NAMES = productionAnimalNames();

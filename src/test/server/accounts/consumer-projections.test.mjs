@@ -6,7 +6,7 @@ import { animalStats } from '#server/engine/animal-stats.mjs';
 import { createAnimalCatalogSeed, AnimalCatalogStore } from '#server/engine/animal-catalog.mjs';
 import { godServiceEvents, godBureauParticipation } from '#server/achievements/god-bureau.mjs';
 import { DiscussionStore } from '#server/community/discussions.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys, productionAnimalNames, productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#server/engine/animal-catalog.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -26,7 +26,7 @@ function history(origin = 'copy') {
     : origin === 'symbiosis' ? ['cat', 'hedgehog', 'parrot', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
       : origin === 'god-copy' ? ['cat', 'hedgehog', 'turtle', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
         : ['parrot', 'hedgehog', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'];
-  const b = scenario({ id: 'consumer-history', matchRound: 1, ruleSet: RULE_SET }).players(ids).rankings(ids);
+  const b = scenario({ id: 'consumer-history', matchRound: 1, ruleSet: productionRuleSet() }).players(ids).rankings(ids);
   choices.forEach((key, i) => b.pick(ids[i], key));
   if (origin === 'copy') b.copy('A', 'C', { id: 'saved-copy', status: 'approved' });
   if (origin === 'symbiosis' || origin === 'god-copy') b.god(origin === 'symbiosis' ? 'turtle' : 'parrot', { owner: 'god-seat', bind: 'A' });
@@ -53,7 +53,7 @@ test('consumer account/animal stats: native/copy/symbiosis ownership stays separ
     const engine = history(origin), room = archivedRoom(engine), before = copy(room), god = ['symbiosis', 'god-copy'].includes(origin);
     const account = accountStats(engine, playerName('A'));
     assert.equal(account.summary.totalScore, 9); assert.equal(account.summary.rounds, 1);
-    assert.equal(account.matches[0].details[0].animal, ANIMAL_NAMES[origin === 'native' ? 'turtle' : origin === 'copy' ? 'parrot' : 'cat']);
+    assert.equal(account.matches[0].details[0].animal, productionAnimalNames()[origin === 'native' ? 'turtle' : origin === 'copy' ? 'parrot' : 'cat']);
     assert.equal(account.roleSummaries.player.skillImpact.samples, 1);
     assert.equal(account.roleSummaries.player.skillImpact.averageSelfPositive, god ? 0 : 1);
     assert.equal(account.roleSummaries.player.skillImpact.averageReceivedPositive, god ? 1 : 0);
@@ -138,7 +138,7 @@ test('consumer God service: confirmed referee roster counts once, God result is 
 test('consumer catalog/discussion: shipped catalog names/order stay intact, public animal boundaries share current role count', async () => {
   const seed = createAnimalCatalogSeed();
   assert.equal(seed.roles.length, ANIMAL_ROLE_COUNT);
-  for (const key of ANIMAL_KEYS) assert.equal(seed.roles.find(row => row.id === catalogAnimalId(key)).name, ANIMAL_NAMES[key]);
+  for (const key of productionAnimalKeys()) assert.equal(seed.roles.find(row => row.id === catalogAnimalId(key)).name, productionAnimalNames()[key]);
   const db = new DatabaseSync(':memory:');
   try {
     const catalog = new AnimalCatalogStore(db, seed), stored = [];

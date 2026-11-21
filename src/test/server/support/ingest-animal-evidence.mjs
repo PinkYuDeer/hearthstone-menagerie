@@ -4,13 +4,13 @@ import { stored } from '#test/server/support/room-builder.mjs';
 import assert from 'node:assert/strict';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys } from '#server/engine/rules/bootstrap.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { contentHash } from '#server/protocol/documents.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 
 let operation = 0;
 const rawFields = fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
@@ -25,9 +25,9 @@ export function evidenceGame(animalKey, {
   const hostAnimal = source === 'god' ? (animalKey === 'deer' ? 'mouse' : 'deer') : animalKey;
   const first = [hostAnimal, ...companionAnimals, 'cat', 'rabbit', 'fox', 'weasel', 'viper', 'owl', 'peacock']
     .filter((key, index, values) => values.indexOf(key) === index && (source !== 'god' || key !== animalKey)).slice(0, 8);
-  while (first.length < 8) first.push(ANIMAL_KEYS.find(key => !first.includes(key)
+  while (first.length < 8) first.push(productionAnimalKeys().find(key => !first.includes(key)
     && !['lion', 'monkey', 'pangolin', ...(source === 'god' ? [animalKey] : [])].includes(key)));
-  const pool = [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))].map(key => key);
+  const pool = [...first, ...productionAnimalKeys().filter(key => !first.includes(key))].map(key => key);
   const engine = engineFactory({}, { randomInt: max => max - 1, allowedAnimalKeys: pool });
   const judge = engine.createSession({ role: 'judge', name: 'EvidenceJudge#1' });
   const roomId = engine.createRoom(judge.token, { title: `Synthetic evidence ${animalKey}` }).id;
@@ -122,7 +122,7 @@ export function evidenceGame(animalKey, {
     combatOpening: options => combatOpening(local(options)), combatResult: options => combatResult(local(options)),
     activityUpgrade: options => activityUpgrade({ playerId: subjectIndex() + 1, ...options }),
     combatProtection: options => combatProtection(local(options)),
-    facts: () => createRoomFacts(raw()), derive: () => deriveScores(RULE_SET, raw()) };
+    facts: () => createRoomFacts(raw()), derive: () => deriveScores(productionRuleSet(), raw()) };
 }
 export function placementEvidence(playerId, rank, gameRound = 5) {
   return { kind: 'player_outcome', gameRound, phase: 'recruit', payload: { playerId, placement: rank,

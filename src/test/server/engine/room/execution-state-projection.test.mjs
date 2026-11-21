@@ -1,7 +1,7 @@
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
 import { projectSkillNotices } from '#server/engine/room/projections/notice-projection.mjs';
@@ -20,7 +20,7 @@ const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
 const builders = new WeakMap();
 function room(animal = 'cat', payload = { gameRound: 3, effectiveRound: 4 }, picks = {}) {
-  const builder = scenario({ id: 'execution-projection', ruleSet: RULE_SET, at }).players(ids).pick('A', animal);
+  const builder = scenario({ id: 'execution-projection', ruleSet: productionRuleSet(), at }).players(ids).pick('A', animal);
   for (const [playerId, key] of Object.entries(picks)) builder.pick(playerId, key);
   if (animal !== 'pangolin') builder.declare('A', payload);
   const judged = builder.clone({ judges: [{ id: 'judge' }] }), value = judged.input;
@@ -68,7 +68,7 @@ function requireEvidence(value) {
     target[keys.at(-1)] = structuredClone(item);
   }
 }
-const derive = (value, options) => deriveScores(RULE_SET, value, options);
+const derive = (value, options) => deriveScores(productionRuleSet(), value, options);
 const states = (value, options) => projectExecutionStates(value, derive(value, options));
 const clock = (value, gameRound) => fact(value, 'game.clock', {}, { gameRound, phase: 'recruit' });
 function receipts(value, kinds, root = 'use:A', options) {
@@ -216,10 +216,10 @@ test('04执行投影：苍鹰初甲缺失awaiting_armor，实际完整初甲后�
 test('04执行投影：God未绑定合法赛前声明来自instance，真实终局早于共生窗口只投影ineffective', () => {
   // An unbound first-game Cat cannot be requested: during requires binding; pre is outside Cat's declaration stages.
   for (const [stage, message] of [['during', /请先确认本局共生对象/], ['pre', /当前阶段不能发动本动物技能/]]) {
-    const rejected = scenario({ id: 'unbound-cat', matchRound: 1, ruleSet: RULE_SET, at }).players(ids).god('cat');
+    const rejected = scenario({ id: 'unbound-cat', matchRound: 1, ruleSet: productionRuleSet(), at }).players(ids).god('cat');
     assert.throws(() => rejected.request('god', { gameRound: 3, effectiveRound: 4 }, { stage }), message);
   }
-  const builder = scenario({ id: 'unbound-god', matchRound: 1, ruleSet: RULE_SET, at }).players(ids).god('skunk')
+  const builder = scenario({ id: 'unbound-god', matchRound: 1, ruleSet: productionRuleSet(), at }).players(ids).god('skunk')
     .request('god', { targetId: 'B' }, { stage: 'pre' });
   const value = builder.input;
   let state = states(value)['use:god'];

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
@@ -29,7 +29,7 @@ function setup(sequence = [0, 5], extra = {}, animal = 'koi') {
   return { engine, judge, room, players, act, raw: () => engine.getPrivateRoom(room.id), randomCalls: () => randomCalls };
 }
 function koiScore(input, useId) {
-  return deriveScores(RULE_SET, input).effects.find(effect => effect.source.useId === useId && effect.source.animalKey === 'koi');
+  return deriveScores(productionRuleSet(), input).effects.find(effect => effect.source.useId === useId && effect.source.animalKey === 'koi');
 }
 
 test('write locks two injected dice by operationId and the real animal derives their signed score without payload dice', () => {
@@ -105,7 +105,7 @@ test('canonical operation without a lock never falls back to old payload dice or
   stored(raw).declarations.diceRolls = [];
   Object.assign(declarationReview(raw, use), { payload: { dice: [6, 6] }, koiRoll: { dice: [6, 6] } });
   assert.deepEqual(stored(raw).declarations.diceRolls, []);
-  const derived = deriveScores(RULE_SET, raw);
+  const derived = deriveScores(productionRuleSet(), raw);
   assert.equal(derived.effects.some(effect => effect.source.useId === use.id), false);
   assert.ok(derived.needs.some(need => need.query.kind === 'lock.dice'));
 });

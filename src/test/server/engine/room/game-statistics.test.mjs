@@ -10,7 +10,7 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { createDraftRecords } from '#server/engine/room/records/draft.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { productionRuleSet } from '#server/engine/rules/index.mjs';
 import { accountRoundSkillImpact, attributedEffects } from '#server/engine/room/records/game-statistics.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
@@ -71,7 +71,7 @@ const scope = { roomId: 'historical-impact', roomRound: 1, attemptId: 'archived-
 // declarations; saved traces/aliases are explicit archive DTO inputs, not a
 // fabricated public lifecycle. No saved scores are recalculated by this adapter.
 function turtleArchive(origin = 'copy') {
-  const builder = scenario({ id: scope.roomId, matchRound: 2, ruleSet: RULE_SET }).players(ids).rankings(ids);
+  const builder = scenario({ id: scope.roomId, matchRound: 2, ruleSet: productionRuleSet() }).players(ids).rankings(ids);
   const choices = origin === 'native' ? ['turtle', 'weasel', 'parrot', ...keys.slice(3)] : keys;
   choices.forEach((key, index) => builder.pick(ids[index], key));
   if (origin === 'copy') builder.copy('A', 'C', { id: 'turtle-grant', status: 'approved' });
@@ -160,7 +160,7 @@ test('historical symbiosis turtle: wrong god/subject owner, duplicate identity o
 // t49's pure archive-boundary probe uses a passive hedgehog source. This
 // isolates the protection event's round from a postgame weasel declaration.
 function windowArchive(origin = 'symbiosis', effectRound = 4) {
-  const b = scenario({ id: 't49-window-probe', matchRound: 1, ruleSet: RULE_SET }).players(ids).rankings(ids);
+  const b = scenario({ id: 't49-window-probe', matchRound: 1, ruleSet: productionRuleSet() }).players(ids).rankings(ids);
   ['parrot', 'hedgehog', 'turtle', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk'].forEach((key, i) => b.pick(ids[i], key));
   if (origin === 'copy') b.copy('A', 'C', { id: 'copy-turtle', status: 'approved' });
   else b.god(origin === 'god-copy' ? 'parrot' : 'turtle', { bind: 'A', owner: 'saved-god' });

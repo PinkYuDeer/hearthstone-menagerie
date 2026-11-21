@@ -8,7 +8,7 @@ import { exportArchivedGames, readSnapshotRooms } from '#scripts/dev/rules/expor
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
 import { inspectArchivedGame, reconstructArchivedGame } from '#scripts/dev/rules/archive-reconstruction.mjs';
 import { compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
-import { createRoomFacts, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { createRoomFacts, deriveScores, productionRuleSet } from '#server/engine/rules/index.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { applyRuleFactAction } from '#server/engine/rule-fact-actions.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
@@ -35,7 +35,7 @@ const scores = (order = ids) => order.map((playerId, index) => ({ playerId, rank
 // fixture. Scenario produces the roster/choices. Authored archive DTOs let this
 // boundary test missing/corrupted historical fields without forging room actions.
 function archive() {
-  const builder = scenario({ id: 'archive-only', matchRound: 1, ruleSet: RULE_SET }).players(ids);
+  const builder = scenario({ id: 'archive-only', matchRound: 1, ruleSet: productionRuleSet() }).players(ids);
   keys.forEach((key, index) => builder.pick(ids[index], key));
   const room = copy(builder.productRoom()), view = stored(room);
   const current = { ...view.live, records: { ...view.records,
@@ -242,7 +242,7 @@ test('archive two players temporarily corrected to one rank → conflict classif
 
 test('archive blocked animal missing evidence → excluded before comparison', () => {
   const source = archive(), game = stored(source).games[0];
-  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'fox')
+  const authored = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids).pick('A', 'fox')
     .declare('A', { gameRound: 1, effectiveRound: 2 }, { status: 'approved', id: 'archived-fox' }).productRoom();
   game.records.draft.picks.A = stored(authored).draft.picks.A;
   game.records.declarations = copy(stored(authored).declarations); game.records.decisions = copy(stored(authored).decisions); game.records.receipts = copy(stored(authored).receipts);
@@ -252,7 +252,7 @@ test('archive blocked animal missing evidence → excluded before comparison', (
 
 test('archive diagnostics (duplicate accepted declaration identity) → explicit blocked derivation', () => {
   const source = archive(), game = stored(source).games[0];
-  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
+  const authored = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'H' }, { status: 'approved', id: 'ambiguous-use' }).productRoom();
   game.records.draft.picks.A = stored(authored).draft.picks.A;
   // Corrupt persisted identity is intentional at the pure archive input boundary.
@@ -382,7 +382,7 @@ test('archive missing archived facts → cannot borrow source current facts, god
 
 test('archive god grant → identity comes only from saved god result, missing identity is excluded', () => {
   const source = archive(), game = stored(source).games[0];
-  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).god('cat', { bind: 'A' }).productRoom();
+  const authored = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids).god('cat', { bind: 'A' }).productRoom();
   game.god = copy(stored(authored).binding);
   game.records.draft.godAnimalKey = stored(authored).draft.godAnimalKey;
   setStored(source, 'god', { id: 'LIVE' });
@@ -390,7 +390,7 @@ test('archive god grant → identity comes only from saved god result, missing i
   game.godResult = { kind: 'god', playerId: 'archived-judge', judgeName: 'archived judge', automatic: false };
   const { room: input } = reconstructArchivedGame(source, 0);
   assert.equal(stored(input).god.id, 'archived-judge');
-  assert.equal(deriveScores(RULE_SET, input).instances.find(row => row.origin === 'symbiosis').owner, 'archived-judge');
+  assert.equal(deriveScores(productionRuleSet(), input).instances.find(row => row.origin === 'symbiosis').owner, 'archived-judge');
 });
 
 test('archive unsupported versions → unsupported; malformed IDs/physical/result ranks → invalid input', () => {
@@ -413,7 +413,7 @@ test('archive unsupported versions → unsupported; malformed IDs/physical/resul
 
 test('archive approved weasel original declaration → real engine preserves scored numeric and trace structure', () => {
   const source = archive(), game = stored(source).games[0];
-  const authored = scenario({ matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('D', 'weasel')
+  const authored = scenario({ matchRound: 1, ruleSet: productionRuleSet() }).players(ids).pick('D', 'weasel')
     .declare('D', { targetId: 'H' }, { status: 'approved', id: 'saved-weasel' }).productRoom();
   game.records.declarations = copy(stored(authored).declarations);
   game.records.decisions = copy(stored(authored).decisions); game.records.receipts = copy(stored(authored).receipts);
@@ -576,13 +576,13 @@ test('archive verified Q policy → explicit true and false override opposing or
     const { room, options } = reconstructArchivedGame(source, 0);
     assert.deepEqual(options, { mechanical });
     setStored(room, 'testRoom', { fullCompanionTest: !mechanical });
-    assert.equal(deriveScores(RULE_SET, room).game.mechanical, !mechanical);
-    assert.equal(deriveScores(RULE_SET, room, options).game.mechanical, mechanical);
+    assert.equal(deriveScores(productionRuleSet(), room).game.mechanical, !mechanical);
+    assert.equal(deriveScores(productionRuleSet(), room, options).game.mechanical, mechanical);
   }
   const { room, options } = reconstructArchivedGame(archive(), 0);
   assert.deepEqual(options, {});
   setStored(room, 'testRoom', { fullCompanionTest: true });
-  assert.equal(deriveScores(RULE_SET, room, options).game.mechanical, true);
+  assert.equal(deriveScores(productionRuleSet(), room, options).game.mechanical, true);
 });
 
 test('archive ledger context rejects missing referees, mixed policy, altered definition/generation and conflicting scope', () => {

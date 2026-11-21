@@ -2,7 +2,7 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { setup, command, room, at, ids } from '#test/server/engine/room/support/fixture.mjs';
@@ -57,7 +57,7 @@ test('restore is atomic across rooms and preserves frozen round/attempt bytes, n
 });
 test('cross-game canonical declarations reach the real history reader without reading archived score/puffer caches', () => {
   const input = setStored(room({ phase: 'postgame' }), 'game', 2);
-  const prior = scenario({ id: input.id, matchRound: 1, ruleSet: RULE_SET }).players(ids).pick('A', 'weasel')
+  const prior = scenario({ id: input.id, matchRound: 1, ruleSet: productionRuleSet() }).players(ids).pick('A', 'weasel')
     .declare('A', { targetId: 'B' }).productRoom();
   const archive = { ...structuredClone(stored(prior).live), number: 1, confirmedAt: at,
     results: [{ playerId: 'A', finalScore: 12 }], pufferfishEndedRound: 5 };
@@ -67,9 +67,9 @@ test('cross-game canonical declarations reach the real history reader without re
   const f = setup([command()], {}, input), current = f.engine.getPrivateRoom('room');
   assert.equal(stored(current).games[0].number, 1); assert.equal(stored(current).games[0].confirmedAt, at);
   const declaration = targetId => ({ actorType: 'player', playerId: 'A', kind: 'use', payload: { targetId } });
-  assert.throws(() => validateDeclaration(RULE_SET, current, declaration('B')),
+  assert.throws(() => validateDeclaration(productionRuleSet(), current, declaration('B')),
     /连续两局不能指定同一名目标选手/);
-  assert.doesNotThrow(() => validateDeclaration(RULE_SET, current, declaration('C')));
+  assert.doesNotThrow(() => validateDeclaration(productionRuleSet(), current, declaration('C')));
   f.act(); assert.deepEqual(stored(f.engine.serialize().rooms.room).games, stored(input).games);
   assert.deepEqual(stored(f.engine.serialize().rooms.room).discardedAttempts, stored(input).discardedAttempts);
 });

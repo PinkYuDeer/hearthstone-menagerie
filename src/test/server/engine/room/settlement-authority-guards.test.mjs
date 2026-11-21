@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { sourceScenario, declare, rank } from '#test/server/support/room.mjs';
 import { animalKeys } from '#test/server/support/animals.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
-import { RULE_SET, deriveScores } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, deriveScores } from '#server/engine/rules/index.mjs';
 
 // Stage02 review S02-SETTLEMENT-1; facts guards 3/4/15/17.
 // Public fact corrections and all actions which can prepare or archive a game.
@@ -26,7 +26,7 @@ function blocked(s, actions) {
 const score = (s, seat) => s.stored().live.skillResults.find(row => row.playerId === s.id(seat));
 // Scoring inputs (physicalRankings/locks/obligations) live in the private record;
 // the public judge view intentionally exposes only projected fields.
-const derived = s => deriveScores(RULE_SET, s.engine.getPrivateRoom(s.roomId));
+const derived = s => deriveScores(productionRuleSet(), s.engine.getPrivateRoom(s.roomId));
 
 test('G24/A22 missing declared tribe counts cannot prepare or archive; full facts restore exact scores', () => {
   const s = sourceScenario('peacock', 'native');

@@ -6,7 +6,7 @@ import { convertRoomRecords } from '#scripts/maintenance/room-record-conversion/
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { deriveGrants, symbiosisWindow } from '#server/engine/rules/kernel/grants.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { factSignatureMaterial } from '#server/engine/rules/shared/fact-records.mjs';
 import { room, setup, command, ids } from '#test/server/engine/room/support/fixture.mjs';
 
@@ -162,11 +162,11 @@ test('grants use manual J God binding, preserve actual copy identity, and never 
   const before = clone(input), grants = deriveGrants(input);
   const copied = grants.find(row => row.sourceUseId === 'god-copy');
   assert.equal(copied.state, 'active'); assert.equal(copied.subject, 'A'); assert.equal(copied.owner, 'G'); assert.equal(copied.grantWindow.from, 1);
-  const actual = deriveScores(RULE_SET, input), automatic = clone(input);
+  const actual = deriveScores(productionRuleSet(), input), automatic = clone(input);
   delete automatic.current.records.decisions.godBinding; automatic.current.god.boundPlayerId = 'A';
   assert.equal(actual.settlement.preview.length, 8);
   assert.equal(actual.activations.find(row => row.instance.sourceUseId === 'god-copy')?.instance.subject, 'A');
-  assert.deepEqual(actual.settlement, deriveScores(RULE_SET, automatic).settlement);
+  assert.deepEqual(actual.settlement, deriveScores(productionRuleSet(), automatic).settlement);
   assert.deepEqual(input, before); assert.equal(Object.hasOwn(input.current.god, 'boundPlayerId'), false);
   assert.equal(symbiosisWindow(input).from, 1); input.meta.gameNumber = 1; assert.equal(symbiosisWindow(input).from, 9);
   for (const value of ['9', null, 0, 101, 1.5, undefined]) {

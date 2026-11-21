@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
@@ -35,7 +35,7 @@ function laterRound(f) {
 function sessionFor(f, id) { return f.players.find(session => stored(f.raw()).players.find(player => player.id === id)?.sessionToken === session.token); }
 function available(f) {
   const room = f.raw(), excluded = new Set([...Object.values(stored(room).draft.picks), ...Object.values(stored(room).draft.bans).flat()]);
-  return RULE_SET.animals.filter(animal => animal.status === 'released').map(animal => animal.key).filter(id => !excluded.has(id));
+  return productionRuleSet().animals.filter(animal => animal.status === 'released').map(animal => animal.key).filter(id => !excluded.has(id));
 }
 function finishStages(f) {
   for (let index = 0; index < 3; index++) {
@@ -68,7 +68,7 @@ test('first-game draw commits real random number/animal records once and transit
 
 test('configured release-pool order stays the deterministic draw input rather than catalog order', () => {
   const first = ['deer', 'weasel', 'mouse', 'fox', 'cat', 'rabbit', 'spider', 'mandarin-duck'];
-  const ordered = [...first, ...RULE_SET.animals.map(animal => animal.key).filter(key => !first.includes(key))];
+  const ordered = [...first, ...productionRuleSet().animals.map(animal => animal.key).filter(key => !first.includes(key))];
   const f = setup({ randomInt: maximum => maximum - 1, allowedAnimalKeys: ordered.map(key => key) });
   f.act(f.judge, 'draw');
   assert.deepEqual(stored(f.raw()).players.map(player => animalKeyOf(stored(f.raw()).draft.picks[player.id])), first);

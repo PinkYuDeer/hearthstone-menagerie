@@ -1,6 +1,6 @@
 /** Candidate generation only: controlled combat observations and validated declarations through public commands. */
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
@@ -26,7 +26,7 @@ export function timedCoveragePlanner() {
     if (step?.done) return null;
     if (!step) {
       const source = controller.sources(room, judgeToken).find(candidate => {
-        const animal = RULE_SET.animals.find(row => row.key === resolveSelectedAbility(room, candidate, RULE_SET));
+        const animal = productionRuleSet().animals.find(row => row.key === resolveSelectedAbility(room, candidate, productionRuleSet()));
         return animal?.suppression && animal.declare?.schema.properties?.gameRound
           && animal.declare.schema.properties.targetId && candidate.actorType !== 'god';
       });
@@ -40,7 +40,7 @@ export function timedCoveragePlanner() {
       for (const target of stored(room).players.filter(player => player.id !== source.playerId)) {
         const payload = { gameRound: step.gameRound, targetId: target.id };
         try {
-          validateDeclaration(RULE_SET, room, { playerId: source.playerId, animalKey: source.animalKey,
+          validateDeclaration(productionRuleSet(), room, { playerId: source.playerId, animalKey: source.animalKey,
             kind: 'use', payload }, { clock: readGameClock(room) });
         } catch (error) { reasons.push(error.message); continue; }
         step.stage = 'execute';

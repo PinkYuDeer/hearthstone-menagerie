@@ -2,7 +2,7 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
@@ -15,19 +15,19 @@ import { stored } from '#test/server/support/room-builder.mjs';
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-08T12:00:00.000Z';
 function room(matchRound = 2) {
-  const builder = scenario({ id: 'room-states', matchRound, at, ruleSet: RULE_SET }).players(ids);
+  const builder = scenario({ id: 'room-states', matchRound, at, ruleSet: productionRuleSet() }).players(ids);
   stored(builder.input).players.forEach((player, index) => { player.seat = index + 1; });
   return builder.clone({ judges: [{ id: 'judge' }] }).input;
 }
 function author(value) {
-  const builder = scenario({ at, ruleSet: RULE_SET }); builder.input = value; return builder;
+  const builder = scenario({ at, ruleSet: productionRuleSet() }); builder.input = value; return builder;
 }
 const fact = (value, kind, key, data) => author(value).record(kind, key, data,
   { id: 'fact:' + (stored(value).facts.entries?.length ?? 0) });
 const revise = (value, data) => {
   const row = stored(value).facts.entries[0]; author(value).revise(row.id, row.key, data);
 };
-const derive = value => deriveScores(RULE_SET, value);
+const derive = value => deriveScores(productionRuleSet(), value);
 const read = value => projectRoomStates(value, derive(value));
 const use = (value, playerId, animal, targetId) => author(value).pick(playerId, animal)
   .request(playerId, { targetId }, { id: 'use:' + playerId, stage: 'pre' });

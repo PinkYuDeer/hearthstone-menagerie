@@ -12,7 +12,7 @@ import { derive, deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { symbiosisEntryAlivePlayerIds } from '#server/engine/rules/kernel/symbiosis-entry.mjs';
 import { publicCombatGame } from '#test/server/engine/rules/support/public-combat-game.mjs';
 import { contentHash } from '#server/protocol/documents.mjs';
@@ -46,7 +46,7 @@ const frozen = value => {
   if (value && typeof value === 'object') { Object.values(value).forEach(frozen); Object.freeze(value); }
   return value;
 };
-const runtime = (value, ruleSet = RULE_SET) => prepareAnimalRuntime({ ...derive(ruleSet, value), constraints: ruleSet.constraints });
+const runtime = (value, ruleSet = productionRuleSet()) => prepareAnimalRuntime({ ...derive(ruleSet, value), constraints: ruleSet.constraints });
 function resolveViper(value) {
   const prepared = runtime(value), activation = prepared.activations.find(row => row.instance.animalKey === 'viper');
   assert.ok(activation, 'accepted original viper declaration must activate');
@@ -70,7 +70,7 @@ const selectionInputDefinitions = () => {
 const selectedForm = chosenAnimalKey => ({ animalKey: 'elephant', status: 'confirmed', options: ['deer', 'parrot'], chosenAnimalKey });
 
 test('selection score identity: explicit actual form/grant and original selection provenance survive in production activation', () => {
-  const ruleSet = { ...RULE_SET, animals: selectionInputDefinitions() };
+  const ruleSet = { ...productionRuleSet(), animals: selectionInputDefinitions() };
   const directRoom = room([use('elephant', { payload: { targetId: 'C' } })], { picks: { A: 'elephant' }, abilitySelections: { A: selectedForm('deer') } });
   const before = structuredClone(directRoom), graph = derive(ruleSet, directRoom), direct = runtime(directRoom, ruleSet).activations[0];
   assert.equal(graph.links.links[0].identity.selectedAnimalKey, 'elephant');
@@ -92,17 +92,17 @@ test('selection score identity: explicit actual form/grant and original selectio
 
 test('selection score identity: pending/omitted form stays inactive; small sets never fill missing definitions', () => {
   const animals = selectionInputDefinitions(), input = room([use('elephant')], { picks: { A: 'elephant' }, abilitySelections: { A: { ...selectedForm('deer'), status: 'pending' } } });
-  assert.deepEqual(runtime(input, { ...RULE_SET, animals }).activations, []);
-  assert.ok(derive({ ...RULE_SET, animals }, input).links.diagnostics.some(row => row.code === 'invalid_use_identity'));
+  assert.deepEqual(runtime(input, { ...productionRuleSet(), animals }).activations, []);
+  assert.ok(derive({ ...productionRuleSet(), animals }, input).links.diagnostics.some(row => row.code === 'invalid_use_identity'));
   stored(input).draft.abilitySelections.A.status = 'confirmed';
-  const missing = derive({ ...RULE_SET, animals: [animals[0]] }, input);
-  assert.deepEqual(runtime(input, { ...RULE_SET, animals: [animals[0]] }).activations, []);
+  const missing = derive({ ...productionRuleSet(), animals: [animals[0]] }, input);
+  assert.deepEqual(runtime(input, { ...productionRuleSet(), animals: [animals[0]] }).activations, []);
   assert.equal(missing.links.links[0].identity, null);
   assert.deepEqual(missing.links.abilityReferences, []);
 });
 
 test('architecture §5: explicit roster/base scores → detached immutable production game context without invented defaults', () => {
-  const input = frozen(room([], {}, { baseScores: [8, 7, 6, 5] })), before = structuredClone(input), result = derive(RULE_SET, input).game;
+  const input = frozen(room([], {}, { baseScores: [8, 7, 6, 5] })), before = structuredClone(input), result = derive(productionRuleSet(), input).game;
   assert.deepEqual(result.scope, scope);
   assert.equal(result.matchRound, 1);
   assert.deepEqual(result.players, stored(input).players);
@@ -111,10 +111,10 @@ test('architecture §5: explicit roster/base scores → detached immutable produ
   assert.throws(() => result.baseScores.push(0), TypeError);
   assert.throws(() => { result.players[0].id = 'other'; }, TypeError);
   assert.deepEqual(input, before);
-  assert.deepEqual(derive(RULE_SET, input).links, derive(RULE_SET, input).links);
+  assert.deepEqual(derive(productionRuleSet(), input).links, derive(productionRuleSet(), input).links);
   const missing = setStored(room(), 'baseScores', undefined);
-  assert.equal(derive(RULE_SET, missing).game.baseScores, undefined);
-  assert.throws(() => deriveScores(RULE_SET, missing), { name: 'TypeError', message: 'Placement score table must contain one finite score per player' });
+  assert.equal(derive(productionRuleSet(), missing).game.baseScores, undefined);
+  assert.throws(() => deriveScores(productionRuleSet(), missing), { name: 'TypeError', message: 'Placement score table must contain one finite score per player' });
 });
 
 test('architecture §5 passive without synthetic S → use and legacy alias stay null', () => {
@@ -123,12 +123,12 @@ test('architecture §5 passive without synthetic S → use and legacy alias stay
   assert.equal(active[0].use, null);
   assert.equal(active[0].source.useId, null);
   assert.equal(active[0].source.legacyRequestId, null);
-  assert.deepEqual(derive(RULE_SET, input).links.links, []);
+  assert.deepEqual(derive(productionRuleSet(), input).links.links, []);
   assert.deepEqual(stored(input).receipts.declarationReceipts, []);
 });
 
 test('architecture §5 passiveTrigger metadata, not a hard-coded animal key, controls use-free activation', () => {
-  const ruleSet = { ...RULE_SET, animals: [{ key: 'cat', archetype: 'passiveTrigger', uses: [],
+  const ruleSet = { ...productionRuleSet(), animals: [{ key: 'cat', archetype: 'passiveTrigger', uses: [],
     interactions: { copy: 'allowed' }, emit() { return { effects: [], needs: [] }; } }] };
   const active = runtime(room([], { picks: { A: 'cat' } }), ruleSet).activations;
   assert.equal(active.length, 1);
@@ -138,7 +138,7 @@ test('architecture §5 passiveTrigger metadata, not a hard-coded animal key, con
 
 test('facts-contract F8: only a unique real passive J alias is retained while S stays null', () => {
   const first = anchor('elephant', { id: 'passive' }, {}, { replies: [{ id: 'receipt', role: 'judge', actorId: 'G', body: 'registered observation' }] });
-  const input = room([first], { picks: { A: 'elephant' } }), graph = derive(RULE_SET, input), active = runtime(input).activations[0];
+  const input = room([first], { picks: { A: 'elephant' } }), graph = derive(productionRuleSet(), input), active = runtime(input).activations[0];
   assert.equal(graph.links.abilityReferences[0].useId, 'passive');
   assert.equal(active.source.legacyRequestId, 'passive');
   assert.equal(active.source.useId, null);
@@ -169,7 +169,7 @@ test('facts-contract activation: granting same animal again cannot revive an old
   const old = copy('old-grant', 'mouse', {}, { status: 'rejected' }), current = copy('new-grant', 'mouse');
   const oldUse = use('parrot', { id: 'old-use', playerId: 'B', sourceUseId: 'old-grant', payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
   const newUse = { declaration: { ...oldUse.declaration, id: 'new-use', sourceUseId: 'new-grant' }, review: { ...oldUse.review, id: 'new-use' } };
-  const input = room([old, oldUse, current, newUse], { picks: { B: 'parrot' } }), graph = derive(RULE_SET, input);
+  const input = room([old, oldUse, current, newUse], { picks: { B: 'parrot' } }), graph = derive(productionRuleSet(), input);
   assert.deepEqual(runtime(input).activations.map(row => row.use.id), ['new-use']);
   assert.equal(graph.links.links.find(row => row.use.id === 'old-use').identity.grantUseId, 'old-grant');
   assert.equal(graph.links.links.find(row => row.use.id === 'new-use').identity.grantUseId, 'new-grant');
@@ -177,7 +177,7 @@ test('facts-contract activation: granting same animal again cannot revive an old
 
 test('facts-contract activation: missing explicit copy FK → unknown identity, never guessed grant', () => {
   const copied = use('parrot', { id: 'copied-use', playerId: 'B', payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
-  const input = room([copy('first', 'mouse'), copy('second', 'mouse'), copied], { picks: { B: 'parrot' } }), graph = derive(RULE_SET, input);
+  const input = room([copy('first', 'mouse'), copy('second', 'mouse'), copied], { picks: { B: 'parrot' } }), graph = derive(productionRuleSet(), input);
   assert.deepEqual(runtime(input).activations, []);
   assert.deepEqual(graph.links.diagnostics.find(row => row.code === 'missing_copy_grant').candidateUseIds, []);
   const identity = graph.links.links.find(row => row.use.id === 'copied-use').identity;
@@ -189,7 +189,7 @@ test('facts-contract activation: exact FK selects accepted grant independently o
   const old = copy('rejected-grant', 'mouse', {}, { status: 'rejected' }), current = copy('accepted-grant', 'mouse');
   const copied = use('parrot', { id: 'copied-use', playerId: 'B', sourceUseId: 'accepted-grant', payload: { copiedAnimalKey: 'mouse', targetId: 'C' } });
   const input = room([old, current, copied], { picks: { B: 'parrot' } }), before = structuredClone(input), result = runtime(input).activations;
-  assert.deepEqual(derive(RULE_SET, input).links.diagnostics, []);
+  assert.deepEqual(derive(productionRuleSet(), input).links.diagnostics, []);
   assert.equal(result.length, 1);
   assert.equal(result[0].source.grantUseId, 'accepted-grant');
   assert.equal(result[0].use.id, 'copied-use');
@@ -197,8 +197,8 @@ test('facts-contract activation: exact FK selects accepted grant independently o
   const reordered = observationInputRoom(structuredClone(input), { scope });
   stored(reordered).decisions.declarationReviews = [current.review, old.review, copied.review];
   assert.deepEqual(runtime(reordered).activations, result);
-  assert.deepEqual(derive(RULE_SET, reordered).links.diagnostics, derive(RULE_SET, input).links.diagnostics);
-  assert.deepEqual(derive(RULE_SET, reordered).links.links.find(row => row.use.id === 'copied-use').identity, result[0].identity);
+  assert.deepEqual(derive(productionRuleSet(), reordered).links.diagnostics, derive(productionRuleSet(), input).links.diagnostics);
+  assert.deepEqual(derive(productionRuleSet(), reordered).links.links.find(row => row.use.id === 'copied-use').identity, result[0].identity);
 });
 
 test('facts-contract activation: pending/rejected/withdrawn S → no active score use, all originals retained', () => {
@@ -206,13 +206,13 @@ test('facts-contract activation: pending/rejected/withdrawn S → no active scor
   const skills = [pending, use('mouse', { id: 'rejected' }, { status: 'rejected' }), use('mouse', { id: 'withdrawn', withdrawal: { active: true, at } }), use('mouse', { id: 'history', withdrawal: { active: true } }, { judgeUpdates: [{ kind: 'withdrawal' }] })];
   const input = room(skills);
   assert.deepEqual(runtime(input).activations, []);
-  assert.deepEqual(derive(RULE_SET, input).links.links.map(row => row.use.id), skills.map(row => row.declaration.id));
+  assert.deepEqual(derive(productionRuleSet(), input).links.links.map(row => row.use.id), skills.map(row => row.declaration.id));
 });
 
 test('facts-contract activation: duplicate persisted use IDs → diagnostics and no arbitrary activation', () => {
   const input = room([use('mouse'), use('mouse')]);
   assert.deepEqual(runtime(input).activations, []);
-  assert.equal(derive(RULE_SET, input).links.diagnostics.every(row => row.code === 'ambiguous_use_id'), true);
+  assert.equal(derive(productionRuleSet(), input).links.diagnostics.every(row => row.code === 'ambiguous_use_id'), true);
 });
 
 // Explicit accepted physical facts make panda ruling assertions observable in
@@ -232,7 +232,7 @@ test('facts-contract F6 panda: explicit empty ruling beats stale payload; withdr
   assert.deepEqual(simultaneous.refs, [{ kind: 'panda.ruling', source: 'human', visibility: 'judge', identity: { recordId: 'panda:use' }, key: { instanceId: 'native:A:panda' } }]);
   saved.withdrawn = true;
   authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'panda:use': saved }), scope);
-  assert.equal(derive(RULE_SET, input).observations.registrations[0].sourceWithdrawal, 'withdrawn');
+  assert.equal(derive(productionRuleSet(), input).observations.registrations[0].sourceWithdrawal, 'withdrawn');
   const withdrawn = emitPanda(input).effects.find(row => row.recipient === 'C');
   assert.equal(withdrawn.kind, 'score');
   assert.equal(withdrawn.delta, 1);
@@ -260,21 +260,21 @@ for (const field of ['roomId', 'roomRound', 'attemptId', 'gameUuid']) test(`fact
   const repository = createObservationRepository();
   let input = room([panda, viper], { picks: { A: 'panda', B: 'viper' }, automatic: { ingestSettlementLedger: ledger({ 'panda:panda': { initialized: true, manualOverrides: [{ playerId: 'B', delta: 1 }] }, 'viper:viper:0': { automatic: true, appliedValue: { gameRound: 10, targetRank: 2, targetId: 'C' } } }) } }, {}, repository);
   assert.equal(resolveViper(input).state, 'bound');
-  assert.equal(derive(RULE_SET, input).observations.registrations.length, 2);
+  assert.equal(derive(productionRuleSet(), input).observations.registrations.length, 2);
   if (field === 'roomId') input.id = 'stale';
   else if (field === 'roomRound') setStored(input, 'game', 2);
   else {
     stored(input).observations.scope = { ...stored(input).observations.scope, [field]: 'stale' };
     input = resolvedObservationRoom(input, repository);
   }
-  assert.throws(() => derive(RULE_SET, input), { name: 'TypeError', message: 'Registration inputs are invalid' });
+  assert.throws(() => derive(productionRuleSet(), input), { name: 'TypeError', message: 'Registration inputs are invalid' });
 });
 
 test('facts-contract F6 viper: automatic binding retains real S/hit FK, authority, source proof and declaration hash', () => {
   const hit = { gameRound: 10, targetRank: 2, targetId: 'C' }, viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } }, { payload: { targetId: 'C' } });
   const saved = { automatic: true, status: 'recorded', declarationDigest: hashHit(hit), appliedValue: { requestId: 'use', hitIndex: 0, ...hit }, appliedDigest: 'applied' };
   const input = room([viper], { picks: { A: 'viper' }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': saved }) } });
-  const result = resolveViper(input), registration = derive(RULE_SET, input).observations.registrations[0];
+  const result = resolveViper(input), registration = derive(productionRuleSet(), input).observations.registrations[0];
   assert.equal(result.state, 'bound');
   assert.equal(result.value.targetAuthority, 'automatic');
   assert.equal(result.value.targetId, 'C');
@@ -343,7 +343,7 @@ test('facts-contract F6: unproven automatic inputs do not invent target or human
   assert.equal(resolveViper(room([viper], { picks: { A: 'viper' }, automatic: { ingestSettlementLedger: ledger({ 'viper:use:0': { automatic: true, appliedValue: { targetId: 'C' } } }) } })).needs[0].reason, 'declaration_unproven');
   const panda = anchor('panda', {}, { payload: { overrides: [{ playerId: 'C', delta: -1 }] } });
   const input = room([panda], { picks: { A: 'panda' }, facts: pandaFacts, automatic: { ingestSettlementLedger: ledger({ 'panda:use': { automatic: true } }) } });
-  assert.equal(derive(RULE_SET, input).observations.registrations[0].input.source, 'unattested-automatic');
+  assert.equal(derive(productionRuleSet(), input).observations.registrations[0].input.source, 'unattested-automatic');
   assert.equal(emitPanda(input).effects.find(row => row.recipient === 'C').delta, 1);
   const prepared = runtime(input), activation = prepared.activations[0];
   assert.equal(activation.instance.definition.execution.obligations(activation, prepared.contextFor(activation))[0].resolved, false);
@@ -399,7 +399,7 @@ test('facts-contract F6 viper: only current accepted complete clock closes a nev
 
 test('production score/trace: accepted viper binding reaches real pipeline; conflict never turns into zero-score certainty', () => {
   const viper = use('viper', { payload: { gameRound: 10, targetRank: 2 } }, { payload: { targetId: 'C' } });
-  const input = room([viper], { picks: { A: 'viper' }, facts: pandaFacts }), scores = deriveScores(RULE_SET, input);
+  const input = room([viper], { picks: { A: 'viper' }, facts: pandaFacts }), scores = deriveScores(productionRuleSet(), input);
   const effect = scores.effects.find(row => row.source.useId === 'use' && row.kind === 'score');
   assert.equal(effect.recipient, 'C');
   assert.equal(effect.delta, -2);
@@ -409,7 +409,7 @@ test('production score/trace: accepted viper binding reaches real pipeline; conf
     { playerId: 'C', animalKey: 'viper', delta: -2, effectRound: 10 },
   ]);
   authorAutomaticField(input, 'ingestSettlementLedger', ledger({ 'viper:use:0': { automatic: true, appliedValue: { gameRound: 10, targetRank: 2, targetId: 'D' } } }), scope);
-  const conflict = deriveScores(RULE_SET, input);
+  const conflict = deriveScores(productionRuleSet(), input);
   assert.equal(conflict.settlement.state, 'blocked');
   assert.equal(conflict.settlement.results, null);
   assert.ok(conflict.needs.some(row => row.query.kind === 'viper.target' && row.state === 'conflict'));
@@ -426,7 +426,7 @@ test('architecture §5 public actions: native/copy/God skunk → three independe
   assert.equal(active[2].source.ownerId, stored(g.room()).god.id);
   assert.equal(active[2].source.subjectId, g.subject);
   assert.equal(active[2].instance.instanceId, instanceIdFor('symbiosis', stored(g.room()).god.id, 'skunk'));
-  assert.deepEqual(derive(RULE_SET, g.room()).links.diagnostics, []);
+  assert.deepEqual(derive(productionRuleSet(), g.room()).links.diagnostics, []);
   assert.deepEqual(g.room(), before);
 });
 
@@ -449,7 +449,7 @@ test('D5 public correction: current human correction updates entry without rewri
   const g = publicCombatGame({ godAnimal: 'panda' }); g.start(); g.combat(1, 6, 6); g.bind();
   const original = structuredClone(stored(g.room()).decisions.godBinding);
   g.action(g.judge, 'set_elimination_round', { playerId: g.ids[6], gameRound: 12 });
-  const binding = derive(RULE_SET, g.room()).game.binding;
+  const binding = derive(productionRuleSet(), g.room()).game.binding;
   assert.deepEqual(binding.alivePlayerIds, original.alivePlayerIds);
   assert.equal(binding.alivePlayerIds.includes(g.ids[6]), false);
   assert.equal(binding.confirmedAlivePlayerIds.includes(g.ids[6]), true);
@@ -458,7 +458,7 @@ test('D5 public correction: current human correction updates entry without rewri
 
 const entryRoom = (options = {}) => room([], { godAnimalKey: 'panda',
   decisionInputs: { godBinding: { playerId: 'A', gameRound: 8, alivePlayerIds: ['A', 'B', 'C'] } }, binding: { effectStartRound: 9 }, ...options });
-const entry = value => derive(RULE_SET, value).game.binding.confirmedAlivePlayerIds;
+const entry = value => derive(productionRuleSet(), value).game.binding.confirmedAlivePlayerIds;
 const death = (victimId, gameRound, extra = {}) => ({ id: `death:${victimId}:${gameRound}`, killerId: 'A', victimId, gameRound, lethal: true, ...extra });
 const eliminationFact = (playerId, gameRound, extra = {}) => ({ id: `fact:${playerId}`, kind: 'eliminationRound', key: { playerId }, value: { gameRound }, status: 'accepted', scope, version: 1, ...extra });
 
