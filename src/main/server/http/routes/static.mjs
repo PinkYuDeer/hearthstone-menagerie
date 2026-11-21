@@ -31,6 +31,9 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
   return [...new Set(candidates.map((candidate) => candidate.url))];
 }
 
+// Pages compiled from src/main/web/pages keep their public addresses.
+const compiledPages = { '/animal.html': '/room-next/animal.html' };
+
 export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
   refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces }) {
   async function pre(request, response, url) {
@@ -146,9 +149,9 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     try {
       pathname = decodeURIComponent(path === '/'
         ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/index.html')
-        : path === '/arena' ? '/room-next/index.html' : path === '/catalog' ? '/catalog.html'
+        : path === '/arena' ? '/room-next/index.html' : compiledPages[path] ?? (path === '/catalog' ? '/catalog.html'
         : path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
-        : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path);
+        : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
     } catch { throw new RoomError('路径无效'); }
     if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) {
       json(response, 404, { error: '文件不存在' });
