@@ -103,12 +103,16 @@ function achievements(room, viewer, offer, archived = false) {
     if (!achievementOwner(viewer, playerId)) continue;
     const report = reports.find(row => factPlayerId(row) === playerId), input = report && factInput(report);
     const cap = input?.coinCap, state = report && factReviewState(report), valid = knownCoinCap(cap);
+    // The companion's verified final cap needs no report; a participant's own report still goes to the judge.
+    const verified = !report && (room.current.ruleProjection?.coinCaps ?? []).find(row => row.playerId === playerId && row.state === 'final');
     const fixed = { playerId, roundNumber }, subject = { playerId, ...(archived && { gameNumber: roundNumber }) }, prefix = `settle:cap:${roundNumber}:${playerId}`;
     const canReport = editable && offer('report_achievement', fixed);
-    if (!report && !canReport) continue;
-    output.push({ id: prefix, kind: 'fact-record', subject, blocking: null, title: `第 ${roundNumber} 局 · 完赛铸币上限（${states[state] ?? '可选登记'}）`,
-      status: archived || state === 'approved' ? 'completed' : valid && state === 'pending' ? 'waiting' : 'available',
-      form: capForm, ...(valid && { values: { coinCap: cap } }), command: canReport ? { type: 'report_achievement', payload: fixed } : null });
+    if (!report && !canReport && !verified) continue;
+    output.push({ id: prefix, kind: 'fact-record', subject, blocking: null,
+      title: `第 ${roundNumber} 局 · 完赛铸币上限（${verified ? '伴侣已核验' : states[state] ?? '可选登记'}）`,
+      status: archived || verified || state === 'approved' ? 'completed' : valid && state === 'pending' ? 'waiting' : 'available',
+      form: capForm, ...(valid ? { values: { coinCap: cap } } : verified ? { values: { coinCap: verified.coinCap } } : {}),
+      command: canReport ? { type: 'report_achievement', payload: fixed } : null });
     if (editable && achievementPending(report)) {
       const data = { roundNumber, reportId: factId(report), ...(Number.isSafeInteger(input.revision) && { reportRevision: input.revision }) };
       if (offer('resolve_achievement_report', data)) {

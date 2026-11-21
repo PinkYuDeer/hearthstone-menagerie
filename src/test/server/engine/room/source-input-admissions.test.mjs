@@ -4,10 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
-import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
-import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
-import { assertSourceInputsClosure } from '#server/engine/room/records/source-inputs.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { compilePenaltyInputDocument } from '#scripts/maintenance/room-record-conversion/penalty-inputs.mjs';
@@ -257,23 +254,6 @@ function coinSeal(input) {
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'transaction-account:A', summary: structuredClone(reducer.getSummary()) }] });
 }
-test('real coin and clock writers finalize only actual admission identities and replace provisional refs before durability', () => {
-  const context = fixture(), snapshot = coinSeal(context.input), view = context.repository.begin(); let minted = 0;
-  apply(context.input, acceptIngestSnapshot(context.input, snapshot, { at, id: () => 'coin-admission', observationSources: view }).patch);
-  const provisional = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
-  attach(context, view); const coin = coinCapEvidencePatch(context.input, snapshot, { at, id: () => `actual-cap-${++minted}` });
-  apply(context.input, coin.patch); apply(context.input, snapshotClockPatch(context.input, snapshot).patch);
-  apply(context.input, finalizeSnapshotSourceInputs(context.input, view));
-  const final = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
-  assert.ok(minted > 0); assert.equal(stored(context.input).observations.sources.some(source => same(source, provisional)), false);
-  assertSourceInputsClosure(view.resolve(final), view); view.commit(); const boundary = context.resolve();
-  const admission = boundary.selectedSnapshotAdmission;
-  assert.deepEqual(boundary.sourceInputs.filter(row => row.kind === 'coin-cap').map(row => row.reference.identity.reportId), admission.coinCapUpdates.map(row => row.reportId));
-  for (const row of boundary.sourceInputs.filter(row => row.kind === 'coin-cap')) {
-    assert.deepEqual(row.data, {}); assert.equal(row.sourceState.status, null); assert.equal(row.reference.identity.reportId, 'actual-cap-1');
-  }
-});
-
 for (const failurePoint of ['canonical insert', 'after source inserts'])
   test(`real SQLite transaction rolls back room + original + canonical at ${failurePoint}`, t => {
     const db = new DatabaseSync(':memory:'); t.after(() => db.close()); const repository = createObservationRepository({ db });
@@ -294,16 +274,15 @@ for (const failurePoint of ['canonical insert', 'after source inserts'])
     for (const reference of refs) { assert.equal(repository.resolve(reference), null); assert.equal(createObservationRepository({ db }).resolve(reference), null); }
     if (failurePoint === 'canonical insert') db.exec('DROP TRIGGER reject_canonical');
   });
-test('real SQLite persists only final paired references, reopens exact bytes, and detects canonical tampering after a warm read', t => {
+test('real SQLite persists the paired references, reopens exact bytes, and detects canonical tampering after a warm read', t => {
   const db = new DatabaseSync(':memory:'); t.after(() => db.close()); const context = fixture(createObservationRepository({ db }));
   const snapshot = coinSeal(context.input), view = context.repository.begin();
   apply(context.input, acceptIngestSnapshot(context.input, snapshot, { at, id: () => 'durable-admission', observationSources: view }).patch);
-  const provisional = stored(context.input).observations.sources.find(source => source.kind === 'source_inputs');
-  attach(context, view); apply(context.input, coinCapEvidencePatch(context.input, snapshot, { at, id: () => 'durable-cap' }).patch);
+  attach(context, view);
   apply(context.input, finalizeSnapshotSourceInputs(context.input, view)); view.commit();
   const refs = stored(context.input).observations.sources, final = refs.find(source => source.kind === 'source_inputs');
   context.repository.persistReferences(refs); const reader = createObservationRepository({ db });
-  assert.equal(reader.resolve(provisional), null); assert.deepEqual(reader.resolve(final), context.repository.resolve(final));
+  assert.deepEqual(reader.resolve(final), context.repository.resolve(final));
   assert.equal(db.prepare('SELECT COUNT(*) AS count FROM room_observation_sources').get().count, refs.length);
   assert.ok(Array.isArray(context.resolve(reader).sourceInputs));
   const changed = structuredClone(reader.resolve(final)); changed.payload.inputs[0].data.digest = 'tampered';
@@ -358,15 +337,14 @@ test('actual zero-observation direct admission is legal only when the authentica
   const boundary = context.resolve(); assert.ok(Array.isArray(boundary.sourceInputs));
   assert.equal(boundary.sourceInputs.filter(row => row.kind === 'physical-measurement').length, 0);
 });
-test('actual reconcile command assembles canonical inputs after its real coin and clock admission writes', () => {
+test('actual reconcile command assembles one canonical input set after its real clock admission writes', () => {
   const context = fixture(), view = context.repository.begin(), snapshot = coinSeal(context.input); let minted = 0;
   const command = INGEST_COMMANDS.find(row => row.type === 'reconcile_rules');
   const result = command.write(context.input, { snapshot }, { at, id: () => `actual-command-${++minted}`,
     observationSources: view, options: {} });
   apply(context.input, result.patch); view.commit(); const boundary = context.resolve();
-  assert.ok(Array.isArray(boundary.sourceInputs)); assert.ok(boundary.selectedSnapshotAdmission.coinCapUpdates.length);
+  assert.ok(Array.isArray(boundary.sourceInputs));
   assert.equal(stored(context.input).observations.sources.filter(row => row.kind === 'source_inputs').length, 1);
-  assert.equal(boundary.sourceInputs.filter(row => row.kind === 'coin-cap').length, boundary.selectedSnapshotAdmission.coinCapUpdates.length);
 });
 test('canonical staging failure keeps its actual original private and never mutates the room or commits half a pair', () => {
   const context = fixture(), before = canonicalJson(context.input), checkpoint = context.repository.checkpoint();

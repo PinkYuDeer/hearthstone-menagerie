@@ -7,7 +7,6 @@ import { acceptIngestSnapshot, validateIngestSnapshot,
 import { acceptCompanionObservation } from '#server/ingest/integration/ingest-companion-observation.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
-import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { requireObservationSource } from '#server/engine/room/commands/playing-facts.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
@@ -48,13 +47,11 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:reconcile']
     };
     apply(accepted.patch);
     input.observationInputs = resolveObservationInputs(input, input.current, /** @type {number} */ (input.meta?.gameNumber), ctx.observationSources, ctx.options);
-    const coin = coinCapEvidencePatch(input, payload.snapshot, { at: ctx.at, id: ctx.id });
-    apply(coin.patch);
     const clock = snapshotClockPatch(input, payload.snapshot);
     apply(clock.patch);
     const finalized = finalizeSnapshotSourceInputs(input, ctx.observationSources);
     apply(finalized);
-    const patch = { ...accepted.patch, ...coin.patch, ...clock.patch, ...finalized };
+    const patch = { ...accepted.patch, ...clock.patch, ...finalized };
     return { ...accepted, patch, result: { changed: true } };
   } };
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,

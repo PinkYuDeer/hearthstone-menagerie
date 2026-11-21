@@ -1,3 +1,4 @@
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
@@ -11,7 +12,6 @@ import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-c
 import { projectIngestCompanionDisplay, selectedCompanionSnapshot } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { projectRoomLiveStage } from '#server/ingest/integration/ingest-live-stage.mjs';
 import { projectRoomMatchmaking } from '#server/ingest/integration/ingest-matchmaking.mjs';
-import { coinCapEvidencePatch, projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
 import { sourceActiveCombatEvents, effectiveCombatEvents, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { gameNameEvidence, validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
 import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
@@ -132,14 +132,15 @@ test('multiple real seals select only the exact authenticated reference; zero, f
   const value = room(), older = seal(value, 25), current = seal(value, 31);
   const f = converted(value, { formal: formalContext(), snapshots: [older, current], selected: current });
   assert.equal(selectedCompanionSnapshot(value).digest, current.digest);
-  assert.equal(projectCoinCapStates(value).find(row => row.playerId === 'A').coinCap, 31);
+  assert.equal(createRoomFacts(value).get('coin.cap', { playerId: 'A' }).value.coinCap, 31);
   const display = projectIngestCompanionDisplay(value);
   assert.equal(display.rosterStatus.gameRound, 8);
   const stage = projectRoomLiveStage(value, {}, null, Date.parse(at));
   assert.equal(stage.value.stage, 'in_game'); assert.equal(stage.value.gameRound, 8); assert.equal(stage.value.since, at);
   for (const document of [null, { kind: 'sealed_snapshot', documentHash: 'f'.repeat(64) }]) {
     value.observationInputs = { ...f.boundary, selectedSnapshotAdmission: document ? { ...f.boundary.selectedSnapshotAdmission, document } : null };
-    assert.equal(selectedCompanionSnapshot(value), null); assert.deepEqual(projectCoinCapStates(value), []);
+    assert.equal(selectedCompanionSnapshot(value), null);
+    assert.notEqual(createRoomFacts(value).get('coin.cap', { playerId: 'A' }).state, 'known');
   }
   value.observationInputs = { ...f.boundary, sourceInputs: [...f.boundary.sourceInputs,
     f.boundary.sourceInputs.find(input => input.kind === 'snapshot' && input.data.digest === current.digest)] };
@@ -173,22 +174,6 @@ test('typed death ownership keeps exact scope and does not make an unmarked manu
   assert.deepEqual(combatEliminationTiming(f.value, 'B'), { round: 4, authority: 'automatic' });
   stored(f.value).facts.eliminationRounds.B = 4;
   assert.deepEqual(combatEliminationTiming(f.value, 'B'), { round: 4, authority: 'human' });
-});
-
-test('coin-cap admission keeps the exact original report identity and hash domain without touching source documents', () => {
-  const value = room(), snapshot = seal(value), source = refFor({ kind: 'sealed_snapshot', payload: snapshot });
-  stored(value).observations.admissions.push({ id: 'actual-admission', at, document: source, digest: snapshot.digest,
-    contextRevision: snapshot.contextRevision, sourceWatermarks: snapshot.sourceWatermarks, players: stored(value).players, scope });
-  const f = converted(value, { formal: formalContext(), snapshots: [snapshot], automatic: {
-    achievementReports: [{ id: 'original-cap-report', playerId: 'A', coinCap: 24, status: 'approved', authority: 'ingest_auto',
-      evidenceDigest: 'original-older-digest', revisions: [], revision: 2 }] } });
-  const before = structuredClone(f.documents), originalAdmissions = structuredClone(stored(value).observations.admissions);
-  const result = coinCapEvidencePatch(value, snapshot, { at, id: () => { throw new Error('Must retain original report identity'); } });
-  assert.deepEqual(result.patch['current.records.observations.admissions'][0].coinCapUpdates, [{ playerId: 'A', reportId: 'original-cap-report' }]);
-  assert.deepEqual(stored(value).observations.admissions, originalAdmissions); assert.deepEqual(f.documents, before);
-  stored(value).facts.achievementClaims.push({ id: 'manual-cap', playerId: 'A', coinCap: 99 });
-  const retained = coinCapEvidencePatch(value, snapshot, { at, id: () => { throw new Error('Human claim must not be replaced'); } });
-  assert.equal(Object.hasOwn(retained.patch['current.records.observations.admissions'][0], 'coinCapUpdates'), false);
 });
 
 test('review validates the actual automatic-only pool, preserves callable boundary while cloning, and rejects stale or foreign candidates', () => {

@@ -1,4 +1,3 @@
-import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord, effectiveCombatEvents } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { archivedRuleContext } from '#server/engine/archived-rule-context.mjs';
 import { archivedExecutionConfirmed } from '#server/engine/rules/kernel/recorded-obligations.mjs';
@@ -178,13 +177,13 @@ export function createGameplayAchievementReader({ animals = [], readers = {} } =
         ? !isAutomaticGod && round.godResult?.boundPlayerId === instance.subject
             && instance.owner === round.godResult.playerId ? nameOf(round.godResult.judgeName) : ''
         : nameOf(players.get(instance.subject)?.name);
-      for (const row of factRecordRows(snapshot, 'achievementClaims')) {
-        const report = factInput(row);
-        if (factReviewState(row) === 'approved' && Number.isInteger(report.coinCap) && report.coinCap >= 18 && results.has(report.playerId)) {
-          const name = nameOf(players.get(report.playerId)?.name);
-          remember({ name, id: 'golden_miner' }, eventKey, round.confirmedAt);
-          if (report.coinCap >= 99) remember({ name, id: 'million_pounds' }, eventKey, round.confirmedAt);
-        }
+      const facts = createRoomFacts(snapshot);
+      for (const playerId of results.keys()) {
+        const outcome = facts.get('coin.cap', { playerId });
+        if (outcome.state !== 'known' || !outcome.value.final || outcome.value.coinCap < 18) continue;
+        const name = nameOf(players.get(playerId)?.name);
+        remember({ name, id: 'golden_miner' }, eventKey, round.confirmedAt);
+        if (outcome.value.coinCap >= 99) remember({ name, id: 'million_pounds' }, eventKey, round.confirmedAt);
       }
       const activeUses = [], instances = read.deriveGrants(snapshot, { animals });
       const references = snapshot.current.records.decisions.declarationReviews.filter(review => review.abilityRef);

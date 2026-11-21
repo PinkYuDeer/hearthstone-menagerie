@@ -1,5 +1,4 @@
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
-import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { selectedCompanionSnapshot } from '#server/ingest/integration/ingest-companion-projection.mjs';
 import { currentSourceClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { observationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
@@ -63,7 +62,7 @@ test('reconcileRules multi-fact upload: original evidence, private coin cap and 
   assert.deepEqual(selectedCompanionSnapshot(after), snapshot); assert.equal(stored(after).observations.admissions.length, 1);
   assert.equal(automaticFactPool(after).facts.find(row => row.kind === 'armor.initial').value.initialArmorByPlayer.A, 2);
   assert.equal(createRoomFacts(after).get('armor.initial', { playerId: 'A' }).value, 8);
-  assert.equal(automaticCoinCapReports(after)[0].coinCap, 25); assert.equal(automaticCoinCapReports(after)[0].playerId, 'A');
+  assert.equal(createRoomFacts(after).get('coin.cap', { playerId: 'A' }).value.coinCap, 25);
   assert.equal(createRoomFacts(after).get('game.clock').value.gameRound, 4);
   // A's private coin cap reaches the judge's page but not another player's; no page names the sealed snapshot.
   const pageFor = token => f.engine.getRoomPage('room', token);

@@ -15,7 +15,6 @@ import { resolvedObservationRoom } from '#test/server/support/observation-inputs
 import { readFileSync } from 'node:fs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
 import { snapshotClockPatch } from '#server/ingest/integration/ingest-snapshot-clock.mjs';
-import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
 
 const freeze = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.values(value).forEach(freeze); Object.freeze(value); }
@@ -51,8 +50,6 @@ export function admitSnapshot(room, snapshot, { at, id, getVerifiedCardCatalog, 
     force: refreshCatalog, observationSources: view });
   if (!accepted.changed) return { changed: false, room };
   let input = patched(room, accepted.patch);
-  const coin = coinCapEvidencePatch(resolvedObservationRoom(input, view, options), snapshot, { at, id });
-  input = patched(input, coin.patch);
   const clock = snapshotClockPatch(input, snapshot);
   input = patched(input, clock.patch);
   input = patched(input, finalizeSnapshotSourceInputs(input, view));

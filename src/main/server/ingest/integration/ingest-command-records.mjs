@@ -110,13 +110,10 @@ function snapshotInputRows(snapshot, admission, watermarks) {
     { ...base, kind: 'context', data: { enabled: true, version: 2, roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid } }];
   if (watermarks.gameClockBinding?.snapshotDigest === snapshot.digest) inputs.push({ ...base, kind: 'clock',
     data: { binding: clone(watermarks.gameClockBinding), revision: watermarks.gameClockRevision } });
-  for (const update of admission.coinCapUpdates ?? []) inputs.push({ ...base, kind: 'coin-cap',
-    binding: { playerId: update.playerId }, reference: { identity: { reportId: update.reportId },
-      key: { id: update.reportId, playerId: update.playerId }, evidenceRefs: [] }, data: {} });
   return inputs;
 }
 
-/** Finalize the same actual admission after coin identifiers and clock witnesses were recorded.
+/** Finalize the same actual admission after its clock witnesses were recorded.
  * @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
  * @param {import('./observation-repository-types.js').ObservationSourceTransaction} sourceView */
 export function finalizeSnapshotSourceInputs(room, sourceView) {

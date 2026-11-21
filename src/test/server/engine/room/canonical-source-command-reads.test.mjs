@@ -3,12 +3,6 @@ import test from 'node:test';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { finalizeSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
-import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
-import { coinCapEvidencePatch } from '#server/ingest/integration/ingest-coin-cap.mjs';
-import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
-import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
-import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
-import { coinCapReportSignatureMaterial } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
 import { SETTLEMENT_COMMANDS } from '#server/engine/room/commands/settlement.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -49,44 +43,6 @@ function authored(input, specifications, repository = createObservationRepositor
   const reference = transaction.stage(document); transaction.commit();
   Object.assign(stored(input).observations, { scope, sources: [...originals, reference] });
   return { repository, documents, document, reference };
-}
-function applyPatch(input, patch) {
-  const output = structuredClone(input);
-  for (const [path, value] of Object.entries(patch)) {
-    const keys = path.split('.'), leaf = keys.pop(); let target = output;
-    for (const key of keys) target = target[key] ??= {};
-    target[leaf] = structuredClone(value);
-  }
-  return output;
-}
-function coinSeal(input, caps) {
-  const sourceId = 'command-coin-source', reducer = createSourceReducer({ captureId: sourceId, verify: true,
-    sourceContext: { gameUuid: 'command-coin-game', gameType: 'friendly', localRole: 'player', localPlayerId: 1,
-      perspectiveOwner: 1, isSpectating: false, intervalId: 'command-coin-interval' } });
-  reducer.applyBatch(caps.map((coinCap, index) => ({ seq: index + 1, kind: 'coin_cap_snapshot', gameRound: 8,
-    phase: 'complete', visibility: 'owner_private', observedAt: at,
-    evidence: { eventId: `command-coin-${index + 1}`, ownerPlayerId: 1 }, payload: { playerId: 1, coinCap,
-      coinCapEvidence: 'battlegrounds_gold_cap:3148', trigger: 'player_terminal:LOST',
-      stateQuality: 'observed_tag_state', final: true } })));
-  return createRuleSnapshot({ context: { roomId: input.id, roomRound: stored(input).game, attemptId: null,
-    gameUuid: 'command-coin-game', revision: stored(input).revision,
-    players: stored(input).players.map(player => ({ ...player, accountId: `coin-account:${player.id}` })),
-    bindings: { [sourceId]: Object.fromEntries(stored(input).players.map((player, index) => [index + 1, player.id])) } },
-  sources: [{ sourceId, accountId: 'coin-account:A', summary: structuredClone(reducer.getSummary()) }] });
-}
-/** Execute the production admission and coin-event writers against a real transaction. */
-function admitCoin(input, repository, caps, admittedAt) {
-  const seal = coinSeal(input, caps), transaction = repository.begin();
-  const admitted = acceptIngestSnapshot(input, seal, { at: admittedAt, id: () => `admission-${caps.length}`,
-    observationSources: transaction });
-  let output = applyPatch(input, admitted.patch);
-  Object.defineProperty(output, 'observationInputs', { configurable: true,
-    value: resolveObservationInputs(output, stored(output).live, stored(output).game, transaction) });
-  output = applyPatch(output, coinCapEvidencePatch(output, seal,
-    { at: admittedAt, id: () => 'admitted-cap-report' }).patch);
-  output = applyPatch(output, finalizeSnapshotSourceInputs(output, transaction));
-  transaction.commit();
-  return { input: output, seal };
 }
 function use(input, playerId, animalKey, payload) {
   stored(input).draft.picks[playerId] = animalKey;
@@ -234,45 +190,6 @@ test('typed coin-cap commands retain report/player identity, own idempotence, ge
     assert.equal(records.facts.achievementClaims.length, 1);
     if (mode !== 'own-same') assert.deepEqual(records.decisions.reportReviews.achievementClaims[0].observationRevisions[0].previous, raw);
     originalsUnchanged(source);
-  }
-});
-
-test('modern coin admissions feed command identity, frozen metadata, generation and exact report audit rather than a whole seal', () => {
-  for (const sameValue of [true, false]) {
-    const repository = createObservationRepository(), initial = room({ phase: 'postgame' });
-    const originalName = stored(initial).players.find(player => player.id === 'A').name;
-    const first = admitCoin(initial, repository, [25], originalAt), updatedAt = '2026-11-02T03:04:05.000Z';
-    const second = admitCoin(first.input, repository, [25, 30], updatedAt), input = second.input;
-    const boundary = resolveObservationInputs(input, stored(input).live, stored(input).game, repository);
-    const selected = { ...input, observationInputs: boundary }, rows = factRecordRows(selected, 'achievementClaims');
-    assert.equal(rows.length, 1);
-    const projected = factInput(rows[0]), previous = coinCapReportSignatureMaterial(selected, rows[0]);
-    assert.equal(projected.id, 'admitted-cap-report'); assert.equal(projected.coinCap, 30);
-    assert.equal(projected.revision, 2); assert.equal(projected.createdAt, originalAt); assert.equal(projected.updatedAt, updatedAt);
-    assert.equal(projected.playerName, originalName); assert.equal(projected.status, 'approved');
-    assert.equal(previous.source, 'ingest'); assert.equal(previous.authority, 'ingest_auto');
-    assert.equal(previous.revisions[0].coinCap, 25); assert.equal(previous.evidenceDigest.length, 64);
-    assert.notDeepEqual(previous, second.seal); assert.equal(Object.hasOwn(previous, 'sources'), false);
-    stored(input).players.find(player => player.id === 'A').name = 'Current renamed A';
-    const f = start(input, { repository }, SETTLEMENT_COMMANDS);
-    f.act('report_achievement', { coinCap: sameValue ? 30 : 90 }, 'player-A');
-    const records = stored(storedRoom(f)).records, claim = records.facts.achievementClaims[0];
-    assert.equal(records.facts.achievementClaims.length, 1); assert.equal(claim.id, 'admitted-cap-report');
-    assert.equal(claim.playerName, originalName); assert.equal(claim.createdAt, originalAt);
-    assert.equal(claim.revision, sameValue ? 2 : 3); assert.equal(claim.coinCap, sameValue ? 30 : 90);
-    if (sameValue) {
-      assert.equal(claim.updatedAt, updatedAt); assert.deepEqual(claim.submittedBy, projected.submittedBy);
-      assert.equal(records.decisions.reportReviews.achievementClaims.length, 0);
-    } else {
-      const audit = records.decisions.reportReviews.achievementClaims[0].observationRevisions[0];
-      assert.deepEqual(audit.previous, previous); assert.equal(audit.coinCap, 30);
-      assert.equal(audit.evidenceDigest, previous.evidenceDigest); assert.equal(audit.updatedAt, updatedAt);
-      assert.deepEqual(audit.submittedBy, projected.submittedBy);
-      assert.equal(records.decisions.reportReviews.achievementClaims[0].status, 'pending');
-    }
-    const admissions = stored(input).observations.admissions;
-    assert.deepEqual(repository.resolve(admissions[0].document).payload, first.seal);
-    assert.deepEqual(repository.resolve(admissions[1].document).payload, second.seal);
   }
 });
 

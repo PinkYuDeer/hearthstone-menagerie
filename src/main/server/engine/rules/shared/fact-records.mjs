@@ -1,6 +1,5 @@
 /** Human claims, current judge reviews and typed source measurements stay separate. */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
-import { automaticCoinCapReports } from '#server/engine/rules/automatic-coin-cap.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity.mjs';
 
@@ -19,19 +18,13 @@ export function factRecordRows(room, collection) {
   // One current report per real identity; repeated admissions retain the latest original source reference.
   const inputs = collection === 'achievementClaims'
     ? [...new Map(originalInputs.map(input => [input.reference.key.id, input])).values()] : originalInputs;
-  const projections = collection === 'achievementClaims' ? automaticCoinCapReports(room) : [];
-  const projectionFor = id => {
-    const projection = projections.find(report => report.id === id);
-    return projection ? { projection } : {};
-  };
   const ids = new Set(claims.map(claim => claim.id));
   const reviewFor = id => reviews.find(review => review.id === id) ?? null;
   return [...claims.map(claim => ({ claim, review: reviewFor(claim.id),
-    source: inputs.find(input => input.reference.key.id === claim.id) ?? null, ...projectionFor(claim.id) })),
+    source: inputs.find(input => input.reference.key.id === claim.id) ?? null })),
   ...inputs.filter(input => !ids.has(input.reference.key.id)
     && (collection !== 'combatEvents' || reviewFor(input.reference.key.id)?.status !== 'withdrawn'))
-    .map(source => ({ claim: null, review: reviewFor(source.reference.key.id), source,
-       ...projectionFor(source.reference.key.id) }))];
+    .map(source => ({ claim: null, review: reviewFor(source.reference.key.id), source }))];
 }
 export function factRecordFor(room, collection, id) {
   return factRecordRows(room, collection).find(record => factId(record) === id) ?? null;
@@ -41,13 +34,12 @@ const carrier = record => record?.record ?? record;
 export function factInput(record) {
   if (record && 'record' in record && record.record) return record.value;
   if (!record || !Object.hasOwn(record, 'claim')) throw new TypeError('Expected an explicit fact record');
-  return record.claim ?? record.projection ?? record.decision ?? record.source?.data ?? record.observation;
+  return record.claim ?? record.decision ?? record.source?.data ?? record.observation;
 }
 export const factSource = record => carrier(record)?.source ?? null;
 export const factReview = record => carrier(record)?.review ?? null;
-export const factProjection = record => carrier(record)?.projection ?? null;
-/** Metadata of an actual report projection is independent of its original source event. */
-export const factReportMetadata = record => factClaim(record) ?? factProjection(record) ?? factSource(record)?.metadata ?? {};
+/** A report's own metadata, else its original source event's. */
+export const factReportMetadata = record => factClaim(record) ?? factSource(record)?.metadata ?? {};
 export const factObservation = factSource;
 export const factClaim = record => carrier(record)?.claim ?? null;
 export const factId = record => record?.record && Object.hasOwn(record.value, 'id') ? record.value.id
@@ -59,7 +51,7 @@ export const factGameRound = record => record?.record && record.value && Object.
     : factSource(record) ? factSource(record).coordinates.gameRound : factInput(record)?.gameRound;
 export const factRequestId = record => record?.record && Object.hasOwn(record.value, 'requestId') ? record.value.requestId : factClaim(record) ? factClaim(record).skillRequestId
   : factSource(record) ? factSource(record).binding.requestId : factInput(record)?.skillRequestId ?? factInput(record)?.requestId;
-export const factReviewState = record => factReview(record)?.status ?? factProjection(record)?.status ?? factSource(record)?.sourceState.status
+export const factReviewState = record => factReview(record)?.status ?? factSource(record)?.sourceState.status
   ?? (factSource(record) ? null : factInput(record)?.status);
 /** A judge status can supersede source status, never source withdrawal. */
 export const factWithdrawn = record => factReview(record)?.status === 'withdrawn'
