@@ -18,16 +18,17 @@ const PATTERNS = [
 ];
 /** Files whose subject is the stored or historical shape itself. */
 export const TEST_ROOM_EXCEPTIONS = Object.freeze({
-  'src/test/server/convert-rooms-latest.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-adjustments.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-canonical-inputs.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-dsf.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-jq.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-o.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/room-record-conversion-trigger-proofs.test.mjs': 'Converter input is the historical stored shape.',
-  'src/test/server/ingest-observation-repository.test.mjs': 'Asserts the saved SQLite row equals an input-only room.',
+  'src/test/server/scripts/convert-rooms-latest.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-adjustments.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-canonical-inputs.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-dsf.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-jq.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-o.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/scripts/room-record-conversion-trigger-proofs.test.mjs': 'Converter input is the historical stored shape.',
+  'src/test/server/ingest/ingest-observation-repository.test.mjs': 'Asserts the saved SQLite row equals an input-only room.',
   'src/test/server/engine/room/playing-projections.test.mjs': 'Coverage decisions have their own current/history record, not a room.',
-  'src/test/server/tournament/allowed-pool-draft.test.mjs': 'Calls the production DemoController.privateRoom(id).',
+  'src/test/server/engine/rules/facts/production-facts.test.mjs': 'A child process proves the fact helper loads no animal, so it cannot use the builder.',
+  'src/test/server/engine/room/demo/allowed-pool-draft.test.mjs': 'Calls the production DemoController.privateRoom(id).',
 });
 
 export async function checkTestRooms({ root }) {

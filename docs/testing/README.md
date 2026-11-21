@@ -10,6 +10,26 @@
 - 测试结果与失败分诊放 `docs/records/testing/`；必要原始日志保持受忽略隔离。
 - 实现、静态检查、编译、正式启用和真实游戏验收分别确认，禁止互相替代。
 
+## 改了什么跑什么
+
+`npm test -- <分区>` 只跑一个分区（英文名或中文名都行）；`npm run test:affected` 按上次通过时各测试实际加载的文件挑选。测试文件不在任何分区目录里时，`npm test` 直接报错。
+
+| 改了 | 跑 | 分区目录（`src/test/` 下） |
+|---|---|---|
+| 一只动物 | `animals`，点名它的组合再跑 `interactions` | `server/engine/rules/animals/` |
+| 两只以上动物的组合、图鉴 | `interactions` | `server/engine/rules/interactions/` |
+| 规则内核（管线、窗口、义务） | `kernel`、`interactions`、`animals` | `server/engine/rules/kernel/` |
+| 一种事实 | `facts`，用到它的动物再跑 `animals` | `server/engine/rules/facts/` |
+| 房间命令、投影、演示与教程 | `room` | `server/engine/room/` |
+| 路由、鉴权、隐私、持久化 | `http` | `server/http/` |
+| 采集存储与网关 | `ingest` | `server/ingest/` |
+| 账号、成就、统计 | `accounts` | `server/accounts/` |
+| `scripts/` 下的工具、发布、转换 | `scripts` | `server/scripts/` |
+| 页面组件 | `web` | `web/` |
+| 伴侣 | `companion`（C# 用 `dotnet test`） | `companion/` |
+| 机器人整局样本 | `replay` | `server/replay/` |
+| 建房到结算的完整流程 | `smoke`（`npm run test:smoke`） | `server/smoke/` |
+
 - [新动物上线](new-animal-checklist.md)
 - [房间视角与补录](formal-room-ui-parity.md)
 - [多伴侣验收](multi-companion-test-protocol.md)

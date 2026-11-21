@@ -221,6 +221,8 @@
 | 采集 | `src/test/server/ingest/` | 存储层：鉴权、去重、连续性；读协议样本 |
 | 页面 | `src/test/web/` | 一种登记、一个阶段；只读公开房间样本，不加载引擎 |
 | 伴侣 | `src/test/companion/` | 观察器（生成协议样本）、平台接口（C#） |
+| 账号 | `src/test/server/accounts/` | 账号、成就与统计（2026-11-21 阶段 06 任务 1 加） |
+| 脚本 | `src/test/server/scripts/` | `scripts/` 下的工具、发布、部署与数据转换（同上） |
 | 回放 | `src/test/server/replay/` | 机器人整局样本：一串命令 → 每人的得分明细 |
 | 整局 | `src/test/server/smoke/` | 少量从建房到结算的完整流程，起真实服务 |
 | （样本） | `src/test/contracts/` | 不是测试：两处衔接的样本数据，见 4.2 第 3 条 |
