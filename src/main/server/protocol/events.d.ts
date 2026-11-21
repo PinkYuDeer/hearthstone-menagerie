@@ -70,6 +70,11 @@ export type PlayerStateRow = {
   evidence?: string | Array<string> | null;
   boundary?: string | null;
   quality?: string | null;
+  heroCardId?: string | null;
+  heroPowerCardId?: string | null;
+  heroPowerDbId?: number | null;
+  lesserTrinketDbId?: number | null;
+  greaterTrinketDbId?: number | null;
 };
 export type EliminationEvidenceRow = {
   heroEntityId?: number;

@@ -81,7 +81,12 @@
           "place": 1,
           "board": null,
           "eliminated": null,
-          "eliminationRound": 4
+          "eliminationRound": 4,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
         },
         {
           "playerId": "B",
@@ -106,7 +111,12 @@
             "count": 0
           },
           "eliminated": null,
-          "eliminationRound": null
+          "eliminationRound": null,
+          "heroCard": null,
+          "heroPower": null,
+          "trinkets": [],
+          "triples": null,
+          "warband": null
         }
       ],
       "choices": [
@@ -118,7 +128,18 @@
           "candidates": [
             "待识别卡牌 T_PRIVATE_TRINKET"
           ],
-          "selected": []
+          "selected": [],
+          "cards": [
+            {
+              "cardId": "T_PRIVATE_TRINKET",
+              "name": "待识别卡牌 T_PRIVATE_TRINKET",
+              "text": "",
+              "imageId": null,
+              "selected": false,
+              "power": null,
+              "darkGifts": []
+            }
+          ]
         }
       ],
       "party": {
