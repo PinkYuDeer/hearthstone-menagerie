@@ -1,5 +1,6 @@
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
+import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 /** Read-time companion display projection.
  *
@@ -82,7 +83,6 @@ export function projectIngestCompanionDisplay(room) {
         const row = battleRow(battles, number, playerId);
         if (!row) continue;
         if (text(value.opponentPlayerId)) row.opponentPlayerId = value.opponentPlayerId;
-        if (value.ghost === true) row.ghost = true;
       }
       for (const record of round.sections?.combatResults ?? []) {
         observe(record);
@@ -91,7 +91,6 @@ export function projectIngestCompanionDisplay(room) {
         if (!row) continue;
         if (text(value.outcome)) row.result = value.outcome;
         if (finite(value.damageApplied)) row.damage = value.damageApplied;
-        if (value.ghost === true) row.ghost = true;
         if (text(value.opponentPlayerId)) row.opponentPlayerId ??= value.opponentPlayerId;
       }
       for (const record of round.sections?.publicCombats ?? []) {
@@ -112,6 +111,20 @@ export function projectIngestCompanionDisplay(room) {
         if (gameOver && (Date.parse(gameOver.at) < Date.parse(at)
           || Date.parse(gameOver.at) === Date.parse(at) && gameOver.localPlayerId <= playerId)) continue;
         gameOver = { at, localPlayerId: playerId };
+      }
+    }
+  }
+  if (battles.size) {
+    const facts = createRoomFacts(room);
+    for (const row of battles.values()) {
+      const key = { playerId: row.playerId, gameRound: row.gameRound };
+      for (const kind of ['battle.result', 'opponent.actual', 'opponent.next']) {
+        const outcome = facts.get(kind, key);
+        if (outcome.state === 'conflict') break;
+        if (outcome.state !== 'known') continue;
+        if (outcome.value.opponentId === row.opponentPlayerId && typeof outcome.value.ghost === 'boolean')
+          row.ghost = outcome.value.ghost;
+        break;
       }
     }
   }

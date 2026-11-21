@@ -7,7 +7,7 @@ import { validNativeTribe, nativeTribeFact } from "./native-warband.mjs";
 const PUBLIC_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor',
   'player.dark_gifts', 'player.hero_powers', 'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards',
-  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.actual', 'battle.ghost', 'kill.actor',
+  'battle.pair', 'battle.result', 'battle.damage', 'battle.public', 'battle.ghost', 'kill.actor',
   'player.leaderboard_place', 'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe', 'player.tribe_native',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended', 'game.clock']);
 // Live display state changes within a round (an upgrade, a triple, combat
@@ -155,12 +155,6 @@ export function createRoomAggregator({ context, state } = {}) {
       const opponent = value?.opponentPlayerId == null ? null
         : bindGamePlayer(room, source.sourceId, source.summary.identities?.[value.opponentPlayerId] ?? value.opponentPlayerId);
       result.value = { ...value, opponentPlayerId: opponent === subjectPlayerId ? null : opponent ?? null };
-    }
-    if (claim.kind === 'battle.actual') {
-      const opponent = bindGamePlayer(room, source.sourceId,
-        source.summary.identities?.[value.opponentPlayerId] ?? value.opponentPlayerId);
-      if (opponent == null || opponent === subjectPlayerId) return null;
-      result.value = { ...value, opponentPlayerId: opponent };
     }
     if (claim.kind === 'kill.actor' && value != null) {
       result.value = bindGamePlayer(room, source.sourceId, source.summary.identities?.[value] ?? value);

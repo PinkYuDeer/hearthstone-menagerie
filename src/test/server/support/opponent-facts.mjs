@@ -50,24 +50,25 @@ export function opponentFactSnapshot(s, { revision, throughSeq = null, captures 
     const sequence = nextThroughSeq(s, index, options, throughSeq);
     const sourceContext = { gameUuid: context.gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1,
       perspectiveOwner: 1, intervalId: `facts-interval-${index}`, ...options.sourceContext };
+    const rawLocal = sourceContext.localPlayerId;
     const health = options.health === undefined ? 30 : options.health;
-    const players = health === null ? [] : [{ playerId: 1, health: 30, armor: 2 },
+    const players = health === null ? [] : [{ playerId: rawLocal, health: 30, armor: 2 },
       { playerId: rawOpponent, health, armor: 0 }];
     const record = (seq, phase, value, visibility = 'public', gameRound = 4, context = sourceContext) => ({ seq, observedRound: gameRound, phase, visibility,
-      ownerPlayerId: visibility === 'owner_private' ? 1 : null, sourceContext: context,
+      ownerPlayerId: visibility === 'owner_private' ? rawLocal : null, sourceContext: context,
       evidence: { eventId: `facts-${index}-${seq}` }, value });
     const pairing = (seq, opponentPlayerId = rawOpponent) => record(seq, 'recruit', {
-      kind: 'combat_pairing', round: options.payloadRound ?? 4, playerId: 1, localPlayerId: 1, opponentPlayerId,
+      kind: 'combat_pairing', round: options.payloadRound ?? 4, playerId: rawLocal, localPlayerId: rawLocal, opponentPlayerId,
       source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
       players: players.map(player => player.playerId === rawOpponent ? { ...player, playerId: opponentPlayerId } : player) });
     const battles = options.next === false ? [] : [pairing(1)];
     if (options.latestOpponent !== undefined) battles.push(pairing(3, options.latestOpponent + 1));
     if (options.result) battles.push(record(5, 'combat', { kind: 'combat_result', quality: 'complete',
-      localPlayerId: 1, opponentPlayerId: (options.resultOpponent ?? options.opponent ?? 3) + 1,
+      localPlayerId: rawLocal, opponentPlayerId: (options.resultOpponent ?? options.opponent ?? 3) + 1,
       pairingScope: 'actual_participant_result', outcome: 'win', healthLost: 3, armorLost: 0,
       damageApplied: 3, lethal: false, issues: [], source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' } }));
     const combatOpenings = options.actual === false ? [] : [record(2, 'combat', {
-      round: options.payloadRound ?? 4, localPlayerId: 1, opponentPlayerId: rawOpponent,
+      round: options.payloadRound ?? 4, localPlayerId: rawLocal, opponentPlayerId: rawOpponent,
       quality: options.openingQuality ?? 'complete', trigger: 'combat_setup_complete',
       players, friendlyBoardComplete: true, opponentBoardComplete: true, friendlyBoard: [], opponentBoard: [],
     }, 'owner_private')];

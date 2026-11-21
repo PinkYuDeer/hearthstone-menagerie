@@ -47,7 +47,7 @@ const PRIVATE_SECTIONS = new Set(['combatOpenings', 'protections', 'recruitment'
 const PUBLIC_CLAIM_KINDS = new Set(['identity.name', 'identity.fullBattleTag', 'player.hero',
   'player.health_observed', 'player.health_end', 'player.tavern_tier', 'player.armor', 'player.hero_powers',
   'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards', 'battle.pair', 'battle.result',
-  'battle.damage', 'battle.public', 'battle.actual', 'battle.ghost', 'kill.actor', 'player.leaderboard_place',
+  'battle.damage', 'battle.public', 'battle.ghost', 'kill.actor', 'player.leaderboard_place',
   'player.leaderboard_current', 'leaderboard.snapshot', 'player.triples', 'player.tribe',
   'elimination.round', 'placement.final', 'game.ended', 'player.ended', 'game.clock']);
 const PUBLIC_SECTION_FIELDS = {

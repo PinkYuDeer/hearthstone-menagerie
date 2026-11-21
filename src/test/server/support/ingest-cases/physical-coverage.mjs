@@ -1,5 +1,6 @@
 /** Builders and readers shared by the extraction tests (engine/rules/physical-coverage.test.mjs) and the room-layer
  * tests (engine/room/ingest-manual-priority.test.mjs) of this topic; moved unchanged in stage 08b task 4. */
+import { result } from './ingest-battle-result.mjs';
 import { at } from '#server/engine/rules/shared/windows.mjs';
 import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 
@@ -9,11 +10,7 @@ export const board = (dead = []) => ({ seq: 8, kind: 'player_snapshot', gameRoun
   })),
 } });
 
-export const result = (overrides = {}) => ({ seq: 5, section: 'battles', phase: 'combat', value: {
-  kind: 'combat_result', quality: 'observed', localPlayerId: 1, opponentPlayerId: 4,
-  outcome: 'win', ghost: false, healthLost: 3, armorLost: 0, damageApplied: 3, lethal: false, issues: [],
-  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...overrides,
-} });
+export { result };
 
 export const capture = (overrides = {}, options = {}) => ({ next: false, events: [result(overrides)], frames: [board()], ...options });
 

@@ -20,9 +20,9 @@ function sealed(input, events) {
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'source-account', summary: structuredClone(reducer.getSummary()) }] });
 }
-const pairing = (round, opponentPlayerId, ghost = false) => ({ kind: 'combat_pairing', gameRound: round, phase: 'recruit',
+const pairing = (round, opponentPlayerId, opponentHealth = 30) => ({ kind: 'combat_pairing', gameRound: round, phase: 'recruit',
   payload: { round, localPlayerId: 1, opponentPlayerId, source: 'next_opponent_player_id', boundary: 'next_opponent_observed',
-    pairingScope: 'scheduled_in_recruit', ghost, players: [{ playerId: 1, health: 30 }, { playerId: opponentPlayerId, health: 30 }] } });
+    pairingScope: 'scheduled_in_recruit', players: [{ playerId: 1, health: 30 }, { playerId: opponentPlayerId, health: opponentHealth }] } });
 
 test('对局中战斗记录带幽灵标记与公开伤害字段，裁判看到全部、选手只看到自己，观战者没有', () => {
   const input = room();
@@ -30,8 +30,8 @@ test('对局中战斗记录带幽灵标记与公开伤害字段，裁判看到�
   const engine = new RoomEngine({ rooms: { room: input }, sessions: sessions() }, { now: () => at });
   engine.reconcileRules('room', sealed(input, [recruitmentBoard(board, 1),
     pairing(2, 3), combatResult({ gameRound: 2, opponentPlayerId: 3, outcome: 'loss', healthLost: 6, armorLost: 0, damageApplied: 6 }),
-    pairing(3, 2, true), combatResult({ gameRound: 3, opponentPlayerId: 2, outcome: 'win', healthLost: 0, armorLost: 0, damageApplied: 4 }),
-    pairing(4, 3), combatResult({ gameRound: 4, opponentPlayerId: 3, outcome: 'win', healthLost: 0, armorLost: 0, damageApplied: 7 }),
+    pairing(3, 2, 0), combatResult({ gameRound: 3, opponentPlayerId: 2, outcome: 'win', healthLost: 4, armorLost: 0, damageApplied: 4 }),
+    pairing(4, 3), combatResult({ gameRound: 4, opponentPlayerId: 3, outcome: 'win', healthLost: 7, armorLost: 0, damageApplied: 7 }),
     pairing(5, 4)]));
   for (const [role, token] of [['judge', 'judge'], ['player', 'player-A'], ['other', 'player-B'], ['observer', null]]) {
     const { display, control } = engine.getRoomPage('room', token);

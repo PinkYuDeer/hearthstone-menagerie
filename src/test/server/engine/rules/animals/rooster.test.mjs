@@ -181,10 +181,10 @@ test('rooster 图鉴: known courage beside an earlier unresolved battle → prev
         const sourceId = `courage-source-${index}`, reducer = createSourceReducer({ captureId: sourceId, verify: true,
           sourceContext: { gameUuid, gameType: 'friendly', localRole: 'player', localPlayerId: 1,
             perspectiveOwner: 1, intervalId: `courage-interval-${index}` } });
-        const events = [combatOpening({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2, ghost: false,
+        const events = [combatOpening({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2,
           players: [{ playerId: 1, health: selfHealth, armor: 0 }, { playerId: 2, health: 20, armor: 0 }] })];
         if (index === 0) events.push(combatResult({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2,
-          outcome: 'win', ghost: false, healthLost: 10, armorLost: 0, damageApplied: 10, lethal: false }));
+          outcome: 'win', healthLost: 10, armorLost: 0, damageApplied: 10, lethal: false }));
         reducer.applyBatch(events.map((event, seq) => ({ ...event, seq: seq + 1, observedAt: builder.at,
           evidence: { ...event.evidence, eventId: `${sourceId}-event-${seq + 1}` } })));
         return { sourceId, accountId: 'courage-account-A', summary: structuredClone(reducer.getSummary()) };

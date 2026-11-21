@@ -38,9 +38,9 @@ test('sealed companion evidence projects roster/battles into the web room withou
   const events = [recruitmentBoard(players, 1),
     { kind: 'combat_pairing', gameRound: 4, phase: 'recruit', payload: { round: 4, localPlayerId: 1, opponentPlayerId: 2,
       source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
-      ghost: false, players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 30 }] } },
+      players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 30 }] } },
     combatResult({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2, outcome: 'win',
-      healthLost: 0, armorLost: 0, damageApplied: 5 }),
+      healthLost: 5, armorLost: 0, damageApplied: 5 }),
     placementEvidence(1, 1, 8), placementEvidence(2, 2, 8)];
   const snapshot = seal(f.input, events);
   const result = f.engine.reconcileRules('room', snapshot, { roomEvent: roomEvent('projection-event-seal-1') });

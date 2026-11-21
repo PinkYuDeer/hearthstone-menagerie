@@ -85,8 +85,6 @@ test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲
   assert.equal(fact(s).state, 'known');
   apply(s, { events: [result({ opponentPlayerId: 3 })] });
   assert.equal(fact(s).state, 'conflict');
-  apply(s, { health: 0, events: [result({ ghost: false })] });
-  assert.equal(fact(s).state, 'conflict');
   apply(s, { events: [result(), { ...result({ outcome: 'loss' }), seq: 6 }] });
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
@@ -98,7 +96,7 @@ test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲
 });
 test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从击杀记录缺席推断', () => {
   const s = setup();
-  apply(s, { actual: false, events: [result({ ghost: true })] });
+  apply(s, { health: 0, events: [result()] });
   assert.equal(fact(s).state, 'known');
   assert.equal(fact(s).value.ghost, true);
   assert.equal(fact(s).value.lethal, false);
@@ -557,7 +555,7 @@ test('R1.5 生还全链：通用自动事实进入原生、复制与共生计分
       { complete: false, closed: false, noTrigger: false }, 'incomplete-coverage');
     assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).state, 'unknown');
     apply(s, [capture({ opening: { players: [{ playerId: 1, health: 3, armor: 2 },
-      { playerId: 4, health: 0, armor: 0, tavernTier: 6 }] }, battle: { ghost: true } })], catalog);
+      { playerId: 4, health: 0, armor: 0, tavernTier: 6 }] } })], catalog);
     assert.deepEqual(score(), [], source);
   }
 });
@@ -664,8 +662,7 @@ test('R1.5 击杀覆盖一致性：不能只挑第一条伤害而漏掉同回合
 });
 test('R1.5 幽灵覆盖：人工生命数值不代替幽灵身份；已知幽灵与真人勇事实矛盾时保留冲突', () => {
   const s = setup(), playerId = s.id(0), gameRound = 4;
-  const withoutGhost = result(); delete withoutGhost.value.ghost;
-  apply(s, [{ next: false, actual: false, events: [withoutGhost] }]);
+  apply(s, [{ next: false, actual: false, events: [result()] }]);
   record(s, 'battle.courage', { playerId, gameRound },
     { opponentId: s.id(3), selfHealth: 20, opponentHealth: 30, damage: 3 });
   assert.equal(read(s, 'courage').state, 'unknown');

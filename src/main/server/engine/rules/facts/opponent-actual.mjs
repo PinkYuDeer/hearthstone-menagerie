@@ -17,7 +17,7 @@ import { withinProjection } from '#server/engine/rules/facts/support/common.mjs'
 import { active } from '#server/engine/rules/facts/support/common.mjs';
 import { recordKeys } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations } from '#server/ingest/storage/continuity.mjs';
-import { actualCombatResult } from '#server/engine/rules/facts/support/combat-result.mjs';
+import { combatResultProven } from '#server/engine/rules/facts/support/combat-result.mjs';
 
 const combatStartQualities = new Set(['complete', 'observed_complete', 'combat_setup_complete',
   'observed_setup_boundary', 'log_local_binding', 'manual_identity_binding']);
@@ -44,11 +44,8 @@ export function observedOpponent(room, record, gameRound) {
   const alive = opponent && (Number.isFinite(opponent.health) && opponent.health > 0
     || ['PLAYING', 'ALIVE'].includes(opponent.playState));
   const ghost = dead ? true : alive ? false : null;
-  if (typeof value.ghost === 'boolean' && ghost !== null && value.ghost !== ghost)
-    return { key, state: 'conflict', value: null, reason: 'opponent_ghost_disagrees' };
-  const confirmed = typeof value.ghost === 'boolean' ? value.ghost : ghost;
-  return confirmed === null ? unresolved('opponent_ghost_unproven', { opponentId })
-    : { key, state: 'known', value: { opponentId, ghost: confirmed } };
+  return ghost === null ? unresolved('opponent_ghost_unproven', { opponentId })
+    : { key, state: 'known', value: { opponentId, ghost } };
 }
 
 const currentRecord = row => active(row) && !factWithdrawn(row)
@@ -82,7 +79,7 @@ export default defineFact({
       return observedOpponent(room, record, gameRound);
     }),
     ...provenObservations(room, snapshot, 'combatResults', (record, gameRound) => {
-      if (!actualCombatResult(record, gameRound)) return null;
+      if (!combatResultProven(record, gameRound)) return null;
       return observedOpponent(room, record, gameRound);
     }),
   ] },

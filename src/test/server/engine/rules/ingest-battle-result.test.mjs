@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { at } from '#server/engine/rules/shared/windows.mjs';
 import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
+import { combatOpening } from '#test/server/support/ingest-animal-evidence.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
 import { query, result, apply, fact } from '#test/server/support/ingest-cases/ingest-battle-result.mjs';
 
@@ -19,8 +20,13 @@ test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无�
   assert.equal(facts.observe('battle.result', at(4)).value.length, 1);
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.deepEqual(facts.restrict(['battle.result'], { requestId }).get('battle.result', { ...query(s), requestId }), row);
-  apply(s, { health: 0, events: [result()] });
+  const conceded = { ...combatOpening({ opponentPlayerId: 4, players: [
+    { playerId: 1, health: 30, armor: 2 }, { playerId: 4, health: 30, armor: 0, playState: 'CONCEDED' },
+  ] }), seq: 3 };
+  apply(s, { actual: false, frames: [conceded], events: [result()] });
   assert.equal(fact(s).value.ghost, true);
+  apply(s, { frames: [conceded], events: [result()] });
+  assert.equal(fact(s).state, 'conflict', '同源两份开场对同一对手的存活状态相反');
 });
 
 test('R1.5 自动战果：未观察攻击、无战斗与不可靠平局不产生胜负；明确双空场才产生平局', () => {
@@ -67,7 +73,7 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
   ] }));
   assert.equal(fact(s).state, 'unknown');
   applyEvidence(s, opponentFactSnapshot(s, { captures: [
-    { next: false }, { next: false, actual: false, events: [result({ ghost: false })] },
+    { next: false }, { next: false, events: [result()] },
   ] }));
   assert.equal(fact(s).state, 'known');
 });
@@ -75,13 +81,15 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
 test('R1.5 部分战果：幽灵缺证不能掩盖已证实胜负的多源冲突', () => {
   const s = setup();
   const full = { next: false, events: [result()] };
-  const partial = outcome => ({ next: false, actual: false, events: [result({ outcome })] });
+  const partial = (outcome, opponentPlayerId = 4) => ({ next: false, actual: false, events: [result({ outcome, opponentPlayerId })] });
   const applySources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
   applySources([full, partial('win')]);
   assert.equal(fact(s).state, 'known');
   applySources([full, partial('loss')]);
   assert.equal(fact(s).state, 'conflict');
   applySources([partial('win'), partial('loss')]);
+  assert.equal(fact(s).state, 'conflict');
+  applySources([partial('win'), partial('win', 3)]);
   assert.equal(fact(s).state, 'conflict');
   applySources([partial('win'), partial('win')]);
   assert.equal(fact(s).state, 'unknown');

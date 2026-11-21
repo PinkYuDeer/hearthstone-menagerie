@@ -1,6 +1,5 @@
 import { clockObservation } from '#server/engine/rules/facts/game-clock.mjs';
 
-import { actualBattleValue } from '#server/engine/rules/facts/support/combat-result.mjs';
 import { contentHash } from "./store.mjs";
 import { nativeWarbandRows } from "./native-warband.mjs";
 
@@ -11,7 +10,7 @@ export const EXTRACTED_CLAIM_KINDS = Object.freeze(['identity.name', 'identity.f
   'player.trinket_lesser', 'player.trinket_greater', 'player.quest_rewards', 'placement.final',
   'elimination.round', 'player.health_end', 'player.leaderboard_current', 'player.leaderboard_place',
   'game.ended', 'player.ended', 'game.clock', 'battle.pair', 'battle.result', 'battle.damage',
-  'battle.actual', 'battle.ghost', 'battle.public', 'kill.actor', 'player.tribe', 'player.triples',
+  'battle.ghost', 'battle.public', 'kill.actor', 'player.tribe', 'player.triples',
   'player.tribe_native', 'leaderboard.snapshot']);
 const extractedClaimKinds = new Set(EXTRACTED_CLAIM_KINDS);
 export const EXTRACTOR_CAPABILITIES = Object.freeze({ produce: extractRound, claimKinds: EXTRACTED_CLAIM_KINDS });
@@ -115,7 +114,7 @@ function compact(_event, value) {
   const result = pick(value, ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'from', 'to',
     'lastCompleteSeq', 'complete', 'quality', 'phase', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds',
     'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'healthLost', 'armorLost', 'attackValue',
-    'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'ghost', 'source', 'observedRound',
+    'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'source', 'observedRound',
     'targetRound', 'killerPlayerId', 'victimPlayerId', 'trigger', 'localBoardComplete', 'friendlyBoardComplete',
     'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'fromTier', 'toTier', 'canUpgrade', 'tier', 'gold',
     'coinCap', 'coinCapEvidence', 'stateQuality', 'final', 'cost', 'resources', 'upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount',
@@ -391,11 +390,6 @@ function extractEvent(event, scope, scheduled) {
     if (event.kind !== 'combat_pairing') {
       claim('battle.result', subject, p.outcome ?? p.result);
       claim('battle.damage', subject, p.damage ?? p.damageApplied ?? p.damageDealt);
-      const actual = actualBattleValue(event);
-      if (actual) claim('battle.actual', subject, actual);
-      if (p.ghost === true) claim('battle.ghost', subject, true);
-      if (p.lethal === true && p.ghost !== true && p.killerPlayerId != null && p.victimPlayerId != null)
-        claim('kill.actor', p.victimPlayerId, p.killerPlayerId);
     }
   }
   // A persistent hero falling to zero or below is the round its player is
@@ -507,7 +501,7 @@ function combatOutcomes(events, summary, { round, captureId, contextAt }) {
     const p = event.payload, local = p.localPlayerId ?? p.playerId, opponent = p.opponentPlayerId;
     if (local == null || opponent == null) continue;
     const scope = { round, captureId, context: contextAt(event.seq) };
-    const ghost = p.ghost === true || life.has(opponent) && life.get(opponent) <= 0;
+    const ghost = life.has(opponent) && life.get(opponent) <= 0;
     const victim = p.outcome === 'win' ? opponent : p.outcome === 'loss' ? local : null;
     const value = ghost ? makeClaim(event, 'battle.ghost', local, true, {}, scope)
       : p.lethal === true && victim != null ? makeClaim(event, 'kill.actor', victim, victim === local ? opponent : local, {}, scope) : null;

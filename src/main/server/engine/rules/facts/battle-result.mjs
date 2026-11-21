@@ -1,6 +1,6 @@
 /**
  * 取证约束：
- * 战果保留 Core 的严格攻击/双空场平局证明；缺幽灵字段时关联同源同区间、早于结果的开场，检查完整序列。幽灵战果保留为原始
+ * 战果保留 Core 的严格攻击/双空场平局证明；幽灵身份取同源同区间、早于结果的开场，检查完整序列。幽灵战果保留为原始
  * 事实，猫头鹰沿用现行 v2 资格排除计分。
  *
  * 战果保留严格观察到的致死状态和幽灵胜负；致死表示本场输家死亡。人工未登记致死状态时保持未知，平局不能致死；幽灵战果不生
@@ -69,6 +69,7 @@ function automaticResults(room, snapshot) {
       outcome: v.outcome, lethal: v.lethal,
       intervalId: record.sourceContext?.intervalId ?? null };
   });
+  const consumed = new Set();
   const completed = results.map(result => {
     const opponentId = result.value?.opponentId ?? result.partial?.opponentId;
     if (opponentId == null) return result;
@@ -77,22 +78,21 @@ function automaticResults(room, snapshot) {
       && row.intervalId === result.intervalId && row.key.playerId === result.key.playerId
       && row.key.gameRound === result.key.gameRound && row.seq < result.seq
       && !intervalInterrupted(snapshot, source, row.seq, result.seq, result.intervalId, ['combatOpenings', 'combatResults']));
+    for (const row of related) consumed.add(row);
     const reliable = related.filter(row => row.state === 'known');
-    const disagrees = result.state === 'conflict' || related.some(row => row.state === 'conflict')
-      || related.some(row => (row.value?.opponentId ?? row.partial?.opponentId) != null
+    const disagrees = related.some(row => (row.value?.opponentId ?? row.partial?.opponentId) != null
         && (row.value?.opponentId ?? row.partial?.opponentId) !== opponentId)
-      || reliable.some(row => result.state === 'known' && row.value.ghost !== result.value.ghost)
       || new Set(reliable.map(row => row.value.ghost)).size > 1;
-    const proof = result.state === 'known' ? result.value : reliable[0]?.value;
+    const proof = reliable[0]?.value;
     return { ...result, refs: [...result.refs, ...related.flatMap(row => row.refs)],
       state: disagrees ? 'conflict' : proof ? 'known' : 'unknown',
       reason: disagrees ? 'combat_result_opening_disagrees' : 'combat_opponent_ghost_unproven',
       value: disagrees || !proof ? null : { opponentId, outcome: result.outcome, ghost: proof.ghost,
         lethal: result.lethal } };
   });
-  // Other primary openings may contradict a result's physical opponent/ghost.
-  // They cannot provide its missing outcome or bridge another source's gap.
-  const openingPartials = openings.map(row => ({ ...row, value: null,
+  // An opening folded into its result is not a second, result-less battle. Other primary openings may contradict a
+  // result's physical opponent/ghost; they cannot provide its missing outcome or bridge another source's gap.
+  const openingPartials = openings.filter(row => !consumed.has(row)).map(row => ({ ...row, value: null,
     state: row.state === 'conflict' ? 'conflict' : 'unknown',
     partial: row.state === 'known' ? row.value : row.partial,
     reason: 'combat_result_missing' }));

@@ -19,26 +19,27 @@ test('R1.5 通用击杀：真实致死战果由下一原子榜确认，不依赖
 });
 
 test('R1.5 击杀时点：缺闭合保持缺证，非致死后死亡、无战斗淘汰和幽灵不造击杀', () => {
-  const s = setup();
-  for (const item of [capture([result()], []), capture([], [board()]), capture([result({ lethal: false })]),
-    capture([result({ ghost: true })]), capture([result()], [board(0, 6)]),
+  const s = setup(), ghostEnd = board();
+  ghostEnd.payload.players[3].health = 0;
+  for (const item of [capture([result()], []), capture([], [board()], { actual: false }), capture([result({ lethal: false })]),
+    capture([result()], [ghostEnd], { health: 0 }), capture([result()], [board()], { actual: false }), capture([result()], [board(0, 6)]),
     capture([result()], [board()], { interrupted: true }),
     capture([result()], [board()], { sourceContext: { intervalId: null } })]) {
     apply(s, [item]); assert.equal(fact(s).state, 'unknown');
   }
-  apply(s, [capture([result()], []), capture([], [board()])]);
+  apply(s, [capture([result()], []), capture([], [board()], { actual: false })]);
   assert.equal(fact(s).state, 'unknown', '独立来源不能拼接致死和确认榜');
-  apply(s, [capture([result()], [board(30)]), capture([], [])]);
+  apply(s, [capture([result()], [board(30)]), capture([], [], { actual: false })]);
   assert.equal(fact(s).state, 'conflict', '明确致死与下一榜存活矛盾');
-  apply(s, [capture([result()], [board(0), board(30, 6, 9)]), capture([], [])]);
+  apply(s, [capture([result()], [board(0), board(30, 6, 9)]), capture([], [], { actual: false })]);
   assert.equal(fact(s).state, 'conflict', '不能挑旧死亡榜而忽略后来又存活的反证');
-  apply(s, [capture([result()], [board(0, 4, 3), board(0)]), capture([], [])]);
+  apply(s, [capture([result()], [board(0, 4, 3), board(0)]), capture([], [], { actual: false })]);
   assert.equal(fact(s).state, 'conflict', '本回合开始已死不能再次真正击杀');
 });
 
 test('R1.5 击杀多视角：双方只记同一物理事件，非致死与归属反证保留冲突', () => {
   const s = setup(), reverse = capture([result({ localPlayerId: 4, opponentPlayerId: 1, outcome: 'win' })], [board()], {
-    accountId: 'facts-account-3', sourceContext: { localPlayerId: 4, perspectiveOwner: 4 },
+    opponent: 0, accountId: 'facts-account-3', sourceContext: { localPlayerId: 4, perspectiveOwner: 4 },
   });
   apply(s, [capture(), reverse]);
   assert.equal(fact(s).state, 'known');
