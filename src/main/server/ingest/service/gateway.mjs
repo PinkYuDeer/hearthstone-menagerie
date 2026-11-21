@@ -1,6 +1,5 @@
-import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { createDeviceAuth, secureEqual } from "./auth.mjs";
+import { createDeviceAuth } from "./auth.mjs";
 import { createFrameDecoder, IngestHttpError, parseJson, readBody } from "./codec.mjs";
 import { issueCompanionUpdateAccess } from "#server/engine/companion-update-access.mjs";
 import { validNativeWarbandPayload, nativeTimestamp } from "./native-warband.mjs";
@@ -8,7 +7,6 @@ import { PROTOCOL_VERSION, afterTerminalRound, boundedTree, eventProblem } from 
 
 const PREFIX = '/ingest/v2';
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
-const loopback = address => address === '127.0.0.1' || address === '::1' || address?.startsWith('::ffff:127.');
 const controlKinds = new Set(['session_context', 'role_changed', 'perspective_changed']);
 const validTree = boundedTree;
 // An older companion speaks another protocol; it gets one clear refusal and no partial acceptance.
@@ -41,10 +39,12 @@ function respond(response, status, body) {
   const bytes = Buffer.from(JSON.stringify(body));
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': bytes.length, 'cache-control': 'no-store' });
   response.end(bytes);
+  return true;
 }
-export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, onCaptureSeen,
+export function createIngestGateway({ store, config, resolveCapture, roomStatus, onContext, onFrameAccepted, onCaptureSeen, updateAccessSecret,
   now = Date.now, scheduleBatch = callback => setTimeout(callback, 25) }) {
-  if (!store || !config || typeof resolveCapture !== 'function') throw new Error('Ingest gateway requires store, config and website resolver');
+  if (!store || !config || typeof resolveCapture !== 'function' || typeof updateAccessSecret !== 'string')
+    throw new Error('Ingest gateway requires store, config, website resolver and update secret');
   const auth = createDeviceAuth({ store, config, now });
   const decoder = createFrameDecoder(config), locks = new Map();
   const resolutions = new Map(), resolveCacheMs = config.resolveCacheMs ?? 0;
@@ -121,56 +121,23 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
     const capture = store.getCapture(captureId);
     return store.updateCaptureStatus(captureId, { lastSeenAt: Math.max(capture.status?.lastSeenAt ?? 0, now()) });
   }
-  const server = createServer(async (request, response) => {
+  /** Companion routes under /ingest/v2/; returns false for any other path. */
+  async function handle(request, response) {
+    const url = new URL(request.url, 'http://localhost');
+    const path = url.pathname;
+    if (!path.startsWith(`${PREFIX}/`)) return false;
     let resetCapture = null;
     try {
-      const url = new URL(request.url, 'http://localhost');
-      const path = url.pathname;
       const method = request.method;
-      if (path.startsWith('/internal/')) {
-        if (!loopback(request.socket.remoteAddress) || !secureEqual(request.headers.authorization, `Bearer ${config.internalToken}`)) throw new IngestHttpError(403, 'internal_forbidden');
-        if (method === 'POST' && path === '/internal/v2/pairings/confirm') return respond(response, 200, auth.confirm(parseJson(await readBody(request, 16384))));
-        const pairingStatus = path.match(/^\/internal\/v2\/pairings\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/status$/);
-        if (method === 'POST' && pairingStatus) return respond(response, 200,
-          auth.pairingConnection(pairingStatus[1], parseJson(await readBody(request, 4096))));
-        const match = path.match(/^\/internal\/v2\/rooms\/([A-Za-z0-9_-]+)\/(context|status)$/);
-        if (match && method === 'PUT' && match[2] === 'context') {
-          const context = parseJson(await readBody(request, config.maxBodyBytes));
-          if (!validTree(context)) throw new IngestHttpError(422, 'invalid_context');
-          const result = store.putRoomContext(match[1], context);
-          resolutions.clear();
-          await onContext?.(match[1], context); return respond(response, 200, result);
-        }
-        if (match && method === 'GET' && match[2] === 'status') return respond(response, 200, roomStatus ? await roomStatus(match[1]) : store.getRoomStatus(match[1]));
-        const archive = path.match(/^\/internal\/v2\/rooms\/([A-Za-z0-9_-]+)\/archive$/);
-        if (archive && method === 'POST') {
-          const body = parseJson(await readBody(request, 16384));
-          resolutions.clear();
-          return respond(response, 200, store.setRoomArchive(archive[1], body.enabled === true));
-        }
-        if (path === '/internal/v2/events' && method === 'GET') {
-          const cursor = Number(url.searchParams.get('cursor') || 0), limit = Number(url.searchParams.get('limit') || 1000);
-          if (!Number.isSafeInteger(cursor) || cursor < 0 || !Number.isInteger(limit) || limit < 1 || limit > 1000) throw new IngestHttpError(422, 'invalid_cursor');
-          return respond(response, 200, store.readRoomEvents({ cursor, limit }));
-        }
-        const ruleSnapshot = path.match(/^\/internal\/v2\/rule-snapshots\/(rules-[a-f0-9]{64})$/);
-        if (ruleSnapshot && method === 'GET') return respond(response, 200, store.getRuleSnapshot(ruleSnapshot[1]));
-        const ruleManifest = path.match(/^\/internal\/v2\/rule-snapshots\/(rules-[a-f0-9]{64})\/manifest$/);
-        if (ruleManifest && method === 'GET') return respond(response, 200, store.getRuleSnapshotManifest(ruleManifest[1]));
-        const ruleChunk = path.match(/^\/internal\/v2\/rule-snapshot-chunks\/([a-f0-9]{64})$/);
-        if (ruleChunk && method === 'GET') return respond(response, 200, store.getRuleSnapshotChunk(ruleChunk[1]));
-        throw new IngestHttpError(404, 'not_found');
-      }
       if (method === 'GET' && path === `${PREFIX}/health`) return respond(response, 200, { ready: true });
       if (method === 'POST' && path === `${PREFIX}/pairings`) { await readBody(request, 16384); return respond(response, 201, auth.pairing()); }
       if (method === 'POST' && path === `${PREFIX}/sessions`) return respond(response, 201, auth.login(parseJson(await readBody(request, 16384))));
-      if (!path.startsWith(`${PREFIX}/`)) throw new IngestHttpError(404, 'not_found');
       const identity = auth.session(request);
       if (method === 'POST' && path === `${PREFIX}/update-access`) {
         // In-app companion updates: a short-lived, download-only capability for
         // signed update blobs. The website verifies it with the shared secret.
         await readBody(request, 16384);
-        return respond(response, 200, issueCompanionUpdateAccess({ secret: config.internalToken, accountId: identity.accountId, now: now() }));
+        return respond(response, 200, issueCompanionUpdateAccess({ secret: updateAccessSecret, accountId: identity.accountId, now: now() }));
       }
       if (method === 'POST' && path === `${PREFIX}/captures`) {
         const body = parseJson(await readBody(request, config.maxBodyBytes));
@@ -269,7 +236,14 @@ export function createIngestGateway({ store, config, resolveCapture, roomStatus,
         ...(error.status && error.message !== error.code ? { message: error.message } : {}), resetRequired: resetCapture != null });
       else response.destroy();
     }
-  });
-  server.on('close', () => decoder.close());
-  return server;
+    return true;
+  }
+  return {
+    handle,
+    confirmPairing: body => auth.confirm(body),
+    pairingConnection: (pairingId, body) => auth.pairingConnection(pairingId, body),
+    roomStatus: roomId => roomStatus ? roomStatus(roomId) : store.getRoomStatus(roomId),
+    setRoomArchive(roomId, enabled) { resolutions.clear(); return store.setRoomArchive(roomId, enabled === true); },
+    close: () => decoder.close(),
+  };
 }

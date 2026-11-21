@@ -31,58 +31,6 @@ public sealed partial class CollectorEngine
     {
         recruitmentBatch = null; recruitmentPlays.Clear(); lastRecruitmentSignature = null; lastRecruitmentFrame = null;
     }
-    // Name selection prefers a verified BattleTag, then any useful display name.
-    private static string? ParticipantName(params string?[] observed) => observed
-        .FirstOrDefault(name => NameResolution.HasDisplayName(name) && CoreRegex.BattleTag(name!).Success)
-        ?? observed.FirstOrDefault(NameResolution.HasDisplayName);
-    public bool RestoreRecordedPlayerNames(string expectedSessionId, IReadOnlyList<LobbyParticipant> participants)
-    {
-        lock (gate)
-        {
-            // A status file is metadata for exactly one recorded log session. Its
-            // identity and names must not migrate to another CREATE_GAME or observer.
-            if (sessionId == null || sessionId != expectedSessionId || participants.Count == 0) return false;
-            var confirmed = participants.Where(p => NameResolution.HasDisplayName(p.Name)
-                && (p.PlayerId is > 0 || p.Account != null || p.HeroCardId != null)).ToArray();
-            if (confirmed.Length == 0) return false;
-            lobbyPlayers = lobbySessionId == sessionId
-                ? MergeLobbyParticipants(lobbyPlayers, confirmed) : confirmed;
-            lobbySessionId = sessionId;
-            var previousInput = input; var previousTime = logTime; var previousOrdinal = ordinal;
-            var restoredAt = DateTimeOffset.UtcNow;
-            input = new("", "recorded_session_names", restoredAt.UtcTicks, restoredAt, historicalFeed);
-            logTime = null; ordinal = 0;
-            try
-            {
-                Emit("player_names_restored", new { source = "same_session_status", expectedSessionId, players = confirmed });
-                if (initialPlayerFrame) ObservePlayerChanges("recorded_session_names");
-            }
-            finally { input = previousInput; logTime = previousTime; ordinal = previousOrdinal; }
-            return true;
-        }
-    }
-    private static IReadOnlyList<LobbyParticipant> MergeLobbyParticipants(
-        IReadOnlyList<LobbyParticipant> previous, IReadOnlyList<LobbyParticipant> observed)
-    {
-        var merged = previous.ToList();
-        foreach (var item in observed)
-        {
-            var matches = merged.Select((value, index) => (value, index)).Where(x =>
-                item.Account != null ? x.value.Account == item.Account :
-                item.PlayerId != null ? x.value.PlayerId == item.PlayerId :
-                item.HeroCardId != null && x.value.HeroCardId == item.HeroCardId).ToArray();
-            if (matches.Length != 1) { merged.Add(item); continue; }
-            var known = matches[0].value;
-            merged[matches[0].index] = item with
-            {
-                PlayerId = item.PlayerId ?? known.PlayerId,
-                Account = item.Account ?? known.Account,
-                Name = ParticipantName(item.Name, known.Name),
-                HeroCardId = item.HeroCardId ?? known.HeroCardId
-            };
-        }
-        return merged;
-    }
     private RecruitmentStateFrame RecruitmentState(string trigger)
     {
         var dummy = entities.Values.Where(e => e.Account != null && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
@@ -191,7 +139,7 @@ public sealed partial class CollectorEngine
         if (action != null && actor.Number("CONTROLLER") == localPlayer && !string.IsNullOrEmpty(actor.CardId))
         {
             if (action == "play_minion" && round <= 2 && localPlayer is int playedBy)
-                Emit("player_activity", new PlayerActivity(playedBy, null, "play_minion", null, null,
+                EmitPlayerActivity(new PlayerActivity(playedBy, null, "play_minion", null, null,
                     "gamestate_play_block"));
             actionBatch.Actions.Add(new(action, "play_record", Owner(actor), actor.Id,
                 target?.Id, actor.CardId, Snapshot(actor).Name, "gamestate_play_block", target?.CardId,

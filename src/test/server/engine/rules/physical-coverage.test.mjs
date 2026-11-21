@@ -33,7 +33,7 @@ test('R1.5 覆盖反证：冲突保留，半段不能跨来源拼接；幽灵与
   for (const metric of ['battles', 'courage', 'damage', 'kills']) assert.equal(read(s, metric).state, 'conflict', metric);
   apply(s, [capture({}, { frames: [] }), { next: false, actual: false, frames: [board()] }]);
   for (const metric of ['damage', 'kills']) assert.equal(read(s, metric).state, 'unknown', metric);
-  apply(s, [capture({ ghost: true }, { actual: false }), capture({ ghost: true }, { actual: false })]);
+  apply(s, [capture({}, { health: 0, frames: [board([3])] }), capture({}, { health: 0, frames: [board([3])] })]);
   assert.equal(read(s, 'battles').state, 'known');
   assert.equal(read(s, 'courage').value.notApplicable, true);
   assert.notEqual(roomFacts(s).get('damage', { playerId: s.id(0), gameRound: 4, occurrence: 1 }).state, 'known');

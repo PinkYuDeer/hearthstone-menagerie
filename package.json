@@ -6,7 +6,6 @@
   "scripts": {
     "prestart": "node scripts/dev/rules/build-web-catalog.mjs",
     "start": "node scripts/dev/start-room-web.mjs",
-    "start:ingest": "node src/main/server/ingest/service/main.mjs",
     "check:runtime": "node scripts/checks/check-runtime.mjs",
     "check:source": "node scripts/checks/check-source-limits.mjs",
     "work:archive": "node scripts/maintenance/archive-work-products.mjs",

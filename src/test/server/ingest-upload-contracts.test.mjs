@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { createIngestGateway } from '#server/ingest/service/gateway.mjs';
 import { createIngestStore } from '#server/ingest/service/store.mjs';
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from '#server/ingest/service/source-reducer.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
+import { serveIngestGateway } from '#test/server/support/ingest-gateway.mjs';
 
 // Stage05 upload contracts. All accounts, credentials and observations below
 // are synthetic. The real HTTP auth/gateway/store/source reducer execute;
@@ -12,21 +12,20 @@ import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 const clock = Date.parse('2026-11-08T12:00:00.000Z');
 const accountId = 'synthetic-account', captureId = 'synthetic-capture', gameUuid = 'synthetic-game';
 async function fixture(t) {
-  const config = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: 'synthetic-internal-token-not-a-secret' });
+  const config = loadIngestConfig({});
   const store = createIngestStore({ sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now: () => clock });
-  const server = createIngestGateway({ store, config, now: () => clock,
+  const gateway = createIngestGateway({ store, config, now: () => clock, updateAccessSecret: 'synthetic-update-secret',
     resolveCapture: async () => ({ webState: { state: 'in_room', uploadRequired: true }, classification: 'player' }) });
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
-  server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => store.close());
+  const base = await serveIngestGateway(t, gateway);
   async function post(path, body, token = null) {
     const response = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   }
   const pair = await post('/ingest/v2/pairings', {}); assert.equal(pair.status, 201);
-  const paired = await post('/internal/v2/pairings/confirm', { code: pair.body.code, accountId }, config.internalToken);
-  assert.deepEqual(paired.body, { deviceId: pair.body.deviceId, pairingId: pair.body.pairingId, paired: true });
+  const paired = gateway.confirmPairing({ code: pair.body.code, accountId });
+  assert.deepEqual(paired, { deviceId: pair.body.deviceId, pairingId: pair.body.pairingId, paired: true });
   const login = await post('/ingest/v2/sessions', { deviceToken: pair.body.deviceToken });
   assert.equal(login.status, 201); assert.equal(login.body.accountId, accountId);
   const token = login.body.sessionToken;

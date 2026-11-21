@@ -32,8 +32,8 @@ public sealed partial class CollectorEngine
             lastOutcomeSignatures[local] = CollectorJson.Serialize(outcome with { EntityId = 0 });
             EndCombat();
             CaptureFinalCoinCap("local_concession", local);
-            Emit("player_outcome", outcome);
-            Emit("game_ended", new { players = Players(), reason = "local_concession" });
+            EmitPlayerOutcome(outcome);
+            EmitGameEnded("local_concession");
             active = false; phase = "complete";
             return true;
         }

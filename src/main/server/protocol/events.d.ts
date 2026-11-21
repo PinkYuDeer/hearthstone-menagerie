@@ -209,7 +209,6 @@ export type CombatPairingPayload = {
   players?: Array<PlayerStateRow>;
   evidence?: unknown[];
   perspective?: PerspectiveRow | null;
-  ghost?: boolean | null;
 };
 export type CombatResultPayload = {
   round?: number;
@@ -229,7 +228,6 @@ export type CombatResultPayload = {
   pairingScope?: string | null;
   source?: CombatSourceRow | null;
   perspective?: PerspectiveRow | null;
-  ghost?: boolean | null;
 };
 export type CombatStartProtectionPayload = {
   round?: number;

@@ -3,7 +3,7 @@ import { defineFact } from '#server/engine/rules/facts/define.mjs';
 
 export default defineFact({
   derived: true, inputKinds: ['board.minionCount'],
-  "kind":"minion.play","scope":"turnPlayer","shape":{"present":"boolean","count":"integer","cannotPlay":"boolean"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"minion-board","authority":"judge"},"ingest":{"claimKinds":["battle.pair"],"sections":["combatOpenings"]}},"merge":"humanOverAuto",
+  "kind":"minion.play","scope":"turnPlayer","shape":{"present":"boolean","count":"integer","cannotPlay":"boolean"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"minion-board","authority":"judge"},"ingest":{"sections":["combatOpenings"]}},"merge":"humanOverAuto",
   read(_room, key, context) {
     const outcome = context.get('board.minionCount', key);
     return outcome.state === 'known' ? { ...outcome, value: { ...outcome.value, present: outcome.value.count > 0 } } : outcome;

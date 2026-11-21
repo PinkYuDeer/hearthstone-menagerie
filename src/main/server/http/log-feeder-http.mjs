@@ -8,8 +8,8 @@ const BATTLE_TAG = /^.{1,40}#[0-9]{4,10}$/u;
 const testRoom = room => room && room.meta?.phase !== 'finished' && room.meta?.testRoom?.enabled === true
   && room.meta.testRoom.fullCompanionTest === true;
 
-export function createLogFeederHttp({ engine, feederToken, ingestOrigin, internalToken, sameSecret,
-  readBodyJson, json, transaction, publish, presence, publishPresenceEdges, fetchImpl = fetch }) {
+export function createLogFeederHttp({ engine, feederToken, ingest, sameSecret,
+  readBodyJson, json, transaction, publish, presence, publishPresenceEdges }) {
   const enabled = typeof feederToken === 'string' && feederToken.length >= 32 && engine.options?.betaTestRoomsEnabled === true;
   return async function handle(request, response, path) {
     if (!path.startsWith('/internal/feeder/')) return false;
@@ -34,12 +34,10 @@ export function createLogFeederHttp({ engine, feederToken, ingestOrigin, interna
       if (!BATTLE_TAG.test(battleTag) || typeof body.code !== 'string' || !/^[A-F0-9]{12}$/i.test(body.code)) {
         json(response, 422, { error: 'invalid_feeder_pairing' }); return true;
       }
-      const upstream = await fetchImpl(new URL('/internal/v2/pairings/confirm', ingestOrigin), {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
-        headers: { authorization: `Bearer ${internalToken}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ code: body.code, accountId: `feeder:${room.id}:${battleTag}` }),
-      });
-      json(response, upstream.status, upstream.ok ? { paired: true } : { error: 'pairing_not_available' }); return true;
+      if (!ingest) { json(response, 503, { error: 'ingest_unavailable' }); return true; }
+      try { ingest.confirmPairing({ code: body.code, accountId: `feeder:${room.id}:${battleTag}` }); }
+      catch (error) { json(response, error.status ?? 500, { error: 'pairing_not_available' }); return true; }
+      json(response, 200, { paired: true }); return true;
     }
     const restart = ROOM.exec(path);
     if (restart && request.method === 'POST') {

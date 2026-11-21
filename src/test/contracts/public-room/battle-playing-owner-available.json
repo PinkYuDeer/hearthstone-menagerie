@@ -58,7 +58,7 @@
           },
           "ghost": {
             "type": "boolean",
-            "title": "幽灵标记"
+            "title": "打尸体（对手已出局）"
           }
         },
         "additionalProperties": false,

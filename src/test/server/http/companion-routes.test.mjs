@@ -26,11 +26,11 @@ async function fixture(t, options = {}) {
   const packageBytes = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const packageFile = join(directory, 'companion-package.zip');
   await writeFile(packageFile, packageBytes);
-  let secret = 'isolated-update-capability-secret-0123456789';
+  const secret = 'isolated-update-capability-secret-0123456789';
   const overrides = options.configure?.({ directory, repository, packageFile }) ?? {};
   let clientIpCalls = 0;
   const handlers = createCompanionHttp({ updatesDirectory: repository, packageFile, authEnabled: options.authEnabled ?? true,
-    clientIp() { clientIpCalls++; return '127.0.0.1'; }, internalToken: () => secret, ...overrides });
+    clientIp() { clientIpCalls++; return '127.0.0.1'; }, updateAccessSecret: secret, ...overrides });
   const errors = [];
   const server = createServer(async (request, response) => {
     // This module-level harness supplies the upstream authentication result,
@@ -73,7 +73,8 @@ async function fixture(t, options = {}) {
   }
   return { request, origin, directory, repository, packageFile, packageBytes, manifest, blob, hash, errors,
     capability: () => issueCompanionUpdateAccess({ secret, accountId: 'fixture-account' }).token,
-    rotateSecret() { secret = 'rotated-isolated-capability-secret-0123456789'; },
+    foreignCapability: () => issueCompanionUpdateAccess({ secret: 'another-process-capability-secret-0123456789',
+      accountId: 'fixture-account' }).token,
     clientIpCalls: () => clientIpCalls };
 }
 
@@ -123,9 +124,8 @@ test('更新blob：账号或独立下载能力可授权，跨站仍拒绝且能�
   const packageDenied = await h.request('/companion/download', { token: capability });
   assert.equal(packageDenied.status, 401);
   assert.equal(packageDenied.data.code, 'ACCOUNT_REQUIRED');
-  h.rotateSecret();
-  assert.equal((await h.request(path, { token: capability })).status, 401,
-    'the authorization closure reads the current internal token rather than a construction-time copy');
+  assert.equal((await h.request(path, { token: h.foreignCapability() })).status, 401,
+    'a capability signed by another process is not accepted');
 });
 
 test('完整包HTTP：同源已登录GET/HEAD保留字节和响应头，匹配只认精确pathname且不放宽方法或来源', async t => {

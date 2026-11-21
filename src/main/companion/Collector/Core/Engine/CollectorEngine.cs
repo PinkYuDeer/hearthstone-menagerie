@@ -20,7 +20,6 @@ public sealed partial class CollectorEngine
         public int? Hp => Number("HEALTH") is int max ? max - (Number("DAMAGE") ?? 0) : null;
         public bool Hero => Tag("CARDTYPE") is "HERO" or "3";
     }
-    private sealed record Attack(int Attacker, int Defender, int? AttackValue, int? Hp, int? Armor, int Depth);
     private readonly IEventSink sink;
     private readonly GameStateTracker gameState = new();
     private readonly object gate = new();
@@ -33,18 +32,10 @@ public sealed partial class CollectorEngine
     private readonly List<string> diagnostics = [];
     private readonly Stack<string> blocks = [];
     private readonly Stack<ReplayBlock> blockContexts = [];
-    private readonly Dictionary<int, PlayerStateSource?> pendingPlayerSources = [];
     private readonly Dictionary<string, int> playerAliases = new(StringComparer.Ordinal);
-    private readonly HashSet<(int PlayerId, int From, int To, int Round)> upgrades = [];
-    private readonly Dictionary<int, string> combatPlayerNames = [];
-    // DebugPrintGame may list lobby players before their heroes/account entities.
-    // PlayerID is meaningful only within this CREATE_GAME and its log source.
-    private readonly Dictionary<int, string> powerPlayerNames = [];
     private string? sessionSourceId;
     private IReadOnlyList<LobbyParticipant> lobbyPlayers = [];
     private string? lobbySessionId;
-    private IdentityObservation? identity;
-    private string? lastVerifiedBattleTag;
     private LogInput input = new("", "internal", 0, DateTimeOffset.UtcNow);
     private string? logTime, sessionId, sessionGameUuid;
     private int gameId = 1, round, rawTurn, reconnects, ordinal;
@@ -53,29 +44,11 @@ public sealed partial class CollectorEngine
     private bool sessionWasSpectated;
     private string perspectiveSource = "unconfirmed";
     private Entity? current;
-    private bool active, coverageGap, combatOpen, combatHasResult, historicalFeed;
+    private bool active, coverageGap, combatOpen, historicalFeed;
     private string phase = "unknown";
     private long lines, sequence;
-    private BattleSnapshot? lastBattle;
-    private readonly HashSet<int> preparedBoardRounds = [];
-    private CombatSummary? lastCombat;
-    private BattleSnapshot? clearedCombat;
-    private readonly HashSet<int> combatBackupIds = [];
-    private bool combatSawHeroAttack;
-    private Attack? attack;
-    private int? pendingHeroAttacker;
-    private int pendingAttackDepth;
     private int? pendingReplayAttacker;
     private int pendingReplayDepth;
-    private ShopSnapshot? lastShop;
-    private string? lastShopSignature;
-    // Player history follows persistent leaderboard heroes. Combat copies remain in
-    // entity replay, but their initialization must never reset a player's life total.
-    private readonly Dictionary<int, int> playerHistoryHeroes = [];
-    private readonly Dictionary<int, PlayerSnapshot> lastPlayerStates = [];
-    private bool initialPlayerFrame;
-    private bool pendingPlayerHistoryObservation;
-    private (int Round, string Phase)? lastPlayerBoundary;
     private static Regex Time => CoreRegex.TimePattern();
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
@@ -126,28 +99,14 @@ public sealed partial class CollectorEngine
             { CompleteEntityDefinition(current); current = null; }
             if (!Parse(value.Text)) ObserveUnparsedLine(value.Text);
             TryApplyZoneLobbyAccounts();
-            if (current == null && initialPlayerFrame && pendingPlayerHistoryObservation)
-            {
-                pendingPlayerHistoryObservation = false;
-                ObservePlayerChanges("log_state_change");
-            }
+            ObservePendingPlayerChanges();
             CompleteEliminationRankBatch(value.Text);
             PublishSessionContext();
         }
     }
     private bool Parse(string line)
     {
-        var buildHeader = CoreRegex.BuildHeader(line);
-        if (buildHeader.Success)
-        {
-            var observedBuild = buildHeader.Groups[1].Value;
-            if (gameBuild != observedBuild)
-            {
-                sourceGameBuilds[input.SourceId] = gameBuild = observedBuild;
-                Emit(EventKinds.GameBuildObserved, new GameBuildObservation(observedBuild, "power_debug_print_game"));
-            }
-            return true;
-        }
+        if (ObserveBuildHeader(line)) return true;
         if (ObservePowerObservation(line))
         {
             EmitUnused("structured_packet", "POWER_PACKET", reason: "structured_packet_observation");
@@ -161,64 +120,8 @@ public sealed partial class CollectorEngine
         if (SelectionLogParser.Parse(line) is { } selectionSignal)
         { ObserveSelectionSignal(selectionSignal); return true; }
         CompleteSelectionPacket();
-        // These Power.log markers are also used by HDT's Power watcher. They can
-        // precede CREATE_GAME; the observer's signed-in account is not a game participant.
-        if (line.Contains("Begin Spectating", StringComparison.Ordinal)
-            || line.Contains("Start Spectator", StringComparison.Ordinal)
-            || line.Contains("BeginSpectating", StringComparison.Ordinal))
-        {
-            SetSpectating(true, "power_spectator_marker");
-            return true;
-        }
-        if (line.Contains("End Spectator", StringComparison.Ordinal)
-            || line.Contains("End Spectating", StringComparison.Ordinal)
-            || line.Contains("EndSpectating", StringComparison.Ordinal))
-        {
-            if (spectating == true)
-            {
-                EndCombat();
-                Emit("spectator_ended", Perspective());
-                active = false; phase = "complete";
-            }
-            SetSpectating(false, "power_spectator_marker");
-            return true;
-        }
-        if (line.Contains("CREATE_GAME", StringComparison.Ordinal))
-        {
-            FlushPowerObservations(); ResetPowerObservations();
-            if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
-            entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); powerPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
-            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); publicHistorySignatures.Clear(); ResetPublicCombatMemory(); nativeWarbandSignatures.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
-            current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
-            sessionWasSpectated = spectating == true;
-            gameId = 1; round = rawTurn = 0; phase = "unknown"; coverageGap = false;
-            combatOpen = combatHasResult = false; lastBattle = null; lastCombat = null; lastShop = null; lastShopSignature = null;
-            preparedBoardRounds.Clear();
-            clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false;
-            combatTraces.Clear();
-            pendingProcessSpawns.Clear();
-            observedPlayerActivities.Clear();
-            ResetSelectionHistory();
-            ResetRecruitmentTrace();
-            ResetOrigins();
-            lastOutcomeSignatures.Clear();
-            finalOutcomes.Clear();
-            confirmedEliminationEvidence.Clear();
-            recruitDeadObservations.Clear();
-            lethalOutcomeLines.Clear();
-            eliminationRankBatchStart = null;
-            outcomeTagsAfterGap = null;
-            ResetEconomy();
-            ResetPlayerLoadouts();
-            pendingHeroSettlements.Clear();
-            if (identity?.Source == "battlegrounds_log_local") identity = null;
-            ResetRecruitmentCounters();
-            ResetUpgradeAffordability();
-            sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; sessionGameUuid = null; active = true;
-            BeginZoneLobbyGame();
-            Emit("game_started", new { identityPending = true, gameBuild,
-                capabilities = new[] { "recruit-minion-play-v1", "combat-board-boundary-v1" } }); return true;
-        }
+        if (ObserveSpectatorMarker(line)) return true;
+        if (line.Contains("CREATE_GAME", StringComparison.Ordinal)) { BeginGame(); return true; }
         var m = CoreRegex.GameEntity(line);
         if (m.Success)
         {
@@ -227,44 +130,9 @@ public sealed partial class CollectorEngine
             EmitDelta(current, "create"); return true;
         }
         m = CoreRegex.PlayerRegistration(line);
-        if (m.Success)
-        {
-            EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
-            BeginEconomyDefinition(current);
-            current.DefinitionStarted = true; current.DefinitionComplete = false;
-            current.Account = new(m.Groups[3].Value, m.Groups[4].Value);
-            publicMemoryLogAccounts[current.Id] = (current.PlayerId.Value, current.Account);
-            if (input.SourceId == sessionSourceId)
-                current.Name = ParticipantName(powerPlayerNames.GetValueOrDefault(current.PlayerId.Value), current.Name);
-            zoneLobbyRevalidate = true; ResolveLocal();
-            Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
-        }
+        if (m.Success) { ObservePlayerRegistration(m); return true; }
         m = CoreRegex.PowerPlayerName(line);
-        if (m.Success)
-        {
-            if (input.SourceId != sessionSourceId || !int.TryParse(m.Groups[1].Value, out var id) || id <= 0) return true;
-            var name = ParticipantName(m.Groups[2].Value.Trim(), powerPlayerNames.GetValueOrDefault(id));
-            if (name == null) return true;
-            var changed = powerPlayerNames.GetValueOrDefault(id) != name;
-            powerPlayerNames[id] = name;
-            var previousPerspective = spectating == true ? Perspective() : null;
-            // A restored CREATE_GAME lists heroes before DebugPrintGame emits PlayerName.
-            // PLAYER_ID is shared by those heroes; only the declared player entity owns a BattleTag.
-            foreach (var e in entities.Values.Where(e => e.Account != null && e.PlayerId == id)) e.Name = ParticipantName(name, e.Name);
-            if (changed) Emit("player_name_observed", new { playerId = id, name, source = "power_debug_print_game" });
-            pendingPlayerHistoryObservation = true;
-            ResolveLocal();
-            if (previousPerspective != null && previousPerspective != Perspective()) Emit("perspective_changed", Perspective());
-            if (changed && !initialPlayerFrame)
-            {
-                // Names can arrive before any hero. Publish them over the existing
-                // snapshot channel without claiming the first stable life-total frame.
-                var players = HistoryPlayers();
-                if (players.Any(p => p.PlayerId == id))
-                    Emit("player_snapshot", new PlayerStateFrame("identity_observed", players, Perspective(), PlayerHistoryQuality(players)));
-            }
-            return true;
-        }
+        if (m.Success) { ObservePowerPlayerName(m); return true; }
         m = CoreRegex.FullEntity(line);
         if (m.Success)
         {
@@ -336,21 +204,7 @@ public sealed partial class CollectorEngine
             current = null;
             var text = m.Groups[1].Value.Trim(); var tag = m.Groups[2].Value; var value = m.Groups[3].Value;
             var e = Resolve(text);
-            // This named tag supplies a real lobby player id even though the BG log only
-            // declares two controller accounts. Zero clears the combat side, not a name.
-            if (tag == "BACON_CURRENT_COMBAT_PLAYER_ID" && int.TryParse(value, out var namedPlayer)
-                && namedPlayer > 0 && !text.StartsWith("[", StringComparison.Ordinal)
-                && !int.TryParse(text, out _) && NameResolution.HasDisplayName(text) && text != "GameEntity"
-                && !entities.Values.Any(x => x.Hero && CardNameCatalog.Resolve(x.CardId) == text))
-            {
-                var name = ParticipantName(text, combatPlayerNames.GetValueOrDefault(namedPlayer));
-                if (combatPlayerNames.GetValueOrDefault(namedPlayer) != name)
-                {
-                    combatPlayerNames[namedPlayer] = name!;
-                    pendingPlayerHistoryObservation = true;
-                    Emit("player_name_observed", new { playerId = namedPlayer, name, source = "combat_player_tag" });
-                }
-            }
+            ObserveCombatPlayerName(text, tag, value);
             // Battlegrounds reuses the dummy controller (usually 16) for successive opponents.
             // Its log name changes to the opponent BattleTag without a new Player declaration.
             if (tag == "BACON_CURRENT_COMBAT_PLAYER_ID" && (e == null || e.Account == null))
@@ -390,34 +244,14 @@ public sealed partial class CollectorEngine
                 pendingReplayAttacker = blockActor.Id; pendingReplayDepth = blocks.Count;
                 if (blockTarget != null) { Emit("replay_attack", new ReplayAttack(blockActor.Id, blockTarget.Id, blocks.Count)); pendingReplayAttacker = null; }
             }
-            if (ShopActionParser.Parse(input.Text) is { } shop)
-            {
-                var actor = Resolve(shop.ActorReference);
-                var target = Resolve(shop.TargetReference);
-                var actorPlayer = actor is null ? shop.ControllerId : Owner(actor);
-                Emit("shop_action", new RecruitmentAction(shop.Action, "play_record",
-                    actorPlayer, shop.TargetEntityId,
-                    shop.TargetCardId ?? target?.CardId, shop.TargetName ?? (target is null ? null : Snapshot(target).Name),
-                    null, shop.TavernTier, shop.Evidence, Players().FirstOrDefault(p => p.PlayerId == actorPlayer)?.Name));
-            }
-            if (m.Groups[1].Value == "ATTACK" && combatOpen)
-            {
-                clearedCombat = null;
-                var a = Resolve(m.Groups[2].Value); var d = Resolve(m.Groups[3].Value);
-                if (a?.Hero == true)
-                {
-                    combatSawHeroAttack = true;
-                    pendingHeroAttacker = a.Id; pendingAttackDepth = blocks.Count;
-                    if (d?.Hero == true) StartAttack(a, d);
-                }
-            }
+            ObserveShopAction();
+            if (m.Groups[1].Value == "ATTACK") ObserveHeroAttackBlock(m.Groups[2].Value, m.Groups[3].Value);
             return true;
         }
         if (line.Contains("BLOCK_END", StringComparison.Ordinal))
         {
             current = null;
-            if (attack != null && attack.Depth == blocks.Count) CompleteAttack();
-            if (pendingHeroAttacker != null && pendingAttackDepth == blocks.Count) pendingHeroAttacker = null;
+            ObserveHeroAttackBlockEnd();
             if (pendingReplayAttacker != null && pendingReplayDepth == blocks.Count) pendingReplayAttacker = null;
             if (blocks.Count > 0)
             {
@@ -501,18 +335,7 @@ public sealed partial class CollectorEngine
         if (tag is "QUEST_PROGRESS" or "QUEST_PROGRESS_TOTAL" && e.Tag("QUEST") == "1") RefreshQuestSelection(e);
         ObserveHeroSelectionPhase(e, tag, value);
         if (current == null) ObserveIceBlock(e, tag, old);
-        // The server can create the persistent next-turn copy after the setup
-        // snapshot. Its explicit last-combat death marker links it to a dead
-        // combat participant; it is not a deathrattle/reborn summon.
-        if (combatOpen && lastBattle?.Round == round && lastBattle.Trigger == "combat_setup_complete"
-            && tag == "BACON_DIED_LAST_COMBAT" && value == "1" && e.Tag("ZONE") is "SETASIDE" or "6"
-            && e.Number("COPIED_FROM_ENTITY_ID") is int originalId
-            && lastBattle.FriendlyBoard.Concat(lastBattle.OpponentBoard).Any(card => card.EntityId == originalId)
-            && entities.GetValueOrDefault(originalId)?.Tag("ZONE") is "GRAVEYARD" or "4") combatBackupIds.Add(e.Id);
-        // Saved SETASIDE copies are restored after combat. A genuine summon or
-        // reborn after an empty-board candidate means resolution is still open.
-        if (clearedCombat != null && tag is "ZONE" or "CARDTYPE" && e.Tag("CARDTYPE") is "MINION" or "4"
-            && e.Tag("ZONE") is "PLAY" or "1" && !combatBackupIds.Contains(e.Id)) clearedCombat = null;
+        TrackCombatBackups(e, tag, value);
         TrackEnchantmentAttachment(e, tag);
         AfterOriginTag(e, tag, value);
         AfterUsefulTag(e, tag, value, old);
@@ -521,81 +344,23 @@ public sealed partial class CollectorEngine
         AfterCombatTag(e, tag, value, old);
         if (processBefore != null) AfterProcessTag(e, tag, value, old, processBefore);
         AfterPlayerActivityTag(e, tag, value, old, tierBefore);
-        if (current == null && RealHero(e) && tag is "HEALTH" or "DAMAGE" or "ARMOR")
-            pendingPlayerSources[e.PlayerId ?? Owner(e) ?? 0] = PlayerSource(e);
-        if (current == null && (RealHero(e) || e.Account != null) && tag is
-            "HEALTH" or "DAMAGE" or "ARMOR" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" or "HERO_ENTITY" or "PLAYER_ID")
-            pendingPlayerHistoryObservation = true;
+        NotePlayerHistoryTag(e, tag);
         if (e.Id == gameId && tag == "PROPOSED_DEFENDER" && int.TryParse(value, out var replayDefender)
             && replayDefender > 0 && pendingReplayAttacker is int replayAttacker && blocks.Count == pendingReplayDepth)
         {
             Emit("replay_attack", new ReplayAttack(replayAttacker, replayDefender, blocks.Count)); pendingReplayAttacker = null;
             UpdateCombatTraceTarget(replayDefender);
         }
-        // A tag update on an already known persistent hero confirms a tier increase.
-        // Initial tags and new combat copies merely describe the existing tier.
-        if (tag is "PLAYER_TECH_LEVEL" or "TAVERN_TIER" && current == null && RealHero(e)
-            && phase == "recruit" && tierBefore is > 0 and var fromTier
-            && ObservedTavernTier(e) is int toTier && toTier > fromTier && e.PlayerId is > 0 and var tierPlayer
-            && upgrades.Add((tierPlayer, fromTier, toTier, round)))
-            Emit("tavern_upgraded", new RecruitmentAction("upgrade_tavern", "tier_changed", tierPlayer,
-                null, null, null, fromTier, toTier, "hero_" + tag.ToLowerInvariant() + "_change",
-                Players().FirstOrDefault(p => p.PlayerId == tierPlayer)?.Name));
-        if (e.Id == gameId && tag == "PROPOSED_DEFENDER" && int.TryParse(value, out var defender)
-            && defender > 0 && pendingHeroAttacker is int attackerId && attack == null
-            && blocks.Count == pendingAttackDepth)
-        {
-            var a = Get(attackerId); var d = Get(defender);
-            if (a.Hero && d.Hero) StartAttack(a, d);
-        }
+        ObserveTavernUpgrade(e, tag, tierBefore);
+        ObserveHeroAttackDefender(e, tag, value);
         if (tag == "PLAYER_ID" && int.TryParse(value, out var p)) e.PlayerId = p;
         if (e.Account != null && old != value && tag is "PLAYER_ID" or "BACON_DUMMY_PLAYER") zoneLobbyRevalidate = true;
-        if (tag == "TURN" && e.Id == gameId && int.TryParse(value, out var turn))
-        {
-            if (turn > 0)
-            {
-                var nextRound = (turn + 1) / 2;
-                var nextPhase = turn % 2 == 0 ? "combat" : "recruit";
-                if (phase == "recruit" && (nextRound != round || nextPhase != phase))
-                    CompleteRecruitmentBlock("recruit_end");
-                if (combatOpen && (nextRound != round || nextPhase == "recruit")) EndCombat(completed: nextPhase == "recruit");
-                rawTurn = turn; round = nextRound; phase = nextPhase;
-                if (nextPhase == "combat" && !combatOpen) { combatOpen = true; combatHasResult = false; clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false; }
-                Emit("round_changed", new { turn, round, phase });
-                if (nextPhase == "combat") CaptureScheduledCombatPairing();
-                CapturePlayerBoundary();
-                CaptureEconomy("round_start");
-                if (nextPhase == "combat") CaptureCombatStartProtection("combat_phase_start");
-            }
-        }
-        if (tag == "2022" && old == "1" && value == "0")
-        {
-            if (rawTurn > 0 && rawTurn % 2 != 0) Diagnose("combat_marker_during_recruit");
-            else
-            {
-                phase = "combat"; combatOpen = true; combatHasResult = false;
-                clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false;
-                Emit("combat_started", new { round });
-                CaptureCombatStartProtection("combat_started_marker");
-            }
-        }
-        if (tag == "3533" && old == "1" && value == "0" && combatOpen)
-            CaptureBoard("combat_setup_complete");
+        ObserveRoundClockTag(e, tag, value, old);
+        ObserveCombatSetupMarker(tag, old, value);
         if (tag is "HERO_ENTITY" or "PLAYER_ID" or "BACON_DUMMY_PLAYER" or "BACON_BARTENDER_CARD_ID") ResolveLocal();
         if (tag is "HERO_ENTITY" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" || (e.Hero && tag is "HEALTH" or "DAMAGE" or "ARMOR"))
             Emit("player_state", new { entityId = e.Id, tag, value, players = Players() });
-        if (tag == "STATE" && e.Id == gameId && value is "COMPLETE" or "3")
-        {
-            EndCombat(completed: true); ObservePlayerChanges("game_end");
-            var finalPlayers = HistoryPlayers();
-            CaptureEconomy("game_end");
-            CaptureFinalCoinCap("game_end");
-            foreach (var player in entities.Values.Where(e => RealPlayerEntity(e)).ToArray()) CapturePlayerOutcome(player);
-            CapturePlayerOutcomeBoundary("game_end");
-            if (finalPlayers.Count > 0)
-                Emit("player_snapshot", new PlayerStateFrame("game_end", finalPlayers, Perspective(), PlayerHistoryQuality(finalPlayers)));
-            active = false; phase = "complete"; Emit("game_ended", new { players = Players() });
-        }
+        ObserveGameComplete(e, tag, value);
         EmitDelta(e, "tag", tag, value, old);
     }
     private void EmitDelta(Entity entity, string operation, string? tag = null, string? value = null, string? previous = null) =>
@@ -606,112 +371,13 @@ public sealed partial class CollectorEngine
     {
         entity.DefinitionComplete = true; entity.DefinitionStarted = false;
         EmitDelta(entity, "update");
-        // CREATE_GAME can restore an already running game. Its complete GameEntity
-        // block confirms that earlier rounds were not collected in this session;
-        // a later dynamic TURN update alone must not make a fresh game partial.
-        if (entity.Id == gameId && entity.Tag("STATE") is "RUNNING" or "2"
-            && entity.Number("TURN") is > 1 && !coverageGap)
-        {
-            coverageGap = true; Diagnose("restored_game_snapshot");
-            Emit("coverage_gap", new { reason = "restored_game_snapshot", turn = entity.Number("TURN") });
-        }
+        ObserveRestoredGameSnapshot(entity);
         ObserveUsefulDefinition(entity);
         ConfirmPlayerLoadoutDefinition(entity, boundaryConfirmed);
         ConfirmEconomyDefinition(entity, boundaryConfirmed);
         ObserveSemanticDefinition(entity);
         PublishOriginDefinition(entity); CompleteProcessDefinition(entity);
     }
-    private void CaptureShop(string trigger)
-    {
-        if (!active || phase != "recruit") return;
-        var dummy = entities.Values.Where(e => e.Account != null && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
-        if (dummy.Length != 1) return;
-        var extraction = ShopSnapshotExtractor.Extract(entities.Values.Select(Snapshot), dummy[0].PlayerId, phase);
-        if (extraction == null) return;
-        var snapshot = new ShopSnapshot(round, localPlayer, dummy[0].PlayerId, extraction.Offers, extraction.Quality, trigger, Perspective());
-        var signature = CollectorJson.Serialize(snapshot with { Trigger = "" });
-        if (signature == lastShopSignature) return;
-        lastShopSignature = signature; lastShop = snapshot;
-        Emit("shop_snapshot", snapshot);
-    }
-    private void EnsureSession()
-    {
-        if (sessionId != null) return;
-        sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; active = true; coverageGap = true;
-        Diagnose("started_mid_log"); Emit("coverage_gap", new { reason = "missing_create_game" });
-    }
-    private void ResolveLocal()
-    {
-        if (spectating == true)
-        {
-            // In BG the sole non-dummy account identifies the watched board's
-            // participant. It must never overwrite the observer's own BattleTag or rating.
-            var viewed = BattlegroundsPerspectivePlayer();
-            localPlayer = viewed?.PlayerId;
-            return;
-        }
-        // The BG client has one real account and a synthetic tavern Player. This is an explicit
-        // log perspective binding, not evidence of the OS user's currently signed-in Battle.net account.
-        if (active && !sessionWasSpectated && (identity == null || (identity.Account == null && identity.BattleTag == null)
-            || identity.Source == "battlegrounds_log_local")
-            && Get(gameId).Tag("BACON_BARTENDER_CARD_ID") != null)
-        {
-            var real = BattlegroundsPerspectivePlayer();
-            var battleTag = NameResolution.IsFullBattleTag(real?.Name) ? real!.Name : null;
-            if (real != null && (identity?.Account != real.Account || identity?.BattleTag != battleTag))
-            {
-                identity = new(battleTag, real.Account, null, identity?.Players ?? [], "battlegrounds_log_local", input.ObservedAt,
-                    "local_identity_from_battlegrounds_log", identity?.Account != null && identity.Account != real.Account
-                        ? null : identity?.Rating);
-                if (battleTag != null) lastVerifiedBattleTag = battleTag;
-                Diagnose("local_identity_from_battlegrounds_log");
-                Emit("identity_observed", identity);
-            }
-        }
-        if (identity == null) { localPlayer = null; return; }
-        var matches = identity.Account != null
-            ? entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
-                && e.Account == identity.Account && e.PlayerId is > 0).ToArray()
-            : NameResolution.IsFullBattleTag(identity.BattleTag)
-                ? entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1"
-                    && e.Name == identity.BattleTag && e.PlayerId is > 0).ToArray()
-                : [];
-        localPlayer = matches.Length == 1 ? matches[0].PlayerId : null;
-    }
-    private Entity? BattlegroundsPerspectivePlayer()
-    {
-        if (Get(gameId).Tag("BACON_BARTENDER_CARD_ID") == null) return null;
-        var players = entities.Values.Where(e => e.Account != null && e.PlayerId != null).ToArray();
-        var real = players.Where(e => NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
-        var dummy = players.Where(e => !NameResolution.IsRealAccount(e.Account) && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
-        return players.Length == 2 && real.Length == 1 && dummy.Length == 1 ? real[0] : null;
-    }
-    private void SetSpectating(bool value, string source)
-    {
-        var changed = spectating != value;
-        if (changed) nativeWarbandSignatures.Clear();
-        if (changed && (value || spectating == true)) ClearZoneLobbyAccounts(clearPending: true);
-        spectating = value; perspectiveSource = source;
-        if (value) sessionWasSpectated = true;
-        if (value && identity?.Source == "battlegrounds_log_local")
-        {
-            // Discard an earlier inferred log perspective; it was not a verified account read.
-            identity = null;
-        }
-        ResolveLocal();
-        if (changed)
-        {
-            Emit("perspective_changed", Perspective());
-            watchedSignature = sessionId + ":" + input.SourceId + ":" + spectating + ":" + Perspective().WatchedPlayerId;
-        }
-    }
-    private ObservationPerspective Perspective()
-    {
-        var viewed = spectating == true ? BattlegroundsPerspectivePlayer() : null;
-        return new(spectating, viewed?.PlayerId, viewed?.Name, viewed?.Account, perspectiveSource);
-    }
-    private void StartAttack(Entity a, Entity d) => attack = new(a.Id, d.Id, a.Number("ATK"), d.Hp,
-        ObservedArmor(d), blocks.Count);
     private int? Opponent()
     {
         var inCombat = entities.Values.FirstOrDefault(e => e.Tag("BACON_DUMMY_PLAYER") == "1")?.Number("BACON_CURRENT_COMBAT_PLAYER_ID");
@@ -733,171 +399,6 @@ public sealed partial class CollectorEngine
         && e.CardId is not "TB_BaconShop_HERO_PH" and not "TB_BaconShop_HERO_KelThuzad";
     private static int? ObservedTavernTier(Entity entity) => entity.Number("PLAYER_TECH_LEVEL") is > 0 and var tech ? tech
         : entity.Number("TAVERN_TIER") is > 0 and var alias ? alias : null;
-    private static bool PersistentHistoryHero(Entity e) => RealHero(e)
-        && e.Tag("BACON_COMBAT_PHASE_HERO") != "1" && e.Tag("TRANSIENT_ENTITY") != "1"
-        && e.Tag("ZONE") is not "REMOVEDFROMGAME" and not "5"
-        // Restored leaderboard entities are themselves copies of original heroes.
-        // Their explicit leaderboard origin is persistent metadata; combat copies
-        // and combat-phase source heroes must not replace them.
-        && (!(e.Number("COPIED_FROM_ENTITY_ID") > 0) || e.Tag("USE_LEADERBOARD_AS_SPAWN_ORIGIN") == "1");
-    private IReadOnlyList<PlayerSnapshot> Players()
-    {
-        var result = new List<PlayerSnapshot>();
-        var registered = entities.Values.Where(e => NameResolution.IsRealAccount(e.Account) && e.PlayerId is > 0
-            && e.Tag("BACON_DUMMY_PLAYER") != "1").ToArray();
-        var virtualPlayerIds = entities.Values.Where(e => e.Account != null && (!NameResolution.IsRealAccount(e.Account)
-            || e.Tag("BACON_DUMMY_PLAYER") == "1")).Select(e => e.PlayerId).ToHashSet();
-        var playerIds = registered.Select(e => e.PlayerId!.Value).Concat(zoneLobbyAccounts.Keys).Concat(entities.Values
-            .Where(e => RealHero(e) && e.PlayerId is > 0).Select(e => e.PlayerId!.Value))
-            .Concat(powerPlayerNames.Keys).Where(id => !virtualPlayerIds.Contains(id)).Distinct().Order();
-        foreach (var id in playerIds)
-        {
-            var p = registered.FirstOrDefault(e => e.PlayerId == id);
-            Entity? hero = null;
-            if (p?.Number("HERO_ENTITY") is int hid && entities.TryGetValue(hid, out var pointed) && RealHero(pointed)) hero = pointed;
-            hero ??= entities.Values.Where(e => RealHero(e) && e.PlayerId == id && e.Tag("ZONE") is "PLAY" or "1")
-                .OrderByDescending(e => e.Id).FirstOrDefault();
-            // Keep the persistent leaderboard hero after temporary combat copies have been removed.
-            hero ??= entities.Values.Where(e => RealHero(e) && e.PlayerId == id && e.Tag("ZONE") is "SETASIDE" or "6")
-                .OrderBy(e => e.Id).FirstOrDefault();
-            hero ??= entities.Values.FirstOrDefault(e => RealHero(e) && Owner(e) == id);
-            var lobby = LobbyPlayer(id, p, hero);
-            result.Add(WithPlayerLoadout(new(id, ParticipantName(p?.Name, powerPlayerNames.GetValueOrDefault(id), lobby?.Name, combatPlayerNames.GetValueOrDefault(id)), p?.Account ?? ZoneLobbyAccount(id) ?? lobby?.Account, hero?.Id,
-                hero?.CardId ?? lobby?.HeroCardId, hero?.Hp, hero == null ? null : ObservedArmor(hero),
-                hero?.Number("PLAYER_LEADERBOARD_PLACE"), hero == null ? p == null ? null : ObservedTavernTier(p)
-                    : ObservedTavernTier(hero) ?? (p == null ? null : ObservedTavernTier(p)),
-                hero?.Number("HEALTH"), hero?.Number("DAMAGE")), hero));
-        }
-        return result;
-    }
-    private LobbyParticipant? LobbyPlayer(int id, Entity? player, Entity? hero)
-    {
-        if (lobbySessionId != sessionId) return null;
-        var direct = lobbyPlayers.Where(x => x.PlayerId == id || (player?.Account != null && x.Account == player.Account)).ToArray();
-        if (direct.Length == 1) return direct[0];
-        // HearthMirror's lobby model has no PlayerId. Link an unambiguous selected hero
-        // on both sides; never use display names or positional ordering as identity keys.
-        if (hero?.CardId is not { } cardId) return null;
-        var heroOwners = entities.Values.Where(e => RealHero(e) && e.CardId == cardId && e.PlayerId is > 0)
-            .Select(e => e.PlayerId!.Value).Distinct().ToArray();
-        var candidates = lobbyPlayers.Where(x => x.HeroCardId == cardId).ToArray();
-        return heroOwners.Length == 1 && heroOwners[0] == id && candidates.Length == 1 ? candidates[0] : null;
-    }
-    private IReadOnlyList<PlayerSnapshot> HistoryPlayers()
-    {
-        var visible = Players();
-        var result = new List<PlayerSnapshot>();
-        foreach (var player in visible)
-        {
-            var declared = entities.Values.FirstOrDefault(e => e.Account != null && e.PlayerId == player.PlayerId
-                && e.Tag("BACON_DUMMY_PLAYER") != "1");
-            Entity? hero = null;
-            // An explicit persistent player's HERO_ENTITY is authoritative, including
-            // hero replacement. A dummy controller's HERO_ENTITY is a combat copy.
-            if (playerHistoryHeroes.TryGetValue(player.PlayerId, out var known))
-                entities.TryGetValue(known, out hero);
-            if (hero != null && !PersistentHistoryHero(hero)) hero = null;
-            if (declared?.Number("HERO_ENTITY") is int hid && entities.TryGetValue(hid, out var pointed)
-                && PersistentHistoryHero(pointed)
-                // Combat may temporarily redirect even the declared player's hero
-                // pointer. Keep an established persistent hero through that phase.
-                && (hero == null || !combatOpen || hero.Id == pointed.Id))
-                hero = pointed;
-            hero ??= entities.Values.Where(e => PersistentHistoryHero(e) && e.PlayerId == player.PlayerId
-                && e.Number("HEALTH") != null).OrderBy(e => e.Id).FirstOrDefault();
-            if (hero == null)
-            {
-                if (lastPlayerStates.TryGetValue(player.PlayerId, out var previousState)
-                    && previousState.HeroEntityId is int previousHero
-                    && entities.TryGetValue(previousHero, out var retired)
-                    && retired.Tag("ZONE") is "REMOVEDFROMGAME" or "5")
-                {
-                    // Removal precedes engine tag clearing/reinitialization. Keep
-                    // the last actual life total; raw replay still records every reset.
-                    result.Add(player with
-                    {
-                        HeroEntityId = previousState.HeroEntityId, HeroCardId = previousState.HeroCardId,
-                        Health = previousState.Health, Armor = previousState.Armor,
-                        MaxHealth = previousState.MaxHealth, Damage = previousState.Damage,
-                        TavernTier = previousState.TavernTier, Placement = previousState.Placement,
-                        HeroPowerDbId = coverageGap ? null : previousState.HeroPowerDbId,
-                        HeroPowerCardId = coverageGap ? null : previousState.HeroPowerCardId,
-                        HeroPowers = coverageGap ? null : previousState.HeroPowers,
-                        LesserTrinketDbId = coverageGap ? null : previousState.LesserTrinketDbId,
-                        GreaterTrinketDbId = coverageGap ? null : previousState.GreaterTrinketDbId,
-                        QuestReward = previousState.QuestReward, HeroPowerQuestReward = previousState.HeroPowerQuestReward
-                    });
-                    continue;
-                }
-                // Partial names/hero identity are useful without inventing health.
-                result.Add(WithPlayerLoadout(player with { HeroEntityId = null, Health = null, Armor = null, MaxHealth = null, Damage = null }, null));
-                continue;
-            }
-            playerHistoryHeroes[player.PlayerId] = hero.Id;
-            // FULL_ENTITY's properties arrive over separate log lines. UI polling
-            // midway through Updating must not display a half-restored life total.
-            if (current?.Id == hero.Id && lastPlayerStates.TryGetValue(player.PlayerId, out var committed))
-            {
-                result.Add(committed);
-                continue;
-            }
-            var lobby = LobbyPlayer(player.PlayerId, declared, hero);
-            result.Add(WithPlayerLoadout(player with
-            {
-                Name = ParticipantName(declared?.Name, powerPlayerNames.GetValueOrDefault(player.PlayerId), lobby?.Name, combatPlayerNames.GetValueOrDefault(player.PlayerId)),
-                Account = declared?.Account ?? ZoneLobbyAccount(player.PlayerId) ?? lobby?.Account,
-                HeroEntityId = hero.Id, HeroCardId = hero.CardId ?? lobby?.HeroCardId,
-                Health = hero.Hp, Armor = ObservedArmor(hero), MaxHealth = hero.Number("HEALTH"), Damage = hero.Number("DAMAGE"),
-                Placement = hero.Number("PLAYER_LEADERBOARD_PLACE"),
-                TavernTier = ObservedTavernTier(hero) ?? (declared == null ? null : ObservedTavernTier(declared))
-            }, hero));
-        }
-        return result;
-    }
-    private string PlayerHistoryQuality(IReadOnlyList<PlayerSnapshot> players) => coverageGap ? "coverage_gap"
-        : players.Count < 8 || players.Any(p => p.HeroCardId == null || p.Health == null || !NameResolution.IsFullBattleTag(p.Name))
-            ? "observed_partial" : "observed";
-    private void CapturePlayerBoundary()
-    {
-        if (sessionId == null) return;
-        var players = HistoryPlayers();
-        if (players.Count == 0 || players.All(p => p.HeroEntityId == null)) return;
-        if (!initialPlayerFrame)
-        {
-            // Immutable first stable observation, not a claim that original starting
-            // health was captured when attaching to a game already in progress.
-            initialPlayerFrame = true;
-            foreach (var player in players) lastPlayerStates[player.PlayerId] = player;
-            Emit("player_snapshot", new PlayerStateFrame("initial", players, Perspective(), PlayerHistoryQuality(players)));
-        }
-        else ObservePlayerChanges("stable_boundary");
-        if (round > 0 && phase is "recruit" or "combat" && lastPlayerBoundary != (round, phase))
-        {
-            lastPlayerBoundary = (round, phase);
-            Emit("player_snapshot", new PlayerStateFrame("round_start", HistoryPlayers(), Perspective(), PlayerHistoryQuality(players)));
-            if (phase == "recruit") CapturePlayerOutcomeBoundary("round_start");
-        }
-    }
-    private void ObservePlayerChanges(string reason)
-    {
-        if (!initialPlayerFrame) return;
-        var players = HistoryPlayers();
-        var changed = false;
-        foreach (var player in players)
-        {
-            lastPlayerStates.TryGetValue(player.PlayerId, out var before);
-            if (before == player) { pendingPlayerSources.Remove(player.PlayerId); continue; }
-            changed = true; lastPlayerStates[player.PlayerId] = player;
-            var lifeChanged = before != null && (before.Health != player.Health || before.Armor != player.Armor
-                || before.MaxHealth != player.MaxHealth || before.Damage != player.Damage);
-            pendingPlayerSources.Remove(player.PlayerId, out var source);
-            source = ResolveHeroCombatSettlement(before, player, source);
-            Emit("player_changed", new PlayerStateChange(player.PlayerId, before, player, reason, lifeChanged ? source : null));
-            if (before?.Health > 0 && player.Health <= 0 && source?.Kind == "hero_attack")
-                Emit("player_snapshot", new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), player.PlayerId));
-        }
-        if (changed) Emit("player_snapshot", new PlayerStateFrame("intra_round_change", players, Perspective(), PlayerHistoryQuality(players)));
-    }
     private EntitySnapshot Snapshot(Entity e)
     {
         var gifts = EntityDarkGifts(e);
@@ -927,188 +428,6 @@ public sealed partial class CollectorEngine
         if (link == null) return [];
         var gift = entities.GetValueOrDefault(link.Value.GiftId);
         return EntityEffectResolver.Create(link.Value.GiftId, gift?.CardId, gift?.Name, link.Value.Evidence);
-    }
-    private void CaptureBoard(string reason)
-    {
-        if (reason == "combat_setup_complete" && !preparedBoardRounds.Add(round)) return;
-        if (reason != "combat_setup_complete" && lastBattle?.Round == round) return;
-        var opponent = Opponent();
-        var quality = localPlayer == null ? "local_identity_unknown" : coverageGap ? "coverage_gap"
-            : spectating == true ? "spectator_log_perspective"
-            : identity?.Source == "battlegrounds_log_local" ? "log_local_binding"
-            : identity?.Account == null ? "manual_identity_binding" : reason;
-        EntitySnapshot[] Board(int? player) => player == null ? [] : entities.Values
-            .Where(e => e.Tag("CARDTYPE") is "MINION" or "4" && e.Tag("ZONE") is "PLAY" or "1" && Owner(e) == player)
-            .OrderBy(e => e.Number("ZONE_POSITION")).Select(Snapshot).ToArray();
-        var friendly = Board(localPlayer); var remote = Board(opponent);
-        bool Complete(int? player, EntitySnapshot[] board) => reason == "combat_setup_complete" && !coverageGap
-            && spectating != true && player is > 0 && board.Length <= 7
-            && board.All(e => e.DefinitionComplete == true && e.Position is > 0 and <= 7)
-            && board.Select(e => e.Position).Distinct().Count() == board.Length
-            && !entities.Values.Any(e => Owner(e) == player && e.Tag("ZONE") is "PLAY" or "1"
-                && (!e.DefinitionComplete || e.Tag("CARDTYPE") == null));
-        lastBattle = new(round, phase, localPlayer, opponent, friendly, remote, Players(), quality, Perspective(), reason,
-            Complete(localPlayer, friendly), Complete(opponent, remote));
-        if (reason == "combat_setup_complete")
-        {
-            var initialIds = lastBattle.FriendlyBoard.Concat(lastBattle.OpponentBoard).Select(e => e.EntityId).ToHashSet();
-            foreach (var saved in entities.Values.Where(e => e.Tag("CARDTYPE") is "MINION" or "4"
-                && e.Tag("ZONE") is "SETASIDE" or "6" && e.Number("COPIED_FROM_ENTITY_ID") is int original && initialIds.Contains(original)))
-                combatBackupIds.Add(saved.Id);
-        }
-        Emit("board_snapshot", lastBattle);
-        if (reason == "combat_setup_complete") CaptureCombatStartProtection(reason);
-    }
-    private void CompleteAttack()
-    {
-        var a = attack!; attack = null;
-        var d = Get(a.Defender); var attacker = Get(a.Attacker);
-        int? healthLost = a.Hp is int before && d.Hp is int after ? Math.Max(0, before - after) : null;
-        int? armorLost = a.Armor is int ba && ObservedArmor(d) is int afterArmor ? Math.Max(0, ba - afterArmor) : null;
-        int? applied = healthLost != null && armorLost != null ? healthLost + armorLost : null;
-        // Ice Block prevents life loss after the winner's hero attack has begun.
-        // The observed attack direction still proves victory/defeat.
-        bool prevented = applied == 0 && a.AttackValue > 0 && d.Tag("IMMUNE") is "1";
-        var issues = new List<string>();
-        if (applied == null) issues.Add("missing_health_or_armor");
-        if (localPlayer == null) issues.Add("local_identity_unknown");
-        else if (spectating == true) issues.Add("spectator_log_perspective");
-        else if (identity?.Source == "battlegrounds_log_local") issues.Add("log_local_binding");
-        else if (identity?.Account == null) issues.Add("manual_identity_binding");
-        if (coverageGap) issues.Add("coverage_gap");
-        if (applied == 0 && !prevented) issues.Add("no_damage_observed");
-        var localWon = Owner(attacker) == localPlayer;
-        var localLost = Owner(d) == localPlayer;
-        var outcome = (applied > 0 || prevented) && localPlayer != null ? localWon ? "win" : localLost ? "loss" : "unknown" : "unknown";
-        var capEntity = entities.Values.FirstOrDefault(e => e.Number("BACON_COMBAT_DAMAGE_CAP") != null);
-        int? cap = capEntity?.Tag("BACON_COMBAT_DAMAGE_CAP_ENABLED") is "1" ? capEntity.Number("BACON_COMBAT_DAMAGE_CAP") : null;
-        lastCombat = new(round, localPlayer, Opponent(), outcome, a.Attacker, a.Defender,
-            a.AttackValue, applied, healthLost, armorLost, cap, d.Hp is int hp ? hp <= 0 : null,
-            issues.Count == 0 ? "observed" : "partial", issues, Perspective(),
-            new PlayerStateSource("hero_attack", attacker.Id, d.Id, attacker.CardId,
-                Snapshot(attacker).Name, Snapshot(d).Name, prevented ? "observed_hero_attack_prevented" : "observed_hero_attack_result"));
-        RememberHeroCombatSettlement(a.Hp, a.Armor, d, lastCombat);
-        combatHasResult = true; Emit("combat_result", lastCombat);
-        if (lastCombat.Lethal == true)
-        {
-            var players = HistoryPlayers();
-            Emit("player_snapshot", new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), Owner(d)));
-        }
-    }
-    private void ObserveClearedCombat()
-    {
-        if (!combatOpen || combatHasResult || combatSawHeroAttack || lastBattle?.Round != round
-            || lastBattle.Trigger != "combat_setup_complete" || lastBattle.FriendlyBoard.Count == 0 || lastBattle.OpponentBoard.Count == 0) return;
-        var board = CombatState("settled_deaths");
-        if (CombatBoardsEmpty()) clearedCombat = board;
-        else clearedCombat = null;
-    }
-    // Rendering omits unrevealed card IDs; proving emptiness must still count
-    // every known live minion. Persistent saved copies are not combat summons.
-    private bool CombatBoardsEmpty() => !entities.Values.Any(e => e.Tag("CARDTYPE") is "MINION" or "4"
-        && e.Tag("ZONE") is "PLAY" or "1" && !combatBackupIds.Contains(e.Id)
-        && (Owner(e) == localPlayer || Owner(e) == Opponent()));
-    private void EndCombat(bool completed = false)
-    {
-        if (!combatOpen) return;
-        if (attack != null) { Diagnose("incomplete_attack_block"); attack = null; clearedCombat = null; }
-        if (lastBattle?.Round != round) CaptureBoard("late_snapshot");
-        if (!combatHasResult)
-        {
-            var tie = completed && clearedCombat != null && !combatSawHeroAttack && !coverageGap
-                && localPlayer != null && clearedCombat.LocalPlayerId == localPlayer && clearedCombat.OpponentPlayerId == Opponent()
-                && CombatBoardsEmpty() && (blocks.Count == 0 || blocks.Count == 1 && blockContexts.Peek() is { BlockType: "TRIGGER", ActorEntityId: var actorId } && actorId == gameId);
-            lastCombat = tie
-                ? new(round, localPlayer, Opponent(), "tie", null, null, null, 0, 0, 0, null, false,
-                    "observed", [], Perspective(), new PlayerStateSource("combat_board_clear", null, null, null, null, null, "observed_both_boards_eliminated"))
-                : new(round, localPlayer, Opponent(), "unknown", null, null, null, null, null, null, null, null,
-                    "partial", ["hero_attack_not_observed"], Perspective());
-            Emit("combat_result", lastCombat);
-        }
-        combatOpen = false;
-        clearedCombat = null;
-    }
-    public void ObserveIdentity(IdentityObservation observation, bool currentLogCaughtUp = false)
-    {
-        lock (gate)
-        {
-            // The live monitor explicitly confirms it has reached the current file's
-            // tail. An ordinary historical replay never makes this transition.
-            if (currentLogCaughtUp) historicalFeed = false;
-            var previous = identity;
-            if (observation.Account != null && previous?.Account != null && observation.Account != previous.Account)
-                nativeWarbandSignatures.Clear();
-            if (observation.Account != null && observation.BattleTag != null) lastVerifiedBattleTag = observation.BattleTag;
-            var manualSelection = observation.Source == "manual_battletag" && observation.BattleTag is { } chosen
-                && CoreRegex.BattleTag(chosen).Success;
-            var selectedAnotherAccount = manualSelection && observation.BattleTag != previous?.BattleTag;
-            if (selectedAnotherAccount) nativeWarbandSignatures.Clear();
-            // Account selection and per-game metadata are separate observations. A lobby
-            // refresh does not need to re-read BattleTag and must not erase that identity.
-            if (observation.Source == "manual_battletag" && observation.BattleTag is { } selectedTag
-                && CoreRegex.BattleTag(selectedTag).Success) identity = observation;
-            else if (observation.Account != null || identity == null) identity = observation;
-            else if (observation.BattleTag != null && identity.Account == null) identity = observation;
-            if (identity != null) identity = identity with
-            {
-                Rating = selectedAnotherAccount || (identity.Source == "manual_battletag" && identity.BattleTag != lastVerifiedBattleTag)
-                    ? null : IdentityMetadata.MergeRatings(observation.Account != null && previous?.Account != null
-                        && observation.Account != previous.Account ? null : previous?.Rating, observation.Rating),
-                Players = observation.Players.Count > 0 ? observation.Players : previous?.Players ?? []
-            };
-            input = new("", observation.Source, observation.ObservedAt.UtcTicks, observation.ObservedAt); ordinal = 0; logTime = null;
-            var knownMemoryGame = sessionGameUuid != null && observation.GameUuid == sessionGameUuid;
-            // Live memory metadata cannot identify an old game currently being replayed from disk.
-            var compatibleGame = true;
-            if (observation.GameUuid != null && !historicalFeed && active)
-            {
-                if (sessionGameUuid != null && sessionGameUuid != observation.GameUuid)
-                {
-                    coverageGap = true; Diagnose("live_game_uuid_changed");
-                    Emit("coverage_gap", new { reason = "live_game_uuid_changed" });
-                    compatibleGame = false;
-                }
-                else sessionGameUuid = observation.GameUuid;
-            }
-            if (!historicalFeed && compatibleGame && observation.IsSpectating is bool isSpectating)
-                SetSpectating(isSpectating, observation.Source);
-            if (observation.Players.Count > 0 && !historicalFeed && active && compatibleGame)
-            {
-                lobbyPlayers = lobbySessionId == sessionId
-                    ? MergeLobbyParticipants(lobbyPlayers, observation.Players) : observation.Players;
-                lobbySessionId = sessionId;
-            }
-            zoneLobbyRevalidate = true;
-            TryApplyZoneLobbyAccounts();
-            ResolveLocal();
-            if (observation.Diagnostic != null) Diagnose(observation.Diagnostic);
-            // Public history is emitted once per changed round, never repeated
-            // as part of every identity heartbeat.
-            if (!historicalFeed && compatibleGame) ObservePublicCombatHistory(observation);
-            if (!historicalFeed && compatibleGame && knownMemoryGame) ObservePublicCombatMemory(observation);
-            if (!historicalFeed && compatibleGame && knownMemoryGame) ObserveNativeWarbandSummaries(observation);
-            Emit("identity_observed", observation with { CombatHistory = null, CombatCache = null, WarbandSummaries = null });
-            if (compatibleGame) CaptureCoinCap("identity_observed");
-            if (initialPlayerFrame) ObservePlayerChanges("identity_metadata");
-        }
-    }
-    public void NotifySourceGap(string reason, string sourceId, DateTimeOffset observedAt)
-    {
-        lock (gate)
-        {
-            input = new("", sourceId, observedAt.UtcTicks, observedAt); ordinal = 0; logTime = null;
-            ClearZoneLobbyAccounts(clearPending: true); zonePowerSourceId = null;
-            coverageGap = true; reconnects++; attack = null; blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); current = null;
-            InvalidateEconomy();
-            RememberPublicMemoryDeathCutoffs();
-            InvalidatePlayerOutcomes();
-            InvalidatePlayerLoadouts();
-            pendingHeroSettlements.Clear();
-            combatTraces.Clear();
-            ResetRecruitmentTrace();
-            // Rotation/truncation is an observation, never proof of an intentional disconnect.
-            Diagnose(reason); Emit("coverage_gap", new { reason, disconnectIntent = "unknown" });
-        }
     }
     public void FinishInput() { lock (gate) { FinishRecruitmentCounterInput(); if (current?.DefinitionStarted == true) CompleteEntityDefinition(current, boundaryConfirmed: false); current = null; FlushPowerObservations(); CompleteSelectionPacket(); CompleteRecruitmentBlock("input_end_partial"); CapturePlayerBoundary(); ObservePlayerChanges("input_end_partial"); CaptureShop("input_end_partial"); EndCombat(); } }
     public CollectorStatus GetStatus() => GetStatus(includePlayers: true);

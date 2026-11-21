@@ -44,7 +44,6 @@ function fixture(t, { playing = false } = {}) {
   const calls = [], published = [];
   let stopping = false;
   const options = { enabled: true, engine, NO_MUTATION: unit.NO_MUTATION, isStopping: () => stopping,
-    internalToken: () => 'runtime-token',
     transaction(id, operation, committed, settings) {
       calls.push({ id, settings });
       return unit.transaction(id, operation, committed, settings);
@@ -89,38 +88,22 @@ test('progress uses the original tracked-session transaction and publishes only 
   assert.equal(f.calls.length, 2, 'unchanged idle key skips the transaction entirely');
 });
 
-test('a pending global fetch excludes overlapping ticks, binding is throttled, and each attempt rereads the token callback', async t => {
+test('vacant bots read the capture status at most once every three seconds', async t => {
   const clock = controlledTimer(t), f = fixture(t, { playing: true });
-  const entered = Promise.withResolvers(), gate = Promise.withResolvers(), requests = [];
-  let now = 10_000, token = 'first-token';
+  const reads = [];
+  let now = 10_000;
   t.mock.method(Date, 'now', () => now);
-  t.mock.method(globalThis, 'fetch', async (url, init) => {
-    requests.push({ path: new URL(url).pathname, authorization: init.headers.authorization,
-      redirect: init.redirect, signal: init.signal });
-    if (requests.length === 1) { entered.resolve(); await gate.promise; }
-    return Response.json({ sources: [] });
-  });
-  const runtime = createTestBotRuntime({ ...f.options, ingestOrigin: 'http://127.0.0.1:1', internalToken: () => token });
+  const ingest = { roomStatus: roomId => { reads.push(roomId); return { sources: [] }; } };
+  const runtime = createTestBotRuntime({ ...f.options, ingest });
   t.after(() => runtime.close());
-  const first = clock.timers[0].callback();
-  await entered.promise;
   await clock.timers[0].callback();
-  assert.equal(requests.length, 1);
-  assert.equal(f.calls.length, 0);
-  gate.resolve();
-  await first;
-  assert.equal(f.calls.length, 1);
-  token = 'second-token';
+  assert.deepEqual(reads, [f.roomId]);
   now = 12_999;
   await clock.timers[0].callback();
-  assert.equal(requests.length, 1);
+  assert.equal(reads.length, 1);
   now = 13_000;
   await clock.timers[0].callback();
-  assert.equal(requests.length, 2);
-  assert.deepEqual(requests.map(row => row.authorization), ['Bearer first-token', 'Bearer second-token']);
-  assert.equal(requests[0].path, `/internal/v2/rooms/${encodeURIComponent(f.roomId)}/status`);
-  assert.equal(requests[0].redirect, 'error');
-  assert.ok(requests[0].signal instanceof AbortSignal);
+  assert.equal(reads.length, 2);
 });
 
 test('the fresh transaction gate rechecks stopping and returns the shared NO_MUTATION without persisting or publishing', async t => {

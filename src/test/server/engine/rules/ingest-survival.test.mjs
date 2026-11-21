@@ -57,7 +57,7 @@ test('R1.5 生还证据：缺字段不拼接；冰箱未知、未证实上限与
   }
   apply(s, [capture()]);
   assert.ok(read(s).state !== 'known' || read(s).value.killable === null);
-  apply(s, [capture({ withResult: false }), { actual: false, next: false, events: [result({ ghost: false })] }], catalog);
+  apply(s, [capture({ withResult: false }), { actual: false, next: false, events: [result()] }], catalog);
   assert.ok(read(s).state !== 'known' || read(s).value.killable === null);
   assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).state, 'unknown');
 });
@@ -85,7 +85,7 @@ test('R1.5 生还半证据：一致缺字段不反驳完整链，两个互补来
   apply(s, [capture({ own: { immune: null } }), capture({ own: { iceBlock: null } })], catalog);
   assert.equal(read(s).state, 'unknown');
   const ghost = capture({ opening: eventRows([{ playerId: 1, health: 3, armor: 2 },
-    { playerId: 4, health: 0, armor: 0, tavernTier: 6 }]), battle: { ghost: true } });
+    { playerId: 4, health: 0, armor: 0, tavernTier: 6 }]) });
   apply(s, [ghost, ghost], catalog);
   assert.equal(read(s).state, 'known');
   assert.equal(read(s).value.ghost, true);

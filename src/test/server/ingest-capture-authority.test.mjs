@@ -1,11 +1,11 @@
 import { buildRoom } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
 import { resolveIngestCapture } from '#server/ingest/integration/ingest-authority.mjs';
 import { createIngestGateway } from '#server/ingest/service/gateway.mjs';
 import { createIngestStore } from '#server/ingest/service/store.mjs';
 import { loadIngestConfig } from '#server/ingest/service/config.mjs';
+import { serveIngestGateway } from '#test/server/support/ingest-gateway.mjs';
 import { createSourceReducer, SOURCE_REDUCER_VERSION } from '#server/ingest/service/source-reducer.mjs';
 import { secondRound, declare } from '#test/server/support/room.mjs';
 
@@ -44,16 +44,14 @@ test('capture of an archived game → the companion is told to stop; the current
 
 async function captureGateway(t, s) {
   const clock = Date.parse('2026-11-11T12:00:00Z');
-  const config = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: 'synthetic-capture-authority-token' });
+  const config = loadIngestConfig({});
   const account = { id: 'capture-authority-account', name: s.player(1).name };
   const captureId = 'capture-authority-physical-game', gameUuid = 'capture-authority-game';
   const store = createIngestStore({ sourceFactory: createSourceReducer, reducerVersion: SOURCE_REDUCER_VERSION, now: () => clock });
-  const server = createIngestGateway({ store, config, now: () => clock,
+  const gateway = createIngestGateway({ store, config, now: () => clock, updateAccessSecret: 'synthetic-update-secret',
     resolveCapture: input => resolveIngestCapture({ rooms: s.engine.roomStates(), account, capture: input }) });
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); store.close(); });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(() => store.close());
+  const base = await serveIngestGateway(t, gateway);
   async function post(path, body, token = null) {
     const response = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
@@ -61,8 +59,7 @@ async function captureGateway(t, s) {
   }
   const pairing = await post('/ingest/v2/pairings', {});
   assert.equal(pairing.status, 201);
-  const paired = await post('/internal/v2/pairings/confirm', { code: pairing.body.code, accountId: account.id }, config.internalToken);
-  assert.equal(paired.status, 200);
+  assert.equal(gateway.confirmPairing({ code: pairing.body.code, accountId: account.id }).paired, true);
   const login = await post('/ingest/v2/sessions', { deviceToken: pairing.body.deviceToken });
   assert.equal(login.status, 201);
   const token = login.body.sessionToken;

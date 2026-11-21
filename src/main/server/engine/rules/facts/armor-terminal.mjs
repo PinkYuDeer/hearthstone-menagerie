@@ -52,6 +52,6 @@ function terminalArmor(room, key, context = {}) {
 export default defineFact({
   manual: manualInput({ title: '战斗结束护甲', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { armor: countField('战斗结束护甲') } }),
-  "kind":"armor.terminal","scope":"turnPlayer","shape":{"armor":"integer","gameRound":"integer"},"boundary":"combatResult","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"terminal-armor","authority":"judge"},"ingest":{"claimKinds":["player.armor"],"sections":["players"]}},"merge":"humanOverAuto",
+  "kind":"armor.terminal","scope":"turnPlayer","shape":{"armor":"integer","gameRound":"integer"},"boundary":"combatResult","coverage":null,"visibility":"judge","sources":{"manual":{"formKey":"terminal-armor","authority":"judge"},"ingest":{"sections":["players"]}},"merge":"humanOverAuto",
   read: terminalArmor, keys: terminalArmorKeys, sourceModule: import.meta.url, readCoverage: metricCoverage('armor'),
 });

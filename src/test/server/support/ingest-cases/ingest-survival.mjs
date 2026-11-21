@@ -1,5 +1,6 @@
 /** Builders and readers shared by the extraction tests (engine/rules/ingest-survival.test.mjs) and the room-layer
  * tests (engine/room/ingest-manual-priority.test.mjs) of this topic; moved unchanged in stage 08b task 4. */
+import { result as battleResult } from './ingest-battle-result.mjs';
 import { opponentFactSnapshot, roomFacts, applyEvidence } from '#test/server/support/opponent-facts.mjs';
 import { boardUnit, combatBoardCapture } from '#test/server/support/combat-board-facts.mjs';
 
@@ -17,11 +18,7 @@ export const protection = (extra = {}) => ({ seq: 3, section: 'protections', pha
     evidence: ['persistent_hero_life_observation'] }],
 } });
 
-export const result = extra => ({ seq: 5, section: 'battles', phase: 'combat', value: {
-  kind: 'combat_result', quality: 'observed', localPlayerId: 1, opponentPlayerId: 4,
-  outcome: 'loss', healthLost: 1, armorLost: 2, damageApplied: 3, lethal: false, issues: [],
-  source: { kind: 'hero_attack', evidence: 'observed_hero_attack_result' }, ...extra,
-} });
+export const result = (overrides = {}) => battleResult({ outcome: 'loss', healthLost: 1, armorLost: 2, ...overrides });
 
 export function capture({ own = {}, opening = {}, board = [boardUnit('NEUTRAL', 1, 4)], battle = {},
   protections = [protection(own)], withResult = true, ...extra } = {}) {

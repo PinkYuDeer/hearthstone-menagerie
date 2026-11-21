@@ -42,16 +42,10 @@ test('R1.5 开战生命：缺失、重复或错误对手的开场不能从招募
     [opening(), result({ issues: ['hero_attack_not_observed'] })]]) {
     apply(s, events); assert.notEqual(fact(s).state, 'known');
   }
-  apply(s, [opening(), result({ ghost: true })]);
-  assert.notEqual(fact(s).state, 'known');
   for (const damage of [1_000_001]) {
     apply(s, [opening(), result({ healthLost: damage, armorLost: 0, damageApplied: damage })]);
     assert.equal(fact(s).state, 'unknown', '超出整数事实形状的原始值保持缺证，不使整个消费事务失败');
   }
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [
-    capture([opening()]), capture([result({ ghost: false })]),
-  ] }));
-  assert.equal(fact(s).state, 'unknown');
 });
 
 test('R1.5 开战生命证明：断流、错账号、缺区间和中途区间切换均不能关联；重复同值归一', () => {
@@ -74,9 +68,9 @@ test('R1.5 部分开场或伤害：独立来源只有部分证明时仍保留矛
   assert.equal(fact(s).state, 'conflict');
   sources([capture([opening(), result()]), capture([opening()])]);
   assert.equal(fact(s).value.damage, 10);
-  sources([capture([opening(), result()]), capture([result({ ghost: false, healthLost: 9, damageApplied: 11 })])]);
+  sources([capture([opening(), result()]), capture([result({ healthLost: 9, damageApplied: 11 })])]);
   assert.equal(fact(s).state, 'conflict');
-  sources([capture([opening()]), capture([result({ ghost: false })])]);
+  sources([capture([opening()]), capture([result()])]);
   assert.equal(fact(s).state, 'unknown');
   for (const players of [[{ playerId: 1, health: 13 }, { playerId: 4, health: null }],
     [{ playerId: 1, health: null }, { playerId: 4, health: 31 }]]) {

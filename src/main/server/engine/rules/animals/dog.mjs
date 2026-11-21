@@ -63,7 +63,7 @@ const registrations = [
     schema: { type: 'object', required: ['opponentId', 'killable', 'survived'], properties: {
       opponentId: { type: 'string' }, killable: { type: 'boolean', title: '可被击杀' },
       survived: { type: 'boolean', title: '实际存活' }, hasIceBlock: { type: 'boolean', title: '寒冰屏障' },
-      ghost: { type: 'boolean', title: '幽灵标记' } } },
+      ghost: { type: 'boolean', title: '打尸体（对手已出局）' } } },
     validate(fields) { return { ...fields, metric: 'survival' }; }},
   { id: 'survival-fact', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'survival.killable' },

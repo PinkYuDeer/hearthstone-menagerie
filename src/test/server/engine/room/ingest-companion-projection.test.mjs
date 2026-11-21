@@ -29,7 +29,6 @@ function seal(input, events) {
     bindings: { [sourceId]: Object.fromEntries(ids.map((id, index) => [index + 1, id])) } },
   sources: [{ sourceId, accountId: 'account-A', summary: structuredClone(reducer.getSummary()) }] });
 }
-const roomEvent = (eventId, cursor = 1) => ({ cursor, roomRev: 1, contextRevision: 10, eventId, sealId: 'projection-seal' });
 
 test('sealed companion evidence projects roster/battles into the web room without a display record', () => {
   const f = fixture();
@@ -38,12 +37,12 @@ test('sealed companion evidence projects roster/battles into the web room withou
   const events = [recruitmentBoard(players, 1),
     { kind: 'combat_pairing', gameRound: 4, phase: 'recruit', payload: { round: 4, localPlayerId: 1, opponentPlayerId: 2,
       source: 'next_opponent_player_id', boundary: 'next_opponent_observed', pairingScope: 'scheduled_in_recruit',
-      ghost: false, players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 30 }] } },
+      players: [{ playerId: 1, health: 30 }, { playerId: 2, health: 30 }] } },
     combatResult({ gameRound: 4, localPlayerId: 1, opponentPlayerId: 2, outcome: 'win',
-      healthLost: 0, armorLost: 0, damageApplied: 5 }),
+      healthLost: 5, armorLost: 0, damageApplied: 5 }),
     placementEvidence(1, 1, 8), placementEvidence(2, 2, 8)];
   const snapshot = seal(f.input, events);
-  const result = f.engine.reconcileRules('room', snapshot, { roomEvent: roomEvent('projection-event-seal-1') });
+  const result = f.engine.reconcileRules('room', snapshot);
   assert.equal(result.changed, true);
   assert.equal(stored(f.raw()).revision, 11);
   // The judge's page shows the sealed roster and battles in its playing display.
@@ -66,11 +65,11 @@ test('sealed companion evidence projects roster/battles into the web room withou
 test('a newer sealed companion batch updates the web room with exactly one derivation and revision', () => {
   const f = fixture();
   const first = seal(f.input, [recruitmentBoard(ids.map((_, index) => ({ playerId: index + 1, health: 30, armor: 0, placement: index + 1 })), 1)]);
-  f.engine.reconcileRules('room', first, { roomEvent: roomEvent('projection-event-seal-1') });
+  f.engine.reconcileRules('room', first);
   const calls = f.calls(), revision = stored(f.raw()).revision;
   const secondPlayers = ids.map((_, index) => ({ playerId: index + 1, health: 20, armor: 0, placement: index + 1 }));
   const second = seal(f.input, [recruitmentBoard(secondPlayers, 2), recruitmentBoard(secondPlayers, 3)]);
-  f.engine.reconcileRules('room', second, { roomEvent: roomEvent('projection-event-seal-2', 2) });
+  f.engine.reconcileRules('room', second);
   assert.equal(f.calls() - calls, 1);
   assert.equal(stored(f.raw()).revision, revision + 1);
   const playing = f.engine.getRoomPage('room', 'judge').display.playing;
@@ -78,6 +77,6 @@ test('a newer sealed companion batch updates the web room with exactly one deriv
   assert.equal(playing.seats.find(row => row.playerId === 'A').health, 20);
   // Exact replay of the admitted event is a no-op for the web room too.
   const frozen = f.engine.serialize();
-  assert.equal(f.engine.reconcileRules('room', second, { roomEvent: roomEvent('projection-event-seal-2', 2) }).changed, false);
+  assert.equal(f.engine.reconcileRules('room', second).changed, false);
   assert.deepEqual(f.engine.serialize(), frozen);
 });

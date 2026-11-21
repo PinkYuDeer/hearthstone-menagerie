@@ -20,18 +20,14 @@ const report = (id, { claim = {}, review = {}, observation = null } = {}) => ({
 const scope = value => ({ roomId: value.id, roomRound: stored(value).game, attemptId: null, gameUuid: null });
 const read = (value, key = {}) => createRoomFacts(value).get('battle.courage', key);
 
-test('courage source registration binds the real form, health/damage producer and private opening section', () => {
+test('courage source registration binds the real form and reads combat openings and results', () => {
   const rules = loadRuleSet(), fact = rules.facts.find(value => value.kind === 'battle.courage');
   assert.ok(fact);
   assert.deepEqual(registryErrors(rules), []);
   const manual = BETA_SOURCE_CATALOG.manual.find(value => value.formKey === fact.sources.manual.formKey);
   assert.equal(typeof manual.validate, 'function');
   assert.ok(manual.readers.includes(fact.read));
-  const ingest = BETA_SOURCE_CATALOG.ingest.find(value => value.readers.includes(fact.read));
-  assert.ok(ingest.claimKinds.includes('player.health_observed'));
-  assert.ok(ingest.claimKinds.includes('battle.damage'));
-  assert.ok(ingest.sections.includes('combatOpenings'));
-  assert.ok(ingest.claimKinds.every(kind => ingest.producer.claimKinds.includes(kind)));
+  assert.deepEqual(fact.sources.ingest.sections, ['combatOpenings', 'combatResults']);
 });
 
 test('courage raw observations preserve health and actual damage without applying animal thresholds', () => {

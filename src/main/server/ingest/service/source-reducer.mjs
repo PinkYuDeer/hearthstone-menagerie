@@ -12,10 +12,9 @@ function frozen(value) {
   }
   return value;
 }
-// With a persistent round loader, a closed round keeps only what
-// RoomAggregator reads (its claims and boundaries); rule sections are
-// re-extracted from the events table on demand by getRound().
-const slimRound = r => ({ round: r.round, claims: r.claims, closed: r.closed, confirmedBy: r.confirmedBy,
+// With a persistent round loader, a closed round keeps only its bounds; its
+// rule sections are re-extracted from the events table on demand by getRound().
+const slimRound = r => ({ round: r.round, closed: r.closed, confirmedBy: r.confirmedBy,
   firstSeq: r.firstSeq, lastSeq: r.lastSeq, slim: true });
 function mergePatch(previous, patch) {
   const result = { ...previous };
@@ -188,12 +187,9 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
     closedLog = closedLog.filter(entry => entry.seq >= keep);
   }
   function summary() {
-    const result = { captureId, throughSeq, context, selfContexts: selfContexts(), gameState, buildState, identities, rounds,
+    return { captureId, throughSeq, context, selfContexts: selfContexts(), gameState, buildState, identities, rounds,
       game: { startSeq: game.startSeq, uuid: game.uuid, startedAt: game.startedAt, gameType: game.gameType ?? null }, reportsGameTypes,
-      gameClaims: rounds[0]?.claims ?? [], changedRounds, stats: { ...stats } };
-    Object.defineProperty(result, 'claims', { enumerable: true,
-      get: () => Object.values(rounds).flatMap(r => r.claims) });
-    return result;
+      changedRounds, stats: { ...stats } };
   }
   function begin() {
     transaction = { throughSeq, rounds, identities, contextEvents, gameState, buildState, context,
@@ -281,9 +277,8 @@ export function createSourceReducer({ captureId, verify = false, loadRoundEvents
         if (event.kind === 'game_build_observed') buildState = frozen(mergePatch(buildState, event.payload));
         if (IDENTITY_KINDS.has(event.kind) || event.kind === 'game_started') {
           if (event.kind !== 'player_names_restored' || event.payload.expectedGameUuid === context.gameUuid) {
-            // Round extraction does not read identities; RoomAggregator remaps
-            // every claim when a source's identities change, so an identity
-            // event must not re-extract the player's whole history here.
+            // Round extraction does not read identities, so an identity event
+            // must not re-extract the player's whole history here.
             const rows = playerRows(event).filter(player => player.playerId != null);
             const physical = event.kind === 'identity_observed' && typeof event.payload.gameUuid === 'string'
               && event.payload.gameUuid && !event.payload.gameUuid.startsWith('agent-') ? event.payload.gameUuid : null;

@@ -110,7 +110,7 @@ const registrations = [
         recordValues: value => ({ targetId: value.opponentId, ghost: value.ghost }) }];
     },
     form: ({ players, subjectId }) => objectFields('登记实际对手', {
-      targetId: playerChoice('实际对手', players.filter(p => p.id !== subjectId)), ghost: { type: 'boolean', title: '幽灵对手' },
+      targetId: playerChoice('实际对手', players.filter(p => p.id !== subjectId)), ghost: { type: 'boolean', title: '打尸体（对手已出局）' },
       note: observationNote }, ['targetId']) },
 ];
 
@@ -185,7 +185,7 @@ function preview({ use, instance, facts, nameFor }) {
   if (next.state !== 'known') return null;
   return { originalTargetId: next.value.opponentId, targetIds: [next.value.opponentId],
     awaitingActualOpponent: true, ghost: next.value.ghost === true,
-    summary: next.value.ghost ? `第${gameRound}回合预告对手为幽灵，不纳入魅惑违规判断`
+    summary: next.value.ghost ? `第${gameRound}回合预告对手已出局（打尸体），不纳入魅惑违规判断`
       : `第${gameRound}回合，${nameFor(next.value.opponentId)}最多上场6个随从；等待战斗实际对位确认` };
 }
 

@@ -3,7 +3,7 @@ import { bindTestBotsFromObservedTags, observedTagsFromIngestStatus, testBotRoom
 
 /** Timed reveals and bot choices use the same room transactions as browser actions. */
 export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION, publish, isStopping,
-  ingestOrigin, internalToken }) {
+  ingest }) {
   let testBotTickRunning = false;
   const testBotIdle = new Map(), testBotBindAt = new Map();
   const testBotTimer = enabled ? setInterval(async () => {
@@ -14,15 +14,10 @@ export function createTestBotRuntime({ enabled, engine, transaction, NO_MUTATION
         const id = room.id, key = JSON.stringify([room.meta.revision, room.meta?.gameNumber, room.meta?.phase,
           room.meta?.phase === 'draw' && Date.parse(room.current?.animalRefreshOpensAt) <= engine.animalRefreshNow()]);
         let observed = null;
-        if (ingestOrigin && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.meta?.phase)
+        if (ingest && vacantTestBots(room).length && ['pregame', 'playing', 'postgame'].includes(room.meta?.phase)
             && Date.now() - (testBotBindAt.get(id) ?? 0) >= 3000) {
           testBotBindAt.set(id, Date.now());
-          try {
-            const upstream = await fetch(new URL(`/internal/v2/rooms/${encodeURIComponent(id)}/status`, ingestOrigin), {
-              headers: { authorization: `Bearer ${internalToken()}` },
-              signal: AbortSignal.timeout(3000), redirect: 'error' });
-            if (upstream.ok) observed = observedTagsFromIngestStatus(room, await upstream.json());
-          } catch {}
+          try { observed = observedTagsFromIngestStatus(room, ingest.roomStatus(id)); } catch {}
         }
         if (!observed?.length && testBotIdle.get(id) === key) continue;
         await transaction(id, () => {

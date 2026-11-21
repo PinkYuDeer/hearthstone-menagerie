@@ -19,56 +19,25 @@ const recordPaths = ['scope', 'sources', 'admissions', 'watermarks', 'attempt'].
 const exact = (payload, allowed) => {
   if (Object.keys(payload).some(key => !['type', 'revision', 'operationId', ...allowed].includes(key))) reject('采集命令包含无效字段');
 };
-const roomEventFields = ['cursor', 'roomRev', 'contextRevision', 'eventId', 'sealId'];
-function validateRoomEvent(room, value) {
-  if (value === undefined) return;
-  if (!value || typeof value !== 'object' || Array.isArray(value)
-    || Object.keys(value).some(key => !roomEventFields.includes(key))
-    || !Number.isSafeInteger(value.cursor) || value.cursor < 1
-    || !Number.isSafeInteger(value.roomRev) || value.roomRev < 1
-    || !Number.isSafeInteger(value.contextRevision) || value.contextRevision < 0
-    || typeof value.eventId !== 'string' || !value.eventId
-    || typeof value.sealId !== 'string' || !value.sealId) reject('采集房间事件元数据无效');
-  // A future context cannot be admitted; the consumer plans/rolls back the batch.
-  if (value.contextRevision > (room.meta?.revision ?? 0)) reject('采集房间事件上下文超前', 409);
-}
-function roomEventNoop(room, payload) {
-  const previous = room.current?.records.observations.watermarks, event = payload.roomEvent;
-  return !!(event && previous?.roomEvent?.eventId === event.eventId && previous.digest === payload.snapshot?.digest);
-}
-
 function snapshotOptions(ctx, kind) {
   return { at: ctx.at, id: ctx.id, kind, observationSources: ctx.observationSources,
     getVerifiedCardCatalog: ctx.options.getVerifiedCardCatalog };
 }
-// The single sealed entry also carries the website room-event cursor. The
-// roster/battle/leaderboard display is projected by public-room from the
-// admitted evidence; only the cursor metadata is a record here.
+// The single sealed entry: the roster/battle/leaderboard display is projected by public-room from the admitted
+// evidence. Admitting the same seal again changes nothing.
 const reconcile = { type: 'reconcile_rules', authority: ['capability:reconcile'], phases, recordPaths,
   result: true, noChange: true,
   validate(room, payload, ctx) {
-    exact(payload, ['snapshot', 'roomEvent', 'refreshCatalog']);
+    exact(payload, ['snapshot', 'refreshCatalog']);
     if (payload.refreshCatalog !== undefined && typeof payload.refreshCatalog !== 'boolean') reject('refreshCatalog 须为布尔值');
-    validateRoomEvent(room, payload.roomEvent);
     const latest = ctx.options.latestIngestSnapshot?.(room.id);
     if (latest && latest.digest !== payload.snapshot?.digest) reject('采集封印已更新，请使用当前服务器证据', 409);
     validateIngestSnapshot(room, payload.snapshot);
-    if (!payload.refreshCatalog && roomEventNoop(room, payload)) return;
-    if (payload.roomEvent && room.current?.records.observations.watermarks?.roomEvent?.eventId === payload.roomEvent.eventId)
-      reject('同一采集事件编号不能携带不同证据', 409);
   },
   write(room, payload, ctx) {
-    // Exact replay of the same sealed event is a no-op: no extraction, no
-    // derivation, no revision or evidence-history growth.
-    if (!payload.refreshCatalog && roomEventNoop(room, payload)) return { patch: {}, changed: false, result: { changed: false } };
+    // Admitting the same seal again is a no-op: no derivation, no revision or evidence-history growth.
     const accepted = acceptIngestSnapshot(room, payload.snapshot, { ...snapshotOptions(ctx, 'reconcile'), force: payload.refreshCatalog === true });
-    const roomEvent = payload.roomEvent ? structuredClone(payload.roomEvent) : null;
-    if (!accepted.changed) {
-      const patch = roomEvent ? { 'current.records.observations.watermarks': {
-        ...structuredClone(room.current.records.observations.watermarks), roomEvent } } : {};
-      const changed = Object.keys(patch).length > 0;
-      return { patch, changed, result: { changed } };
-    }
+    if (!accepted.changed) return { patch: {}, changed: false, result: { changed: false } };
     const input = cloneObservationRoom(room);
     const apply = patch => {
       for (const [path, value] of Object.entries(patch)) {
@@ -86,8 +55,6 @@ const reconcile = { type: 'reconcile_rules', authority: ['capability:reconcile']
     const finalized = finalizeSnapshotSourceInputs(input, ctx.observationSources);
     apply(finalized);
     const patch = { ...accepted.patch, ...coin.patch, ...clock.patch, ...finalized };
-    if (roomEvent) patch['current.records.observations.watermarks'] = {
-      ...input.current.records.observations.watermarks, roomEvent };
     return { ...accepted, patch, result: { changed: true } };
   } };
 const companion = { type: 'apply_companion_observation', authority: ['capability:companion'], phases, recordPaths,

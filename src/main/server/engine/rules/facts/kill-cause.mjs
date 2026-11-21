@@ -58,6 +58,6 @@ export default defineFact({
   kind: 'kill.cause', derived: true, inputKinds: ['kill'], scope: 'player', shape: { id: 'event', killerId: 'player', victimId: 'player', gameRound: 'integer' },
   boundary: 'combatResult', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'combat', authority: 'judge' },
-    ingest: { claimKinds: ['kill.actor', 'battle.result'], sections: ['battles', 'eliminations'] } },
+    ingest: { sections: ['combatResults', 'players'] } },
   read: killCause, keys: causeKeys, sourceModule: import.meta.url,
 });

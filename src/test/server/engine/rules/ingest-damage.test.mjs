@@ -29,13 +29,13 @@ test('R1.5 伤害闭合：缺新榜、非相邻回合、坏帧、异区间和中
     { extra: { interrupted: true } }, { extra: { sourceContext: { intervalId: null } } },
     { events: [result(), { seq: 6, section: 'players', phase: 'combat', value: { playerId: 1, health: 30 },
       sourceContext: { intervalId: 'middle-interval' } }] },
-    { events: [result({ ghost: true })] }, { events: [result({ healthLost: 0.5, armorLost: 0, damageApplied: 0.5 })] },
+    { extra: { actual: false } }, { events: [result({ healthLost: 0.5, armorLost: 0, damageApplied: 0.5 })] },
     { events: [result({ healthLost: 1_000_001, armorLost: 0, damageApplied: 1_000_001 })] },
     { events: [result({ issues: ['hero_attack_not_observed'] })] },
     { events: [{ ...result(), phase: 'recruit' }] }, { events: [] }]) {
     apply(s, options); assert.equal(fact(s).state, 'unknown', JSON.stringify(options));
   }
-  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([result()], []), capture([], [board()])] }));
+  applyEvidence(s, opponentFactSnapshot(s, { captures: [capture([result()], []), capture([], [board()], { actual: false })] }));
   assert.equal(fact(s).state, 'unknown', '独立来源不能拼接结果和闭合帧');
 });
 
@@ -55,7 +55,7 @@ test('R1.5 伤害归属：同一战斗的幽灵或对手反证阻塞双方，不
 test('R1.5 双视角伤害：真实双方独立闭合只计同一物理事件，未闭合金额矛盾仍需更正', () => {
   const s = setup();
   const other = capture([result({ localPlayerId: 4, opponentPlayerId: 1, outcome: 'win' })], [board()], {
-    accountId: 'facts-account-3', sourceContext: { localPlayerId: 4, perspectiveOwner: 4 },
+    opponent: 0, accountId: 'facts-account-3', sourceContext: { localPlayerId: 4, perspectiveOwner: 4 },
   });
   const sources = captures => applyEvidence(s, opponentFactSnapshot(s, { captures }));
   sources([capture(), other]);
@@ -66,8 +66,7 @@ test('R1.5 双视角伤害：真实双方独立闭合只计同一物理事件，
       .get('damage', { ...key(s), requestId }), fact(s));
   sources([capture(), capture([result({ healthLost: 9, damageApplied: 11 })], [])]);
   assert.equal(fact(s).state, 'conflict', '已观察的真实金额不能因缺闭合而隐藏矛盾');
-  const withoutGhost = result({ healthLost: 9, damageApplied: 11 }); delete withoutGhost.value.ghost;
-  sources([capture(), capture([withoutGhost], [])]);
+  sources([capture(), capture([result({ healthLost: 9, damageApplied: 11 })], [], { actual: false })]);
   assert.equal(fact(s).state, 'conflict', '缺幽灵资格不抹掉严格战果中已观察到的方向与金额');
   sources([capture(), capture([result()], [board()], { actual: true, opponent: 2 })]);
   assert.equal(fact(s).state, 'conflict', '原始对位已知时，关联冲突不能因投影无value而被丢弃');

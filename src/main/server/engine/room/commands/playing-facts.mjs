@@ -154,7 +154,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     if (payload.gameRound !== gameRound) fail('实际对手必须对应原声明生效回合', 409);
     checkObservedRound(room, gameRound); const opponentId = player(room, payload.targetId);
     if (opponentId === playerId) fail('请选择另一位真实对手');
-    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') fail('幽灵身份须为布尔值');
+    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') fail('打尸体标记须为布尔值');
     if (payload.evidenceFactIds !== undefined && (!Array.isArray(payload.evidenceFactIds)
       || payload.evidenceFactIds.some(id => typeof id !== 'string' || !id))) fail('证据编号无效');
     const result = factOperation(room, payload, ctx, { kind: 'opponent.actual', key: { playerId, gameRound },

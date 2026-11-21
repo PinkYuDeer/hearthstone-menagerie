@@ -10,9 +10,6 @@ export type ObservationReference<Kind extends ObservationSourceKind = Observatio
 export type SourceWatermarks = Record<string, number>;
 export type SourceDigests = Record<string, string>;
 export interface ObservationAttempt { id?: string; startedAt?: string }
-export interface ObservationRoomEvent {
-  cursor: number; roomRev: number; contextRevision: number; eventId: string; sealId: string;
-}
 export interface ObservationSourceDescriptor {
   sourceId: string; accountId: string; throughSeq: number; digest: string; refs: string[];
 }
@@ -33,7 +30,7 @@ export interface CoinCapAdmissionWatermark { scope: CoinCapAdmissionScope; snaps
 export interface ObservationWatermarks {
   digest?: string; contextRevision?: number; sourceWatermarks?: SourceWatermarks; sourceDigests?: SourceDigests;
   snapshot?: ObservationReference<'sealed_snapshot'> | null; sourceDescriptors?: ObservationSourceDescriptor[];
-  roomEvent?: ObservationRoomEvent; gameClockBinding?: HistoricalObservationClockBinding; gameClockRevision?: number;
+  gameClockBinding?: HistoricalObservationClockBinding; gameClockRevision?: number;
   coinCap?: CoinCapAdmissionWatermark;
 }
 export interface SealedObservationPlayer {

@@ -79,15 +79,13 @@ export const PROTOCOL_TABLE = Object.freeze({
     }, required: ['playerId', 'coinCap', 'coinCapEvidence', 'trigger', 'stateQuality', 'final'] },
     combat_pairing: { visibility: 'public', moment: 'round_start', fields: {
       round: 'integer', playerId: 'player', localPlayerId: 'player?', opponentPlayerId: 'player', boundary: 'string',
-      pairingScope: 'string?', source: 'string', players: 'playerState[]', evidence: 'array', perspective: 'perspective?',
-      ghost: 'boolean?'
+      pairingScope: 'string?', source: 'string', players: 'playerState[]', evidence: 'array', perspective: 'perspective?'
     }, required: ['localPlayerId', 'opponentPlayerId', 'pairingScope', 'players', 'players.health'] },
     combat_result: { visibility: 'public', moment: 'combat_end', fields: {
       round: 'integer', localPlayerId: 'player?', opponentPlayerId: 'player?', outcome: 'string',
       attackerEntityId: 'integer?', defenderEntityId: 'integer?', attackValue: 'integer?', damageApplied: 'integer?',
       healthLost: 'integer?', armorLost: 'integer?', damageCap: 'integer?', lethal: 'boolean?', quality: 'string',
-      issues: 'string[]', pairingScope: 'string?', source: 'combatSource?', perspective: 'perspective?',
-      ghost: 'boolean?'
+      issues: 'string[]', pairingScope: 'string?', source: 'combatSource?', perspective: 'perspective?'
     }, required: ['quality', 'localPlayerId', 'opponentPlayerId', 'outcome', 'healthLost', 'armorLost', 'damageApplied',
       'lethal', 'issues', 'source'] },
     combat_start_protection: { visibility: 'public', moment: 'combat_start', fields: {

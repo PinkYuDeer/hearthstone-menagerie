@@ -116,6 +116,6 @@ export default defineFact({
     selfHealth: 'number', opponentHealth: 'number', damage: 'number', eligibility: 'fact' },
   boundary: 'combatResult', coverage: 'courage', visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'battle-courage', authority: 'judge' },
-    ingest: { claimKinds: ['battle.damage', 'player.health_observed'], sections: ['battles', 'combatOpenings'] } },
+    ingest: { sections: ['combatOpenings', 'combatResults'] } },
   read: battleCourage, keys: courageKeys, readCoverage: metricCoverage('courage'), sourceModule: import.meta.url,
 });

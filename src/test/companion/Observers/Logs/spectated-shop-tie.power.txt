@@ -1,0 +1,89 @@
+D 21:00:00.0000000 GameState.DebugPrintGame() - BuildNumber=230000
+D 21:00:00.0000000 GameState.DebugPrintPower() - Begin Spectating
+D 21:00:00.0000000 GameState.DebugPrintPower() - CREATE_GAME
+D 21:00:00.0000000 GameState.DebugPrintPower() -     GameEntity EntityID=1
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=GAME
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=STATE value=RUNNING
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=BACON_BARTENDER_CARD_ID value=TB_BaconShopBob
+D 21:00:00.0000000 GameState.DebugPrintPower() -     Player EntityID=2 PlayerID=5 GameAccountId=[hi=144115198130930503 lo=22222222]
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=PLAYER_ID value=5
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=PLAYER
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=HERO_ENTITY value=10
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=RESOURCES value=3
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=NEXT_OPPONENT_PLAYER_ID value=7
+D 21:00:00.0000000 GameState.DebugPrintPower() -     Player EntityID=3 PlayerID=16 GameAccountId=[hi=0 lo=0]
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=PLAYER_ID value=16
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=CARDTYPE value=PLAYER
+D 21:00:00.0000000 GameState.DebugPrintPower() -         tag=BACON_DUMMY_PLAYER value=1
+D 21:00:00.0000000 GameState.DebugPrintGame() - GameType=GT_BATTLEGROUNDS
+D 21:00:00.0000000 GameState.DebugPrintGame() - PlayerID=5, PlayerName=Carol#3333
+D 21:00:00.0000000 GameState.DebugPrintGame() - PlayerID=7, PlayerName=Dave#4444
+D 21:00:01.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=10 CardID=TB_BaconShop_HERO_01
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_ID value=5
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=5
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=30
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=ARMOR value=4
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_LEADERBOARD_PLACE value=1
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_TECH_LEVEL value=1
+D 21:00:01.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=11 CardID=TB_BaconShop_HERO_02
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_ID value=7
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=16
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=30
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=ZONE value=SETASIDE
+D 21:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_LEADERBOARD_PLACE value=2
+D 21:00:02.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=1
+D 21:00:02.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=31 CardID=BGS_039
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=16
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=ATK value=1
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=1
+D 21:00:02.0000000 GameState.DebugPrintPower() -     tag=TECH_LEVEL value=1
+D 21:00:03.0000000 GameState.DebugPrintPower() - BLOCK_START BlockType=PLAY Entity=[entityName=Buy id=40 zone=PLAY zonePos=0 cardId=TB_BaconShop_DragBuy player=5] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=[entityName=Officer id=31 zone=PLAY zonePos=1 cardId=BGS_039 player=16] SubOption=-1
+D 21:00:03.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=2 tag=RESOURCES_USED value=3
+D 21:00:03.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Officer id=31 zone=PLAY zonePos=1 cardId=BGS_039 player=16] tag=CONTROLLER value=5
+D 21:00:03.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Officer id=31 zone=PLAY zonePos=1 cardId=BGS_039 player=5] tag=ZONE value=HAND
+D 21:00:03.0000000 GameState.DebugPrintPower() - BLOCK_END
+D 21:00:03.5000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=32 CardID=BGS_004
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=16
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=ATK value=2
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=HEALTH value=3
+D 21:00:03.5000000 GameState.DebugPrintPower() -     tag=TECH_LEVEL value=1
+D 21:00:03.6000000 GameState.DebugPrintPower() - BLOCK_START BlockType=TRIGGER Entity=GameEntity EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1
+D 21:00:03.6000000 GameState.DebugPrintPower() - BLOCK_END
+D 21:00:03.9000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=32 tag=ZONE value=SETASIDE
+D 21:00:04.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=2
+D 21:00:04.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=3 tag=BACON_CURRENT_COMBAT_PLAYER_ID value=7
+D 21:00:04.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=21 CardID=BGS_004
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=5
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ATK value=1
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=1
+D 21:00:04.0000000 GameState.DebugPrintPower() - FULL_ENTITY - Creating ID=33 CardID=BGS_039
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=MINION
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=16
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ZONE_POSITION value=1
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=ATK value=1
+D 21:00:04.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=1
+D 21:00:05.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=3533 value=1
+D 21:00:05.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=3533 value=0
+D 21:00:06.0000000 GameState.DebugPrintPower() - BLOCK_START BlockType=ATTACK Entity=[entityName=Mine id=21 zone=PLAY zonePos=1 cardId=BGS_004 player=5] EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=[entityName=Theirs id=33 zone=PLAY zonePos=1 cardId=BGS_039 player=16] SubOption=-1
+D 21:00:06.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Theirs id=33 zone=PLAY zonePos=1 cardId=BGS_039 player=16] tag=DAMAGE value=1
+D 21:00:06.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Mine id=21 zone=PLAY zonePos=1 cardId=BGS_004 player=5] tag=DAMAGE value=1
+D 21:00:06.0000000 GameState.DebugPrintPower() - BLOCK_END
+D 21:00:06.0000000 GameState.DebugPrintPower() - BLOCK_START BlockType=DEATHS Entity=GameEntity EffectCardId=System.Collections.Generic.List`1[System.String] EffectIndex=0 Target=0 SubOption=-1
+D 21:00:06.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Theirs id=33 zone=PLAY zonePos=1 cardId=BGS_039 player=16] tag=ZONE value=GRAVEYARD
+D 21:00:06.0000000 GameState.DebugPrintPower() -     TAG_CHANGE Entity=[entityName=Mine id=21 zone=PLAY zonePos=1 cardId=BGS_004 player=5] tag=ZONE value=GRAVEYARD
+D 21:00:06.0000000 GameState.DebugPrintPower() - BLOCK_END
+D 21:00:07.0000000 GameState.DebugPrintPower() - TAG_CHANGE Entity=GameEntity tag=TURN value=3
+D 21:00:08.0000000 GameState.DebugPrintPower() - End Spectator Mode

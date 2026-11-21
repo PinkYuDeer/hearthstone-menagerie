@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mergeResolvedRoomContext } from "./resolved-room-context.mjs";
-import { createRuleSnapshotChunkStore, encodeRuleSnapshotManifest, ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
+import { createRuleSnapshotChunkStore, ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
 
 export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
@@ -52,9 +52,6 @@ const hashJson = json => createHash('sha256').update(json).digest('hex');
 export const contentHash = value => hashJson(canonicalJson(value));
 const parse = text => text == null ? null : JSON.parse(text);
 const FRAME_CODEC = 'events-ref-v1';
-const roomEvent = r => ({ cursor: r.cursor, roomId: r.room_id, roomRev: r.room_rev, eventId: r.event_id,
-  ...(r.type ? { type: r.type } : {}), key: r.key, value: parse(r.value_json), evidence: parse(r.evidence_json),
-  sealId: r.seal_id, contextRevision: r.context_revision });
 const clone = x => structuredClone(x);
 
 export function createIngestStore({ path = ':memory:', reducer = state => state,
@@ -92,12 +89,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
     CREATE TABLE IF NOT EXISTS room_state(room_id TEXT PRIMARY KEY, context_revision INTEGER NOT NULL DEFAULT 0,
       context_json TEXT NOT NULL, state_json TEXT NOT NULL DEFAULT '{}', last_rev INTEGER NOT NULL DEFAULT 0,
       last_seal TEXT);
-    CREATE TABLE IF NOT EXISTS control_records(control_id TEXT PRIMARY KEY, room_id TEXT NOT NULL,
-      type TEXT NOT NULL, canonical_payload TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS room_events(cursor INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL,
-      room_rev INTEGER NOT NULL, event_id TEXT NOT NULL UNIQUE, key TEXT NOT NULL, value_json TEXT NOT NULL,
-      evidence_json TEXT NOT NULL, seal_id TEXT NOT NULL, context_revision INTEGER NOT NULL,
-      UNIQUE(room_id,room_rev));
     CREATE TABLE IF NOT EXISTS rule_snapshots(snapshot_id TEXT PRIMARY KEY, room_id TEXT NOT NULL,
       seal_id TEXT NOT NULL, digest TEXT NOT NULL, input_signature TEXT NOT NULL, payload_json TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS rule_snapshots_by_room ON rule_snapshots(room_id);
@@ -122,9 +113,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       db.prepare('UPDATE captures SET room_id=? WHERE capture_id=?').run(JSON.parse(row.context_json)?.roomId ?? null, row.capture_id);
   }
   db.exec('CREATE INDEX IF NOT EXISTS captures_by_room ON captures(room_id)');
-  if (!db.prepare('PRAGMA table_info(room_events)').all().some(c => c.name === 'type'))
-    db.exec('ALTER TABLE room_events ADD COLUMN type TEXT');
-  db.exec('CREATE INDEX IF NOT EXISTS room_events_by_room ON room_events(room_id,room_rev)');
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
   // Optional room projection hooks: afterAppend runs inside the frame's
   // transaction so an acknowledged frame always has its room seal; onRollback
@@ -164,14 +152,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
           || row.snapshot_id !== `rules-${digest}` || value.roomId !== row.room_id) throw new Error();
       return value;
     } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
-  };
-  // One legacy snapshot at a time bounds the compatibility cache. Its chunks
-  // are derived only from an immutable persisted row, never the current head.
-  let legacyChunks = new Map();
-  const encodeLegacyRuleSnapshot = row => {
-    const encoded = encodeRuleSnapshotManifest(verifiedRuleSnapshot(row));
-    legacyChunks = new Map(encoded.chunks.map(chunk => [chunk.digest, chunk.json]));
-    return JSON.parse(encoded.json);
   };
   const capture = row => row && ({ captureId: row.capture_id, sessionId: row.session_id,
     deviceId: row.device_id, accountId: row.account_id, gameUuid: row.game_uuid,
@@ -337,13 +317,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       const next = { ...parse(c.status_json), ...status };
       stmt('UPDATE captures SET status_json=? WHERE capture_id=?').run(canonicalJson(next), id);
       return next;
-    },
-    commitCaptureLiveness({ captureId, status, roomSeal = null }) {
-      return tx(() => {
-        const next = api.updateCaptureStatus(captureId, status);
-        const committed = roomSeal ? api.commitRoomSeal(roomSeal) : null;
-        return { status: next, committed };
-      });
     },
     getSourceState(id) { requireCapture(id); return clone(states.get(id)); },
     getSourceSummary(id) { requireCapture(id); return sources.get(id)?.getSummary() ?? states.get(id); },
@@ -513,47 +486,8 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       const archive = stmt('SELECT enabled,updated_at FROM room_archive_settings WHERE room_id=?').get(roomId);
       return { enabled: archive?.enabled === 1, updatedAt: archive?.updated_at ?? null };
     },
-    readControlRecords(roomId) {
-      return stmt('SELECT * FROM control_records WHERE room_id=? ORDER BY rowid').all(roomId)
-        .map(r => ({ controlId: r.control_id, roomId: r.room_id, type: r.type, payload: parse(r.canonical_payload) }));
-    },
-    getControlRecord(controlId) {
-      const row = stmt('SELECT * FROM control_records WHERE control_id=?').get(controlId);
-      return row ? { controlId, roomId: row.room_id, type: row.type, payload: parse(row.canonical_payload) } : null;
-    },
     getRuleSnapshot(snapshotId) {
       return verifiedRuleSnapshot(requireRuleSnapshot(snapshotId));
-    },
-    getRuleSnapshotManifest(snapshotId) {
-      const row = requireRuleSnapshot(snapshotId);
-      try {
-        let manifest = JSON.parse(row.payload_json);
-        if (manifest?.storageVersion === undefined) manifest = encodeLegacyRuleSnapshot(row);
-        const refs = values => Array.isArray(values) && values.every(value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value));
-        if (manifest.storageVersion !== 1 || manifest.header?.digest !== row.digest
-            || snapshotId !== `rules-${row.digest}` || manifest.header.roomId !== row.room_id
-            || !Array.isArray(manifest.sources) || !manifest.sources.every(source => source && refs(source.roundChunks))
-            || !refs(manifest.missingChunks) || !refs(manifest.conflictChunks)) throw new Error();
-        return { snapshotId, digest: row.digest, manifest };
-      } catch { throw new StoreError(409, 'rule_snapshot_corrupt'); }
-    },
-    getRuleSnapshotChunk(digest) {
-      if (!/^[a-f0-9]{64}$/.test(digest ?? '')) throw new StoreError(404, 'rule_snapshot_chunk_not_found');
-      let json = stmt('SELECT payload_json FROM rule_snapshot_chunks WHERE digest=?').get(digest)?.payload_json;
-      if (json === undefined) json = legacyChunks.get(digest);
-      if (json === undefined) {
-        // Old full JSON rows remain usable even after a restart and when the
-        // caller already cached their manifest. Normal chunk reads never scan.
-        const rows = stmt(`SELECT * FROM rule_snapshots WHERE CASE WHEN json_valid(payload_json)
-          THEN json_type(payload_json,'$.storageVersion') IS NULL ELSE 0 END`).iterate();
-        for (const row of rows) {
-          try { encodeLegacyRuleSnapshot(row); } catch { continue; }
-          json = legacyChunks.get(digest); if (json !== undefined) break;
-        }
-      }
-      if (json === undefined) throw new StoreError(404, 'rule_snapshot_chunk_not_found');
-      if (typeof json !== 'string' || hashJson(json) !== digest) throw new StoreError(409, 'rule_snapshot_chunk_corrupt');
-      return { digest, json };
     },
     getLatestRuleSnapshotRef(roomId) {
       const row = stmt(`SELECT h.snapshot_id,s.digest,h.input_signature FROM rule_snapshot_heads h
@@ -639,63 +573,25 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         .all(roomId, roomRound ?? null, roomRound ?? null).map(row => ({ archiveId: row.archive_id, roomId: row.room_id,
           roomRound: row.room_round, sourceId: row.source_id, manifest: parse(row.manifest_json), nextOffset: row.offset, state: row.state }));
     },
-    commitRoomSeal({ roomId, sealId, control, state = undefined, events, ruleSnapshot = null, ruleSnapshotInput = null }) {
+    /** The room's latest sealed snapshot, bound to the stored room context; the head moves to it. */
+    commitRuleSnapshot({ roomId, ruleSnapshot, ruleSnapshotInput }) {
       return tx(() => {
-        const json = canonicalJson(control);
-        if (ruleSnapshot) {
-          const { digest, ...bound } = ruleSnapshot;
-          if (ruleSnapshotContentHash(bound) !== digest || canonicalJson(control.ruleSnapshotRef ?? null)
-              !== canonicalJson({ snapshotId: `rules-${digest}`, digest })) throw new StoreError(409, 'rule_snapshot_content_conflict');
-        }
-        const previous = stmt('SELECT canonical_payload FROM control_records WHERE control_id=?').get(sealId);
-        if (previous) {
-          if (previous.canonical_payload !== json) throw new StoreError(409, 'seal_content_conflict');
-          return { duplicate: true, lastRev: api.getRoomStatus(roomId).lastRev };
-        }
         const room = stmt('SELECT * FROM room_state WHERE room_id=?').get(roomId);
         if (!room) throw new StoreError(404, 'room_context_missing');
-        if (ruleSnapshot) {
-          const { digest, ...bound } = ruleSnapshot, snapshotId = `rules-${digest}`, context = parse(room.context_json);
-          if (!/^[a-f0-9]{64}$/.test(digest ?? '') || ruleSnapshotContentHash(bound) !== digest
-              || ruleSnapshot.roomId !== roomId || ruleSnapshot.roomRound !== context.roomRound
-              || ruleSnapshot.gameUuid !== context.gameUuid || (ruleSnapshot.attemptId ?? null) !== (context.attemptId ?? null)
-              || ruleSnapshot.contextRevision !== room.context_revision || !/^[a-f0-9]{64}$/.test(ruleSnapshotInput ?? '')
-              || canonicalJson(control.ruleSnapshotRef ?? null) !== canonicalJson({ snapshotId, digest }))
-            throw new StoreError(409, 'rule_snapshot_binding_conflict');
-          const prior = stmt('SELECT digest FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
-          if (prior && prior.digest !== digest) throw new StoreError(409, 'rule_snapshot_content_conflict');
-          if (!prior) {
-            const payload = ruleSnapshotChunks.encode(ruleSnapshot).json;
-            stmt('INSERT INTO rule_snapshots VALUES(?,?,?,?,?,?)').run(snapshotId, roomId, sealId, digest, ruleSnapshotInput, payload);
-          }
-          stmt(`INSERT INTO rule_snapshot_heads VALUES(?,?,?) ON CONFLICT(room_id) DO UPDATE SET
-            snapshot_id=excluded.snapshot_id,input_signature=excluded.input_signature`).run(roomId, snapshotId, ruleSnapshotInput);
-        }
-        if (control.ruleSnapshotRef) {
-          const snapshot = stmt('SELECT room_id,digest FROM rule_snapshots WHERE snapshot_id=?').get(control.ruleSnapshotRef.snapshotId);
-          if (snapshot?.room_id !== roomId || snapshot.digest !== control.ruleSnapshotRef.digest)
-            throw new StoreError(409, 'rule_snapshot_binding_conflict');
-        }
-        stmt('INSERT INTO control_records VALUES(?,?,?,?)').run(sealId, roomId, control.type ?? 'seal', json);
-        let revision = room.last_rev;
-        for (const e of events) {
-          stmt('INSERT INTO room_events(room_id,room_rev,event_id,key,value_json,evidence_json,seal_id,context_revision,type) VALUES(?,?,?,?,?,?,?,?,?)')
-            .run(roomId, ++revision, e.eventId, e.key, canonicalJson(e.value), canonicalJson(e.evidence ?? []), sealId, room.context_revision, e.type ?? null);
-        }
-        // The aggregator is rebuilt from room_events, control_records and the
-        // durable source summaries, so a seal no longer rewrites a room snapshot.
-        if (state === undefined) stmt('UPDATE room_state SET last_rev=?,last_seal=? WHERE room_id=?').run(revision, sealId, roomId);
-        else stmt('UPDATE room_state SET state_json=?,last_rev=?,last_seal=? WHERE room_id=?')
-          .run(canonicalJson(state), revision, sealId, roomId);
-        return { duplicate: false, lastRev: revision };
+        const { digest, ...bound } = ruleSnapshot, snapshotId = `rules-${digest}`, context = parse(room.context_json);
+        if (!/^[a-f0-9]{64}$/.test(digest ?? '') || ruleSnapshotContentHash(bound) !== digest
+            || ruleSnapshot.roomId !== roomId || ruleSnapshot.roomRound !== context.roomRound
+            || ruleSnapshot.gameUuid !== context.gameUuid || (ruleSnapshot.attemptId ?? null) !== (context.attemptId ?? null)
+            || ruleSnapshot.contextRevision !== room.context_revision || !/^[a-f0-9]{64}$/.test(ruleSnapshotInput ?? ''))
+          throw new StoreError(409, 'rule_snapshot_binding_conflict');
+        const prior = stmt('SELECT digest FROM rule_snapshots WHERE snapshot_id=?').get(snapshotId);
+        if (prior && prior.digest !== digest) throw new StoreError(409, 'rule_snapshot_content_conflict');
+        if (!prior) stmt('INSERT INTO rule_snapshots VALUES(?,?,?,?,?,?)').run(snapshotId, roomId, ruleSnapshotInput, digest,
+          ruleSnapshotInput, ruleSnapshotChunks.encode(ruleSnapshot).json);
+        stmt(`INSERT INTO rule_snapshot_heads VALUES(?,?,?) ON CONFLICT(room_id) DO UPDATE SET
+          snapshot_id=excluded.snapshot_id,input_signature=excluded.input_signature`).run(roomId, snapshotId, ruleSnapshotInput);
+        return { snapshotId, digest };
       });
-    },
-    readRoomEventsForRoom(roomId) {
-      return stmt('SELECT * FROM room_events WHERE room_id=? ORDER BY room_rev').all(roomId).map(roomEvent);
-    },
-    readRoomEvents({ cursor = 0, limit = 1000 } = {}) {
-      return stmt('SELECT * FROM room_events WHERE cursor>? ORDER BY cursor LIMIT ?').all(cursor, Math.min(1000, Math.max(1, limit)))
-        .map(roomEvent);
     },
   };
   return api;

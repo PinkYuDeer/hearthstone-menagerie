@@ -6,12 +6,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { indexLog, renderLines, lobbyFromPower } from '#scripts/dev/log-feeder/log-source.mjs';
 import { startAgent, authorizeAgent, agentRequest } from '#scripts/dev/log-feeder/agent.mjs';
 import * as layout from '#server/paths.mjs';
 import { canonicalJson } from '#server/ingest/service/store.mjs';
-import { startIngest } from '#server/ingest/service/main.mjs';
-import { loadIngestConfig } from '#server/ingest/service/config.mjs';
 import { createServer } from '#server/server.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { acceptIngestSnapshot, finalizeSnapshotSourceInputs } from '#server/ingest/integration/ingest-command-records.mjs';
@@ -31,20 +30,21 @@ const inside = (root, path) => {
 };
 export function parseReplayArguments(argv) {
   const options = { limit: null, discover: false, out: resolve(outputRoot, 'current'),
-    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null,
-    agent: resolve(outputRoot, 'build/bin/Agent/release/Zoo.Agent.exe'),
+    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null, jobs: 1,
+    agent: layout.buildPath('bin/Agent/Release/net10.0/Zoo.Agent.exe'),
     bridge: layout.buildPath('bin/ReplayIdentityBridge/Release/net10.0/ReplayIdentityBridge.exe') };
-  const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat',
+  const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat', '--jobs': 'jobs',
     '--game': 'game', '--agent': 'agent', '--bridge': 'bridge' };
   for (let index = 0; index < argv.length; index++) {
     if (argv[index] === '--discover') { options.discover = true; continue; }
     const name = names[argv[index]];
     if (!name || argv[index + 1] === undefined) throw new Error(`未知或缺值参数：${argv[index]}`);
     const raw = argv[++index];
-    options[name] = ['limit', 'repeat'].includes(name) ? Number(raw) : name === 'game' ? raw : resolve(raw);
+    options[name] = ['limit', 'repeat', 'jobs'].includes(name) ? Number(raw) : name === 'game' ? raw : resolve(raw);
   }
   if (options.limit !== null && (!Number.isSafeInteger(options.limit) || options.limit < 1)) throw new Error('--limit 必须为正整数');
   if (![1, 2].includes(options.repeat)) throw new Error('--repeat 必须为 1 或 2');
+  if (!Number.isSafeInteger(options.jobs) || options.jobs < 1 || options.jobs > 16) throw new Error('--jobs 必须为 1–16');
   if (!inside(outputRoot, options.out)) throw new Error('--out 必须位于 logs/rules/replay 内');
   if (!inside(layout.dataPath('raw/raw-logs'), options.input)) throw new Error('--input 必须位于 data/raw/raw-logs 内');
   if (![options.agent, options.bridge].every(path => inside(layout.repositoryRoot, path)))
@@ -233,8 +233,8 @@ export function replaySealComplete(snapshot, captures, ack) {
     && snapshot.sources.some(source => source.sourceId === capture.captureId && source.throughSeq === capture.ack));
 }
 
-export function projectReplaySnapshot(input, snapshot) {
-  const room = structuredClone(input), sources = createObservationRepository().begin();
+export function projectReplaySnapshot(input, snapshot, repository = createObservationRepository()) {
+  const room = structuredClone(input), sources = repository.begin();
   const apply = patch => {
     for (const [path, value] of Object.entries(patch)) {
       const parts = path.split('.'), leaf = parts.pop();
@@ -342,28 +342,24 @@ async function replayGame(game, options, root) {
   const identity = await privateDirectory(join(work, 'identity'));
   const dataDirectory = join(work, 'agent');
   const handle = await open(join(session, 'Power.log'), 'wx');
-  let website, ingest, child, engine, context;
+  let website, child, engine, context;
   const token = randomBytes(32).toString('hex');
   try {
     const source = await readFile(game.file);
     if (digest(source) !== game.sourceHash) throw new Error('raw_input_changed');
     const bytes = Buffer.concat([game.header, source.subarray(game.start, game.end)]);
     game = { ...game, text: bytes.toString('utf8') };
-    const config = loadIngestConfig({ ZOO_INGEST_INTERNAL_TOKEN: token });
-    Object.assign(config, { host: '127.0.0.1', port: 0, databasePath: join(work, 'ingest.sqlite') });
-    ingest = await startIngest({ config, livenessSweepMs: 0 });
-    const ingestOrigin = `http://127.0.0.1:${ingest.server.address().port}`;
     let counter = 0;
     website = await createServer({ dataFile: join(work, 'rooms.json'), mengConfig: null, authEnabled: false,
-      betaTestRooms: true, presenceGraceMs: 0, ingestOrigin, platformInternalToken: token, feederToken: token,
-      pagesFromDist: true, ingestRoomEventPollMs: 0, ingestCompanionPollMs: 0,
+      betaTestRooms: true, presenceGraceMs: 0, ingestDatabase: join(work, 'ingest.sqlite'), feederToken: token,
+      ingestCatalogRefreshMs: 0,
+      pagesFromDist: true, ingestCompanionPollMs: 0,
       engineOptions: { randomInt: n => n - 1, allowedAnimalKeys: orderedAnimals,
         id: () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}` },
       extension(api) { engine = api.engine; context = prepareReplayRoom(engine, game); return () => false; } });
     website.listen(0, '127.0.0.1');
     await once(website, 'listening');
     const site = `http://127.0.0.1:${website.address().port}`;
-    config.websiteUrl = site;
     await writeFile(join(identity, 'replay-identity.json'), JSON.stringify(game.lobby.observation));
     const started = await startAgent({ executable: options.agent, dataDirectory, logDirectory: logs,
       site, identityBridge: options.bridge, identityDirectory: identity });
@@ -382,17 +378,25 @@ async function replayGame(game, options, root) {
     await handle.write(rendered);
     await handle.sync();
     const sourcePath = join(session, 'Power.log');
+    // A busy machine slows a game down but does not stop it: give up only when parsing and upload stop advancing.
+    let progress = null, progressAt = Date.now();
     const status = await waitFor(() => agentRequest(dataDirectory, 'getStatus'), value => {
       if (child.exitCode !== null) throw new Error('agent_exited');
+      const now = JSON.stringify([value.ingestV2Ack, value.pendingFrames, value.sources?.map(row => row.spooledOffset)]);
+      if (now !== progress) { progress = now; progressAt = Date.now(); }
+      else if (Date.now() - progressAt > 60_000)
+        throw Object.assign(new Error('agent_input_or_upload_stalled'), { replayCode: 'agent_input_or_upload_stalled' });
       return replayInputComplete(value, { path: sourcePath, bytes: rendered.length });
-    }, 'agent_input_or_upload_incomplete', 180_000);
+    }, 'agent_input_or_upload_incomplete', 30 * 60_000);
+    const ingest = website.ingest;
     const reference = ingest.store.getLatestRuleSnapshotRef(context.id);
     if (!reference) throw Object.assign(new Error('rule_snapshot_missing'), { replayCode: 'rule_snapshot_missing' });
     const snapshot = ingest.store.getRuleSnapshot(reference.snapshotId);
     const captures = ingest.store.listRoomCaptures(context.id);
     if (!replaySealComplete(snapshot, captures, status.ingestV2Ack))
       throw Object.assign(new Error('snapshot_watermark_incomplete'), { replayCode: 'snapshot_watermark_incomplete' });
-    const room = projectReplaySnapshot(engine.storedRoom(context.id), snapshot);
+    // The website has admitted earlier seals into this room; their originals live in its observation repository.
+    const room = projectReplaySnapshot(engine.storedRoom(context.id), snapshot, engine.options.observationRepository);
     const facts = createRoomFacts(room);
     const rounds = [...new Set(snapshot.sources.flatMap(source => source.rounds.map(row => row.round)))].filter(round => round >= 1);
     const aliases = Object.fromEntries(room.roster.players.map(player => [player.id, `p${player.seat}`]));
@@ -432,7 +436,6 @@ async function replayGame(game, options, root) {
     }
     await handle.close();
     await closeHttp(website);
-    await ingest?.close();
   }
 }
 
@@ -448,12 +451,25 @@ export async function runReplayCheck(options) {
   let previous = null, final;
   for (let pass = 1; pass <= options.repeat; pass++) {
     const passRoot = await privateDirectory(join(options.out, `pass-${pass}`)), games = [];
-    for (const [index, game] of discovery.games.entries()) {
-      const result = await replayGame(game, options, passRoot);
-      games.push(result);
-      console.log(`REPLAY_GAME ${pass} ${index + 1}/${discovery.games.length} ${result.status}`);
-      await writeFile(join(passRoot, 'summary.json'), canonicalSummary({ sources: discovery.sources, games }));
-    }
+    // Each game owns its website, capture store, Agent data directory and pipe. `--jobs` replays that many at once,
+    // each in its own worker thread so one game's server work never delays another game's uploads.
+    let next = 0, done = 0;
+    const replayOne = game => options.jobs === 1 ? replayGame(game, options, passRoot)
+      : new Promise((accept, reject) => {
+        const thread = new Worker(new URL(import.meta.url), { workerData: { replayGame: game, options, passRoot } });
+        thread.once('message', accept);
+        thread.once('error', reject);
+        thread.once('exit', code => { if (code !== 0) reject(new Error(`replay_worker_exit_${code}`)); });
+      });
+    const worker = async () => {
+      while (next < discovery.games.length) {
+        const index = next++;
+        games[index] = await replayOne(discovery.games[index]);
+        console.log(`REPLAY_GAME ${pass} ${++done}/${discovery.games.length} ${games[index].status}`);
+      }
+    };
+    await Promise.all(Array.from({ length: options.jobs }, worker));
+    await writeFile(join(passRoot, 'summary.json'), canonicalSummary({ sources: discovery.sources, games }));
     const text = canonicalSummary({ sources: discovery.sources, games });
     if (previous !== null && previous !== text) throw new Error('replay_nondeterministic');
     previous = text;
@@ -467,7 +483,10 @@ export async function runReplayCheck(options) {
   return final;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (!isMainThread && workerData?.replayGame) {
+  const { replayGame: game, options, passRoot } = workerData;
+  parentPort.postMessage(await replayGame(game, options, passRoot));
+} else if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   runReplayCheck(parseReplayArguments(process.argv.slice(2))).then(result => console.log('REPLAY_CHECK ' + JSON.stringify(result)))
     .catch(error => { console.error('REPLAY_CHECK_FAILED ' + (error.code ?? error.message)); process.exitCode = 1; });
 }
