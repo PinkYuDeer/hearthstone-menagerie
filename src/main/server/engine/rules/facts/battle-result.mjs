@@ -106,7 +106,7 @@ export default defineFact({
   manual: manualInput({ title: '战斗胜负', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { opponentId: playerField('实际对手'), outcome: field('enum', '胜负', { options: ['win', 'loss', 'tie'],
       optionLabels: { win: '胜', loss: '负', tie: '平' } }),
-      ghost: field('boolean', '对手是否为幽灵'),
+      ghost: field('boolean', '是否打尸体（对手已出局）'),
       lethal: field('boolean', '本场输家是否被战斗击杀', { optional: true }) },
     check: (_room, key, value) => key.playerId !== value.opponentId
       && !(value.outcome === 'tie' && value.lethal === true),

@@ -8,14 +8,14 @@ const ASSETS = '/assets/battlegrounds/';
 const labels = { win: '胜', loss: '负', tie: '平' };
 
 function Face({ name, kind, ghost }: { name: string | null; kind: 'self' | 'opponent'; ghost: boolean }) {
-  return <span class={`battle-record-face is-${kind}${ghost ? ' is-ghost' : ''}`} title={ghost ? `${name ?? ''}（幽灵）` : name ?? ''}
+  return <span class={`battle-record-face is-${kind}${ghost ? ' is-ghost' : ''}`} title={ghost ? `${name ?? ''}（尸体）` : name ?? ''}
     aria-hidden="true">{name?.slice(0, 1)}</span>;
 }
 
 function Row({ battle, self, name, index, count }: { battle: BattleRow; self: string; name: NameFor; index: number; count: number }) {
   const opponent = battle.opponentId ? name(battle.opponentId) : null;
-  const versus = opponent ? `${opponent}${battle.ghost ? '（幽灵）' : ''}` : '';
-  const fallen = battle.fallen ? ' · 已淘汰（幽灵）' : '';
+  const versus = opponent ? `${opponent}${battle.ghost ? '（尸体）' : ''}` : '';
+  const fallen = battle.fallen ? ' · 已淘汰（尸体）' : '';
   const style = { '--record-band': String(bandOpacity(index, count)) };
   const classes = ['battle-record-row', `is-${battle.result}`, battle.ghost && 'is-ghost', battle.fallen && 'is-fallen']
     .filter(Boolean).join(' ');

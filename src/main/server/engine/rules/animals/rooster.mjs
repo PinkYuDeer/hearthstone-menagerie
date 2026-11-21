@@ -118,7 +118,7 @@ const registrations = [
     schema: { type: 'object', required: ['opponentId', 'selfHealth', 'opponentHealth', 'damage'], properties: {
       opponentId: { type: 'string' }, selfHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '本人开场生命' },
       opponentHealth: { type: 'integer', minimum: 1, maximum: 1000000, title: '对手开场生命' },
-      damage: { type: 'number', minimum: 0, title: '实际伤害' }, ghost: { type: 'boolean', title: '幽灵标记' } } },
+      damage: { type: 'number', minimum: 0, title: '实际伤害' }, ghost: { type: 'boolean', title: '打尸体（对手已出局）' } } },
     validate(fields, { fail }) {
       if (fields.metric !== 'courage') fail('五德战斗登记须选择勇或武');
       return { ...fields, metric: 'courage' };

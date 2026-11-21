@@ -66,7 +66,7 @@ function directFacts(room, payload) {
   if (payload.type === 'record_skill_battle') {
     exact(['skillRequestId', 'playerId', 'actorType', 'ownerId', 'opponentId', 'gameRound', 'outcome', 'won', 'ghost', 'lethal']);
     const source = observationSource(room, payload);
-    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') reject('幽灵观察类型无效');
+    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') reject('打尸体标记类型无效');
     if (payload.won !== undefined && typeof payload.won !== 'boolean') reject('胜负观察类型无效');
     const outcome = payload.outcome ?? (payload.won === true ? 'win' : payload.won === false ? 'loss' : null);
     if (payload.outcome != null && payload.won != null && (payload.outcome === 'win') !== payload.won) reject('胜负原始字段矛盾');

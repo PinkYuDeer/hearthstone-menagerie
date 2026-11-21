@@ -18,7 +18,7 @@ export default defineFact({
   }) },
   manual: manualInput({ title: '招募开始下一个对手',
     key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('下一个对手'), ghost: field('boolean', '对手是否为幽灵') },
+    value: { opponentId: playerField('下一个对手'), ghost: field('boolean', '是否打尸体（对手已出局）') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   read: () => unknown('next_opponent_missing'), keys: () => [], sourceModule: import.meta.url,
 });

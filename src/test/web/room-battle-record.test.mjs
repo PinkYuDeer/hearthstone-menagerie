@@ -18,7 +18,7 @@ test('playing judge: the seat card lists every known battle newest first, then t
   assert.equal(record.querySelector('summary').textContent, '战斗记录 · 3 场 · 连胜 2');
   assert.deepEqual(rows(record), [
     '第 4 回合 · 胜 · 对手 C · 7 伤害',
-    '第 3 回合 · 胜 · 对手 B（幽灵）',
+    '第 3 回合 · 胜 · 对手 B（尸体）',
     '第 2 回合 · 负 · 对手 C · 6 伤害',
     '第 5 回合 · 即将对战 D',
   ].map(label => label.replace(/[A-D]/g, id => display.participants.find(person => person.id === id).name)));
@@ -33,7 +33,7 @@ test('playing judge: opponents read their side from the mirrored record; the gho
   const name = id => display.participants.find(person => person.id === id).name;
   assert.deepEqual(rows(seat('C')), [`第 4 回合 · 负 · 对手 ${name('A')} · 7 伤害`, `第 2 回合 · 胜 · 对手 ${name('A')} · 6 伤害`]);
   assert.equal(seat('C').dataset.streak, '0');
-  assert.deepEqual(rows(seat('B')), [`第 3 回合 · 已淘汰（幽灵） · 负 · 对手 ${name('A')}`]);
+  assert.deepEqual(rows(seat('B')), [`第 3 回合 · 已淘汰（尸体） · 负 · 对手 ${name('A')}`]);
   assert.ok(seat('B').querySelector('.battle-record-row.is-fallen'));
   assert.deepEqual(rows(seat('D')), [`第 5 回合 · 即将对战 ${name('A')}`]);
 });

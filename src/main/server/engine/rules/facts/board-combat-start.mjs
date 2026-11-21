@@ -167,7 +167,7 @@ export default defineFact({
   sources: { manual: { formKey: 'combat-board', authority: 'judge' },
     ingest: { sections: ['combatOpenings', 'buildObservations'] } },
   manual: manualInput({ title: '开战双方完整阵容', key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '是否为幽灵', { nullable: true }),
+    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '是否打尸体（对手已出局）', { nullable: true }),
       friendlyBoard: boardField('本人阵容'), opponentBoard: boardField('对手阵容') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   automatic: { extract: automaticBoard }, read: () => unknown('combat_board_missing'), keys: () => [],

@@ -189,7 +189,7 @@ export default defineFact({
     value: { opponentId: playerField('实际对手'),
       killable: field('boolean', '开战时是否可被击杀（计入免疫与伤害上限）', { nullable: true }),
       survived: field('boolean', '是否存活'), hasIceBlock: field('boolean', '是否有寒冰屏障', { nullable: true }),
-      ghost: field('boolean', '对手是否为幽灵', { optional: true }) },
+      ghost: field('boolean', '是否打尸体（对手已出局）', { optional: true }) },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   kind: 'survival.killable', scope: 'turnPlayer', boundary: 'combatResult', coverage: 'survival',
   shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', ghost: 'boolean|omitted' },

@@ -75,7 +75,7 @@ export const DEV_COVERAGE_CATALOG = Object.freeze([
 const COVERAGE_FIELDS = {
   identity: { game: '游戏会话/对局标识', player: '游戏玩家标识', tag: '完整 BattleTag', hero: '英雄标识', binding: '网站选手与游戏身份绑定依据', role: '动物身份与规则版本' },
   rounds: { round: '游戏回合', phase: '观察时阶段', time: '观察时间', window: '声明/生效/截止完整时间窗', notification: '通知与接收确认' },
-  pairing: { opponent: '实际战斗对手', alive: '指定时点存活观察', ghost: '幽灵/轮空标记', preview: '下轮预告对手', global: '全场存活与对位完整核验' },
+  pairing: { opponent: '实际战斗对手', alive: '指定时点存活观察', ghost: '打尸体标记（对手已出局）', preview: '下轮预告对手', global: '全场存活与对位完整核验' },
   ranking: { current: '当前榜位', final: '明确最终名次', eliminated: '出局/投降事件', order: '同回合出局先后/并列', execution: '强制投降要求与执行核验' },
   vitals: { health: '生命', armor: '护甲', changes: '生命/护甲前后变化', source: '变化来源', initial: '选英雄后原始初始值', boundaries: '逐场战斗开始/结束值', winner: '吃鸡瞬间护甲' },
   protection: { cap: '战斗开始伤害上限', enabled: '战斗开始上限启用状态', ice: '战斗开始寒冰屏障状态', immune: '战斗开始免疫状态', trigger: '致死保护实际触发', killable: '可被击杀判定与规则依据', review: '裁判确认' },

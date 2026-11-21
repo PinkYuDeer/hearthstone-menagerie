@@ -85,7 +85,7 @@ export default defineFact({
   ] },
   manual: manualInput({ title: '战斗开始实际对位',
     key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '对手是否为幽灵') },
+    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '是否打尸体（对手已出局）') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   kind: 'opponent.actual', scope: 'turnPlayer', shape: { opponentId: 'player', ghost: 'boolean' },
   boundary: 'combatStart', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
