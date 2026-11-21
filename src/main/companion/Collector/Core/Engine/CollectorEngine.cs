@@ -496,34 +496,7 @@ public sealed partial class CollectorEngine
         ObserveHeroAttackDefender(e, tag, value);
         if (tag == "PLAYER_ID" && int.TryParse(value, out var p)) e.PlayerId = p;
         if (e.Account != null && old != value && tag is "PLAYER_ID" or "BACON_DUMMY_PLAYER") zoneLobbyRevalidate = true;
-        if (tag == "TURN" && e.Id == gameId && int.TryParse(value, out var turn))
-        {
-            if (turn > 0)
-            {
-                var nextRound = (turn + 1) / 2;
-                var nextPhase = turn % 2 == 0 ? "combat" : "recruit";
-                if (phase == "recruit" && (nextRound != round || nextPhase != phase))
-                    CompleteRecruitmentBlock("recruit_end");
-                if (combatOpen && (nextRound != round || nextPhase == "recruit")) EndCombat(completed: nextPhase == "recruit");
-                rawTurn = turn; round = nextRound; phase = nextPhase;
-                if (nextPhase == "combat" && !combatOpen) { combatOpen = true; ResetCombatResult(); }
-                Emit("round_changed", new { turn, round, phase });
-                if (nextPhase == "combat") CaptureScheduledCombatPairing();
-                CapturePlayerBoundary();
-                CaptureEconomy("round_start");
-                if (nextPhase == "combat") CaptureCombatStartProtection("combat_phase_start");
-            }
-        }
-        if (tag == "2022" && old == "1" && value == "0")
-        {
-            if (rawTurn > 0 && rawTurn % 2 != 0) Diagnose("combat_marker_during_recruit");
-            else
-            {
-                phase = "combat"; combatOpen = true; ResetCombatResult();
-                Emit("combat_started", new { round });
-                CaptureCombatStartProtection("combat_started_marker");
-            }
-        }
+        ObserveRoundClockTag(e, tag, value, old);
         ObserveCombatSetupMarker(tag, old, value);
         if (tag is "HERO_ENTITY" or "PLAYER_ID" or "BACON_DUMMY_PLAYER" or "BACON_BARTENDER_CARD_ID") ResolveLocal();
         if (tag is "HERO_ENTITY" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" || (e.Hero && tag is "HEALTH" or "DAMAGE" or "ARMOR"))

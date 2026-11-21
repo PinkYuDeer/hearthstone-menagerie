@@ -19,7 +19,7 @@ public sealed partial class CollectorEngine
     {
         if (!BattlegroundsHeroSelectionContext || phase != "unknown") return;
         phase = "hero_selection";
-        Emit("round_changed", new { turn = 0, round = 0, phase, evidence });
+        EmitRoundChanged(0, 0, phase, evidence);
     }
 
     private static bool HeroSelectionHandReference(EntitySnapshot entity, bool allowUnknownType) =>
