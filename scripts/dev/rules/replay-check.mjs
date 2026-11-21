@@ -31,7 +31,7 @@ const inside = (root, path) => {
 };
 export function parseReplayArguments(argv) {
   const options = { limit: null, discover: false, out: resolve(outputRoot, 'current'),
-    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null, jobs: 1, latency: false,
+    input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null, jobs: 1, latency: false, restartAgent: false,
     agent: layout.buildPath('bin/Agent/Release/net10.0/Zoo.Agent.exe'),
     bridge: layout.buildPath('bin/ReplayIdentityBridge/Release/net10.0/ReplayIdentityBridge.exe') };
   const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat', '--jobs': 'jobs',
@@ -39,6 +39,7 @@ export function parseReplayArguments(argv) {
   for (let index = 0; index < argv.length; index++) {
     if (argv[index] === '--discover') { options.discover = true; continue; }
     if (argv[index] === '--latency') { options.latency = true; continue; }
+    if (argv[index] === '--restart-agent') { options.restartAgent = true; continue; }
     const name = names[argv[index]];
     if (!name || argv[index + 1] === undefined) throw new Error(`未知或缺值参数：${argv[index]}`);
     const raw = argv[++index];
@@ -378,10 +379,11 @@ async function replayGame(game, options, root) {
     await once(website, 'listening');
     const site = `http://127.0.0.1:${website.address().port}`;
     await writeFile(join(identity, 'replay-identity.json'), JSON.stringify(game.lobby.observation));
-    const started = await startAgent({ executable: options.agent, dataDirectory, logDirectory: logs,
+    const launch = () => startAgent({ executable: options.agent, dataDirectory, logDirectory: logs,
       site, identityBridge: options.bridge, identityDirectory: identity });
-    child = started.child;
-    await authorizeAgent({ dataDirectory, approve: async code => {
+    child = (await launch()).child;
+    // A restart keeps the room only for a remembered login, as on a player's machine.
+    await authorizeAgent({ dataDirectory, rememberMe: options.restartAgent, approve: async code => {
       const reply = await fetch(site + '/internal/feeder/pairings', { method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
         body: JSON.stringify({ roomId: context.id, battleTag: game.tag, code }), redirect: 'error' });
@@ -391,22 +393,44 @@ async function replayGame(game, options, root) {
       'agent_room_not_authorized');
     const log = indexLog(bytes), anchor = Date.now(), first = log.times[0] ?? 0;
     // Preserve the physical order and original clock deltas; move only the calendar clock.
-    const rendered = renderLines(log, 0, log.times.length, time => anchor + time - first);
-    await handle.write(rendered);
+    const lines = log.times.length, half = options.restartAgent ? lines >> 1 : lines;
+    const mapTime = time => anchor + time - first, head = renderLines(log, 0, half, mapTime);
+    const rendered = half === lines ? head : Buffer.concat([head, renderLines(log, half, lines, mapTime)]);
+    await handle.write(head);
     await handle.sync();
     const sourcePath = join(session, 'Power.log');
     if (options.latency) latency = measurePageLatency(() => engine.getRoomPage(context.id, context.judge.token));
     // A busy machine slows a game down but does not stop it: give up only when parsing and upload stop advancing.
     let progress = null, progressAt = Date.now();
-    const status = await waitFor(() => agentRequest(dataDirectory, 'getStatus'), value => {
+    // `--restart-agent`: the game is half written when the companion stops; it starts again on the same data
+    // before the rest of the game reaches the log, as when a player restarts it mid-game.
+    let restart = options.restartAgent ? { ack: null } : null;
+    const status = await waitFor(async () => {
+      const value = await agentRequest(dataDirectory, 'getStatus');
+      const spooled = Number(value.sources?.find(row => row.sourceKind === 'semantic-power-log')?.spooledOffset ?? 0);
+      if (restart && restart.ack === null && value.ingestV2Ack > 0 && value.pendingFrames === 0 && spooled >= head.length) {
+        restart.ack = value.ingestV2Ack;
+        const exit = once(child, 'exit'); child.kill(); await exit;
+        child = (await launch()).child;
+        await waitFor(() => agentRequest(dataDirectory, 'getStatus'), next => next.captureEnabled && next.webState === 'in_room',
+          'agent_room_not_restored');
+        await handle.write(rendered.subarray(head.length));
+        await handle.sync();
+        return agentRequest(dataDirectory, 'getStatus');
+      }
+      return value;
+    }, value => {
       if (child.exitCode !== null) throw new Error('agent_exited');
       const now = JSON.stringify([value.ingestV2Ack, value.pendingFrames, value.sources?.map(row => row.spooledOffset)]);
       if (now !== progress) { progress = now; progressAt = Date.now(); }
       else if (Date.now() - progressAt > 60_000)
-        throw Object.assign(new Error('agent_input_or_upload_stalled'), { replayCode: 'agent_input_or_upload_stalled' });
+        throw Object.assign(new Error('agent_input_or_upload_stalled'), { replayCode: 'agent_input_or_upload_stalled', status: value });
       return replayInputComplete(value, { path: sourcePath, bytes: rendered.length });
     }, 'agent_input_or_upload_incomplete', 30 * 60_000);
     const uploadLatency = latency?.stop() ?? null;
+    if (restart && !(restart.ack !== null && status.ingestV2Ack > restart.ack))
+      throw Object.assign(new Error('agent_restart_not_resumed'),
+        { replayCode: 'agent_restart_not_resumed', status: { ...status, restartedAtAck: restart.ack } });
     const ingest = website.ingest;
     ingest.refresh(context.id);
     const reference = ingest.store.getLatestRuleSnapshotRef(context.id);
@@ -441,12 +465,12 @@ async function replayGame(game, options, root) {
       sourceWatermarks: Object.values(snapshot.sourceWatermarks), snapshotThroughSeq: snapshot.sources.map(source => source.throughSeq),
       endedObservations: snapshot.sources.flatMap(source => source.rounds.flatMap(round => round.sections.boundaries ?? []))
         .filter(record => record.value.kind === 'game_ended').length,
-      rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)), uploadLatency }, null, 2));
+      rounds: snapshot.sources.flatMap(source => source.rounds.map(round => round.round)), uploadLatency, restartedAtAck: restart?.ack ?? null }, null, 2));
     return { ...publicGame(game), status: 'replayed', rounds: coverage.observedRounds, roundCoverage: coverage,
       players, facts: rows, factCounts: countFacts(rows), missing: [...game.reasons, ...coverage.missing] };
   } catch (error) {
     await writeFile(join(work, 'failure.json'), JSON.stringify({ code: error.replayCode ?? error.code ?? error.name,
-      message: error.message }, null, 2));
+      message: error.message, status: error.status }, null, 2));
     return { ...publicGame(game), status: 'failed', reason: error.replayCode ?? error.code ?? error.name, facts: [] };
   } finally {
     latency?.stop();

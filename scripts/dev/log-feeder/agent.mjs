@@ -60,9 +60,9 @@ export async function startAgent({ executable, dataDirectory, logDirectory, site
 }
 
 /** Web login without a browser: the website's feeder API approves the code. */
-export async function authorizeAgent({ dataDirectory, approve }) {
+export async function authorizeAgent({ dataDirectory, approve, rememberMe = false }) {
   const pairing = await agentRequest(dataDirectory, 'beginWebLogin', { deviceName: 'log-feeder',
-    privacyAccepted: true, privacyVersion: PRIVACY_VERSION, rememberMe: false });
+    privacyAccepted: true, privacyVersion: PRIVACY_VERSION, rememberMe });
   const code = new URL(pairing.verificationUri).searchParams.get('code');
   await approve(code);
   for (let attempt = 0; attempt < 100; attempt++) {
