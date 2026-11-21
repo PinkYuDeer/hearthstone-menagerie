@@ -1,4 +1,5 @@
 using Zoo.Platform.Windows;
+using Zoo.Platform.Mac;
 
 namespace Zoo.Agent;
 
@@ -7,7 +8,8 @@ internal static class AgentPlatforms
 {
     public static ICompanionPlatform Current()
     {
+        if (OperatingSystem.IsMacOS()) return new MacCompanionPlatform();
         if (OperatingSystem.IsWindows()) return new WindowsCompanionPlatform();
-        throw new PlatformNotSupportedException("采集后台目前只支持 Windows。");
+        throw new PlatformNotSupportedException("采集后台支持 Windows 和 macOS。");
     }
 }

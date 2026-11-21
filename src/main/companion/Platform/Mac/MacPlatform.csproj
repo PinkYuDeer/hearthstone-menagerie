@@ -5,6 +5,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Ui/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Zoo.Companion.Tests" />
     <ProjectReference Include="../Platform.csproj" />
   </ItemGroup>
 </Project>

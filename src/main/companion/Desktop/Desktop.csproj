@@ -22,6 +22,8 @@
     <ProjectReference Include="../Platform/Platform.csproj" />
     <ProjectReference Include="../Platform/Ui/PlatformUi.csproj" />
     <!-- Only the entry (Shell/DesktopPlatforms.cs) names a platform implementation. -->
+    <ProjectReference Include="../Platform/Mac/MacPlatform.csproj" />
+    <ProjectReference Include="../Platform/Mac/Ui/MacUi.csproj" />
     <ProjectReference Include="../Platform/Windows/WindowsPlatform.csproj" />
     <ProjectReference Include="../Platform/Windows/Ui/WindowsUi.csproj" />
     <PackageReference Include="Avalonia.Skia" Version="12.1.4" />

@@ -77,6 +77,12 @@
       "Zoo.Platform": {
         "type": "Project"
       },
+      "Zoo.Platform.Mac": {
+        "type": "Project",
+        "dependencies": {
+          "Zoo.Platform": "[0.1.2, )"
+        }
+      },
       "Zoo.Platform.Windows": {
         "type": "Project",
         "dependencies": {

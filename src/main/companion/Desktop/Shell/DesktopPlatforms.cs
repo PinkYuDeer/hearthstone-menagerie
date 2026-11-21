@@ -1,5 +1,7 @@
 using Zoo.Platform.Ui;
 using Zoo.Platform.Windows;
+using Zoo.Platform.Mac;
+using Zoo.Platform.Mac.Ui;
 using Zoo.Platform.Windows.Ui;
 
 namespace Zoo.Desktop;
@@ -16,13 +18,15 @@ internal static class DesktopPlatforms
 
     private static ICompanionPlatform CreateServices()
     {
+        if (OperatingSystem.IsMacOS()) return new MacCompanionPlatform();
         if (OperatingSystem.IsWindows()) return new WindowsCompanionPlatform();
-        throw new PlatformNotSupportedException("伴侣目前只支持 Windows。");
+        throw new PlatformNotSupportedException("此平台没有对应的伴侣实现。");
     }
 
     private static IDesktopUiPlatform CreateUi()
     {
+        if (OperatingSystem.IsMacOS()) return new MacDesktopUi();
         if (OperatingSystem.IsWindows()) return new WindowsDesktopUi();
-        throw new PlatformNotSupportedException("伴侣目前只支持 Windows。");
+        throw new PlatformNotSupportedException("此平台没有对应的伴侣实现。");
     }
 }

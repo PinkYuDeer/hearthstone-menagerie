@@ -19,6 +19,7 @@
     <ProjectReference Include="../Collector/Core/Core.csproj" />
     <ProjectReference Include="../Platform/Platform.csproj" />
     <!-- Only the entry (AgentPlatforms.cs) names a platform implementation. -->
+    <ProjectReference Include="../Platform/Mac/MacPlatform.csproj" />
     <ProjectReference Include="../Platform/Windows/WindowsPlatform.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />

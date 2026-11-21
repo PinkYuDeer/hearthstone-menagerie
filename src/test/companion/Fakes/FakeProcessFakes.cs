@@ -8,11 +8,15 @@ public sealed class FakeLocalChannels : ILocalChannels
     public bool Owned { get; set; } = true;
     public string CurrentUserKey { get; set; } = "fake-user-" + Guid.NewGuid().ToString("N");
 
+    private static string PipeName(string name) => OperatingSystem.IsMacOS()
+        ? Path.Combine("/tmp", "zoo-test-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))))
+        : name;
+
     public NamedPipeServerStream CreateServer(string name, int maxInstances) =>
-        new(name, PipeDirection.InOut, maxInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        new(PipeName(name), PipeDirection.InOut, maxInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
 
     public NamedPipeClientStream CreateClient(string name) =>
-        new(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        new(".", PipeName(name), PipeDirection.InOut, PipeOptions.Asynchronous);
 
     public bool IsOwnedByCurrentUser(PipeStream pipe) => Owned;
 }
