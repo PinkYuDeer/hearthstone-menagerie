@@ -37,14 +37,17 @@
 - 已用临时应用完成 LaunchAgent 注册、装载和注销；测试结束后无自启项。实际 Zoo.app 经 LaunchServices 打开并输出 2200×1504 窗口截图。
 
 - 已合入 beta 的 9fb7258f，Mac 使用共用的现行协议。合并后的 C# 定向测试 40/40，本地打包版再经过设备批准、入房和合成日志上传；SQLite 复核 1 帧、序号 1–4、ACK 4，四种观察各一条。
-- 最终生成本机 Intel 自包含包 run/companion-mac/Zoo.app，打包单入口检查通过。交付包配置 beta 站点，本地端到端使用相同脚本构建的回环站点包。
+- 最终生成本机 Intel 自包含包 run/companion-mac/Zoo.app，打包单入口检查通过。最初交付包配置 beta 站点，本地端到端使用相同脚本构建的回环站点包。
 - 合并后源码、ESLint、导入、语法、TypeScript 检查通过；规则边界检查 1131 个文件、0 项发现。
 - 全量 npm test 仅运行一次，3704/3710 通过，耗时 437 秒。三项部署测试使用不适用于 nvm 的 npm-cli.js 路径，一项 Windows runner 测试需要 powershell.exe。测试中合并 beta 后一项已删除的旧测试出现模块缺失，另一项 HTTP 用例报 500，合并后该文件单跑 23/23。
+
+- 按用户要求切换本机开发站。Node 26 运行 `node scripts/companion/mac-local-site.mjs`，复用网站和采集服务，只监听 127.0.0.1:4190；网站账号与采集 SQLite 保存在忽略的 data/mac-local/。当前通过本次登录会话的 launchctl 服务运行，停用命令为 `launchctl remove asia.pinkyudeer.zoo.mac-local-site`，需要时也可以在仓库前台运行上述 Node 命令。
+- 已退出原站点的空闲 Agent，切换现有 Zoo.app 并重新打开。IPC 实报本地地址，设备授权页跳转至本地登录页并返回 HTTP 200；浏览器已打开带本机邀请码的注册页。
 
 ## 等用户的事
 
 - 启动或重启游戏并打一局酒馆战棋；随后用本机日志复核字节格式、会话目录、回放事件数量和缺证项。
-- beta 测试窗口开放时，用测试账号在 beta 房间批准设备并打一局，核对服务器观察和续传。
+- 在本地注册、从 Zoo 网页授权并进入本地房间；随后从本机 ingest.sqlite 核对真实对局的观察和续传。线上 beta 验证已按本次指示搁置。
 - 如要核验本人身份，把 HSTracker 3.7.4 放在 /Applications，按上游提示授权并进入游戏；随后核验读到的本人账号及 BattleTag，只记录是否匹配。
 - 如需对外分发，准备 Developer ID 证书和公证授权，随后签名、提交公证并验证下载后的首次启动。
 
