@@ -50,8 +50,6 @@ public sealed partial class CollectorEngine
     private long lines, sequence;
     private int? pendingReplayAttacker;
     private int pendingReplayDepth;
-    private ShopSnapshot? lastShop;
-    private string? lastShopSignature;
     private static Regex Time => CoreRegex.TimePattern();
     public CollectorEngine(IEventSink sink) => this.sink = sink;
 
@@ -247,16 +245,7 @@ public sealed partial class CollectorEngine
                 pendingReplayAttacker = blockActor.Id; pendingReplayDepth = blocks.Count;
                 if (blockTarget != null) { Emit("replay_attack", new ReplayAttack(blockActor.Id, blockTarget.Id, blocks.Count)); pendingReplayAttacker = null; }
             }
-            if (ShopActionParser.Parse(input.Text) is { } shop)
-            {
-                var actor = Resolve(shop.ActorReference);
-                var target = Resolve(shop.TargetReference);
-                var actorPlayer = actor is null ? shop.ControllerId : Owner(actor);
-                Emit("shop_action", new RecruitmentAction(shop.Action, "play_record",
-                    actorPlayer, shop.TargetEntityId,
-                    shop.TargetCardId ?? target?.CardId, shop.TargetName ?? (target is null ? null : Snapshot(target).Name),
-                    null, shop.TavernTier, shop.Evidence, Players().FirstOrDefault(p => p.PlayerId == actorPlayer)?.Name));
-            }
+            ObserveShopAction();
             if (m.Groups[1].Value == "ATTACK") ObserveHeroAttackBlock(m.Groups[2].Value, m.Groups[3].Value);
             return true;
         }
@@ -397,19 +386,6 @@ public sealed partial class CollectorEngine
         ConfirmEconomyDefinition(entity, boundaryConfirmed);
         ObserveSemanticDefinition(entity);
         PublishOriginDefinition(entity); CompleteProcessDefinition(entity);
-    }
-    private void CaptureShop(string trigger)
-    {
-        if (!active || phase != "recruit") return;
-        var dummy = entities.Values.Where(e => e.Account != null && e.Tag("BACON_DUMMY_PLAYER") == "1").ToArray();
-        if (dummy.Length != 1) return;
-        var extraction = ShopSnapshotExtractor.Extract(entities.Values.Select(Snapshot), dummy[0].PlayerId, phase);
-        if (extraction == null) return;
-        var snapshot = new ShopSnapshot(round, localPlayer, dummy[0].PlayerId, extraction.Offers, extraction.Quality, trigger, Perspective());
-        var signature = CollectorJson.Serialize(snapshot with { Trigger = "" });
-        if (signature == lastShopSignature) return;
-        lastShopSignature = signature; lastShop = snapshot;
-        Emit("shop_snapshot", snapshot);
     }
     private int? Opponent()
     {

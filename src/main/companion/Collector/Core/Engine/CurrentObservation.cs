@@ -19,7 +19,7 @@ public sealed partial class CollectorEngine
             {
                 lastRecruitmentSignature = null;
                 CaptureRecruitmentState(RecruitmentState("midgame_start"));
-                if (lastShop?.Round == round) Emit("shop_snapshot", lastShop);
+                if (lastShop?.Round == round) EmitShopSnapshot(lastShop);
             }
             else if (lastBattle?.Round == round) EmitBoardSnapshot(lastBattle);
         }
