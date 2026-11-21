@@ -109,17 +109,7 @@ public sealed partial class CollectorEngine
     }
     private bool Parse(string line)
     {
-        var buildHeader = CoreRegex.BuildHeader(line);
-        if (buildHeader.Success)
-        {
-            var observedBuild = buildHeader.Groups[1].Value;
-            if (gameBuild != observedBuild)
-            {
-                sourceGameBuilds[input.SourceId] = gameBuild = observedBuild;
-                Emit(EventKinds.GameBuildObserved, new GameBuildObservation(observedBuild, "power_debug_print_game"));
-            }
-            return true;
-        }
+        if (ObserveBuildHeader(line)) return true;
         if (ObservePowerObservation(line))
         {
             EmitUnused("structured_packet", "POWER_PACKET", reason: "structured_packet_observation");
@@ -134,42 +124,7 @@ public sealed partial class CollectorEngine
         { ObserveSelectionSignal(selectionSignal); return true; }
         CompleteSelectionPacket();
         if (ObserveSpectatorMarker(line)) return true;
-        if (line.Contains("CREATE_GAME", StringComparison.Ordinal))
-        {
-            FlushPowerObservations(); ResetPowerObservations();
-            if (active) { EndCombat(); Emit("session_interrupted", new { reason = "create_game_while_active", previousGameUuid = sessionGameUuid }); }
-            entities.Clear(); ResetEnchantmentTracking(); blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); playerAliases.Clear(); combatPlayerNames.Clear(); powerPlayerNames.Clear(); upgrades.Clear(); lobbyPlayers = []; lobbySessionId = null;
-            playerHistoryHeroes.Clear(); lastPlayerStates.Clear(); publicHistorySignatures.Clear(); ResetPublicCombatMemory(); nativeWarbandSignatures.Clear(); initialPlayerFrame = false; pendingPlayerHistoryObservation = false; lastPlayerBoundary = null;
-            current = null; attack = null; pendingHeroAttacker = null; pendingReplayAttacker = null; localPlayer = null;
-            sessionWasSpectated = spectating == true;
-            gameId = 1; round = rawTurn = 0; phase = "unknown"; coverageGap = false;
-            combatOpen = combatHasResult = false; lastBattle = null; lastCombat = null; lastShop = null; lastShopSignature = null;
-            preparedBoardRounds.Clear();
-            clearedCombat = null; combatBackupIds.Clear(); combatSawHeroAttack = false;
-            combatTraces.Clear();
-            pendingProcessSpawns.Clear();
-            observedPlayerActivities.Clear();
-            ResetSelectionHistory();
-            ResetRecruitmentTrace();
-            ResetOrigins();
-            lastOutcomeSignatures.Clear();
-            finalOutcomes.Clear();
-            confirmedEliminationEvidence.Clear();
-            recruitDeadObservations.Clear();
-            lethalOutcomeLines.Clear();
-            eliminationRankBatchStart = null;
-            outcomeTagsAfterGap = null;
-            ResetEconomy();
-            ResetPlayerLoadouts();
-            pendingHeroSettlements.Clear();
-            if (identity?.Source == "battlegrounds_log_local") identity = null;
-            ResetRecruitmentCounters();
-            ResetUpgradeAffordability();
-            sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; sessionGameUuid = null; active = true;
-            BeginZoneLobbyGame();
-            Emit("game_started", new { identityPending = true, gameBuild,
-                capabilities = new[] { "recruit-minion-play-v1", "combat-board-boundary-v1" } }); return true;
-        }
+        if (line.Contains("CREATE_GAME", StringComparison.Ordinal)) { BeginGame(); return true; }
         var m = CoreRegex.GameEntity(line);
         if (m.Success)
         {
@@ -425,18 +380,7 @@ public sealed partial class CollectorEngine
         if (tag is "HERO_ENTITY" or "PLAYER_ID" or "BACON_DUMMY_PLAYER" or "BACON_BARTENDER_CARD_ID") ResolveLocal();
         if (tag is "HERO_ENTITY" or "PLAYER_LEADERBOARD_PLACE" or "PLAYER_TECH_LEVEL" or "TAVERN_TIER" || (e.Hero && tag is "HEALTH" or "DAMAGE" or "ARMOR"))
             Emit("player_state", new { entityId = e.Id, tag, value, players = Players() });
-        if (tag == "STATE" && e.Id == gameId && value is "COMPLETE" or "3")
-        {
-            EndCombat(completed: true); ObservePlayerChanges("game_end");
-            var finalPlayers = HistoryPlayers();
-            CaptureEconomy("game_end");
-            CaptureFinalCoinCap("game_end");
-            foreach (var player in entities.Values.Where(e => RealPlayerEntity(e)).ToArray()) CapturePlayerOutcome(player);
-            CapturePlayerOutcomeBoundary("game_end");
-            if (finalPlayers.Count > 0)
-                EmitPlayerSnapshot(new PlayerStateFrame("game_end", finalPlayers, Perspective(), PlayerHistoryQuality(finalPlayers)));
-            active = false; phase = "complete"; Emit("game_ended", new { players = Players() });
-        }
+        ObserveGameComplete(e, tag, value);
         EmitDelta(e, "tag", tag, value, old);
     }
     private void EmitDelta(Entity entity, string operation, string? tag = null, string? value = null, string? previous = null) =>
@@ -447,15 +391,7 @@ public sealed partial class CollectorEngine
     {
         entity.DefinitionComplete = true; entity.DefinitionStarted = false;
         EmitDelta(entity, "update");
-        // CREATE_GAME can restore an already running game. Its complete GameEntity
-        // block confirms that earlier rounds were not collected in this session;
-        // a later dynamic TURN update alone must not make a fresh game partial.
-        if (entity.Id == gameId && entity.Tag("STATE") is "RUNNING" or "2"
-            && entity.Number("TURN") is > 1 && !coverageGap)
-        {
-            coverageGap = true; Diagnose("restored_game_snapshot");
-            Emit("coverage_gap", new { reason = "restored_game_snapshot", turn = entity.Number("TURN") });
-        }
+        ObserveRestoredGameSnapshot(entity);
         ObserveUsefulDefinition(entity);
         ConfirmPlayerLoadoutDefinition(entity, boundaryConfirmed);
         ConfirmEconomyDefinition(entity, boundaryConfirmed);
@@ -474,12 +410,6 @@ public sealed partial class CollectorEngine
         if (signature == lastShopSignature) return;
         lastShopSignature = signature; lastShop = snapshot;
         Emit("shop_snapshot", snapshot);
-    }
-    private void EnsureSession()
-    {
-        if (sessionId != null) return;
-        sessionId = StableId(input.SourceId + ":" + input.Offset); sessionSourceId = input.SourceId; active = true; coverageGap = true;
-        Diagnose("started_mid_log"); Emit("coverage_gap", new { reason = "missing_create_game" });
     }
     private int? Opponent()
     {
@@ -531,24 +461,6 @@ public sealed partial class CollectorEngine
         if (link == null) return [];
         var gift = entities.GetValueOrDefault(link.Value.GiftId);
         return EntityEffectResolver.Create(link.Value.GiftId, gift?.CardId, gift?.Name, link.Value.Evidence);
-    }
-    public void NotifySourceGap(string reason, string sourceId, DateTimeOffset observedAt)
-    {
-        lock (gate)
-        {
-            input = new("", sourceId, observedAt.UtcTicks, observedAt); ordinal = 0; logTime = null;
-            ClearZoneLobbyAccounts(clearPending: true); zonePowerSourceId = null;
-            coverageGap = true; reconnects++; attack = null; blocks.Clear(); blockContexts.Clear(); pendingPlayerSources.Clear(); current = null;
-            InvalidateEconomy();
-            RememberPublicMemoryDeathCutoffs();
-            InvalidatePlayerOutcomes();
-            InvalidatePlayerLoadouts();
-            pendingHeroSettlements.Clear();
-            combatTraces.Clear();
-            ResetRecruitmentTrace();
-            // Rotation/truncation is an observation, never proof of an intentional disconnect.
-            Diagnose(reason); Emit("coverage_gap", new { reason, disconnectIntent = "unknown" });
-        }
     }
     public void FinishInput() { lock (gate) { FinishRecruitmentCounterInput(); if (current?.DefinitionStarted == true) CompleteEntityDefinition(current, boundaryConfirmed: false); current = null; FlushPowerObservations(); CompleteSelectionPacket(); CompleteRecruitmentBlock("input_end_partial"); CapturePlayerBoundary(); ObservePlayerChanges("input_end_partial"); CaptureShop("input_end_partial"); EndCombat(); } }
     public CollectorStatus GetStatus() => GetStatus(includePlayers: true);

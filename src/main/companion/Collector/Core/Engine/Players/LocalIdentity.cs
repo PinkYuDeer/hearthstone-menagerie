@@ -88,7 +88,7 @@ public sealed partial class CollectorEngine
                 if (sessionGameUuid != null && sessionGameUuid != observation.GameUuid)
                 {
                     coverageGap = true; Diagnose("live_game_uuid_changed");
-                    Emit("coverage_gap", new { reason = "live_game_uuid_changed" });
+                    EmitCoverageGap("live_game_uuid_changed");
                     compatibleGame = false;
                 }
                 else sessionGameUuid = observation.GameUuid;

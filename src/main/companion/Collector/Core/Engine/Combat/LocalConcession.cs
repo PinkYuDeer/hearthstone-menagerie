@@ -33,7 +33,7 @@ public sealed partial class CollectorEngine
             EndCombat();
             CaptureFinalCoinCap("local_concession", local);
             Emit("player_outcome", outcome);
-            Emit("game_ended", new { players = Players(), reason = "local_concession" });
+            EmitGameEnded("local_concession");
             active = false; phase = "complete";
             return true;
         }
