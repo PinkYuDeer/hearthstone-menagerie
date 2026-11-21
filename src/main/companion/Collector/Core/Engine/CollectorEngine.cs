@@ -34,10 +34,6 @@ public sealed partial class CollectorEngine
     private readonly Stack<ReplayBlock> blockContexts = [];
     private readonly Dictionary<string, int> playerAliases = new(StringComparer.Ordinal);
     private readonly HashSet<(int PlayerId, int From, int To, int Round)> upgrades = [];
-    private readonly Dictionary<int, string> combatPlayerNames = [];
-    // DebugPrintGame may list lobby players before their heroes/account entities.
-    // PlayerID is meaningful only within this CREATE_GAME and its log source.
-    private readonly Dictionary<int, string> powerPlayerNames = [];
     private string? sessionSourceId;
     private IReadOnlyList<LobbyParticipant> lobbyPlayers = [];
     private string? lobbySessionId;
@@ -205,44 +201,9 @@ public sealed partial class CollectorEngine
             EmitDelta(current, "create"); return true;
         }
         m = CoreRegex.PlayerRegistration(line);
-        if (m.Success)
-        {
-            EnsureSession(); current = Get(int.Parse(m.Groups[1].Value)); current.PlayerId = int.Parse(m.Groups[2].Value);
-            BeginEconomyDefinition(current);
-            current.DefinitionStarted = true; current.DefinitionComplete = false;
-            current.Account = new(m.Groups[3].Value, m.Groups[4].Value);
-            publicMemoryLogAccounts[current.Id] = (current.PlayerId.Value, current.Account);
-            if (input.SourceId == sessionSourceId)
-                current.Name = ParticipantName(powerPlayerNames.GetValueOrDefault(current.PlayerId.Value), current.Name);
-            zoneLobbyRevalidate = true; ResolveLocal();
-            Emit("player_registered", new { entityId = current.Id, playerId = current.PlayerId, account = current.Account }); EmitDelta(current, "create"); return true;
-        }
+        if (m.Success) { ObservePlayerRegistration(m); return true; }
         m = CoreRegex.PowerPlayerName(line);
-        if (m.Success)
-        {
-            if (input.SourceId != sessionSourceId || !int.TryParse(m.Groups[1].Value, out var id) || id <= 0) return true;
-            var name = ParticipantName(m.Groups[2].Value.Trim(), powerPlayerNames.GetValueOrDefault(id));
-            if (name == null) return true;
-            var changed = powerPlayerNames.GetValueOrDefault(id) != name;
-            powerPlayerNames[id] = name;
-            var previousPerspective = spectating == true ? Perspective() : null;
-            // A restored CREATE_GAME lists heroes before DebugPrintGame emits PlayerName.
-            // PLAYER_ID is shared by those heroes; only the declared player entity owns a BattleTag.
-            foreach (var e in entities.Values.Where(e => e.Account != null && e.PlayerId == id)) e.Name = ParticipantName(name, e.Name);
-            if (changed) Emit("player_name_observed", new { playerId = id, name, source = "power_debug_print_game" });
-            pendingPlayerHistoryObservation = true;
-            ResolveLocal();
-            if (previousPerspective != null && previousPerspective != Perspective()) Emit("perspective_changed", Perspective());
-            if (changed && !initialPlayerFrame)
-            {
-                // Names can arrive before any hero. Publish them over the existing
-                // snapshot channel without claiming the first stable life-total frame.
-                var players = HistoryPlayers();
-                if (players.Any(p => p.PlayerId == id))
-                    EmitPlayerSnapshot(new PlayerStateFrame("identity_observed", players, Perspective(), PlayerHistoryQuality(players)));
-            }
-            return true;
-        }
+        if (m.Success) { ObservePowerPlayerName(m); return true; }
         m = CoreRegex.FullEntity(line);
         if (m.Success)
         {
@@ -314,21 +275,7 @@ public sealed partial class CollectorEngine
             current = null;
             var text = m.Groups[1].Value.Trim(); var tag = m.Groups[2].Value; var value = m.Groups[3].Value;
             var e = Resolve(text);
-            // This named tag supplies a real lobby player id even though the BG log only
-            // declares two controller accounts. Zero clears the combat side, not a name.
-            if (tag == "BACON_CURRENT_COMBAT_PLAYER_ID" && int.TryParse(value, out var namedPlayer)
-                && namedPlayer > 0 && !text.StartsWith("[", StringComparison.Ordinal)
-                && !int.TryParse(text, out _) && NameResolution.HasDisplayName(text) && text != "GameEntity"
-                && !entities.Values.Any(x => x.Hero && CardNameCatalog.Resolve(x.CardId) == text))
-            {
-                var name = ParticipantName(text, combatPlayerNames.GetValueOrDefault(namedPlayer));
-                if (combatPlayerNames.GetValueOrDefault(namedPlayer) != name)
-                {
-                    combatPlayerNames[namedPlayer] = name!;
-                    pendingPlayerHistoryObservation = true;
-                    Emit("player_name_observed", new { playerId = namedPlayer, name, source = "combat_player_tag" });
-                }
-            }
+            ObserveCombatPlayerName(text, tag, value);
             // Battlegrounds reuses the dummy controller (usually 16) for successive opponents.
             // Its log name changes to the opponent BattleTag without a new Player declaration.
             if (tag == "BACON_CURRENT_COMBAT_PLAYER_ID" && (e == null || e.Account == null))
