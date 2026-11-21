@@ -1,5 +1,5 @@
 /** Eight executable animal contracts; all nine interaction entries must execute.
- * Source: architecture §15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
+ * Source: architecture §15.6 / docs/testing/test-writing-rules.md. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
