@@ -32,7 +32,7 @@ const inside = (root, path) => {
 export function parseReplayArguments(argv) {
   const options = { limit: null, discover: false, out: resolve(outputRoot, 'current'),
     input: layout.dataPath('raw/raw-logs'), repeat: 2, game: null,
-    agent: resolve(outputRoot, 'build/bin/Agent/release/Zoo.Agent.exe'),
+    agent: layout.buildPath('bin/Agent/Release/net10.0/Zoo.Agent.exe'),
     bridge: layout.buildPath('bin/ReplayIdentityBridge/Release/net10.0/ReplayIdentityBridge.exe') };
   const names = { '--limit': 'limit', '--out': 'out', '--input': 'input', '--repeat': 'repeat',
     '--game': 'game', '--agent': 'agent', '--bridge': 'bridge' };
