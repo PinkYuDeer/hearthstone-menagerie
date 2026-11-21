@@ -21,6 +21,8 @@
 - 已实现 Mac 日志定位及基于打开句柄的文件身份。LF 与 CRLF 合成开局经 Agent 落盘观察的种类、顺序、阶段、数据一致。定向项目 21/21；既有测试假管道在本机默认 TMPDIR 路径过长，本轮设 TMPDIR=/tmp。真实日志仍待游戏写出。
 - Agent 和 Desktop 已接入 Mac 平台。实测登录钥匙串加解密、用途隔离、同 UID 套接字、单实例争用、重启信号、文件身份与缺库诊断。默认 TMPDIR 下 C# 项目 25/25。Avalonia.Native 打开正式窗口，截图为 2200×1504。
 - 为 Mac 修共用代码：Desktop 的启动检查区分“平台没有更新渠道”和“已有渠道检查失败”。前者可进入工作区，Windows 的既有检查保持启用。定向项目 25/25。
+- osx-x64 自包含 Zoo.app 已构建；实测顶层唯一入口，打包检查 7/7。自启脚本位于 Contents/Resources/mac-login-item.sh，显式 enable 或 disable。
+- 打包内的 Agent 在隔离的 4176/4183 端口通过网站账号批准设备并入房。合成 LF 日志在 ingest.sqlite 落下 game_started、role_changed、round_changed、session_context 各 1 条；无模式头时保留队列、未上传。
 
 ## 等用户的事
 

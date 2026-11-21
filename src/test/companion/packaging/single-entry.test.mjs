@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,6 +37,18 @@ test('顶层可执行文件只看顶层，不看子目录', async () => {
   const root = await packageWith(['Zoo.exe', 'app/Zoo.Agent.exe'], ['app']);
   try {
     assert.deepEqual(await topLevelExecutables(root), ['Zoo.exe']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Mac 安装只允许 Zoo.app，拒绝顶层无扩展名的可执行文件', { skip: process.platform === 'win32' }, async () => {
+  const root = await packageWith(['Zoo.Agent'], ['Zoo.app']);
+  try {
+    await chmod(join(root, 'Zoo.Agent'), 0o755);
+    await assert.rejects(assertSingleTopLevelEntry(root, 'Zoo.app'), /Zoo\.Agent/);
+    await rm(join(root, 'Zoo.Agent'));
+    assert.equal(await assertSingleTopLevelEntry(root, 'Zoo.app'), 'Zoo.app');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
