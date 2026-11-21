@@ -52,7 +52,7 @@ test('hash links restore the same mechanism after page reload and homepage loade
   assert.equal(display.reveal('#animal-interaction-1'), false);
 });
 
-for (const filename of ['index.html', 'manual.html']) {
+for (const filename of ['manual.html']) {
   test(`${filename} loads the shared interaction scripts in order and renders one full set of common mechanisms`, async () => {
     const p = page({ loadHelper: false });
     const html = await readFile(new URL(`../../main/web/${filename}`, import.meta.url), 'utf8');

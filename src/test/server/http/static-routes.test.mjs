@@ -15,7 +15,7 @@ const animalKey = 'lion';
 const animalId = catalogAnimalId(animalKey);
 const detail = { id: animalId, key: animalKey, name: 'isolated catalog response' };
 const browserScript = 'globalThis.fixtureCatalog = { source: "isolated-catalog" };\n';
-const pageNames = ['index', 'room-next/index', 'room-next/animal', 'room-next/catalog', 'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
+const pageNames = ['room-next/home', 'room-next/index', 'room-next/animal', 'room-next/catalog', 'discussions', 'profile', 'god-bureau', 'refresh-coins', 'profile-link'];
 
 function json(response, status, value) {
   sendContent(response.req, response, JSON.stringify(value), { status, type: 'application/json; charset=utf-8',
@@ -257,7 +257,7 @@ test('LAN工具：排除虚拟/回环/无效地址，私网优先及有线无线
 
 test('静态文档HTTP：页面别名与房间查询保持映射，GET/HEAD及预览缓存交现有静态本体', async t => {
   const h = await fixture(t);
-  const aliases = { '/': '/index.html', '/?r=': '/room-next/index.html', '/?room=fixture': '/room-next/index.html',
+  const aliases = { '/': '/room-next/home.html', '/index.html': '/room-next/home.html', '/?r=': '/room-next/index.html', '/?room=fixture': '/room-next/index.html',
     '/arena?room=fixture': '/room-next/index.html', '/arena': '/room-next/index.html', '/catalog': '/room-next/catalog.html',
     '/catalog.html': '/room-next/catalog.html', '/discussions': '/discussions.html',
     '/profile': '/profile.html', '/god-bureau': '/god-bureau.html', '/refresh-coins': '/refresh-coins.html', '/animal.html': '/room-next/animal.html' };
