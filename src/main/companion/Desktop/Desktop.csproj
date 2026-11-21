@@ -5,7 +5,7 @@
     <RollForward>LatestPatch</RollForward>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.36</Version>
+    <Version>0.1.37</Version>
     <AppHostDotNetSearch Condition="'$(SelfContained)' == 'true'">AppLocal</AppHostDotNetSearch>
     <AppHostDotNetSearch Condition="'$(SelfContained)' != 'true'">AppRelative;Global</AppHostDotNetSearch>
     <AppHostRelativeDotNet>.runtime</AppHostRelativeDotNet>
