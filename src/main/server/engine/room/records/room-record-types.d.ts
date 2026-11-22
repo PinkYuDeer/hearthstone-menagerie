@@ -4,7 +4,7 @@ import type { ReceiptRecords, InitializedReceiptRecords, ReceiptLeafPatch, RAMPr
 import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch, DecisionPhase } from './decision-record-types.js';
 import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
-import type { JsonValue } from './fact-record-types.js';
+import type { FactActor, FactScope, JsonValue } from './fact-record-types.js';
 
 export type AnimalKey = string;
 export type PlayerId = string;
@@ -30,14 +30,26 @@ export interface DraftRecords {
   refreshes: RefreshReceipt[]; abilitySelections: Record<PlayerId, AbilitySelection>;
   godAnimalKey: AnimalKey | null; godChosenAt: string | null;
 }
-/** Other record classes are migrated in their own commits. */
+export interface ArchivedScore {
+  playerId: PlayerId; rank: number | null; baseScore: number; skillScore: number; skillDelta: number;
+  adjustment: number; penaltyScore: number; finalScore: number; note: string; trace: JsonValue[];
+}
+export interface ArchivedGodScore extends ArchivedScore {
+  kind: 'god'; judgeName: string | null; borrowedAnimalKey: AnimalKey | null; boundPlayerId: PlayerId | null; automatic?: boolean;
+}
+export interface ArchiveConfirmation { id: string; actor: FactActor; scope: FactScope; operationId?: string }
+export interface AccountImpact {
+  selfPositive: number; selfNegative: number; receivedPositive: number; receivedNegative: number;
+  opponentPositive: number; opponentNegative: number; opponentCount: number; selfPositiveCount: number; opponentNegativeCount: number;
+}
 export interface DraftRound extends Omit<DraftRoom['current'], 'records'> {
   records: { draft: DraftRecords; declarations: DeclarationRecords; facts: FactRecords; decisions: DecisionRecords; receipts: ReceiptRecords;
     observations: ObservationRecords };
-  number?: number; roundNumber?: number; rankings?: PlayerId[]; results?: any[]; godResult?: any; skillTrace?: any[];
-  confirmedAt?: string; confirmation?: any; observationInputs?: ObservationInputs;
+  number?: number; roundNumber?: number; rankings?: PlayerId[]; results?: ArchivedScore[]; godResult?: ArchivedGodScore | null; skillTrace?: JsonValue[];
+  confirmedAt?: string; confirmation?: ArchiveConfirmation; observationInputs?: ObservationInputs;
   /** Frozen at settlement: account impacts and animal attribution, `null` where the archive cannot tell. */
-  statistics?: { effects: any[] | null; impacts: Record<PlayerId, any>; godImpact: any };
+  statistics?: { effects: { sourceId: PlayerId; playerId: PlayerId; delta: number }[] | null;
+    impacts: Record<PlayerId, AccountImpact | null>; godImpact: AccountImpact | null };
 }
 export interface RoomSettings {
   orderBasis?: 'round' | 'total'; skunkDamageMode?: 'single'; automaticReferee?: boolean;

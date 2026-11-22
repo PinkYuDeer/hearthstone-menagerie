@@ -62,7 +62,7 @@ function rememberVacantSeat(room, player, reason, at) {
   const result = room.games?.at(-1)?.results?.find(item => item.playerId === player.id);
   const record = { seat, playerId: player.id, name: player.name,
     total: Number.isFinite(room.totals?.[player.id]) ? room.totals[player.id] : 0,
-    lastRoundScore: Number.isFinite(result?.finalScore) ? result.finalScore : null,
+    lastRoundScore: result && Number.isFinite(result.finalScore) ? result.finalScore : null,
     roundsPlayed: room.games?.filter(round => (round.results ?? []).some(item => item.playerId === player.id)).length ?? 0,
     departedAt: at, reason };
   ensureSeatHistory(room)[String(seat)] = record;
