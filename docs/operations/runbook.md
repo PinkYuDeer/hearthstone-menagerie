@@ -60,17 +60,17 @@
 切换前（不停机，可提前一天做）：
 - `master` 采用 beta 的树：在 beta 仓库建合并提交（保留 `master` 历史，树取 beta 的验收提交），打标签 `main-pre-switch` 指向切换前的 `master`。
 - 主站目录拉到新的 `master`，`node scripts/release/deploy-server.mjs`（不带 `--restart`）生成 `run/server/<短 SHA>/`，输出 `"current":"<短 SHA>"`。
-- 新版伴侣发布到主站更新源（用户确认切换即包含这一步）：同时放 `stable.json` 和给旧更新器的签名兼容版 `bridge.json`；先记下主站更新源当前的版本。旧版伴侣走应用内更新取兼容版，再进新布局；取不到的，网页提示“旧版伴侣请从已登录的网站下载完整新版”，下载入口在已登录的网站上。
+- 准备伴侣 0.1.37，切换时向主站更新源发布（用户确认切换即包含这一步），同时放 `stable.json` 和给旧更新器的签名兼容版 `bridge.json`；先记下主站更新源当前的版本。旧版伴侣走应用内更新取兼容版，再进新布局；取不到的，网页提示“旧版伴侣请从已登录的网站下载完整新版”，下载入口在已登录的网站上。
 - 列出主站 `data/` 的文件，对照下面第 3 步，多出来的文件逐个判断去向。
 
 切换（演练 2026-11-21：停旧服到新服应答 96 秒，其中启动约 90 秒；按停机 5 分钟预估）：
-1. 备份：`Start-ScheduledTask -TaskName Zoo-Daily-Backup`，若当天已有成功快照，保留当天快照，停服后另做独立一致快照；否则等计划任务成功。
+1. 先查当天成功快照。已有快照时保留它，停服后另做独立一致快照；当天尚无快照时执行 `Start-ScheduledTask -TaskName Zoo-Daily-Backup` 并等待成功日志。
 2. 停主站：`node scripts/maintenance/supervise-site.mjs --config <主站监督配置> --stop`，等 4173 不再监听。
 3. 复制数据（原库不改，回滚靠它）：`data/rooms.json.sqlite` 用 `VACUUM INTO` 复制为 `data/live/website.sqlite`；`data/attachments/` 复制为 `data/live/attachments/`；`data/private-management-login.json` 复制到 `data/live/`。
 4. 转换：`node scripts/maintenance/convert-rooms-latest.mjs --db data/live/website.sqlite --dry-run`，以切换当天的独立副本为基准，比较改动行数与逐局保存分数（11 月 14 日副本为 67 行，1107 条共 5331.75 分）；一致才 `--apply`，输出“再跑 0 改动”。不一致：停下，按回滚恢复旧服，报告。
 5. 改监督配置：`args` 换成 `scripts/server/run.mjs --site main --auth-enabled --data-directory <主站目录>/data/live`，`ports` 为 `[4173]`；然后 `Start-ScheduledTask -TaskName Zoo-Main-Site`。
 6. 备份配置：beta 目录的 `config/local/backup.json` 里，`unifiedEntry` 改为 beta 目录的 `scripts/maintenance/backup.mjs`（主站目录已没有 `tools/maintenance/backup.mjs`），`main` 来源改为主站的 `data/live/website.sqlite` 与 `data/live/attachments`；添加 `main-ingest` 来源，指向主站新建的 `data/live/ingest.sqlite`，附件设为 `null`。改完先 `--dry-run` 检查来源，再等下一次计划任务的成功日志。
-7. 验证：`http://127.0.0.1:4173/api/info` 应答 401，`/ingest/v2/health` 200；公网首页 `https://web.pinkyudeer.asia/` 200 或 303；用一个真实账号登录，看历史对局和个人主页；新版伴侣登录后能连上。
+7. 发布上文准备好的伴侣，验证：`http://127.0.0.1:4173/api/info` 应答 401，`/ingest/v2/health` 200；公网首页 `https://web.pinkyudeer.asia/` 200 或 303；用一个真实账号登录，看历史对局和个人主页；新版伴侣登录后能连上。
 
 回滚（演练 2026-11-21：停新服到旧服应答 4 秒；10 分钟以内）：
 1. `supervise-site.mjs --config <配置> --stop`，等 4173 不再监听。
