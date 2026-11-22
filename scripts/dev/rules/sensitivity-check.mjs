@@ -4,7 +4,8 @@
  *   - every number in an animal's `params`: plus one, and if no test notices, its negation; runs the animal's tests;
  *   - every interaction policy of an animal: each other legal value; runs the animal's tests and the interactions partition;
  *   - every kernel pipeline stage skipped; runs the kernel and interactions partitions.
- * Prints `对象 | 改了什么 | 哪条测试失败`; a row with no failing test is a gap. Run when adding an animal.
+ * Prints `对象 | 改了什么 | 哪条测试失败`; a row with no failing test is a gap, unless the animal's own declaration shows
+ * the policy value cannot matter: then it reads `不可能生效：<reason>` and counts as unreachable. Run when adding an animal.
  *   node scripts/dev/rules/sensitivity-check.mjs [--only <animal|stage>] [--jobs N] [--out file.json]
  */
 import { spawn } from 'node:child_process';
@@ -36,6 +37,27 @@ const behaviour = name => testsIn(partition(name)).filter(file => !file.includes
 const numbers = (value, path = []) => typeof value === 'number' ? [path]
   : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, item]) => numbers(item, [...path, key])) : [];
 
+const EFFECT_FACETS = ['emit', 'placement', 'finalize'], UNREACHABLE = '不可能生效';
+/**
+ * Why a policy value cannot change anything, read off the animal's own declaration; null when it can.
+ * Used only to explain a change no test noticed: a noticed change is reported as caught either way.
+ */
+function unreachable(animal, key, value) {
+  const targets = animal.declare?.targets, emits = EFFECT_FACETS.some(facet => animal[facet]);
+  if (key === 'targeting' && targets?.directed !== true) return '技能不在声明时指定作用目标，目标策略无处可用';
+  if (key === 'targeting' && targets.deferred === true) return '目标延后确定，声明时不检查目标是否受保护';
+  if (['immunity', 'reflection', 'armor'].includes(key) && !emits && animal.intercept?.slot !== 'reflection')
+    return '自己不产生任何效果（没有 emit/placement/finalize，也不是反弹拦截）';
+  if (key === 'reflection' && !emits && animal.intercept?.slot === 'reflection')
+    return '只产生反弹分成，分成不再经过反弹';
+  if (key === 'armor' && animal.interactions.reflection === 'constraint') return '声明为场内限制（reflection: constraint），护甲只调整技能分';
+  const scoreOrLimit = [animal.interactions.reflection, value].every(item => ['flipScore', 'constraint'].includes(item));
+  if (key === 'reflection' && !animal.execution && scoreOrLimit)
+    return '没有 execution：计分按效果种类反弹，flipScore 与 constraint 只差图鉴文字';
+  if (key === 'copy' && animal.selection) return '被复制的是确认后的变身动物，不读本动物的复制策略';
+  return null;
+}
+
 const cases = [];
 for (const animal of productionRuleSet().animals) {
   if (only && only !== animal.key) continue;
@@ -46,7 +68,8 @@ for (const animal of productionRuleSet().animals) {
   for (const [key, allowed] of Object.entries(INTERACTION_POLICIES)) {
     const current = animal.interactions?.[key];
     for (const value of allowed.filter(item => item !== current)) cases.push({ object: animal.key, change: `interactions.${key}: ${current} → ${value}`,
-      files: [...own, ...behaviour('interactions')], tries: [{ type: 'policy', animal: animal.key, key, value }] });
+      files: [...own, ...behaviour('interactions')], tries: [{ type: 'policy', animal: animal.key, key, value }],
+      unreachable: unreachable(animal, key, value) });
   }
 }
 for (const stage of Object.keys(STAGE_POINTS)) if (!only || only === stage)
@@ -81,7 +104,8 @@ async function worker() {
       result = await run(item.files, mutation);
       if (result.code !== 0 && !result.rejected) break; // a refused definition says nothing about the tests
     }
-    const verdict = result.code === 0 ? '没有测试失败' : result.code === 'missing' ? '找不到替换点'
+    const verdict = result.code === 0 && item.unreachable ? `${UNREACHABLE}：${item.unreachable}`
+      : result.code === 0 ? '没有测试失败' : result.code === 'missing' ? '找不到替换点'
       : result.code === 'no-tests' ? '没有自己的测试' : result.rejected ? `定义校验拦下：${result.rejected}` : result.failed;
     rows.push({ object: item.object, change: item.change, verdict, caught: ![0, 'missing', 'no-tests'].includes(result.code) });
     process.stderr.write(`\r${rows.length}/${cases.length}`);
@@ -95,7 +119,8 @@ for (const row of rows) console.log(`${row.object} | ${row.change} | ${row.verdi
 const group = kind => rows.filter(row => kind(row));
 const summary = Object.fromEntries([['数值参数', row => row.change.startsWith('params.')], ['交互策略', row => row.change.startsWith('interactions.')],
   ['内核阶段', row => row.object.startsWith('内核')]].map(([name, test]) => {
-  const all = group(test), reached = all.filter(row => !['找不到替换点', '没有自己的测试'].includes(row.verdict));
+  const all = group(test), reached = all.filter(row => !['找不到替换点', '没有自己的测试'].includes(row.verdict)
+    && !row.verdict.startsWith(UNREACHABLE));
   return [name, { checked: reached.length, missed: reached.filter(row => !row.caught).length, unreachable: all.length - reached.length }];
 }));
 console.log(`SENSITIVITY ${JSON.stringify(summary)}`);
