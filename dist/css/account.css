@@ -873,3 +873,103 @@ html[data-theme="dark"] .account-prestige-chair{--chair-ink:#d2e3d3;--chair-mute
 .account-coin-receipt-emblem{--coin-size:76px;margin:0 auto 19px}
 .account-coin-receipt-content>.account-eyebrow{font-size:9px;letter-spacing:1.6px}
 @media(max-width:680px){.account-asset-icon.refresh-coin{--coin-size:52px}.account-coin-receipt-emblem{--coin-size:66px}}
+
+/* A letter traces the postal route; the paw cancellation lands after delivery. */
+.delivery-scene {
+  display: block;
+  pointer-events: none;
+  overflow: visible;
+  --flight-path: path('M8 46C27 52 32 15 56 18S82 41 99 30');
+  --paper-fill: #fff0c5;
+  --fold-ink: #705071;
+  --post-ink: #886495;
+  --trip: 6s;
+}
+.account-identity-achievement > .delivery-scene {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  translate: 0 -37%;
+  width: min(35%, 126px);
+  height: auto;
+}
+html[data-theme=dark] .account-identity-achievement > .delivery-scene { --post-ink: #d1acd6; }
+.delivery-route {
+  fill: none;
+  stroke: var(--post-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: .035 .055;
+  opacity: .55;
+}
+.delivery-letter {
+  offset-path: var(--flight-path);
+  offset-anchor: 0 0;
+  offset-distance: 65%;
+  offset-rotate: 0deg;
+  fill: var(--paper-fill);
+  stroke: var(--fold-ink);
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.delivery-fold { fill: none; }
+.delivery-wing { fill: var(--paper-fill); stroke-linecap: round; }
+.delivery-postmark { fill: none; stroke: var(--post-ink); stroke-width: 1.7; }
+.delivery-paw { fill: var(--post-ink); stroke: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .delivery-letter { animation: deliver-letter var(--trip) infinite; }
+  .delivery-wing { transform-origin: -6px -1px; animation: delivery-wingbeat var(--trip) infinite; }
+  .delivery-postmark { animation: cancel-letter var(--trip) infinite; }
+}
+@keyframes deliver-letter {
+  0% { offset-distance: 0%; opacity: 0; }
+  7% { offset-distance: 5%; opacity: 1; }
+  46% { offset-distance: 100%; opacity: 1; }
+  54%, 100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes delivery-wingbeat {
+  0%, 14%, 28%, 42%, 100% { transform: rotate(0); }
+  7%, 21%, 35% { transform: rotate(16deg) scaleY(.72); }
+}
+@keyframes cancel-letter {
+  0%, 43% { transform: scale(1.35) rotate(9deg); opacity: .12; }
+  50% { transform: scale(.87) rotate(-3deg); opacity: 1; }
+  55%, 82% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: .12; }
+}
+
+.account-identity-achievement.account-prestige-messenger {
+  --cut: #f7f1fa;
+  background: linear-gradient(118deg, #efe7f4, #fcf8f0);
+  border-color: #c9b7ce;
+}
+.account-prestige-messenger .account-identity-icon { color: #725084; }
+.account-prestige-messenger .account-identity-icon svg { width: 40px; height: 38px; }
+html[data-theme=dark] .account-identity-achievement.account-prestige-messenger {
+  --cut: #302735;
+  background: linear-gradient(118deg, #382b41, #28232b);
+  border-color: #65506d;
+}
+html[data-theme=dark] .account-prestige-messenger .account-identity-icon { color: #d6b3d8; }
+.account-hero .account-achievement.account-prestige-messenger {
+  --cut: #56396a;
+  color: #ffeac1;
+  padding-right: 58px;
+  border: 1px solid #ad8db7;
+  border-radius: 6px 17px 17px 6px;
+  background: linear-gradient(105deg, #382242, #64427e 70%, #77538b);
+}
+.account-hero .account-prestige-messenger .account-achievement-name { color: inherit; }
+.account-hero .account-prestige-messenger .account-achievement-content > svg { width: 20px; height: 18px; vertical-align: -4px; }
+.account-hero .account-prestige-messenger > .delivery-scene {
+  --post-ink: #f4d49c;
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 22px;
+}
+@container identity-card (max-width: 250px) {
+  .account-prestige-messenger > .delivery-scene { width: 23%; }
+}

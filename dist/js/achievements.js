@@ -382,6 +382,21 @@
       "hint": "点击填写表单告知意愿或直接联系管理沟通具体事项。"
     },
     {
+      "id": "zoo_promoter",
+      "title": "动物园信使",
+      "category": "identity",
+      "rarity": "epic",
+      "hiddenUntilEarned": true,
+      "descriptionLines": [
+        "使用动物园宣发身份码注册或兑换后获得。",
+        "每枚宣发身份码增加 100 枚普通邀请码分发额度。"
+      ],
+      "icon": {
+        "type": "svg",
+        "path": "M2 17l6-4C6 10 5 7 5 3c3 3 7 5 10 6l2 2c1-2 3-3 4-2l2 1-2 1c-1 4-5 7-9 6l-5 3 2-4-6 2z"
+      }
+    },
+    {
       "id": "zoo_chair",
       "title": "动物园议长",
       "category": "identity",

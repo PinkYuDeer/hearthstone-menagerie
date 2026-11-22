@@ -1372,6 +1372,17 @@ test('locked referee certification displays confirmed player-round progress with
   assert.deepEqual(h.requests, ['/api/account?achievementView=summary','/api/account/achievements']);
 });
 
+test('messenger header medal displays the bird, flying letter and paw postmark', async () => {
+  const currentAccount = {...account, achievements:[{id:'zoo_promoter', title:'动物园信使', earnedAt:'2026-11-22'}]};
+  const h = harness({hash:'#achievements', currentAccount});
+  await settle();
+  const header = h.get('account-achievements').innerHTML;
+  assert.match(header, /class="account-achievement account-prestige-messenger/);
+  assert.match(header, /data-identity-icon="zoo_promoter"/);
+  assert.match(header, /class="delivery-letter"/);
+  assert.match(header, /class="delivery-paw"/);
+});
+
 test('profile medals separate identity and competition achievements, with certificate short names only in the header', async () => {
   const h = harness({hash:'#achievements',currentAccount:{...account,achievements:[
     {id:'player_tutorial',title:'选手教程毕业认证',earnedAt:'2026-10-12'},

@@ -11,7 +11,7 @@
   const tutorials = definitions.filter(item => item.category === 'tutorial');
   const godServiceIds = ['god_service_apprentice','god_service_junior','god_service_senior','god_service_master'];
   const godServiceById = new Map(godServiceIds.map(id => [id, definitionById.get(id)]));
-  const identityOrder = ['founder','tavern_founder','developer','management','zoo_chair','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
+  const identityOrder = ['founder','tavern_founder','developer','management','zoo_promoter','zoo_chair','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
   const identityOpportunities = definitions.filter(item => item.category === 'identity' && item.hint)
     .map(item => ({ ...item, title:item.opportunityTitle || item.title }));
   const tutorialIcons = {
@@ -51,7 +51,7 @@
     return `<span class="account-prestige-effect account-commemorative-surface" data-commemorative-material="astral-alloy" aria-hidden="true"><span class="account-commemorative-grain"></span><span class="account-commemorative-foil"></span>${motif}<span class="account-commemorative-reflection"></span><span class="account-commemorative-reflection account-commemorative-reflection-fine"></span><span class="account-commemorative-dust"><i></i><i></i><i></i></span></span>`;
   }
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_chair:'chair', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
+  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_chair:'chair', zoo_promoter:'messenger', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
   const achievementStyle = id => godServiceById.get(id)?.godService ? ' account-prestige-god-service account-prestige-god-service-' + godServiceById.get(id).godService.tier : commemorativeStyles[id] ? ' account-prestige-commemorative account-prestige-beta-cup-' + commemorativeStyles[id] : prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => definitionById.get(id)?.category === 'gameplay';
   const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || definitionById.get(item.id)?.title || item.id;
@@ -77,7 +77,17 @@
     return lines + vertices;
   }
   const starChainDecoration = kind => `<span class="account-prestige-effect account-star-chain" data-random-chain="${kind}" style="--chain-duration:${chainDuration(kind)}s" aria-hidden="true"><svg viewBox="0 0 400 120" preserveAspectRatio="none">${starChainMarkup(kind)}</svg>${kind === 'co_creator' ? `<span class="account-shift-stars">${starNodes('#e1bcff')}</span>` : ''}</span>`;
+  const messengerBird = `<svg viewBox="0 0 120 100" data-identity-icon="zoo_promoter" aria-hidden="true"><g stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path fill="currentColor" stroke-width="1.5" d="M9 69l32-15C32 43 26 30 23 12c16 17 32 22 50 29 6 2 11 6 13 10 5-10 12-12 19-7l8 2-7 5c-2 21-21 32-44 29L36 91l8-15-29 6 18-12z"/><g fill="none" stroke="var(--cut)" stroke-width="2.2"><path d="M32 28c9 18 22 31 44 37M38 35c13 9 26 15 42 20M41 44c10 10 21 16 34 20M53 71c8 3 16 4 23 2"/></g><circle cx="100" cy="46" r="1.9" fill="var(--cut)" stroke="none"/><g transform="translate(84 69) rotate(-12)" fill="var(--cut)" stroke-width="2.8"><path d="M0 0h24v15H0z"/><path d="m1 1 11 8 11-8" fill="none"/></g></g></svg>`;
   const achievementDecoration = id => {
+    if (id === 'zoo_promoter') return `<svg class="delivery-scene" viewBox="0 0 126 65" aria-hidden="true" focusable="false">
+      <path class="delivery-route" d="M8 46C27 52 32 15 56 18S82 41 99 30" pathLength="1"/>
+      <g class="delivery-letter"><path class="delivery-wing" d="M-7-1c-7-2-12-7-13-13 6 3 13 3 17 9M-9 0l-8-3"/>
+        <rect x="-9" y="-6" width="19" height="13" rx="2"/><path class="delivery-fold" d="m-8-5 8 6 9-6"/></g>
+      <g transform="translate(102 32) rotate(-12)"><g class="delivery-postmark">
+        <circle r="13"/><circle r="10" stroke-dasharray="2 2"/>
+        <g class="delivery-paw"><path d="M-5 3c0-2 3-5 5-5s5 3 5 5-3 2-5 1-5 1-5-1Z"/><circle cx="-5" cy="-2.8" r="1.4"/><circle cx="-1.6" cy="-5" r="1.5"/><circle cx="2" cy="-5" r="1.5"/><circle cx="5.2" cy="-2.6" r="1.3"/></g>
+      </g></g>
+    </svg>`;
     if (godServiceById.has(id)) return godServiceDecoration();
     if (commemorativeStyles[id]) return commemorativeDecoration();
     if (id === 'zoo_chair') return '<span class="account-prestige-effect account-chair-surface" aria-hidden="true"><svg class="account-chair-assembly" viewBox="0 0 360 112" preserveAspectRatio="xMaxYMid slice"><g class="account-chair-orbit"><circle cx="291" cy="56" r="42"/><circle cx="291" cy="56" r="51" stroke-dasharray="1 7"/><path d="M291 14v9m0 66v9m-42-42h9m66 0h9"/></g><g class="account-chair-voices"><path d="m263 28 28 28 28-28m-56 56 28-28 28 28M249 56h84"/><circle cx="263" cy="28" r="2.2"/><circle cx="319" cy="28" r="2.2"/><circle cx="263" cy="84" r="2.2"/><circle cx="319" cy="84" r="2.2"/><circle cx="249" cy="56" r="2.2"/><circle cx="333" cy="56" r="2.2"/></g><path class="account-chair-seal" d="m291 44 3.5 8.5L303 56l-8.5 3.5L291 68l-3.5-8.5L279 56l8.5-3.5Z"/></svg><span class="account-chair-reflection"></span></span>';
@@ -92,7 +102,7 @@
     if (id === 'beta') return starChainDecoration('beta');
     return '';
   };
-  const achievementIcon = id => godServiceById.has(id) ? godServiceIcon(id) : commemorativeStyles[id] ? commemorativeIcon(id) : `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
+  const achievementIcon = id => id === 'zoo_promoter' ? messengerBird : godServiceById.has(id) ? godServiceIcon(id) : commemorativeStyles[id] ? commemorativeIcon(id) : `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai' }).format(parsed) : '—'; };
   const rarityTiers = [
@@ -269,6 +279,10 @@
         attributes:`${placementAttribute} tabindex="0" aria-describedby="${escape(id)}"`,
         tooltip:`<span class="account-quota-tooltip account-commemorative-tooltip" id="${escape(id)}" role="tooltip"${placementAttribute}><span class="account-commemorative-tooltip-kicker">身份成就 · 赛事纪念</span><strong class="account-commemorative-tooltip-title">${escape(achievementTitle(definition))}</strong><span class="account-commemorative-tooltip-date">${escape(memorial.date)} · ${escape(memorial.role)}纪念</span><span class="account-commemorative-tooltip-description">${descriptionLines}</span>${distinction}</span>`,
       };
+    }
+    if (item.id === 'zoo_promoter') {
+      const tooltipId = id.replace('co-creator', 'zoo-promoter');
+      return { attributes:` tabindex="0" aria-describedby="${escape(tooltipId)}"`, tooltip:`<span class="account-quota-tooltip" id="${escape(tooltipId)}" role="tooltip">${escape(achievementDescription(definition))}</span>` };
     }
     if (item.id === 'zoo_chair') {
       const chairId = id.replace('co-creator', 'zoo-chair');

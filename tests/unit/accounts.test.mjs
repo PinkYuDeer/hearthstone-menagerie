@@ -1163,3 +1163,32 @@ test('revocation preserves legacy identities without grant records and other act
   assert.equal(f.accounts.profile(manager.account.id).inviteLimit, 0);
   assert.ok(f.accounts.authenticate(manager.token));
 });
+
+test('historical messenger grants retain the start of the current continuous ownership period across restarts', async t => {
+  const f = fixture();
+  t.after(() => f.db.close());
+  const dev = await developer(f);
+  const member = await invited(f, dev, 'zoo_promoter');
+  const former = await invited(f, dev, 'zoo_promoter', '曾有宣发#1002');
+  const issue = () => f.accounts.createInvite(dev.account.id, { tier: 'zoo_promoter' });
+  const revoke = invite => f.accounts.revokeInvite(dev.account.id, invite.id);
+  revoke(former.invite);
+  revoke(member.invite);
+  f.advance(1000);
+  const newPeriod = issue();
+  await f.accounts.redeemInvite(member.account.id, newPeriod.code);
+  const earnedAt = new Date(f.time()).toISOString();
+  f.advance(1000);
+  await f.accounts.redeemInvite(member.account.id, issue().code);
+  f.advance(1000);
+  revoke(newPeriod);
+  issue(); // Issued but never redeemed.
+  f.db.exec("DELETE FROM account_achievements WHERE tier = 'zoo_promoter'");
+  for (let run = 0; run < 2; run++) {
+    const store = new AccountStore(f.db, { now: f.time });
+    const owners = f.db.prepare("SELECT account_id,earned_at FROM account_achievements WHERE tier = 'zoo_promoter'").all();
+    assert.deepEqual(owners.map(row => ({ ...row })), [{ account_id: member.account.id, earned_at: earnedAt }]);
+    assert.equal(store.profile(member.account.id).remaining, 100);
+    assert.equal(store.profile(former.account.id).remaining, 0);
+  }
+});

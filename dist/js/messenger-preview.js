@@ -11,10 +11,13 @@
   const icon = container.querySelector('.account-identity-icon');
   icon.innerHTML = '<svg viewBox="0 0 120 100" aria-hidden="true"><use class="motif" href="#bird"/></svg>';
   container.querySelector('.account-muted').textContent = '动物园宣发 · 隐藏身份';
-  const template = document.getElementById('delivery-effect');
+  const renderer = globalThis.ZooAchievementRenderer;
+  const bird = document.createElement('template');
+  bird.innerHTML = renderer.achievementIcon('zoo_promoter');
+  document.getElementById('bird').append(...bird.content.firstElementChild.childNodes);
   const card = container.querySelector('.account-identity-achievement');
   for (const surface of [document.querySelector('.display-label'), card]) {
-    surface.append(template.content.cloneNode(true));
+    surface.insertAdjacentHTML('beforeend', renderer.achievementDecoration('zoo_promoter'));
   }
   function replay() {
     const name = choices.find(button => button.dataset.choice === body.dataset.design).querySelector('strong').textContent;
