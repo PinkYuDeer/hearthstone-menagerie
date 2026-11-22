@@ -99,3 +99,11 @@ test('forest loader: content stays locked until 先进入主页; a missing catal
   assert.equal(dom.document.documentElement.classList.contains('homepage-loading'), false);
   assert.equal(dom.document.getElementById('homepage-loader').hidden, true);
 });
+
+test('guide: the scene announces the v26.11.7 rules edition next to the catalog animal count', async t => {
+  const { root } = await open(t);
+  // test-rules-allow: text — the published edition label is the requirement (main site 30edab73).
+  assert.equal(root.querySelector('.scene-version').textContent, 'v26.11.7 更新版');
+  assert.match(root.querySelector('.scene-note').textContent, /3 动物身份/);
+  assert.match(root.querySelector('.rule-notice').textContent, /v26\.11\.7 新增百灵鸟/);
+});

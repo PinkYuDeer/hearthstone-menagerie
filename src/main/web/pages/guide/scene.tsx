@@ -426,7 +426,7 @@ export function Scene({ variant, entered }: { variant: 'home' | 'manual'; entere
         <h2>一场对战，{chineseCount(count)}种可能。</h2><p>选择你的动物身份。<br />点击云端角色，了解完整技能。</p>
         <a class="cloud-enter" href="/arena">进入对战 <span aria-hidden="true">↗</span></a></div>
       <div class="scene-note"><span><b>08</b> 同场园长</span><span><b>{count}</b> 动物身份</span>
-        <span class="scene-version">v26.10.13 更新版</span></div>
+        <span class="scene-version">v26.11.7 更新版</span></div>
       <a class="scene-scroll-cue" href="#sky-collection" aria-label="滚动进入云端角色"><span></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m7 9 5 5 5-5" /></svg></a>
       <a class="scene-skip" href="#draft">直接读规则 ↘</a>
