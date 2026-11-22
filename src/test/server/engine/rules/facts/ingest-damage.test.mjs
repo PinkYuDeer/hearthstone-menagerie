@@ -39,7 +39,7 @@ test('R1.5 伤害闭合：缺新榜、非相邻回合、坏帧、异区间和中
   assert.equal(fact(s).state, 'unknown', '独立来源不能拼接结果和闭合帧');
 });
 
-test('R1.5 伤害归属：同一战斗的幽灵或对手反证阻塞双方，不能给已淘汰者分配损失', () => {
+test('R1.5 伤害归属：同一战斗的尸体或对手反证阻塞双方，不能给已淘汰者分配损失', () => {
   const s = setup();
   for (const outcome of ['win', 'loss']) for (const extra of [{ health: 0 }, { opponent: 2 }]) {
     applyEvidence(s, opponentFactSnapshot(s, { captures: [
@@ -67,7 +67,7 @@ test('R1.5 双视角伤害：真实双方独立闭合只计同一物理事件，
   sources([capture(), capture([result({ healthLost: 9, damageApplied: 11 })], [])]);
   assert.equal(fact(s).state, 'conflict', '已观察的真实金额不能因缺闭合而隐藏矛盾');
   sources([capture(), capture([result({ healthLost: 9, damageApplied: 11 })], [], { actual: false })]);
-  assert.equal(fact(s).state, 'conflict', '缺幽灵资格不抹掉严格战果中已观察到的方向与金额');
+  assert.equal(fact(s).state, 'conflict', '缺尸体资格不抹掉严格战果中已观察到的方向与金额');
   sources([capture(), capture([result()], [board()], { actual: true, opponent: 2 })]);
   assert.equal(fact(s).state, 'conflict', '原始对位已知时，关联冲突不能因投影无value而被丢弃');
   sources([capture(), capture([], [], { actual: true, opponent: 2 })]);

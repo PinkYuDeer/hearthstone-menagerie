@@ -50,7 +50,7 @@ for (const animalKey of ['lion', 'fox']) test(`R1 ${animalKey} catalog: protecte
   for (const target of ['B', 'D']) {
     const s = setup(animalKey);
     if (animalKey === 'lion') board(s, target);
-    else s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: target, ghost: false });
+    else s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: target, corpse: false });
     const result = derive(s), rows = effects(result, animalKey);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].recipient, target === 'D' ? 'A' : 'B');
@@ -79,35 +79,35 @@ test('lion target: absent board or stale legacy target → explicit need; termin
 test('fox target: no actual pairing → need; later known pairing → exact affected player', () => {
   const s = setup('fox', { reflect: null });
   assert.ok(derive(s).needs.some(need => need.query.kind === 'fox.opponent'));
-  s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+  s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   assert.deepEqual(effects(derive(s), 'fox').map(effect => effect.recipient), ['D']);
 });
 
 test('fox next opponent: preview alone cannot establish execution; matching actual pairing confirms restriction', () => {
   const s = setup('fox', { reflect: null })
-    .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   const pending = derive(s);
   assert.equal(effects(pending, 'fox').length, 0);
   assert.ok(pending.needs.some(row => row.query.kind === 'fox.opponent'));
-  s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+  s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   assert.deepEqual(effects(derive(s), 'fox').map(row => row.recipient), ['D']);
 });
 
-test('fox actual opponent: ghost is exempt; a scheduled/actual contradiction blocks instead of restricting the wrong player', () => {
-  for (const ghost of [true, false]) {
+test('fox actual opponent: corpse is exempt; a scheduled/actual contradiction blocks instead of restricting the wrong player', () => {
+  for (const corpse of [true, false]) {
     const s = setup('fox', { reflect: null })
-      .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost })
-      .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: ghost ? 'D' : 'E', ghost });
+      .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse })
+      .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: corpse ? 'D' : 'E', corpse });
     const result = derive(s);
     assert.equal(effects(result, 'fox').length, 0);
-    assert.equal(result.needs.some(row => row.reason === 'scheduled_actual_opponent_disagree'), !ghost);
+    assert.equal(result.needs.some(row => row.reason === 'scheduled_actual_opponent_disagree'), !corpse);
   }
 });
 
-test('fox actual ghost: a scheduled living opponent can die during recruit without creating a false violation gate', () => {
+test('fox actual corpse: a scheduled living opponent can die during recruit without creating a false violation gate', () => {
   const s = setup('fox', { reflect: null })
-    .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false })
-    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: true });
+    .record('opponent.next', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false })
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: true });
   const result = derive(s);
   assert.equal(effects(result, 'fox').length, 0);
   assert.equal(result.needs.some(row => row.query.kind === 'opponent.actual'), false);

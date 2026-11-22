@@ -230,21 +230,21 @@ test('direct combat admits actual lethal attribution and measured damage but nev
   assert.deepEqual(input, before); assert.deepEqual(stored(committed).facts.combatEvents, []);
 });
 
-test('direct battle uses the real granted skill subject and retains unknown ghost rather than inventing a non-ghost result', () => {
+test('direct battle uses the real granted skill subject and retains unknown corpse rather than inventing a non-corpse result', () => {
   const repository = createObservationRepository();
   const input = boundRoom(repository), before = structuredClone(input), payload = { type: 'record_skill_battle', skillRequestId: 'real-use',
     opponentId: 'B', gameRound: 4, outcome: 'win', ingestEvidenceVersion: 2 };
   const unknown = observe(repository, input, payload), unknownFact = createRoomFacts(unknown).get('battle.result', { playerId: 'A', gameRound: 4 });
   assert.equal(unknownFact.state, 'unknown');
-  const raw = repository.resolve(stored(unknown).observations.admissions.at(-1).document).payload.observations.at(-1); assert.equal(raw.partial.outcome, 'win'); assert.equal(Object.hasOwn(raw.partial, 'ghost'), false);
-  const known = observe(repository, unknown, { ...payload, ghost: false }), outcome = createRoomFacts(known).get('battle.result', { playerId: 'A', gameRound: 4 });
+  const raw = repository.resolve(stored(unknown).observations.admissions.at(-1).document).payload.observations.at(-1); assert.equal(raw.partial.outcome, 'win'); assert.equal(Object.hasOwn(raw.partial, 'corpse'), false);
+  const known = observe(repository, unknown, { ...payload, corpse: false }), outcome = createRoomFacts(known).get('battle.result', { playerId: 'A', gameRound: 4 });
   assert.equal(outcome.state, 'known'); assert.equal(outcome.value.outcome, 'win'); assert.equal(outcome.value.opponentId, 'B');
-  const unlinkedPayload = { ...payload, playerId: 'A', ghost: false };
+  const unlinkedPayload = { ...payload, playerId: 'A', corpse: false };
   delete unlinkedPayload.skillRequestId;
   const unlinked = observe(repository, input, unlinkedPayload);
   assert.equal(createRoomFacts(unlinked).get('battle.result', { playerId: 'A', gameRound: 4 }).value.outcome, 'win');
   assert.throws(() => observe(repository, input, { ...payload, playerId: 'C' }), { status: 409 });
-  assert.throws(() => observe(repository, input, { ...payload, ghost: false, won: false }), { status: 403 });
+  assert.throws(() => observe(repository, input, { ...payload, corpse: false, won: false }), { status: 403 });
   assert.deepEqual(input, before); assert.deepEqual(stored(known).receipts, stored(input).receipts);
 });
 

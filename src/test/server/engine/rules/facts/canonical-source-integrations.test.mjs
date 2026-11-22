@@ -153,11 +153,11 @@ test('typed combat coordinates and original trigger evidence retain source activ
     ingestPufferfishTrigger: { alivePlayerIds: ['A', 'B', 'C'] },
     ingestPufferfish: { state: 'active', authority: 'ingest_auto', scopeKey: 'original-scope-key' } },
   { id: 'later', killerId: 'C', victimId: 'B', gameRound: 4, lethal: true, source: 'companion' },
-  { id: 'ghost', killerId: 'B', victimId: 'D', gameRound: 5, lethal: true, source: 'companion' },
+  { id: 'corpse', killerId: 'B', victimId: 'D', gameRound: 5, lethal: true, source: 'companion' },
   { id: 'inactive', killerId: 'D', victimId: 'E', gameRound: 2, lethal: true, source: 'companion',
     ingestCombat: { state: 'suspended', authority: 'ingest_auto' } }];
   const f = converted(room(), { automatic: { combatEvents: raw } }), before = structuredClone(f.documents);
-  assert.deepEqual(sourceActiveCombatEvents(f.value).map(row => [row.id, row.gameRound]), [['early', 3], ['later', 4], ['ghost', 5]]);
+  assert.deepEqual(sourceActiveCombatEvents(f.value).map(row => [row.id, row.gameRound]), [['early', 3], ['later', 4], ['corpse', 5]]);
   const events = effectiveCombatEvents(f.value);
   assert.deepEqual(events.map(row => row.id), ['early']);
   assert.deepEqual(events[0].triggerEvidence, { manual: false, trigger: { alivePlayerIds: ['A', 'B', 'C'] },

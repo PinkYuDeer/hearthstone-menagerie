@@ -1,6 +1,6 @@
 /**
  * 取证约束：
- * `tribe.count` 从通用阵容按公开中文种族集合推导，双种族/全种族每只计一次，中立独立计数；不按声明选择来源或内置幽灵资格
+ * `tribe.count` 从通用阵容按公开中文种族集合推导，双种族/全种族每只计一次，中立独立计数；不按声明选择来源或内置尸体资格
  * 。人工计数优先，列表按物理坐标去重，引用保留基础阵容。
  */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
@@ -63,7 +63,7 @@ export function tribeKeys(room, context = {}) {
 }
 
 /** An arbitrary set is counted from physical minions. Dual/all-tribe minions
- * contribute once, and no declaration, ability threshold or ghost policy enters. */
+ * contribute once, and no declaration, ability threshold or corpse policy enters. */
 export function tribeCount(room, key, context = {}) {
   const { requestId: _requestId, ...query } = keyObject(key);
   if (query.tribes) query.tribes = sortedTribes(query.tribes);

@@ -178,7 +178,7 @@
           "opponentId": "C",
           "result": "loss",
           "damage": 6,
-          "ghost": false,
+          "corpse": false,
           "killerId": null,
           "damageTaken": null,
           "damageDealt": null
@@ -189,7 +189,7 @@
           "opponentId": "B",
           "result": "win",
           "damage": 4,
-          "ghost": true,
+          "corpse": true,
           "killerId": null,
           "damageTaken": null,
           "damageDealt": null
@@ -200,7 +200,7 @@
           "opponentId": "C",
           "result": "win",
           "damage": 7,
-          "ghost": false,
+          "corpse": false,
           "killerId": null,
           "damageTaken": null,
           "damageDealt": null
@@ -211,7 +211,7 @@
           "opponentId": "D",
           "result": null,
           "damage": null,
-          "ghost": false,
+          "corpse": false,
           "killerId": null,
           "damageTaken": null,
           "damageDealt": null

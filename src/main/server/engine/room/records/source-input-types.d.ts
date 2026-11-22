@@ -61,7 +61,7 @@ export type CombatEventInput = SourceInputBase<'combat-event', CombatMeasurement
 }>;
 export type CombatClaimInput = SourceInputBase<'combat-claim', CombatMeasurement>;
 export interface BattleMeasurement {
-  opponentId?: string; outcome?: 'win' | 'loss' | 'tie'; ghost?: boolean;
+  opponentId?: string; outcome?: 'win' | 'loss' | 'tie'; corpse?: boolean;
   metric?: 'courage' | 'armored_win' | 'survival'; tribes?: string[];
   selfCount?: number; opponentCount?: number; selfHealth?: number; opponentHealth?: number;
   damage?: number; survived?: boolean; killable?: boolean; hasIceBlock?: boolean; armor?: number;
@@ -77,7 +77,7 @@ export type DamageReportInput = SourceInputBase<'damage-report', {
 }>;
 export type CoinCapInput = SourceInputBase<'coin-cap', {
   coinCap?: number; revision?: number; playerName?: string; replaySeed?: boolean; evidenceDigest?: string;
-}>;export type OpeningObservationInput = SourceInputBase<'opening-observation', { opponentId?: string; ghost?: boolean }>;
+}>;export type OpeningObservationInput = SourceInputBase<'opening-observation', { opponentId?: string; corpse?: boolean }>;
 export type PhysicalPositionsInput = SourceInputBase<'physical-positions', { scope?: FactScope | null; placements?: (string | null)[] | null }>;
 export type PhysicalDeathsInput = SourceInputBase<'physical-deaths', { scope?: FactScope | null; eliminationRounds?: Record<string, number | null> | null }>;
 export type OwnershipMeasurement = { category: 'placements' | 'eliminations'; value?: number | null }

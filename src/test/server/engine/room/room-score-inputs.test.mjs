@@ -482,7 +482,7 @@ test('D4/D5 entry: physical deaths before/at/after binding preserve inclusive bo
   assert.deepEqual(stored(value).decisions.godBinding.alivePlayerIds, ['A', 'B', 'C']);
 });
 
-test('D4 entry: earlier death suppresses ghost killer; suspended/pending evidence never rewrites entry', () => {
+test('D4 entry: earlier death suppresses corpse killer; suspended/pending evidence never rewrites entry', () => {
   const value = entryRoom();
   setReportCases(value, 'combatEvents', [{ claim: death('B', 6) }, { claim: death('D', 7, { killerId: 'B' }) }, { observation: death('C', 6, { ingestCombat: { state: 'suspended', authority: 'ingest_auto' } }) }]);
   setReportCases(value, 'combatClaims', [{ claim: death('D', 9), review: { id: death('D', 9).id, status: 'pending' } }]);

@@ -81,7 +81,7 @@ export type DirectCompanionRaw = DirectTransportBase & (
   | { type: 'record_combat'; killerId: string; victimId: string; gameRound: number; damage?: number;
     lethal: boolean; alivePlayerIds?: string[] }
   | ({ type: 'record_skill_battle'; opponentId: string; gameRound: number; outcome?: 'win' | 'loss' | 'tie';
-    won?: boolean; ghost?: boolean; lethal?: boolean } & DirectAbilityCoordinates)
+    won?: boolean; corpse?: boolean; lethal?: boolean } & DirectAbilityCoordinates)
   | ({ type: 'report_skunk_damage'; noTrigger: boolean; entries: {
     killerId: string; gameRound: number; damage: number; outcome: 'win' | 'loss' | 'tie' }[] } & DirectAbilityCoordinates)
 );
@@ -113,7 +113,7 @@ export type HistoricalAutomaticMetadata = {
 };
 export type HistoricalAutomaticInputField = 'id' | 'killerId' | 'victimId' | 'gameRound' | 'lethal' | 'damage'
   | 'alivePlayerIds' | 'killable' | 'survivedKillable' | 'couldBeKilled' | 'hasIceBlock' | 'skillRequestId' | 'playerId'
-  | 'actorType' | 'ownerId' | 'subjectId' | 'animalKey' | 'opponentId' | 'outcome' | 'ghost' | 'metric' | 'tribes'
+  | 'actorType' | 'ownerId' | 'subjectId' | 'animalKey' | 'opponentId' | 'outcome' | 'corpse' | 'metric' | 'tribes'
   | 'selfCount' | 'opponentCount' | 'selfHealth' | 'opponentHealth' | 'survived' | 'armor' | 'noTrigger'
   | 'entries' | 'eventIds' | 'coinCap' | 'revision' | 'playerName' | 'reportIds' | 'directRecorded';
 export type HistoricalAutomaticRow<Input> = Input extends object
@@ -140,7 +140,7 @@ export type HistoricalScopedLedger = {
   scope?: FactScope; evaluations?: OriginalObservationValue[]; registrations?: OriginalObservationValue;
 };
 export type HistoricalOpeningRegistration = HistoricalAutomaticMetadata & {
-  playerId?: string; gameRound?: number; requestId?: string; conclusion?: { opponentId?: string; ghost?: boolean };
+  playerId?: string; gameRound?: number; requestId?: string; conclusion?: { opponentId?: string; corpse?: boolean };
 };
 export type HistoricalExecutionEvidence = HistoricalAutomaticMetadata & {
   playerId?: string; gameRound?: number; requestId?: string; requirement?: string; observedAt?: string;

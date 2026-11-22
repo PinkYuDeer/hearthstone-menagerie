@@ -104,6 +104,6 @@ export function playingDisplay(room, actor, options) {
     party: party ? { observedAt: party.observedAt, members: party.members.map(m => ({ playerId: m.playerId,
       name: m.name, ready: m.readied, status: m.status, ...(viewer.isJudge && { rating: number(m.duosRating) }) })) } : null,
     battles: Object.values(live?.battles ?? {}).map(row => ({ gameRound: row.gameRound, playerId: row.playerId,
-      opponentId: text(row.opponentPlayerId), result: text(row.result), damage: number(row.damage), ghost: row.ghost === true,
+      opponentId: text(row.opponentPlayerId), result: text(row.result), damage: number(row.damage), corpse: row.ghost === true,
       killerId: text(row.killerPlayerId), damageTaken: number(row.damageTaken), damageDealt: number(row.damageDealt) })), notices };
 }

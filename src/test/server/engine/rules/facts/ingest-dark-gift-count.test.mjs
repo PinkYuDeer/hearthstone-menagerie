@@ -25,7 +25,7 @@ test('R1.5 黑赐零次：只有同源完整招募到真实战果才能证明零
     pick(12, 4, { origin: { kind: 'trinket', sourceCardId: 'TRINKET' } }), end()]);
   assert.equal(fact(s).value?.used, 0);
   apply(s, [start(), end()], { actual: true, health: 0 });
-  assert.equal(fact(s).value?.used, 0, '幽灵也能结束本人招募窗口，不需要八人战果或对手存活证明');
+  assert.equal(fact(s).value?.used, 0, '尸体也能结束本人招募窗口，不需要八人战果或对手存活证明');
   for (const frames of [[end()], [start()], [start(), { ...end(), phase: 'recruit' }],
     [start(), end(8, 4, { outcome: 'unknown', issues: ['hero_attack_not_observed'] })],
     [start(), end(8, 4, { damageApplied: 8 })], [start(), end(8, 4, { healthLost: null })]]) {

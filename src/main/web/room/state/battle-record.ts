@@ -3,7 +3,7 @@ import type { PageDisplay } from '../types';
 export type Battle = NonNullable<PageDisplay['playing']>['battles'][number];
 export type Result = 'win' | 'loss' | 'tie';
 export interface BattleRow {
-  round: number; opponentId: string | null; result: Result | 'next'; ghost: boolean; fallen: boolean;
+  round: number; opponentId: string | null; result: Result | 'next'; corpse: boolean; fallen: boolean;
   damage: number | null; lethal: boolean;
 }
 
@@ -16,14 +16,14 @@ const outcome = (value: string | null | undefined): Result | null => value && RE
 /**
  * One seat's battles, newest first, as the old roster record read them. A round counts once its result is known from the seat's
  * own capture or its opponent's (mirrored); taken and dealt damage settle it when neither side named a result. A fight against a
- * ghost stays the fighter's own round with no damage, and after its own elimination a seat's rows show its corpse.
+ * corpse stays the fighter's own round with no damage, and after its own elimination a seat's rows show its corpse.
  * `fallen` maps a seat to its accepted elimination round.
  */
 export function playerBattles(battles: Battle[], playerId: string, fallen = new Map<string, number>()): BattleRow[] {
   const at = new Map(battles.map(record => [`${record.gameRound}:${record.playerId}`, record]));
   const facing = (record: Battle) => record.opponentId === playerId;
   const dead = fallen.get(playerId);
-  const ghostOf = (opponentId: string | null, round: number) => opponentId !== null && (fallen.get(opponentId) ?? Infinity) < round;
+  const corpseOf = (opponentId: string | null, round: number) => opponentId !== null && (fallen.get(opponentId) ?? Infinity) < round;
   const rounds = new Set(battles.filter(record => record.playerId === playerId || facing(record)).map(record => record.gameRound));
   const list: BattleRow[] = [];
   for (const round of [...rounds].sort((a, b) => b - a)) {
@@ -31,8 +31,8 @@ export function playerBattles(battles: Battle[], playerId: string, fallen = new 
     const mirror = battles.find(record => record.gameRound === round && record.playerId !== playerId && facing(record));
     const opponentId = own?.opponentId ?? mirror?.playerId ?? null;
     if (opponentId === playerId) continue;
-    const ghost = own?.ghost === true || ghostOf(opponentId, round);
-    const theirs = opponentId && !ghost ? at.get(`${round}:${opponentId}`) : undefined;
+    const corpse = own?.corpse === true || corpseOf(opponentId, round);
+    const theirs = opponentId && !corpse ? at.get(`${round}:${opponentId}`) : undefined;
     const taken = amount(own?.damageTaken) ? own.damageTaken : amount(theirs?.damageDealt) ? theirs.damageDealt : null;
     const dealt = amount(theirs?.damageTaken) ? theirs.damageTaken : amount(own?.damageDealt) ? own.damageDealt : null;
     const mirrored = outcome(theirs?.result);
@@ -41,10 +41,10 @@ export function playerBattles(battles: Battle[], playerId: string, fallen = new 
     if (!result) continue;
     const applied = [own?.damage, theirs?.damage].find(value => amount(value)) ?? null;
     const damage = result === 'loss' ? taken ?? applied : result === 'win' ? dealt ?? applied : null;
-    // The opponent's own record of a ghost fight means this seat was the ghost.
-    const corpse = (dead ?? Infinity) < round || !own && mirror?.ghost === true;
-    list.push({ round, opponentId, result, ghost, fallen: corpse, damage: !ghost && !corpse && amount(damage, 1) ? damage : null,
-      lethal: !corpse && (!!own?.killerId || !!theirs?.killerId) });
+    // The opponent's own record of a corpse fight means this seat was the corpse.
+    const selfOut = (dead ?? Infinity) < round || !own && mirror?.corpse === true;
+    list.push({ round, opponentId, result, corpse, fallen: selfOut, damage: !corpse && !selfOut && amount(damage, 1) ? damage : null,
+      lethal: !selfOut && (!!own?.killerId || !!theirs?.killerId) });
   }
   return list;
 }
@@ -62,7 +62,7 @@ export function nextBattle(battles: Battle[], playerId: string, list: BattleRow[
   const latest = pairs[0];
   if (!latest) return null;
   const [round, opponentId] = latest;
-  return { round, opponentId, result: 'next', ghost: (fallen.get(opponentId) ?? Infinity) < round,
+  return { round, opponentId, result: 'next', corpse: (fallen.get(opponentId) ?? Infinity) < round,
     fallen: (fallen.get(playerId) ?? Infinity) < round, damage: null, lethal: false };
 }
 

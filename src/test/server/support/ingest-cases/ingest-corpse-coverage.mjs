@@ -1,4 +1,4 @@
-/** Builders and readers shared by the extraction tests (engine/rules/ingest-ghost-coverage.test.mjs) and the room-layer
+/** Builders and readers shared by the extraction tests (engine/rules/ingest-corpse-coverage.test.mjs) and the room-layer
  * tests (engine/room/ingest-manual-priority.test.mjs) of this topic; moved unchanged in stage 08b task 4. */
 import { result } from './ingest-battle-result.mjs';
 import { at } from '#server/engine/rules/shared/windows.mjs';

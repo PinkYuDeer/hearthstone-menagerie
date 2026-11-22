@@ -28,8 +28,8 @@ const rulesFor = (opponents = []) => scoringRuleSet(owl, { opponents, facts: rul
 const base = (matchRound = 2) => scenario({ id: 'owl-score', matchRound,
   ruleSet: rulesFor([bear, turtle, skunk, parrot]) }).players(roster).rankings(roster);
 function observation(builder, { playerId = 'A', opponentId = 'C', gameRound = boundary + 1,
-  outcome = 'win', id = `battle:${gameRound}`, ghost = false } = {}) {
-  return builder.record('battle.result', { playerId, gameRound }, { opponentId, outcome, ghost, lethal: false }, { id });
+  outcome = 'win', id = `battle:${gameRound}`, corpse = false } = {}) {
+  return builder.record('battle.result', { playerId, gameRound }, { opponentId, outcome, corpse, lethal: false }, { id });
 }
 function native(options = {}) {
   return observation(base().pick('A', 'owl').request('A', { gameRound: boundary }, { id: 'dream', stage: 'pre' })
@@ -64,9 +64,9 @@ function companionObservations(builder, observations) {
 const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'owl', baseline: native,
   recipient: 'A', deltas: [owl.params.nightReward], others: { C: [owl.params.nightReward] } });
 const reward = owl.params.nightReward, penalty = owl.params.dayPenalty;
-test('owl 梦呓: observed ghost battles remain facts but never score for either player', () => {
+test('owl 梦呓: observed corpse battles remain facts but never score for either player', () => {
   for (const options of [{ gameRound: boundary - 1, outcome: 'loss' }, { gameRound: boundary + 1, outcome: 'win' }]) {
-    const builder = native({ ...options, ghost: true }), before = builder.persisted();
+    const builder = native({ ...options, corpse: true }), before = builder.persisted();
     const result = evaluate(builder);
     assert.equal(result.settlement.state, 'ready');
     assert.deepEqual(effects(result), []);
@@ -157,7 +157,7 @@ test('owl 梦呓: missing/conflicting battles → evidence need; only a closed e
   const absent = native().withoutFacts('battle.result');
   const conflicted = companionObservations(absent, ['win', 'loss'].map(outcome => ({
     type: 'record_skill_battle', skillRequestId: 'dream', playerId: 'A', opponentId: 'C',
-    gameRound: boundary + 1, outcome, ghost: false, lethal: false,
+    gameRound: boundary + 1, outcome, corpse: false, lethal: false,
   })));
   for (const [room, state] of [[absent.productRoom(), 'unknown'], [conflicted, 'conflict']]) {
     const before = structuredClone(room), result = deriveScores(ruleSet, room);
@@ -224,7 +224,7 @@ for (const source of ['native', 'copy', 'god']) {
     s.request(source === 'god' ? 'god' : 'A', { gameRound: 10, ...(source === 'copy' ? { mode: 'use' } : {}) },
       { id: 'use:owl', stage: 'pre' });
     s.record('battle.result', { playerId: 'A', gameRound: 12 },
-      { opponentId: 'D', outcome: 'win', ghost: false, lethal: false });
+      { opponentId: 'D', outcome: 'win', corpse: false, lethal: false });
     const result = deriveScores(rules, s.productRoom());
     assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 5.5, `owl/${source} final score`);

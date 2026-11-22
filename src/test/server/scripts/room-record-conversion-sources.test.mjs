@@ -127,7 +127,7 @@ test('T13 opening accept', () => {
   const context = fixture(); context.add('ingestOpeningRegistrations', [{ playerId: 'A', gameRound: 4,
     conclusion: { opponentId: 'B', ghost: false }, evidenceRefs: [{ untouched: 'opening-original' }] }]);
   const [row] = rows(context.decode()); assert.equal(row.kind, 'opening-observation');
-  assert.deepEqual(row.data, { opponentId: 'B', ghost: false }); assert.deepEqual(row.reference, { identity: {}, key: {}, evidenceRefs: [] });
+  assert.deepEqual(row.data, { opponentId: 'B', corpse: false }); assert.deepEqual(row.reference, { identity: {}, key: {}, evidenceRefs: [] });
   assert.deepEqual(row.binding, { playerId: 'A' });
 });
 test('T14 exact ledger p', () => {

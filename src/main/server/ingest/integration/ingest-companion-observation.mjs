@@ -64,16 +64,16 @@ function directFacts(room, payload) {
     return result;
   }
   if (payload.type === 'record_skill_battle') {
-    exact(['skillRequestId', 'playerId', 'actorType', 'ownerId', 'opponentId', 'gameRound', 'outcome', 'won', 'ghost', 'lethal']);
+    exact(['skillRequestId', 'playerId', 'actorType', 'ownerId', 'opponentId', 'gameRound', 'outcome', 'won', 'corpse', 'lethal']);
     const source = observationSource(room, payload);
-    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') reject('打尸体标记类型无效');
+    if (payload.corpse !== undefined && typeof payload.corpse !== 'boolean') reject('打尸体标记类型无效');
     if (payload.won !== undefined && typeof payload.won !== 'boolean') reject('胜负观察类型无效');
     const outcome = payload.outcome ?? (payload.won === true ? 'win' : payload.won === false ? 'loss' : null);
     if (payload.outcome != null && payload.won != null && (payload.outcome === 'win') !== payload.won) reject('胜负原始字段矛盾');
     return [{ kind: 'battle.result', binding: source, key: { playerId: source.playerId, gameRound: payload.gameRound },
-      value: { opponentId: payload.opponentId, outcome, ghost: payload.ghost ?? false,
+      value: { opponentId: payload.opponentId, outcome, corpse: payload.corpse ?? false,
         ...(payload.lethal !== undefined ? { lethal: payload.lethal } : {}) },
-      ...(payload.ghost === undefined ? { state: 'unknown', reason: 'battle_ghost_unobserved' } : {}) }];
+      ...(payload.corpse === undefined ? { state: 'unknown', reason: 'battle_corpse_unobserved' } : {}) }];
   }
   if (payload.type === 'report_skunk_damage') {
     exact(['skillRequestId', 'playerId', 'actorType', 'ownerId', 'noTrigger', 'entries']);
@@ -101,10 +101,10 @@ export function acceptCompanionObservation(room, payload, { at, id, observationS
     const fact = FACT_DEFINITIONS.find(row => row.kind === draft.kind);
     try {
       // Validate all known coordinates and measurements even when one original
-      // observation (ghost) is absent. The substitute never enters stored facts.
-      const rawValue = draft.state === 'unknown' ? { ...draft.value, ghost: false } : draft.value;
+      // observation (corpse) is absent. The substitute never enters stored facts.
+      const rawValue = draft.state === 'unknown' ? { ...draft.value, corpse: false } : draft.value;
       const data = fact.manual.validate(room, { key: draft.key, value: rawValue });
-      if (draft.state === 'unknown') delete data.value.ghost;
+      if (draft.state === 'unknown') delete data.value.corpse;
       return { kind: draft.kind, ...data, state: draft.state ?? 'known', ...(draft.reason ? { reason: draft.reason } : {}) };
     } catch (error) { throw Object.assign(new Error(error.message), { status: 400 }); }
   });
@@ -127,7 +127,7 @@ export function acceptCompanionObservation(room, payload, { at, id, observationS
     binding: drafts[index].binding ?? (row.key.playerId == null ? {} : { playerId: row.key.playerId }),
     reference: { identity: {}, key: { ...row.key },
       evidenceRefs: added[index].refs.map((_, refIndex) => ({ source: document, path: ['payload', 'observations', index, 'refs', refIndex] })) },
-    missing: row.state === 'unknown' ? ['ghost'] : [], data: { factKind: row.kind, key: row.key, value: row.value } }));
+    missing: row.state === 'unknown' ? ['corpse'] : [], data: { factKind: row.kind, key: row.key, value: row.value } }));
   const inputReference = stageAdmissionSourceInputs(scope, admission, inputs, observationSources);
   return { changed: true, patch: appendObservationAdmission(room, scope, admission,
     room.current.records.observations.watermarks, inputReference, observationSources) };

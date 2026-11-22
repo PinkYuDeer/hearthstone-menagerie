@@ -68,7 +68,7 @@ function measurement(room, input) {
   const refs = sourceEvidence(room, input);
   return { kind, key: structuredClone(key), source: 'automatic', refs,
     ...(incomplete ? { state: 'unknown', value: null, partial: value == null ? null : structuredClone(value),
-      reason: kind === 'battle.result' && input.missing.includes('ghost') ? 'battle_ghost_unobserved' : 'automatic_observation_incomplete' }
+      reason: kind === 'battle.result' && input.missing.includes('corpse') ? 'battle_corpse_unobserved' : 'automatic_observation_incomplete' }
       : { state: 'known', value: structuredClone(value) }) };
 }
 

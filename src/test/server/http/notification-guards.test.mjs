@@ -32,11 +32,11 @@ const expectNoNewReceipt = (s, q, seat) => {
   assert.deepEqual(skill(s, q).collaboration?.acknowledgedPlayerIds ?? [], before);
 };
 
-test('G09 fox public facts: recruit preview notifies no execution; actual pairing drives notice and ghost is exempt', async t => {
+test('G09 fox public facts: recruit preview notifies no execution; actual pairing drives notice and corpse is exempt', async t => {
   const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
-  fact(s, 'opponent.next', key, { opponentId: s.id(1), ghost: false }, 'next-opponent');
+  fact(s, 'opponent.next', key, { opponentId: s.id(1), corpse: false }, 'next-opponent');
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
   assert.equal(notice(s, q).awaitingActualOpponent, true);
   assert.equal(skill(s, q).collaboration, undefined);
@@ -46,7 +46,7 @@ test('G09 fox public facts: recruit preview notifies no execution; actual pairin
   assert.equal(shown(await h.view(s.judge)), true);
   assert.equal(shown(await h.view(s.players[0])), true);
   for (const view of [await h.view(s.players[2]), await h.view()]) assert.equal(shown(view), false);
-  fact(s, 'opponent.actual', key, { opponentId: s.id(1), ghost: false }, 'actual-opponent');
+  fact(s, 'opponent.actual', key, { opponentId: s.id(1), corpse: false }, 'actual-opponent');
   assert.equal(notice(s, q).awaitingActualOpponent, undefined);
   assert.deepEqual(notice(s, q).targetIds, [s.id(1)]);
 });
@@ -54,7 +54,7 @@ test('G09 fox public facts: recruit preview notifies no execution; actual pairin
 for (const acknowledged of [false, true]) test(`G09 generic fox clock closure with real receipt=${acknowledged} → no old window, late receipt denied, reload keeps audit`, () => {
   const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
-  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `clock-close-actual-${acknowledged}`);
+  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), corpse: false }, `clock-close-actual-${acknowledged}`);
   assert.notEqual(skill(s, q).foxWindow?.closed, true, 'no closed fox window before the real clock closes it');
   if (acknowledged) notifyAndAck(s, q, 1);
   const collaboration = structuredClone(skill(s, q).collaboration);
@@ -87,7 +87,7 @@ for (const acknowledged of [false, true]) test(`G09 generic fox clock closure wi
 for (const acknowledged of [false, true]) test(`G09 same-turn complete with real receipt=${acknowledged} → closes without fabricating work and reload stays closed`, () => {
   const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
-  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, `complete-actual-${acknowledged}`);
+  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), corpse: false }, `complete-actual-${acknowledged}`);
   if (acknowledged) notifyAndAck(s, q, 1);
   const before = structuredClone(skill(s, q));
   fact(s, 'game.clock', {}, { gameRound: 4, phase: 'complete' }, `same-turn-complete-${acknowledged}`);
@@ -115,7 +115,7 @@ for (const acknowledged of [false, true]) test(`G09 same-turn complete with real
 test('G09 authoritative terminal fact closes same-turn notice; correcting its endpoint reopens without losing real receipts', () => {
   const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
-  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), ghost: false }, 'terminal-only-actual');
+  fact(s, 'opponent.actual', { playerId: s.id(0), gameRound: 4 }, { opponentId: s.id(1), corpse: false }, 'terminal-only-actual');
   fact(s, 'game.terminal', { kind: 'rules' }, { gameRound: 4 }, 'terminal-only-close');
   assert.equal(notice(s, q), undefined);
   assert.equal(skill(s, q).foxWindow?.closed, true);
@@ -135,12 +135,12 @@ test('G09 authoritative terminal fact closes same-turn notice; correcting its en
   assert.deepEqual(skill(s, q).collaboration.acknowledgements, receipts);
 });
 
-test('G09 fox ghost public pairing → no effective restriction or receipt', () => {
+test('G09 fox corpse public pairing → no effective restriction or receipt', () => {
   const s = sourceScenario('fox', 'native'); s.start();
   const q = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
   for (const kind of ['opponent.next', 'opponent.actual']) fact(s, kind, key, {
-    opponentId: s.id(1), ghost: true }, `ghost-${kind.replace('.', '-')}`);
+    opponentId: s.id(1), corpse: true }, `corpse-${kind.replace('.', '-')}`);
   const value = notice(s, q);
   assert.ok(!value || value.ineffective);
   assert.equal(skill(s, q).collaboration, undefined);

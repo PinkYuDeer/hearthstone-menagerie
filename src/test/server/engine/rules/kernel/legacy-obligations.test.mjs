@@ -17,7 +17,7 @@ function fixture() {
   const s = scenario({ ruleSet: productionRuleSet() }).players(ids).pick('A', 'fox').pick('C', 'skunk').rankings(ids)
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'D' }, { stage: 'pre' })
-    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   const room = cloneObservationRoom(s.build(productionRuleSet()).room);
   const declaration = stored(room).declarations.uses.find(row => row.id === 'use:A');
   const review = stored(room).decisions.declarationReviews.find(row => row.id === declaration.id);

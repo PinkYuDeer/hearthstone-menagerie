@@ -18,11 +18,11 @@ test('R1.5 通用击杀：真实致死战果由下一原子榜确认，不依赖
   assert.equal((storedOf(s).live.combatEvents ?? []).length, 0);
 });
 
-test('R1.5 击杀时点：缺闭合保持缺证，非致死后死亡、无战斗淘汰和幽灵不造击杀', () => {
-  const s = setup(), ghostEnd = board();
-  ghostEnd.payload.players[3].health = 0;
+test('R1.5 击杀时点：缺闭合保持缺证，非致死后死亡、无战斗淘汰和尸体不造击杀', () => {
+  const s = setup(), corpseEnd = board();
+  corpseEnd.payload.players[3].health = 0;
   for (const item of [capture([result()], []), capture([], [board()], { actual: false }), capture([result({ lethal: false })]),
-    capture([result()], [ghostEnd], { health: 0 }), capture([result()], [board()], { actual: false }), capture([result()], [board(0, 6)]),
+    capture([result()], [corpseEnd], { health: 0 }), capture([result()], [board()], { actual: false }), capture([result()], [board(0, 6)]),
     capture([result()], [board()], { interrupted: true }),
     capture([result()], [board()], { sourceContext: { intervalId: null } })]) {
     apply(s, [item]); assert.equal(fact(s).state, 'unknown');
@@ -63,7 +63,7 @@ test('R1.5 首次击杀：单次自动击杀和完整存活名单不能冒充此
   assert.equal(candidate.candidate.window.until, 4);
 });
 
-test('R1.5 击杀幽灵反证：本回合开始已死的击杀者不能给其真人登记击杀', () => {
+test('R1.5 击杀尸体反证：本回合开始已死的击杀者不能给其真人登记击杀', () => {
   const s = setup(), start = board(30, 4, 3), end = board();
   start.payload.players[3].health = 0;
   end.payload.players[3].health = 0;

@@ -8,12 +8,12 @@ export interface ManualFactValues {
   "eliminationRound": { key: { "playerId": string }; value: { "gameRound": number } };
   "kill": { key: { "victimId": string; "gameRound": number }; value: { "killerId": string; "lethal": boolean; "alivePlayerIds"?: (string)[] } };
   "damage": { key: { "playerId": string; "gameRound": number; "occurrence": number }; value: { "killerId": string; "damage": number; "outcome": "win" | "loss" | "tie" } };
-  "battle.result": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "outcome": "win" | "loss" | "tie"; "ghost": boolean; "lethal"?: boolean } };
-  "opponent.actual": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "ghost": boolean } };
+  "battle.result": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "outcome": "win" | "loss" | "tie"; "corpse": boolean; "lethal"?: boolean } };
+  "opponent.actual": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "corpse": boolean } };
   "board.recruitStart": { key: { "gameRound": number }; value: { "players": ({ "playerId": string; "place": 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; "health": number })[] } };
   "armor.initial": { key: Record<string, never>; value: { "initialArmorByPlayer": Record<string, number> } };
   "armor.terminal": { key: { "playerId": string; "gameRound": number }; value: { "armor": number } };
-  "survival.killable": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "killable": (boolean) | null; "survived": boolean; "hasIceBlock": (boolean) | null; "ghost"?: boolean } };
+  "survival.killable": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "killable": (boolean) | null; "survived": boolean; "hasIceBlock": (boolean) | null; "corpse"?: boolean } };
   "tribe.count": { key: { "playerId": string; "gameRound": number; "tribes": ("野兽" | "恶魔" | "龙" | "元素" | "机械" | "鱼人" | "畸变怪" | "海盗" | "野猪人" | "亡灵" | "中立" | "纳迦" | "图腾")[] }; value: { "opponentId": string; "selfCount": number; "opponentCount": number } };
   "tavern.upgrade": { key: { "playerId": string; "gameRound": number }; value: { "upgraded": boolean; "fromTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null; "toTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null; "explicitEvent": boolean } };
   "tavern.affordability": { key: { "playerId": string; "gameRound": number }; value: { "canUpgrade": boolean; "exceptionAccepted": boolean; "shortfall": (number) | null } };
@@ -23,8 +23,8 @@ export interface ManualFactValues {
   "kill.coverage": { key: { "playerId": string; "metric": "kills" | "damage" | "battles" | "survival" | "courage" | "activities" | "selections"; "fromRound": number; "throughRound": number }; value: { "closed": boolean; "complete": boolean; "noTrigger": boolean } };
   "battle.courage": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "selfHealth": number; "opponentHealth": number; "damage": number } };
   "game.clock": { key: Record<string, never>; value: { "gameRound": number; "phase": "recruit" | "combat" | "complete" } };
-  "opponent.next": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "ghost": boolean } };
-  "board.combatStart": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "ghost": (boolean) | null; "friendlyBoard": ({ "tribes": ("ABERRATION" | "ALL" | "BEAST" | "DEMON" | "DRAGON" | "ELEMENTAL" | "MECHANICAL" | "MURLOC" | "NAGA" | "PIRATE" | "QUILBOAR" | "TOTEM" | "UNDEAD")[]; "tavernTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null })[]; "opponentBoard": ({ "tribes": ("ABERRATION" | "ALL" | "BEAST" | "DEMON" | "DRAGON" | "ELEMENTAL" | "MECHANICAL" | "MURLOC" | "NAGA" | "PIRATE" | "QUILBOAR" | "TOTEM" | "UNDEAD")[]; "tavernTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null })[] } };
+  "opponent.next": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "corpse": boolean } };
+  "board.combatStart": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "corpse": (boolean) | null; "friendlyBoard": ({ "tribes": ("ABERRATION" | "ALL" | "BEAST" | "DEMON" | "DRAGON" | "ELEMENTAL" | "MECHANICAL" | "MURLOC" | "NAGA" | "PIRATE" | "QUILBOAR" | "TOTEM" | "UNDEAD")[]; "tavernTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null })[]; "opponentBoard": ({ "tribes": ("ABERRATION" | "ALL" | "BEAST" | "DEMON" | "DRAGON" | "ELEMENTAL" | "MECHANICAL" | "MURLOC" | "NAGA" | "PIRATE" | "QUILBOAR" | "TOTEM" | "UNDEAD")[]; "tavernTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null })[] } };
 }
 export type FactKind = keyof ManualFactValues;
 export type FactState = 'accepted' | 'pending' | 'withdrawn' | 'conflict';

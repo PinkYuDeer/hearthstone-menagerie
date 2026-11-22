@@ -52,16 +52,16 @@ test('a declaration is not a death: elephant approval cannot become a timeline e
 test('human scalar correction has priority over incompatible actual deaths and original events remain auditable', () => {
   const input = room(); stored(input).facts.eliminationRounds.B = 7;
   setReportCases(input, 'combatEvents', [{ claim: event('old-death', 'A', 'B', 3) },
-    { claim: event('correct-death', 'C', 'B', 7) }, { claim: event('later-ghost', 'B', 'D', 9) }]);
+    { claim: event('correct-death', 'C', 'B', 7) }, { claim: event('later-corpse', 'B', 'D', 9) }]);
   const before = structuredClone(input), facts = createRoomFacts(input);
   assert.equal(facts.get('eliminationRound', { playerId: 'B' }).value, 7);
   assert.deepEqual(effectiveEvents(input).map(row => factInput(row).id), ['correct-death']);
   assert.deepEqual(input, before);
 });
 
-test('source-active real deaths choose the earliest round, but later ghost battles cannot create another physical death', () => {
+test('source-active real deaths choose the earliest round, but later corpse battles cannot create another physical death', () => {
   const input = room(); setReportCases(input, 'combatEvents', [{ claim: event('late', 'A', 'B', 8) }, { claim: event('early', 'C', 'B', 4) },
-    { claim: event('ghost', 'B', 'D', 6) }, { observation: { ...event('inactive', 'A', 'E', 2), ingestCombat: { state: 'withdrawn', authority: 'ingest_auto' } } }]);
+    { claim: event('corpse', 'B', 'D', 6) }, { observation: { ...event('inactive', 'A', 'E', 2), ingestCombat: { state: 'withdrawn', authority: 'ingest_auto' } } }]);
   const facts = createRoomFacts(input);
   assert.equal(facts.get('eliminationRound', { playerId: 'B' }).value, 4);
   assert.equal(facts.get('eliminationRound', { playerId: 'D' }).state, 'unknown');

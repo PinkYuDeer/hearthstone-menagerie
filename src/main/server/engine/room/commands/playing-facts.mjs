@@ -148,18 +148,18 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     audit(room, payload, ctx, results, { gameRound, players: payload.players });
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('bind_formal_fox_opponent', (room, payload, ctx) => {
-    fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'ghost', 'note']);
+    fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'corpse', 'note']);
     if (payload.source !== undefined && payload.source !== 'manual') fail('人工补录不能冒充伴侣采集来源', 403);
     const use = request(room, payload, ctx), playerId = subject(room, use), gameRound = effectRound(use);
     if (payload.gameRound !== gameRound) fail('实际对手必须对应原声明生效回合', 409);
     checkObservedRound(room, gameRound); const opponentId = player(room, payload.targetId);
     if (opponentId === playerId) fail('请选择另一位真实对手');
-    if (payload.ghost !== undefined && typeof payload.ghost !== 'boolean') fail('打尸体标记须为布尔值');
+    if (payload.corpse !== undefined && typeof payload.corpse !== 'boolean') fail('打尸体标记须为布尔值');
     if (payload.evidenceFactIds !== undefined && (!Array.isArray(payload.evidenceFactIds)
       || payload.evidenceFactIds.some(id => typeof id !== 'string' || !id))) fail('证据编号无效');
     const result = factOperation(room, payload, ctx, { kind: 'opponent.actual', key: { playerId, gameRound },
-      value: { opponentId, ghost: payload.ghost ?? false } });
-    audit(room, payload, ctx, [result], { playerId, gameRound, opponentId, ghost: payload.ghost ?? false,
+      value: { opponentId, corpse: payload.corpse ?? false } });
+    audit(room, payload, ctx, [result], { playerId, gameRound, opponentId, corpse: payload.corpse ?? false,
       evidenceFactIds: payload.evidenceFactIds ?? [] });
   }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('declare_hawk_armor', (room, payload, ctx) => {

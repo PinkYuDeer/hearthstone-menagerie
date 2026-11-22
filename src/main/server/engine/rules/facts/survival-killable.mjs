@@ -2,7 +2,7 @@
  * 取证约束：
  * `survival.killable` 在战果时点关联同源、本地主体、回合和区间的开场→保护→严格战果，全跨度连续；原始星级优先，空板潜力为
  * 零，免疫与伤害上限计入可击杀条件，冰箱单独保留。缺字段只作部分反证，独立来源不能拼完整链；倒序或战果后的保护不能当开场
- * 证据。生还范围按逐回合战果闭合，幽灵原始事实保留，狗沿用现行v2资格不计分。
+ * 证据。生还范围按逐回合战果闭合，尸体原始事实保留，狗沿用现行v2资格不计分。
  */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
@@ -45,7 +45,7 @@ function startConditions(board, protection, opening) {
   if (self.immune === true) partial.killable = false;
   const pair = board?.value ?? board?.partial;
   if (pair?.opponentId) partial.opponentId = pair.opponentId;
-  if (typeof pair?.ghost === 'boolean') partial.ghost = pair.ghost;
+  if (typeof pair?.corpse === 'boolean') partial.corpse = pair.corpse;
   if (!v || !pair?.opponentId) return { partial };
   const ownRows = v.players?.filter(row => row.playerId === protection.key.playerId) ?? [];
   const opponents = v.players?.filter(row => row.playerId === pair.opponentId) ?? [];
@@ -115,12 +115,12 @@ function automaticSurvival(room, snapshot, options = {}) {
     const survived = result.outcome === 'loss' ? result.lethal === false : true;
     const pairing = result.value ?? result.partial ?? {};
     const partial = { ...(pairing.opponentId ? { opponentId: pairing.opponentId } : {}),
-      ...(typeof pairing.ghost === 'boolean' ? { ghost: pairing.ghost } : {}), survived };
+      ...(typeof pairing.corpse === 'boolean' ? { corpse: pairing.corpse } : {}), survived };
     return (related.length ? related : [null]).map(start => {
       const p = start?.partial ?? {}, refs = [...result.refs, ...(start?.refs ?? [])];
       const invalid = result.state === 'conflict' || start?.state === 'conflict'
         || p.opponentId != null && p.opponentId !== partial.opponentId
-        || p.ghost != null && partial.ghost != null && p.ghost !== partial.ghost
+        || p.corpse != null && partial.corpse != null && p.corpse !== partial.corpse
         || start?.life != null && result.outcome === 'loss' && (result.lethal
           ? raw.damageApplied < start.life : raw.damageApplied >= start.life);
       // Nullable fields are not complete automatic observations. Two sources
@@ -128,7 +128,7 @@ function automaticSurvival(room, snapshot, options = {}) {
       const complete = !invalid && result.state === 'known' && typeof p.killable === 'boolean'
         && typeof p.hasIceBlock === 'boolean' && !!start && !start.reason?.startsWith('combat_protection_');
       return { ...result, refs, state: invalid ? 'conflict' : complete ? 'known' : 'unknown',
-        value: complete ? { opponentId: partial.opponentId, ghost: partial.ghost,
+        value: complete ? { opponentId: partial.opponentId, corpse: partial.corpse,
           survived, killable: p.killable ?? null, hasIceBlock: p.hasIceBlock ?? null } : null,
         partial: complete ? null : { ...p, ...partial }, reason: 'combat_survival_conditions_unproven' };
     });
@@ -189,10 +189,10 @@ export default defineFact({
     value: { opponentId: playerField('实际对手'),
       killable: field('boolean', '开战时是否可被击杀（计入免疫与伤害上限）', { nullable: true }),
       survived: field('boolean', '是否存活'), hasIceBlock: field('boolean', '是否有寒冰屏障', { nullable: true }),
-      ghost: field('boolean', '是否打尸体（对手已出局）', { optional: true }) },
+      corpse: field('boolean', '是否打尸体（对手已出局）', { optional: true }) },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   kind: 'survival.killable', scope: 'turnPlayer', boundary: 'combatResult', coverage: 'survival',
-  shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', ghost: 'boolean|omitted' },
+  shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', corpse: 'boolean|omitted' },
   visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'survival', authority: 'judge' },
     ingest: { sections: ['combatOpenings', 'protections', 'combatResults', 'buildObservations'] } },

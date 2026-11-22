@@ -84,7 +84,7 @@ test('demo fact intent: actual opponent is chosen once, judge identity and revis
   assert.equal(plan.payload.type, 'record_rule_fact');
   assert.equal(plan.payload.kind, 'opponent.actual');
   assert.deepEqual(plan.payload.key, { playerId: 'A', gameRound: 4 });
-  assert.deepEqual(plan.payload.value, { opponentId: 'H', ghost: false });
+  assert.deepEqual(plan.payload.value, { opponentId: 'H', corpse: false });
   assert.deepEqual(input, before);
   stored(input).facts.entries.push({ kind: plan.payload.kind, key: plan.payload.key, value: plan.payload.value, status: 'accepted' });
   assert.equal(demoFactPlan(input, 'isolated-judge', { choose: values => values[0] }), null);

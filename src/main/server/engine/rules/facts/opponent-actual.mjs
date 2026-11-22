@@ -1,6 +1,6 @@
 /**
  * 取证约束：
- * 招募预告按来源取最新；实际开场是同一物理时点的观察，后续缺字段战果不能抹掉已知开场，矛盾仍保留冲突。幽灵状态缺证不默认
+ * 招募预告按来源取最新；实际开场是同一物理时点的观察，后续缺字段战果不能抹掉已知开场，矛盾仍保留冲突。尸体状态缺证不默认
  * 存活，人工更正优先于自动事实。
  */
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
@@ -26,7 +26,7 @@ export const isCombatStartObservation = record => record.phase === 'combat'
   && record.value?.trigger === 'combat_setup_complete' && combatStartQualities.has(record.value.quality)
   && record.value.complete !== false;
 
-/** A pairing identifies a player even when its opponent is a dead player's ghost.
+/** A pairing identifies a player even when its opponent is a dead player's corpse.
  * Absence of death evidence is not evidence that the opponent is alive. */
 export function observedOpponent(room, record, gameRound) {
   const value = record.value, playerId = value?.localPlayerId, opponentId = value?.opponentPlayerId;
@@ -43,9 +43,9 @@ export function observedOpponent(room, record, gameRound) {
     || ['LOST', 'CONCEDED', 'DEAD'].includes(opponent.playState));
   const alive = opponent && (Number.isFinite(opponent.health) && opponent.health > 0
     || ['PLAYING', 'ALIVE'].includes(opponent.playState));
-  const ghost = dead ? true : alive ? false : null;
-  return ghost === null ? unresolved('opponent_ghost_unproven', { opponentId })
-    : { key, state: 'known', value: { opponentId, ghost } };
+  const corpse = dead ? true : alive ? false : null;
+  return corpse === null ? unresolved('opponent_corpse_unproven', { opponentId })
+    : { key, state: 'known', value: { opponentId, corpse } };
 }
 
 const currentRecord = row => active(row) && !factWithdrawn(row)
@@ -85,9 +85,9 @@ export default defineFact({
   ] },
   manual: manualInput({ title: '战斗开始实际对位',
     key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '是否打尸体（对手已出局）') },
+    value: { opponentId: playerField('实际对手'), corpse: field('boolean', '是否打尸体（对手已出局）') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
-  kind: 'opponent.actual', scope: 'turnPlayer', shape: { opponentId: 'player', ghost: 'boolean' },
+  kind: 'opponent.actual', scope: 'turnPlayer', shape: { opponentId: 'player', corpse: 'boolean' },
   boundary: 'combatStart', coverage: null, visibility: 'judge', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'actual-opponent', authority: 'judge' },
     ingest: { sections: ['combatOpenings', 'combatResults'] } },

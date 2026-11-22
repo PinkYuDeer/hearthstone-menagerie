@@ -128,7 +128,7 @@ test('fox/stage04: actual opponent and physical clock → current target/window;
   use.payload.targetId = 'H';
   assert.equal(resolve(value, fox).state, 'need');
   stored(value).facts.entries = [{ id: 'actual', kind: 'opponent.actual', key: { playerId: 'A', gameRound: 2 },
-    value: { opponentId: 'D', ghost: false }, status: 'accepted', version: 1, scope }];
+    value: { opponentId: 'D', corpse: false }, status: 'accepted', version: 1, scope }];
   assert.equal(resolve(value, fox).value.targetId, 'D');
   use.foxWindow = { closedAt: 'old' }; use.ingestFoxSuspended = true; use.ingestFoxManualTarget = true;
   assert.equal(resolve(value, fox).value.closed, false);
@@ -138,7 +138,7 @@ test('fox/stage04: actual opponent and physical clock → current target/window;
   assert.equal(result.state, 'bound'); assert.equal(result.value.targetId, 'D'); assert.equal(result.value.closed, true);
   assert.deepEqual(result.value.refs.filter(ref => ref.kind === 'opponent.actual').map(ref => ref.identity),
     [{ factId: 'actual', version: 1 }]);
-  stored(value).facts.entries[0].value.ghost = true;
+  stored(value).facts.entries[0].value.corpse = true;
   assert.equal(resolve(value, fox).state, 'notApplicable');
   stored(value).facts.entries[0].status = 'withdrawn';
   assert.equal(resolve(value, fox).state, 'need');

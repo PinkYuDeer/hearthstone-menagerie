@@ -40,8 +40,8 @@ const RENAMED = Object.freeze({ roleId: 'animalKey', borrowedRoleId: 'borrowedAn
   effectiveRoleId: 'effectiveAnimalKey', expectedRoleId: 'expectedAnimalKey', notificationRoleId: 'notificationAnimalKey',
   targetRoleId: 'targetAnimalKey', fromRoleId: 'fromAnimalKey', toRoleId: 'toAnimalKey' });
 const RENAMED_LISTS = Object.freeze({ sourceRoleIds: 'sourceAnimalKeys', allowedAnimalRoleIds: 'allowedAnimalKeys' });
-// Key renames whose value is kept as is.
-const RENAMED_FIELDS = Object.freeze({ legacyRequestId: 'anchorUseId' });
+// Key renames in record-shape rooms, values kept. They run after the record step, which still reads the old names.
+const RENAMED_FIELDS = Object.freeze({ legacyRequestId: 'anchorUseId', ghost: 'corpse' });
 const VERSION_FIELDS = new Set(['draftWorkflowVersion', 'executionWorkflowVersion', 'rulesVersionAssignment']);
 const SETTINGS_VERSIONS = ['godWorkflowVersion', 'draftWorkflowVersion', 'pregameConfirmationVersion',
   'postgameConfirmationVersion', 'animalRulesVersion'];
@@ -121,9 +121,6 @@ function rewrite(node, path, changes, skip) {
     if (Object.hasOwn(RENAMED, key)) {
       entries.push([RENAMED[key], animalKey(value, at), key]); changes.add(`identity.${key}`); continue;
     }
-    if (Object.hasOwn(RENAMED_FIELDS, key)) {
-      entries.push([RENAMED_FIELDS[key], rewrite(value, at, changes, skip), key]); changes.add(`field.${key}`); continue;
-    }
     if (Object.hasOwn(RENAMED_LISTS, key)) {
       entries.push([RENAMED_LISTS[key], Array.isArray(value) ? value.map((item, index) => animalKey(item, `${at}[${index}]`)) : value, key]);
       changes.add(`identity.${key}`); continue;
@@ -150,15 +147,17 @@ function rewrite(node, path, changes, skip) {
 }
 
 /** Renames the keys in RENAMED_FIELDS anywhere in a record-shape room; values are kept. */
-function renameFields(node, changes) {
-  if (Array.isArray(node)) return node.map(item => renameFields(item, changes));
+function renameFields(node, changes, path = 'room') {
+  // Discarded attempts are an archive no code reads; they stay as saved.
+  if (path === 'room.meta.discardedAttempts') return node;
+  if (Array.isArray(node)) return node.map(item => renameFields(item, changes, path));
   if (!plain(node)) return node;
   const result = {};
   for (const [key, value] of Object.entries(node)) {
     const name = Object.hasOwn(RENAMED_FIELDS, key) ? RENAMED_FIELDS[key] : key;
     if (name !== key) changes.add(`field.${key}`);
     if (Object.hasOwn(result, name)) throw new Error(`新旧字段同时存在：${key} 与 ${name}`);
-    result[name] = renameFields(value, changes);
+    result[name] = renameFields(value, changes, `${path}.${key}`);
   }
   return result;
 }
@@ -301,8 +300,11 @@ function convertOpenDatabase(db, now, failAfterUpdates = null) {
   }
   const records = convertRecordRows(db, { now });
   if (failAfterUpdates !== null && written >= failAfterUpdates) throw new Error('测试注入：转换中途失败');
+  // Field renames run on the record shape the step above produced.
+  const renamed = convertTables(db, now);
+  for (const update of renamed.updates) db.prepare(`UPDATE ${update.table.name} SET state = ? WHERE ${update.table.id} = ?`).run(update.state, update.id);
   return { stage10: old.tables, records: records.tables, changedRows: new Set([...old.updates.map(row => `${row.table.name}:${row.id}`),
-    ...records.changedIds]).size, observationReferences: records.observationReferences };
+    ...records.changedIds, ...renamed.updates.map(row => `${row.table.name}:${row.id}`)]).size, observationReferences: records.observationReferences };
 }
 
 /**

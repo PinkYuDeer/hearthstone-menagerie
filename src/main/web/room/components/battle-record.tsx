@@ -7,32 +7,32 @@ type NameFor = (id: string) => string;
 const ASSETS = '/assets/battlegrounds/';
 const labels = { win: '胜', loss: '负', tie: '平' };
 
-function Face({ name, kind, ghost }: { name: string | null; kind: 'self' | 'opponent'; ghost: boolean }) {
-  return <span class={`battle-record-face is-${kind}${ghost ? ' is-ghost' : ''}`} title={ghost ? `${name ?? ''}（尸体）` : name ?? ''}
+function Face({ name, kind, corpse }: { name: string | null; kind: 'self' | 'opponent'; corpse: boolean }) {
+  return <span class={`battle-record-face is-${kind}${corpse ? ' is-corpse' : ''}`} title={corpse ? `${name ?? ''}（尸体）` : name ?? ''}
     aria-hidden="true">{name?.slice(0, 1)}</span>;
 }
 
 function Row({ battle, self, name, index, count }: { battle: BattleRow; self: string; name: NameFor; index: number; count: number }) {
   const opponent = battle.opponentId ? name(battle.opponentId) : null;
-  const versus = opponent ? `${opponent}${battle.ghost ? '（尸体）' : ''}` : '';
+  const versus = opponent ? `${opponent}${battle.corpse ? '（尸体）' : ''}` : '';
   const fallen = battle.fallen ? ' · 已淘汰（尸体）' : '';
   const style = { '--record-band': String(bandOpacity(index, count)) };
-  const classes = ['battle-record-row', `is-${battle.result}`, battle.ghost && 'is-ghost', battle.fallen && 'is-fallen']
+  const classes = ['battle-record-row', `is-${battle.result}`, battle.corpse && 'is-corpse', battle.fallen && 'is-fallen']
     .filter(Boolean).join(' ');
   if (battle.result === 'next') return <li class={classes} style={style} title={`第 ${battle.round} 回合 · 即将对战`}
     aria-label={`第 ${battle.round} 回合${fallen} · 即将对战${versus && ` ${versus}`}`}>
-    <Face name={self} kind="self" ghost={battle.fallen} /><span class="battle-record-next">下回合</span>
-    <Face name={opponent} kind="opponent" ghost={battle.ghost} />
+    <Face name={self} kind="self" corpse={battle.fallen} /><span class="battle-record-next">下回合</span>
+    <Face name={opponent} kind="opponent" corpse={battle.corpse} />
   </li>;
   const label = `第 ${battle.round} 回合${fallen} · ${labels[battle.result]}${versus && ` · 对手 ${versus}`}`
     + `${battle.damage ? ` · ${battle.damage} 伤害` : ''}${battle.lethal ? ' · 击杀' : ''}`;
   // A fight that leaves a hero at zero or below is a kill: the skull sits between them.
   return <li class={classes} style={style} title={`第 ${battle.round} 回合`} aria-label={label}>
-    <Face name={self} kind="self" ghost={battle.fallen} />
+    <Face name={self} kind="self" corpse={battle.fallen} />
     {battle.lethal ? <img class="battle-record-skull" src={`${ASSETS}roster-record-skull.webp`} alt="击杀" decoding="async" />
       : battle.result === 'tie' && <img class="battle-record-tie" src={`${ASSETS}roster-record-swords.webp`} alt="" decoding="async" />}
     {battle.damage && <span class={`battle-record-burst is-${battle.result === 'loss' ? 'self' : 'opponent'}`}>-{battle.damage}</span>}
-    <Face name={opponent} kind="opponent" ghost={battle.ghost} />
+    <Face name={opponent} kind="opponent" corpse={battle.corpse} />
   </li>;
 }
 

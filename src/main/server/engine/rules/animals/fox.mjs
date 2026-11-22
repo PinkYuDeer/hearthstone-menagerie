@@ -70,7 +70,7 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto
 const uses = [
   // 招募阶段预告对手，只用于提示与交叉核对。
   "opponent.next",
-  // 生效回合真实战斗对手与幽灵状态，用于绑定实际作用人。
+  // 生效回合真实战斗对手与尸体状态，用于绑定实际作用人。
   "opponent.actual",
   // 实际游戏回合与阶段，确认魅惑窗口是否结束。
   "game.clock",
@@ -107,10 +107,10 @@ const registrations = [
     phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual',
     basis({ effectiveRound: gameRound, subjectId }) {
       return [{ key: { playerId: subjectId, gameRound }, fixed: { gameRound }, gameRound,
-        recordValues: value => ({ targetId: value.opponentId, ghost: value.ghost }) }];
+        recordValues: value => ({ targetId: value.opponentId, corpse: value.corpse }) }];
     },
     form: ({ players, subjectId }) => objectFields('登记实际对手', {
-      targetId: playerChoice('实际对手', players.filter(p => p.id !== subjectId)), ghost: { type: 'boolean', title: '打尸体（对手已出局）' },
+      targetId: playerChoice('实际对手', players.filter(p => p.id !== subjectId)), corpse: { type: 'boolean', title: '打尸体（对手已出局）' },
       note: observationNote }, ['targetId']) },
 ];
 
@@ -126,9 +126,9 @@ function opponentResolution(facts, players, subjectId, gameRound, requestId, ter
   const targetId = observed.value.opponentId;
   if (targetId === subjectId || !players.some(player => player.id === targetId)) return pending('fox.opponent', {
     state: 'conflict', source: 'resolution', reason: 'invalid_actual_opponent' });
-  if (observed.value?.ghost === true) return { state: 'notApplicable' };
+  if (observed.value?.corpse === true) return { state: 'notApplicable' };
   if (next.state === 'known' && (next.value.opponentId !== targetId
-    || next.value.ghost !== (observed.value?.ghost === true))) return pending('opponent.actual', {
+    || next.value.corpse !== (observed.value?.corpse === true))) return pending('opponent.actual', {
       state: 'conflict', source: 'facts', reason: 'scheduled_actual_opponent_disagree', refs: [...next.refs, ...observed.refs] });
   const clock = facts.get('game.clock');
   const observedTerminal = terminal.state === 'known' && terminal.value >= gameRound
@@ -184,8 +184,8 @@ function preview({ use, instance, facts, nameFor }) {
   const next = facts.get('opponent.next', { playerId: instance.subject, gameRound });
   if (next.state !== 'known') return null;
   return { originalTargetId: next.value.opponentId, targetIds: [next.value.opponentId],
-    awaitingActualOpponent: true, ghost: next.value.ghost === true,
-    summary: next.value.ghost ? `第${gameRound}回合预告对手已出局（打尸体），不纳入魅惑违规判断`
+    awaitingActualOpponent: true, corpse: next.value.corpse === true,
+    summary: next.value.corpse ? `第${gameRound}回合预告对手已出局（打尸体），不纳入魅惑违规判断`
       : `第${gameRound}回合，${nameFor(next.value.opponentId)}最多上场6个随从；等待战斗实际对位确认` };
 }
 
@@ -232,7 +232,7 @@ export default defineAnimal({
         gameRound: Number(request.payload?.effectiveRound ?? request.payload?.gameRound + 1) };
       if (!Number.isSafeInteger(key.gameRound) || helpers.hasFact('opponent.actual', key)) return null;
       const opponentId = choose(room.roster.players.filter(player => player.id !== request.playerId).map(player => player.id));
-      return opponentId ? [helpers.factPlan('opponent.actual', key, { opponentId, ghost: false },
+      return opponentId ? [helpers.factPlan('opponent.actual', key, { opponentId, corpse: false },
         `actual-opponent-${request.id}`)] : null;
     },
   },

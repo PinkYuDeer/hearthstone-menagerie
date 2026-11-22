@@ -92,7 +92,7 @@ test('fox checklist4.4: redirect changes audience key → retirement review expi
   const s = scenario({ matchRound: 2, ruleSet: productionRuleSet() }).players(ids).pick('A', 'fox').pick('B', 'skunk').rankings(ids)
     .record('game.terminal', { kind: 'rules' }, { gameRound: 12 })
     .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
-    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   const first = run(s), record = { ...penalty(), requirement: 'maximum_six_minions' };
   const bound = bindExecutionPenalty(record, first.obligationState, productionRuleSet().constraints);
   const reflected = s.clone().request('B', { targetId: 'D' }, { stage: 'pre' });

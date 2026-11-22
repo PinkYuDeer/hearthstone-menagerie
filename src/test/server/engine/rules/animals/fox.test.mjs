@@ -17,7 +17,7 @@ for (const source of ['native', 'copy', 'god']) {
     const actor = source === 'god' ? 'god' : 'A';
     s.request(actor, { effectiveRound: 4, gameRound: 3, ...(source === 'copy' ? { mode: 'use' } : {}) },
       { id: 'use:fox', stage: 'during' });
-    s.record('opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'D', ghost: false });
+    s.record('opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'D', corpse: false });
     const result = deriveScores(rules, s.productRoom());
     assert.equal(result.settlement.state, 'ready', JSON.stringify(result.needs.map(row => row.key)));
     assert.equal(result.settlement.results.find(row => row.playerId === 'A').finalScore, 5, `fox/${source} final score`);

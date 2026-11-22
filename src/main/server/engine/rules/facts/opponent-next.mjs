@@ -6,7 +6,7 @@ import { observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs
 
 /** 招募开始看到的下一个对手，与战斗开始的实际对位分别保留。 */
 export default defineFact({
-  kind: 'opponent.next', scope: 'turnPlayer', shape: { opponentId: 'player', ghost: 'boolean' },
+  kind: 'opponent.next', scope: 'turnPlayer', shape: { opponentId: 'player', corpse: 'boolean' },
   lifecycle: 'round', boundary: 'recruitStart', coverage: null, visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'next-opponent', authority: 'judge' },
     ingest: { sections: ['pairings'] } },
@@ -18,7 +18,7 @@ export default defineFact({
   }) },
   manual: manualInput({ title: '招募开始下一个对手',
     key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('下一个对手'), ghost: field('boolean', '是否打尸体（对手已出局）') },
+    value: { opponentId: playerField('下一个对手'), corpse: field('boolean', '是否打尸体（对手已出局）') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   read: () => unknown('next_opponent_missing'), keys: () => [], sourceModule: import.meta.url,
 });

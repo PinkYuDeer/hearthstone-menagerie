@@ -85,7 +85,7 @@ function physicalFacts(s, key) {
   if (key === 'goshawk') record(s, 'armor.initial', {}, { initialArmorByPlayer:
     Object.fromEntries(ids.map(id => [id, id === 'D' ? 20 : 10])) });
   if (key === 'fox') for (const kind of ['opponent.next', 'opponent.actual'])
-    record(s, kind, { playerId: 'A', gameRound: 4 }, { opponentId: 'D', ghost: false });
+    record(s, kind, { playerId: 'A', gameRound: 4 }, { opponentId: 'D', corpse: false });
   if (['wolf', 'spider', 'flamingo'].includes(key)) {
     const killer = key === 'flamingo' ? 'D' : 'A', victim = key === 'flamingo' ? 'E' : 'D';
     record(s, 'kill', { victimId: victim, gameRound: 12 }, { killerId: killer, lethal: true,
@@ -98,7 +98,7 @@ function physicalFacts(s, key) {
   if (key === 'peacock') for (const gameRound of [10, 12, 14]) record(s, 'tribe.count',
     { playerId: 'A', gameRound, tribes: ['野兽'] }, { opponentId: 'D', selfCount: 2, opponentCount: 2 });
   if (key === 'owl') record(s, 'battle.result', { playerId: 'A', gameRound: 12 },
-    { opponentId: 'D', outcome: 'win', ghost: false, lethal: false });
+    { opponentId: 'D', outcome: 'win', corpse: false, lethal: false });
   if (key === 'dog') {
     record(s, 'survival.killable', { playerId: 'A', gameRound: 12 },
       { opponentId: 'D', killable: true, survived: true, hasIceBlock: false });

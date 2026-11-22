@@ -14,7 +14,7 @@ test('fox actual fact: stale closed/conflicted legacy binding cannot hide a corr
   for (const state of ['closed', 'conflict']) {
     const s = scenario({ ruleSet: productionRuleSet() }).players(ids).pick('A', 'fox').rankings(ids)
       .request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
-      .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+      .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
     const input = s.build(productionRuleSet());
     const scoreInputs = { ...input.scoreInputs, resolutions: [{ kind: 'foxTarget', useId: 'use:A',
       state: state === 'conflict' ? 'conflict' : 'known', closed: state === 'closed', targetId: 'E' }] };
@@ -29,7 +29,7 @@ test('fox generic actions: recruit opponent supplies a private preview; actual p
   s.start();
   const use = declare(s, { gameRound: 3, effectiveRound: 4 });
   const key = { playerId: s.id(0), gameRound: 4 };
-  s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), ghost: false },
+  s.act('record_rule_fact', { kind: 'opponent.next', key, value: { opponentId: s.id(1), corpse: false },
     operationId: 'fox-next-preview-fact' });
   let result = deriveScores(productionRuleSet(), s.stored().room);
   let notice = projectSkillNotices(s.stored().room, result, { isJudge: true }).find(row => row.requestId === use.id);
@@ -37,7 +37,7 @@ test('fox generic actions: recruit opponent supplies a private preview; actual p
   assert.equal(notice.awaitingActualOpponent, true);
   assert.equal(result.effects.some(row => row.kind === 'constraint' && row.source.useId === use.id), false);
   assert.equal(projectSkillNotices(s.stored().room, result, { playerId: s.id(2) }).some(row => row.requestId === use.id), false);
-  s.act('record_rule_fact', { kind: 'opponent.actual', key, value: { opponentId: s.id(1), ghost: false },
+  s.act('record_rule_fact', { kind: 'opponent.actual', key, value: { opponentId: s.id(1), corpse: false },
     operationId: 'fox-actual-preview-fact' });
   result = deriveScores(productionRuleSet(), s.stored().room);
   notice = projectSkillNotices(s.stored().room, result, { isJudge: true }).find(row => row.requestId === use.id);
@@ -56,7 +56,7 @@ for (const animalKey of ['lion', 'cat', 'rabbit', 'fox', 'goshawk'])
       s.request('A', { gameRound: effectiveRound - 1, effectiveRound }, { stage: 'during' });
     if (animalKey === 'goshawk') s.request('A', {}, { stage: 'pre' })
       .record('armor.initial', {}, { initialArmorByPlayer: { A: 2, B: 9, C: 0, D: 10, E: 0, F: 0, G: 0, H: 0 } });
-    if (animalKey === 'fox') s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    if (animalKey === 'fox') s.record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
     const board = [...ids.filter(id => id !== 'D'), 'D'].map((playerId, index) => ({ playerId, place: index + 1, health: 30 }));
     if (animalKey === 'lion') s.record('board.recruitStart', { gameRound: 11 }, { players: board });
     const input = s.build(productionRuleSet());

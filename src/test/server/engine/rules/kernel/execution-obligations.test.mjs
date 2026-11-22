@@ -61,7 +61,7 @@ test('cat execution: notification alone → no reward; actual acknowledgement �
 test('fox mechanical execution: acknowledgement → no reward; exact judge execution → reward; changed chain → old receipt unusable', () => {
   const s = base('fox').request('A', { gameRound: 1, effectiveRound: 2 }, { stage: 'during' })
     .request('C', { targetId: 'D' }, { stage: 'pre' })
-    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', ghost: false });
+    .record('opponent.actual', { playerId: 'A', gameRound: 2 }, { opponentId: 'D', corpse: false });
   const first = run(s, {}, true), ack = run(s, receipt(first, work(first, 'acknowledge', 'D'), 'A', 'player'), true);
   assert.deepEqual(rewards(ack), []);
   const complete = run(s, receipt(ack, work(ack, 'confirmExecution', 'D'), 'judge', 'judge'), true);

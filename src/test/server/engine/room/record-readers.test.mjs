@@ -74,7 +74,7 @@ test('archive fox and hawk: deferred target, window closure and original armor a
   setDeclarations(room, { uses: [fox], reviews: [{ id: fox.id, status: 'approved' }] });
   assert.equal(runtimeSkillEffect(room, fox).awaitingTarget, true);
   for (const [id, kind, key, value] of [
-    ['fox-opponent', 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'D', ghost: false }],
+    ['fox-opponent', 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'D', corpse: false }],
     ['fox-clock', 'game.clock', {}, { gameRound: 5, phase: 'recruit' }],
   ]) applyProductionFact(room, { type: 'record_rule_fact', operationId: `archive-reader-${id}`, kind, key, value },
     { isJudge: true, name: 'Judge' }, { now: () => '2026-11-08T01:00:00.000Z', id: () => id });

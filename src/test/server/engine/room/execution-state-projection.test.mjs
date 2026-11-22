@@ -160,7 +160,7 @@ test('04执行投影：机械执行原测量冲突为conflict，缺测量仅pend
 
 test('04执行投影：已闭合狐狸窗口无伪造closedAt，旧notify收条不变', () => {
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
-  fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', corpse: false });
   clock(value, 5);
   const state = states(value)['use:A'];
   assert.equal(state.windowClosed, true);
@@ -170,10 +170,10 @@ test('04执行投影：已闭合狐狸窗口无伪造closedAt，旧notify收条�
 
 test('04执行投影：目标真实更正退休旧投递，重新通知而非继承完成', () => {
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
-  const observed = fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  const observed = fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', corpse: false });
   receipts(value, ['notify', 'acknowledge']);
   assert.equal(states(value)['use:A'].executionStatus, 'confirmed');
-  revise(value, observed, { opponentId: 'C', ghost: false });
+  revise(value, observed, { opponentId: 'C', corpse: false });
   const before = structuredClone(value), state = states(value)['use:A'];
   assert.deepEqual(state.targetIds, ['C']);
   assert.equal(state.executionStatus, 'awaiting_notification');
@@ -233,7 +233,7 @@ test('04执行投影：God未绑定合法赛前声明来自instance，真实终�
 
 test('04执行投影：免疫无须执行，不伪造通知/执行回执', () => {
   const value = room('fox', { gameRound: 3, effectiveRound: 4 }, { B: 'bear' });
-  fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  fact(value, 'opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', corpse: false });
   const state = states(value)['use:A'];
   assert.equal(state.immune, true);
   assert.equal(state.executionStatus, 'immune');
@@ -256,9 +256,9 @@ test('04执行投影：无skills穿山甲grant通知使用instance根，狐狸�
   assert.equal(projectExecutionStates(passive, d)['native:A:pangolin'].executionStatus, 'awaiting_notification');
   assert.equal(stored(passive).receipts.declarationReceipts.length, 0);
   const value = room('fox', { gameRound: 3, effectiveRound: 4 });
-  const forecast = fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', ghost: false });
+  const forecast = fact(value, 'opponent.next', { playerId: 'A', gameRound: 4 }, { opponentId: 'B', corpse: false });
   const before = derive(value);
-  revise(value, forecast, { opponentId: 'C', ghost: false });
+  revise(value, forecast, { opponentId: 'C', corpse: false });
   const preview = projectSkillNotices(value, before, { isJudge: true })[0];
   assert.deepEqual(preview.targetIds, ['B']);
   assert.equal(preview.awaitingActualOpponent, true);

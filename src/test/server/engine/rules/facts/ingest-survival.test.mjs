@@ -13,7 +13,7 @@ const eventRows = players => ({ players });
 test('R1.5 生还自动事实：同源开场→保护→战果即可闭合，无下一招募或狗声明也共享物理事实', async () => {
   const s = setup(), catalog = await signedFactCatalog(); apply(s, [capture()], catalog);
   assert.equal(read(s).state, 'known');
-  assert.deepEqual(read(s).value, { ...key(s), opponentId: s.id(3), ghost: false,
+  assert.deepEqual(read(s).value, { ...key(s), opponentId: s.id(3), corpse: false,
     killable: true, survived: true, hasIceBlock: false });
   assert.ok(read(s).refs.some(row => row.evidenceRefs?.some(ref => ref.seq === 3)));
   for (const requestId of ['native', 'copy', 'symbiosis'])
@@ -78,17 +78,17 @@ test('R1.5 生还关联：断流、区间切换、错账号、错回合和事后
   assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).state, 'unknown');
 });
 
-test('R1.5 生还半证据：一致缺字段不反驳完整链，两个互补来源仍不闭合；原始幽灵保留', async () => {
+test('R1.5 生还半证据：一致缺字段不反驳完整链，两个互补来源仍不闭合；原始尸体保留', async () => {
   const s = setup(), catalog = await signedFactCatalog();
   apply(s, [capture(), capture({ own: { iceBlock: null } })], catalog);
   assert.equal(read(s).state, 'known');
   apply(s, [capture({ own: { immune: null } }), capture({ own: { iceBlock: null } })], catalog);
   assert.equal(read(s).state, 'unknown');
-  const ghost = capture({ opening: eventRows([{ playerId: 1, health: 3, armor: 2 },
+  const corpse = capture({ opening: eventRows([{ playerId: 1, health: 3, armor: 2 },
     { playerId: 4, health: 0, armor: 0, tavernTier: 6 }]) });
-  apply(s, [ghost, ghost], catalog);
+  apply(s, [corpse, corpse], catalog);
   assert.equal(read(s).state, 'known');
-  assert.equal(read(s).value.ghost, true);
+  assert.equal(read(s).value.corpse, true);
   assert.equal(roomFacts(s).coverage('survival.killable', at(4), key(s)).value.notApplicable, true);
 });
 

@@ -132,7 +132,7 @@ test('typed combat source activity remains an independent event reuse gate', () 
 test('typed battle duplicate/adoption and pending approval keep bindings, original metadata and one identity', () => {
   for (const status of ['pending', 'approved']) {
     const input = room(), requestId = use(input, 'A', 'owl', { gameRound: 6 });
-    const data = { opponentId: 'B', outcome: 'win', ghost: false }, raw = original('observed-battle', {
+    const data = { opponentId: 'B', outcome: 'win', corpse: false }, raw = original('observed-battle', {
       ...data, ...bind('A', 'owl', requestId), skillRequestId: requestId, gameRound: 4, status });
     const source = authored(input, [{ kind: 'battle-report', raw, data, binding: bind('A', 'owl', requestId), coordinates: { gameRound: 4 }, status }]);
     const f = start(input, source), payload = { playerId: 'A', skillRequestId: requestId, gameRound: 4, ...data };

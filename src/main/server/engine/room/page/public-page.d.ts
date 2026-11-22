@@ -34,7 +34,7 @@ export interface PlayingDisplay {
     cards: (PageCard & { selected: boolean; power: PageCard | null; darkGifts: PageCard[] })[] }[];
   party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
   battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null;
-    ghost: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];
+    corpse: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];
   notices: string[];
 }
 export interface ArchiveIdentity {

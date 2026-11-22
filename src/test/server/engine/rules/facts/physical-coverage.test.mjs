@@ -27,7 +27,7 @@ test('R1.5 物理覆盖：完整真实战斗按各自时点闭合，原生复制
   assert.equal(read(s, 'kills').state, 'unknown');
 });
 
-test('R1.5 覆盖反证：冲突保留，半段不能跨来源拼接；幽灵与无战斗不伪造真人零记录', () => {
+test('R1.5 覆盖反证：冲突保留，半段不能跨来源拼接；尸体与无战斗不伪造真人零记录', () => {
   const s = setup();
   apply(s, [capture(), capture({ outcome: 'loss' })]);
   for (const metric of ['battles', 'courage', 'damage', 'kills']) assert.equal(read(s, metric).state, 'conflict', metric);

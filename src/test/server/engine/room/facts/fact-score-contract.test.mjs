@@ -134,16 +134,16 @@ test('FactRef damage boundary: missing entry → unknown keeps query index only 
   assert.equal(result.refs[0].key.entry, 3);
 });
 
-test('FactRef damage boundary: effective combat damage → enumerated alongside reports; suppressed ghost damage stays absent', () => {
+test('FactRef damage boundary: effective combat damage → enumerated alongside reports; suppressed corpse damage stays absent', () => {
   const value = room();
   setReportCases(value, 'combatEvents', [{ claim: { id: 'death', killerId: 'p2', victimId: 'p1', gameRound: 4 } },
-    { claim: { id: 'ghost', killerId: 'p1', victimId: 'p3', gameRound: 5, damage: 12, lethal: false } },
+    { claim: { id: 'corpse', killerId: 'p1', victimId: 'p3', gameRound: 5, damage: 12, lethal: false } },
     { claim: { id: 'hit', killerId: 'p2', victimId: 'p3', gameRound: 3, damage: 0, lethal: false } }]);
   setReportCases(value, 'damageClaims', [report('damage', { claim: { entries: [{ killerId: 'p2', damage: 9, gameRound: 3 }] } })]);
   const before = structuredClone(value), facts = createRoomFacts(value), result = facts.list('damage', at(3));
   assert.deepEqual(result.value.map(row => row.damage), [9, 0]);
   assert.deepEqual(result.items[1].refs[0].identity, { eventId: 'hit' });
-  assert.equal(facts.get('damage', { id: 'ghost' }).state, 'unknown');
+  assert.equal(facts.get('damage', { id: 'corpse' }).state, 'unknown');
   assert.deepEqual(value, before);
 });
 

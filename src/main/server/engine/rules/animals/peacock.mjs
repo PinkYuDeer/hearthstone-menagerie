@@ -107,7 +107,7 @@ const registrations = [
         title: '请为本次实际测量填写明确种族集合', items: { type: 'string', enum: params.tribes } },
       selfCount: { type: 'integer', minimum: 0, maximum: params.maxCount, title: '本人种族数量' },
       opponentCount: { type: 'integer', minimum: 0, maximum: params.maxCount, title: '对手种族数量' },
-      ghost: { type: 'boolean', title: '打尸体（对手已出局）' } } },
+      corpse: { type: 'boolean', title: '打尸体（对手已出局）' } } },
     validate(fields) { return { ...fields, tribes: [...fields.tribes].sort() }; }},
   { id: 'battle-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_skill_battle', factKind: 'tribe.count' },

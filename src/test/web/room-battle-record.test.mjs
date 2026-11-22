@@ -27,7 +27,7 @@ test('playing judge: the seat card lists every known battle newest first, then t
   assert.equal(record.querySelector('.battle-record-row.is-loss .battle-record-burst.is-self').textContent, '-6');
 });
 
-test('playing judge: opponents read their side from the mirrored record; the ghost of a fight shows as fallen', async t => {
+test('playing judge: opponents read their side from the mirrored record; the corpse of a fight shows as fallen', async t => {
   const { display, control } = roomSample('playing-battles-judge');
   const seat = await mount(t, display, control);
   const name = id => display.participants.find(person => person.id === id).name;

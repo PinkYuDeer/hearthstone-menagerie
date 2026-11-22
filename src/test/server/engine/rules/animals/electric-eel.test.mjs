@@ -232,7 +232,7 @@ test('electric-eel passive round filtering: suppress only the target round, pres
   const f = fixture([dog]); f.s.pick('B', 'dog').record('game.terminal', { kind: 'rules' }, { gameRound: 12 }, { id: 'terminal' })
     .record('eliminationRound', { playerId: 'B' }, { gameRound: 12 }, { id: 'death' });
   for (const gameRound of [5, 6]) f.s.record('survival.killable', { playerId: 'B', gameRound },
-    { opponentId: 'C', killable: true, survived: true, hasIceBlock: false, ghost: false }, { id: `surv-${gameRound}` });
+    { opponentId: 'C', killable: true, survived: true, hasIceBlock: false, corpse: false }, { id: `surv-${gameRound}` });
   f.s.record('kill.coverage', { playerId: 'B', metric: 'survival', fromRound: 1, throughRound: 12 },
     { closed: true, complete: true, noTrigger: false }, { id: 'coverage' });
   f.request('A', { gameRound: 4, targetId: 'B' }); f.clock(6);

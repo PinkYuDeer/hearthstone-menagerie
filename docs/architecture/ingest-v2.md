@@ -38,7 +38,7 @@
 - 网页保留全部展示候选并区分锁定与实际可选数，不按数量或左右位置推断礼遇；仅同时间、同实体和候选的未知锁态可补充明确证据，显式冲突继续隐藏。
 - 真实致命攻击及其持久英雄扣血生成 `player_snapshot(boundary=lethal_combat,victimPlayerId)`；完整八人当前名次与生命值映射为原子公开事实 `leaderboard.snapshot`，与回合开局名次独立。
 - 河豚使用已确认真实击杀、出局轮、同源攻击后的即时完整榜单及可信因果存活集合分别核验死亡和爆炸；缺失触发证据等待明确补齐或裁判核对。熊免疫、臭鼬源反弹倒序、目标反弹幸存仍由主站规则引擎计算。
-- `combat_pairing/combat_result` 保存配对、战果、伤害、致死、ghost 与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
+- `combat_pairing/combat_result` 保存配对、战果、伤害、致死、打尸体标记（`ghost`）与来源质量。开战边界的排定配对不被 DUO 接替的实际参与者覆盖。
 - `next_opponent_player_id` 在招募期保存 `boundary=next_opponent_observed,pairingScope=scheduled_in_recruit`，战斗期同标签为 `observed_in_combat`；LastBattle 来源为 `last_battle/observed_battle_result`。旧 `scheduled_at_combat_boundary` 不能证明招募期已获知对手。
 - 战斗期 `NEXT_OPPONENT` 可能已指向下一轮，保留原观测但不生成本轮 `battle.pair`；本轮采用招募期或明确开战边界的配对。
 - `public_combat_history/public_combat_memory` 区分 observedRound 和 targetRound，保留 pair、结果、击杀与来源。
@@ -86,7 +86,7 @@
 - 六状态判定契约为 `pending_evidence/satisfied/violated/no_trigger/not_applicable/conflict`，绑定规则版本、声明、有限窗口和证据摘要；否定事实须真实闭窗及完整覆盖。契约本身不代表逐动物规则已经接通。
 - 服务端规则输入使用 seal 固定的 `rule.snapshot`；公共事件只含内容寻址的 snapshotId/digest。私密快照仅经 loopback 与内部 Bearer 接口读取，不写房间 JSON 或 SSE。
 - 私密 section 保存事件时 sourceContext，按本人主来源、配对账号、实际 owner 和同局绑定授权。真实 `combat_start_protection` 无 owner 字段时，须有唯一与事件时本机本人匹配的 players 记录才允许受限保护摘要；此例外不扩展到其他私密 section。
-- 固定快照 `sections.pairings` 保留事件时配对依据；狐狸绑定须本人招募期预告、唯一实际真人对手与双方存活证据，ghost、未知或连续性缺口不得补作可靠对手。
+- 固定快照 `sections.pairings` 保留事件时配对依据；狐狸绑定须本人招募期预告、唯一实际真人对手与双方存活证据，打尸体、未知或连续性缺口不得补作可靠对手。
 - ingest 快照与 seal、通知及帧 ACK 同事务；网站私密缓存与领域登记、去重及游标同事务。快照以不可变回合分块和 manifest 存储；旧 ID 不读取后来摘要。身份/attempt 更正重映射，纯 revision 更新不循环通知。
 - 网站通过内部固定 ID 的 `/manifest` 和 `/internal/v2/rule-snapshot-chunks/:digest` 只读取缺失分块，校验每块及完整快照摘要后消费；读取阶段不写缓存。分块与房间登记同事务落库，完整 GET 保留固定历史兼容。
 - 网站在消费固定快照和本人声明修改后重新判断穿山甲；仅内部专用能力调用真实执行登记。完整开战阵容计唯一 MINION/PLAY 实体，反射方向由领域引擎决定；未知不罚，迟到实质差异由裁判保留或撤销，人工裁决优先。

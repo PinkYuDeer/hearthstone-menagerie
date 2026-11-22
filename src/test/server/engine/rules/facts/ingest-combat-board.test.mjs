@@ -8,14 +8,14 @@ import { query, read, apply } from '#test/server/support/ingest-cases/ingest-com
 
 const setup = () => extractionScenario('deer-playing');
 
-test('R1.5 原子开战阵容：完整双空板无需目录即可观察，幽灵保留实际阵容且不镜像其本人', () => {
+test('R1.5 原子开战阵容：完整双空板无需目录即可观察，尸体保留实际阵容且不镜像其本人', () => {
   const s = setup(); apply(s);
   assert.equal(read(s).state, 'known');
   assert.deepEqual(read(s).value.friendlyBoard, []);
   assert.deepEqual(read(s).value.opponentBoard, []);
-  assert.equal(read(s).value.ghost, false);
+  assert.equal(read(s).value.corpse, false);
   apply(s, [combatBoardCapture({ health: 0 })]);
-  assert.equal(read(s).value.ghost, true);
+  assert.equal(read(s).value.corpse, true);
   assert.equal(roomFacts(s).get('board.combatStart', { playerId: s.id(3), gameRound: 4 }).state, 'unknown');
 });
 
@@ -95,7 +95,7 @@ test('R1.5 开场边界：损坏标签、冲突时间别名或已死本地主体
   }
 });
 
-test('R1.5 独立开场：实体编号不同的相同阵容一致，缺幽灵字段不反驳已知相同阵容', async () => {
+test('R1.5 独立开场：实体编号不同的相同阵容一致，缺尸体字段不反驳已知相同阵容', async () => {
   const s = setup(), catalog = await signedFactCatalog();
   const capture = combatBoardCapture({ friendly: [boardUnit('DUAL', 1)] });
   const alias = structuredClone(capture);

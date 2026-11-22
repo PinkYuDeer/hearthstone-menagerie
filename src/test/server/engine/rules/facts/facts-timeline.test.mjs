@@ -138,17 +138,17 @@ test('facts humanOverAuto: cleared scalar timing plus independent manual death �
   assert.equal(buildRoomTimeline(value).eliminationRound('p1').value, 4);
 });
 
-test('facts D4: earlier death → later kills and ghost survival withheld; withdrawal → remaining records restored', () => {
+test('facts D4: earlier death → later kills and corpse survival withheld; withdrawal → remaining records restored', () => {
   const value = room();
   setReportCases(value, 'combatEvents', [{ observation: { id: 'late', killerId: 'p3', victimId: 'p1', gameRound: 10, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
     { observation: { id: 'early', killerId: 'p2', victimId: 'p1', gameRound: 6, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
-    { observation: { id: 'ghost', killerId: 'p4', victimId: 'p1', gameRound: 8, lethal: false, couldBeKilled: true, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
+    { observation: { id: 'corpse', killerId: 'p4', victimId: 'p1', gameRound: 8, lethal: false, couldBeKilled: true, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
     { observation: { id: 'survived', killerId: 'p5', victimId: 'p1', gameRound: 5, lethal: false, couldBeKilled: true, ingestCombat: { state: 'active', authority: 'ingest_auto' } } }]);
   const before = structuredClone(value), facts = createRoomFacts(value);
   assert.deepEqual(facts.list('kill').value.map(row => row.id), ['early']);
   assert.equal(facts.get('kill', { id: 'late' }).state, 'unknown');
   assert.deepEqual(facts.list('survival.killable').value.map(row => row.gameRound), [5]);
-  assert.equal(facts.get('survival.killable', { id: 'ghost' }).state, 'unknown');
+  assert.equal(facts.get('survival.killable', { id: 'corpse' }).state, 'unknown');
   assert.deepEqual(value, before);
   const original = sourcesOf(value, 'combat-event')[0].origin.source;
   const events = structuredClone(sourceValue(value, { source: original, path: ['payload', 'value'] }));
@@ -217,10 +217,10 @@ test('facts D4 availability: pending or withdrawn invalid timing → unavailable
   }
 });
 
-test('facts D4: already dead killer → ghost cannot eliminate another player; later real death and withdrawal recompute', () => {
+test('facts D4: already dead killer → corpse cannot eliminate another player; later real death and withdrawal recompute', () => {
   const value = room();
   setReportCases(value, 'combatEvents', [{ observation: { id: 'out', killerId: 'p2', victimId: 'p1', gameRound: 6, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
-    { observation: { id: 'ghost', killerId: 'p1', victimId: 'p3', gameRound: 10, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
+    { observation: { id: 'corpse', killerId: 'p1', victimId: 'p3', gameRound: 10, ingestCombat: { state: 'active', authority: 'ingest_auto' } } },
     { observation: { id: 'actual', killerId: 'p4', victimId: 'p3', gameRound: 12, ingestCombat: { state: 'active', authority: 'ingest_auto' } } }]);
   const before = structuredClone(value), timeline = buildRoomTimeline(value);
   assert.equal(timeline.eliminationRound('p3').value, 12);
@@ -232,7 +232,7 @@ test('facts D4: already dead killer → ghost cannot eliminate another player; l
   events[0].ingestCombat.state = 'withdrawn';
   authorAutomaticField(value, 'combatEvents', events);
   assert.equal(buildRoomTimeline(value).eliminationRound('p3').value, 10);
-  assert.deepEqual(createRoomFacts(value).list('kill').value.map(row => row.id), ['ghost']);
+  assert.deepEqual(createRoomFacts(value).list('kill').value.map(row => row.id), ['corpse']);
 });
 
 test('facts lion architecture §4.3: withdrawn human boundary → no automatic or latest-board fallback', () => {

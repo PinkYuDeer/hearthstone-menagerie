@@ -263,16 +263,16 @@ test('observation resolution: a real no-trigger direct history survives even tho
   assert.deepEqual(repo.resolve(reference), document);
 });
 
-test('observation resolution: unobserved battle ghost remains unknown after resolving its actual direct history', () => {
+test('observation resolution: unobserved battle corpse remains unknown after resolving its actual direct history', () => {
   const { input, repo } = directFixture({ type: 'record_skill_battle', playerId: 'A', opponentId: 'B', gameRound: 4, outcome: 'loss' });
   const result = resolve(input, repo), [source] = measurements(result), observed = pool(result).facts[0];
   assert.equal(observed.state, 'unknown');
   assert.equal(observed.value, null);
   assert.deepEqual(observed.partial, { opponentId: 'B', outcome: 'loss' });
-  assert.equal(observed.reason, 'battle_ghost_unobserved');
-  assert.equal(Object.hasOwn(observed.partial, 'ghost'), false);
+  assert.equal(observed.reason, 'battle_corpse_unobserved');
+  assert.equal(Object.hasOwn(observed.partial, 'corpse'), false);
   assert.deepEqual(source.data.value, observed.partial);
-  assert.deepEqual(source.missing, ['ghost']);
+  assert.deepEqual(source.missing, ['corpse']);
   assert.equal(pool(result).facts[0].state, 'unknown');
   assert.deepEqual(result.diagnostics, []);
 });

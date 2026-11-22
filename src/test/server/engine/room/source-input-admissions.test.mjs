@@ -237,7 +237,7 @@ for (const payload of [{ type: 'rank', playerId: 'A', rank: 2 }, { type: 'set_el
       const proof = boundary.resolveSourceValue(row.reference.evidenceRefs[0]);
       assert.equal(proof.identity.recordId, 'real-direct'); assert.equal(proof.authority, 'companion');
       assert.deepEqual(row.reference.evidenceRefs[0].path.slice(0, 2), ['payload', 'observations']);
-      if (payload.type === 'record_skill_battle') { assert.deepEqual(row.missing, ['ghost']); assert.equal(Object.hasOwn(row.data.value, 'ghost'), false); }
+      if (payload.type === 'record_skill_battle') { assert.deepEqual(row.missing, ['corpse']); assert.equal(Object.hasOwn(row.data.value, 'corpse'), false); }
     }
   });
 

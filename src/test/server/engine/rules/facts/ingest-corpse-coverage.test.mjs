@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { at } from '#server/engine/rules/shared/windows.mjs';
 import { roomFacts } from '#test/server/support/opponent-facts.mjs';
 import { extractionScenario } from '#test/server/support/extraction.mjs';
-import { result, board, capture, apply, key, coverage } from '#test/server/support/ingest-cases/ingest-ghost-coverage.mjs';
+import { result, board, capture, apply, key, coverage } from '#test/server/support/ingest-cases/ingest-corpse-coverage.mjs';
 
 const setup = () => extractionScenario('deer-playing');
 
-for (const metric of ['damage', 'kills']) test(`R1.5 ghost ${metric}: same-source next recruitment closes only the real local player's range`, () => {
+for (const metric of ['damage', 'kills']) test(`R1.5 corpse ${metric}: same-source next recruitment closes only the real local player's range`, () => {
   const s = setup(); apply(s);
   const facts = roomFacts(s), proof = coverage(s, metric);
   assert.equal(proof.state, 'known');
@@ -26,7 +26,7 @@ for (const metric of ['damage', 'kills']) test(`R1.5 ghost ${metric}: same-sourc
       .get('kill.coverage', { ...key(s, metric), requestId }), facts.get('kill.coverage', key(s, metric)));
 });
 
-test('R1.5 ghost closure: absent, cross-source, late, interrupted or contradictory recruitment does not close a range', () => {
+test('R1.5 corpse closure: absent, cross-source, late, interrupted or contradictory recruitment does not close a range', () => {
   const wrong = board(); wrong.payload.players[3].health = 30;
   const cases = [
     [capture([result()], [])], [capture([], [board()], { actual: false })],

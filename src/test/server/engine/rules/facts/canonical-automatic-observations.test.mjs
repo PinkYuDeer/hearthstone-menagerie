@@ -71,10 +71,10 @@ test('canonical automatic pool uses live fact extraction, frozen admission roste
   const snapshot = physical(), { room, boundary } = fixture({ snapshot });
   frozenInPlace(boundary);
   setStored(room, 'players', stored(room).players.map(player => ({ ...player, accountId: 'later-wrong-account', seat: 99 })));
-  stored(room).facts.entries.push({ kind: 'opponent.next', key: { playerId: 'p0', gameRound: 4 }, value: { opponentId: 'p7', ghost: false } });
+  stored(room).facts.entries.push({ kind: 'opponent.next', key: { playerId: 'p0', gameRound: 4 }, value: { opponentId: 'p7', corpse: false } });
   const pool = automaticFactPool(room), observation = row(pool, 'opponent.next');
   assert.equal(observation.state, 'known');
-  assert.deepEqual(observation.value, { opponentId: 'p1', ghost: false });
+  assert.deepEqual(observation.value, { opponentId: 'p1', corpse: false });
   assert.equal(observation.source, 'automatic');
   assert.equal(pool.snapshotDigest, snapshot.digest);
   assert.deepEqual(pool.scope, scope);
@@ -102,7 +102,7 @@ test('automatic proof refs and digest retain their exact original signature doma
   const snapshot = physical(), { room } = fixture({ snapshot });
   const actual = row(automaticFactPool(room), 'opponent.next');
   const key = { playerId: 'p0', gameRound: 4 };
-  const expected = { kind: 'opponent.next', key, state: 'known', value: { opponentId: 'p1', ghost: false },
+  const expected = { kind: 'opponent.next', key, state: 'known', value: { opponentId: 'p1', corpse: false },
     refs: [{ source: 'ingest_auto', authority: 'ingest_auto', identity: { sourceId: 'agent', seq: 1,
       eventId: 'event-1', intervalId: 'interval-a' }, evidenceRefs: [{ sourceId: 'agent', seq: 1, eventId: 'event-1',
       intervalId: 'interval-a', snapshotDigest: snapshot.digest }], kind: 'opponent.next', key }] };
@@ -135,13 +135,13 @@ test('direct typed measurements aggregate without F priority and preserve exact 
   assert.equal(automaticFactPool(room).snapshotDigest, '');
 });
 
-test('explicit missing ghost remains unknown, compatible complete witness wins, disagreement conflicts', () => {
+test('explicit missing corpse remains unknown, compatible complete witness wins, disagreement conflicts', () => {
   const key = { playerId: 'p0', gameRound: 4 }, partial = { opponentId: 'p1', outcome: 'win' };
-  const missing = { kind: 'battle.result', key, value: partial, missing: ['ghost'] };
+  const missing = { kind: 'battle.result', key, value: partial, missing: ['corpse'] };
   const first = fixture({ direct: [missing] });
   assert.deepEqual(row(automaticFactPool(first.room), 'battle.result').partial, partial);
-  assert.equal(row(automaticFactPool(first.room), 'battle.result').reason, 'battle_ghost_unobserved');
-  const complete = { kind: 'battle.result', key, value: { ...partial, ghost: false } };
+  assert.equal(row(automaticFactPool(first.room), 'battle.result').reason, 'battle_corpse_unobserved');
+  const complete = { kind: 'battle.result', key, value: { ...partial, corpse: false } };
   const second = fixture({ direct: [missing, complete] });
   assert.equal(row(automaticFactPool(second.room), 'battle.result').state, 'known');
   const third = fixture({ direct: [missing, { ...complete, value: { ...complete.value, opponentId: 'p2' } }] });

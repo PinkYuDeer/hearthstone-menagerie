@@ -24,7 +24,7 @@ const pairing = (round, opponentPlayerId, opponentHealth = 30) => ({ kind: 'comb
   payload: { round, localPlayerId: 1, opponentPlayerId, source: 'next_opponent_player_id', boundary: 'next_opponent_observed',
     pairingScope: 'scheduled_in_recruit', players: [{ playerId: 1, health: 30 }, { playerId: opponentPlayerId, health: opponentHealth }] } });
 
-test('对局中战斗记录带幽灵标记与公开伤害字段，裁判看到全部、选手只看到自己，观战者没有', () => {
+test('对局中战斗记录带尸体标记与公开伤害字段，裁判看到全部、选手只看到自己，观战者没有', () => {
   const input = room();
   const board = ids.map((_, index) => ({ playerId: index + 1, health: 30, placement: index + 1 }));
   const engine = new RoomEngine({ rooms: { room: input }, sessions: sessions() }, { now: () => at });
@@ -41,8 +41,8 @@ test('对局中战斗记录带幽灵标记与公开伤害字段，裁判看到�
     if (!own.length) continue;
     const of = round => own.find(row => row.gameRound === round);
     assert.deepEqual([of(2).result, of(3).result, of(4).result, of(5).result], ['loss', 'win', 'win', null]);
-    assert.equal(of(3).ghost, true);
-    assert.equal(of(4).ghost, false);
+    assert.equal(of(3).corpse, true);
+    assert.equal(of(4).corpse, false);
     assert.equal(of(4).damage, 7);
     assert.equal(of(5).opponentId, 'D');
     for (const row of own) for (const field of ['killerId', 'damageTaken', 'damageDealt']) assert.ok(Object.hasOwn(row, field));

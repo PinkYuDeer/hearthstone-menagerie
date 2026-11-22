@@ -182,8 +182,8 @@ export function projectIngestCompanionDisplay(room) {
         const outcome = facts.get(kind, key);
         if (outcome.state === 'conflict') break;
         if (outcome.state !== 'known') continue;
-        if (outcome.value.opponentId === row.opponentPlayerId && typeof outcome.value.ghost === 'boolean')
-          row.ghost = outcome.value.ghost;
+        if (outcome.value.opponentId === row.opponentPlayerId && typeof outcome.value.corpse === 'boolean')
+          row.ghost = outcome.value.corpse;
         break;
       }
     }

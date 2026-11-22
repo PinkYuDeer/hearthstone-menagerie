@@ -14,7 +14,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
 
 // 发布计划 R1.5：基础事实按游戏坐标共享；公开动作不依赖本局有哪些动物。
 const fact = (s, kind = 'opponent.actual') => ({ kind, key: { playerId: s.id(0), gameRound: 4 },
-  value: { opponentId: s.id(1), ghost: false } });
+  value: { opponentId: s.id(1), corpse: false } });
 let operation = 0;
 const record = (s, input) => s.act('record_rule_fact', { ...input, operationId: `manual-fact-operation-${++operation}` });
 
@@ -92,10 +92,10 @@ test('R1.5 通用事实：重复请求幂等；更正、撤回及过期版本 �
   s.engine.action(s.roomId, s.judge.token, payload);
   assert.equal(s.stored().revision, revision);
   assert.throws(() => s.engine.action(s.roomId, s.judge.token, { ...payload,
-    value: { opponentId: s.id(2), ghost: false } }), error => error.status === 409);
+    value: { opponentId: s.id(2), corpse: false } }), error => error.status === 409);
   const row = s.stored().facts.entries[0];
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: row.key,
-    value: { opponentId: s.id(2), ghost: true }, note: '更正实际幽灵对位', operationId: 'manual-fact-revise-operation' });
+    value: { opponentId: s.id(2), corpse: true }, note: '更正实际打尸体的对位', operationId: 'manual-fact-revise-operation' });
   assert.equal(createRoomFacts(s.stored().room).get('opponent.actual', row.key).value.opponentId, s.id(2));
   assert.throws(() => s.act('withdraw_rule_fact', { factId: row.id, version: 1,
     note: '过期撤回', operationId: 'manual-fact-stale-operation' }), error => error.status === 409);
@@ -109,7 +109,7 @@ test('R1.5 事实坐标：声明requestId、冒充自动来源、其他选手和
   for (const input of [
     { ...fact(s), key: { ...fact(s).key, requestId: 'pretend-use' } },
     { ...fact(s), source: 'ingest_auto' },
-    { ...fact(s), value: { opponentId: 'outside-player', ghost: false } },
+    { ...fact(s), value: { opponentId: 'outside-player', corpse: false } },
     { kind: 'execution.confirmed', key: {}, value: { confirmed: true } },
   ]) assert.throws(() => record(s, input), error => error.status === 400);
   assert.deepEqual(s.stored().room, before);
@@ -262,7 +262,7 @@ test('R1.5 scope：同局首次伴侣gameUuid关联 → 既有裁判事实继续
   const row = s.stored().facts.entries[0];
   assert.equal(createRoomFacts(s.stored().room).get('opponent.actual', row.key).state, 'known');
   s.act('revise_rule_fact', { factId: row.id, version: 1, key: row.key,
-    value: { opponentId: s.id(2), ghost: false }, note: '首次关联后更正', operationId: 'manual-fact-after-first-link' });
+    value: { opponentId: s.id(2), corpse: false }, note: '首次关联后更正', operationId: 'manual-fact-after-first-link' });
   assert.equal(s.stored().facts.entries[0].version, 2);
 });
 

@@ -8,12 +8,12 @@ import { query, result, apply, fact } from '#test/server/support/ingest-cases/in
 
 const setup = () => extractionScenario('deer-playing');
 
-test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无动物声明也得到通用胜负', () => {
+test('R1.5 自动战果：真实攻击事件加同源开场尸体证明 → 无动物声明也得到通用胜负', () => {
   const s = setup(); apply(s, { events: [result()] });
   const row = fact(s);
   assert.equal(row.state, 'known');
   assert.equal(row.value.outcome, 'win');
-  assert.equal(row.value.ghost, false);
+  assert.equal(row.value.corpse, false);
   assert.equal(row.value.opponentId, s.id(3));
   assert.equal(row.refs.length, 2);
   const facts = roomFacts(s);
@@ -24,7 +24,7 @@ test('R1.5 自动战果：真实攻击事件加同源开场幽灵证明 → 无�
     { playerId: 1, health: 30, armor: 2 }, { playerId: 4, health: 30, armor: 0, playState: 'CONCEDED' },
   ] }), seq: 3 };
   apply(s, { actual: false, frames: [conceded], events: [result()] });
-  assert.equal(fact(s).value.ghost, true);
+  assert.equal(fact(s).value.corpse, true);
   apply(s, { frames: [conceded], events: [result()] });
   assert.equal(fact(s).state, 'conflict', '同源两份开场对同一对手的存活状态相反');
 });
@@ -78,7 +78,7 @@ test('R1.5 战果证明关联：不借预告、异源、异区间或中断前开
   assert.equal(fact(s).state, 'known');
 });
 
-test('R1.5 部分战果：幽灵缺证不能掩盖已证实胜负的多源冲突', () => {
+test('R1.5 部分战果：尸体缺证不能掩盖已证实胜负的多源冲突', () => {
   const s = setup();
   const full = { next: false, events: [result()] };
   const partial = (outcome, opponentPlayerId = 4) => ({ next: false, actual: false, events: [result({ outcome, opponentPlayerId })] });
