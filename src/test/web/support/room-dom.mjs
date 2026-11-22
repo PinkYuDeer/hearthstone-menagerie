@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 const { h, render } = require('preact');
 const { act } = require('preact/test-utils');
 const source = fileURLToPath(new URL('../../../main/web/room/', import.meta.url));
-// Site pages may import shared room components and the legacy scripts they still bridge to, never anything outside the web tree.
+// Site pages may import shared room components and the shared js/ scripts they still bridge to, never anything outside the web tree.
 const pages = fileURLToPath(new URL('../../../main/web/pages/', import.meta.url));
 const web = fileURLToPath(new URL('../../../main/web/', import.meta.url));
 const scratch = fileURLToPath(new URL('../../../../run/tmp/room-components/', import.meta.url));

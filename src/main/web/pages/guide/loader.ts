@@ -1,6 +1,6 @@
 /* The forest entrance: the page shell paints the loader at once and locks the page; this controller waits for the scene's
    pictures (and the theme's cloud pictures and the headline fonts), shows progress, offers retry or skip, then releases. */
-import { themeAssets } from './legacy';
+import { themeAssets } from './shared-scripts';
 
 interface Entry {
   original: string;

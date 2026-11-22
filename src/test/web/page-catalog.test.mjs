@@ -6,7 +6,7 @@ import { catalog, fakeFetch, histories, roles, settle } from '#test/web/support/
 async function open(t, { hash = '', account = null } = {}) {
   const dom = roomDom(t, `https://zoo.example/catalog${hash}`);
   dom.window.happyDOM.settings.device.prefersReducedMotion = 'reduce';
-  // The legacy achievement scripts read browser globals by bare name when they load.
+  // The shared js/ achievement scripts read browser globals by bare name when they load.
   for (const name of ['matchMedia', 'requestAnimationFrame', 'cancelAnimationFrame']) {
     globalThis[name] = dom.window[name].bind(dom.window);
     t.after(() => delete globalThis[name]);
@@ -73,7 +73,7 @@ test('catalog: a #role-N address scrolls to that card and leaves it turned over 
   assert.equal(dom.document.activeElement, card);
 });
 
-test('catalog achievements: the tab follows #achievements and arrow keys; categories filter the legacy renderer output', async t => {
+test('catalog achievements: the tab follows #achievements and arrow keys; categories filter the shared renderer output', async t => {
   const { root, dom } = await open(t, { hash: '#achievements' });
   const [animals, achievements] = [...root.querySelectorAll('[role="tab"]')];
   assert.equal(achievements.getAttribute('aria-selected'), 'true');

@@ -1,4 +1,4 @@
-// ingest-v2 pairing: the signed-in account approves the code its own companion shows.
+// Companion pairing: the signed-in account approves the code its own companion shows.
 import { companionActivationUri, startPairingHandoff } from './js/pairing-handoff.js';
 const message = document.querySelector('#message'), form = document.querySelector('#pair');
 const input = document.querySelector('#code'), button = form.querySelector('button');

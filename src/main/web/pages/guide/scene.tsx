@@ -3,7 +3,7 @@ import type { Role } from '../shared/catalog';
 import { animalHref, entryIndex } from '../shared/catalog';
 import { useSite } from '../shared/site';
 import { chineseCount } from './content';
-import { themeAssets, type CloudPictures } from './legacy';
+import { themeAssets, type CloudPictures } from './shared-scripts';
 
 const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

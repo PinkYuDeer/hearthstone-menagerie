@@ -1,4 +1,4 @@
-/* The achievement cards still come from the shared legacy renderer (also used by the profile and the bureau).
+/* The achievement cards still come from the shared js/ renderer (also used by the profile and the bureau).
    Importing its scripts here runs them in order; the profile page will move them into components. */
 import '../../js/tutorial-versions.js';
 import '../../js/achievements.js';

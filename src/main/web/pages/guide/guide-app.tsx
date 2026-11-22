@@ -9,7 +9,7 @@ import { ReferencePreview } from '../shared/references';
 import { requestReveal, RoleGrid, roleFromHash } from '../shared/role-grid';
 import { SiteProvider } from '../shared/site';
 import { Draft, GodRole, Overview, Roster, Supplements, Timing } from './content';
-import { tutorialLabel } from './legacy';
+import { tutorialLabel } from './shared-scripts';
 import { InteractionList, TimingList } from './lists';
 import { PhotoCredits, Scene } from './scene';
 
