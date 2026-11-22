@@ -5,6 +5,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
 import { projectIngestCompanionContext } from '#server/ingest/integration/ingest-companion-state.mjs';
+import { RULES_VERSION } from '#server/engine/rules/ruleset.mjs';
 
 function fixture() {
   const definitions = loadAllAnimals();
@@ -28,7 +29,7 @@ function fixture() {
   act('advance');
   const catalog = { get(id) {
     const definition = definitions.find(animal => animal.catalog.id === id);
-    return definition ? { version: '1013', animal: { ...definition.catalog } } : null;
+    return definition ? { version: RULES_VERSION, animal: { ...definition.catalog } } : null;
   } };
   function view(index, overrides = {}) {
     const room = stored(engine.storedRoom(created.id));

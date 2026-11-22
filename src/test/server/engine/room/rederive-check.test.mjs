@@ -8,7 +8,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { RULES_VERSION } from '#server/engine/rules/index.mjs';
+// The archive reader (scripts/dev/rules/archive-reconstruction.mjs) reconstructs 1013 archives only.
+const ARCHIVED_VERSION = '1013';
 import { databaseArgument, rederiveCheck } from '#scripts/dev/rules/rederive-check.mjs';
 import { workRoot } from '#scripts/maintenance/work-root.mjs';
 import { buildRoom } from '#test/server/support/room-builder.mjs';
@@ -21,7 +22,7 @@ function archivedRoom() {
   const picks = Object.fromEntries(ids.map((id, index) => [id, keys[index]]));
   const results = ids.map((playerId, index) => ({ playerId, rank: index + 1, baseScore: baseScores[index],
     skillScore: 0, adjustment: 0, penaltyScore: 0, finalScore: baseScores[index], trace: [] }));
-  const game = { records: { observations: { scope: { roomId: 'synthetic', roomRound: 1, attemptId: null, gameUuid: null } }, receipts: createReceiptRecords(), decisions: createDecisionRecords(), declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: RULES_VERSION }), picks },
+  const game = { records: { observations: { scope: { roomId: 'synthetic', roomRound: 1, attemptId: null, gameUuid: null } }, receipts: createReceiptRecords(), decisions: createDecisionRecords(), declarations: createDeclarationRecords(), draft: { ...createDraftRecords({ rulesVersion: ARCHIVED_VERSION }), picks },
     facts: { ...createFactRecords(), physicalPlacements: ids,
       eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } }, number: 1, rankings: ids,
     god: {},

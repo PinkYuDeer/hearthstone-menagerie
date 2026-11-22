@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { animalKeyOf, deriveScores, productionRuleSet } from '#server/engine/rules/index.mjs';
 import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
+import { RULES_VERSION } from '#server/engine/rules/shared/rule-constants.mjs';
+// The current engine rederives games of its own rules and of 1013, whose rules it continues (1107 changed goshawk, dog,
+// rabbit and cat; such games may differ by those rulings). Older versions are kept, never rederived.
+const REDERIVED_VERSIONS = new Set(['1013', RULES_VERSION]);
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { recordedObligations } from '#server/engine/rules/kernel/recorded-obligations.mjs';
 import { archivedResultShapeIssues, compareArchivedResults } from '#scripts/dev/rules/archive-comparison.mjs';
@@ -141,7 +145,7 @@ function archivedGod(game) {
 /** Read only fields saved with this game; never borrow the live current or companion. */
 export function reconstructArchivedGame(sourceRoom, index) {
   const game = sourceRoom.games?.[index];
-  if (!game || game.records?.draft?.rulesVersion !== '1013') throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
+  if (!game || !REDERIVED_VERSIONS.has(game.records?.draft?.rulesVersion)) throw new ArchivedInputError('unsupported-version', ['rulesVersion']);
   const absent = Object.entries(REQUIRED).filter(([, path]) => {
     let value = game;
     for (const field of path) {
@@ -207,7 +211,7 @@ function derivationIssue(input, derivation) {
 /** An unequal or incomplete archive is diagnostic data, never a golden fixture. */
 export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
   const game = sourceRoom.games?.[index], identity = { roomId: sourceRoom.id, matchRound: game?.number ?? null };
-  if (game?.records?.draft?.rulesVersion !== '1013')
+  if (!REDERIVED_VERSIONS.has(game?.records?.draft?.rulesVersion))
     return { ...identity, status: 'unsupported', category: 'unsupported-version', rulesVersion: game?.records?.draft?.rulesVersion ?? null };
   let input, options;
   try { ({ room: input, options } = reconstructArchivedGame(sourceRoom, index)); }

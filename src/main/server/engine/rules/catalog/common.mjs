@@ -1,7 +1,7 @@
 import { RULES_VERSION } from '#server/engine/rules/shared/rule-constants.mjs';
 
 /** 非动物条目的通用公开图鉴文案；不保存动物键或数字名单。 */
-export const RELEASES = Object.freeze(['1007', '1011', '1012', '1013']);
+export const RELEASES = Object.freeze(['1007', '1011', '1012', '1013', '1107']);
 export const TRIBES = Object.freeze(['野兽', '恶魔', '龙', '元素', '机械', '鱼人', '畸变怪', '海盗', '野猪人', '亡灵', '中立']);
 export const TIMINGS = Object.freeze([
   { title: '赛前申报',

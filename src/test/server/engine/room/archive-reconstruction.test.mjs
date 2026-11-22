@@ -27,6 +27,9 @@ const baseScores = [9, 7, 6, 5, 4, 3, 2, 1];
 const keys = ['cat', 'rabbit', 'fox', 'weasel', 'peacock', 'goshawk', 'viper', 'parrot'];
 const copy = structuredClone;
 const at = '2026-11-06T12:00:00.000Z';
+// The archive reader (scripts/dev/rules/archive-reconstruction.mjs) reconstructs 1013 archives only; these
+// fixtures are 1013 games. Rooms played after the 1107 version change are archived as 1107 and stay unsupported.
+const ARCHIVED_VERSION = '1013';
 const scores = (order = ids) => order.map((playerId, index) => ({ playerId, rank: index + 1,
   baseScore: baseScores[index], skillScore: 0, adjustment: 0, penaltyScore: 0,
   finalScore: baseScores[index], note: '', trace: [] }));
@@ -38,7 +41,7 @@ function archive() {
   const builder = scenario({ id: 'archive-only', matchRound: 1, ruleSet: productionRuleSet() }).players(ids);
   keys.forEach((key, index) => builder.pick(ids[index], key));
   const room = copy(builder.productRoom()), view = stored(room);
-  const current = { ...view.live, records: { ...view.records,
+  const current = { ...view.live, records: { ...view.records, draft: { ...view.records.draft, rulesVersion: ARCHIVED_VERSION },
     observations: { ...view.observations, scope: { roomId: room.id, roomRound: 1, attemptId: null, gameUuid: null } }, facts: { ...view.facts,
     physicalPlacements: [...ids], eliminationRounds: Object.fromEntries(ids.slice(1).map((id, index) => [id, 20 - index])) } } };
   return buildRoom({ id: room.id, players: view.players, baseScores,
@@ -520,7 +523,9 @@ function executionArchive() {
   declare(s, { targetId: s.id(3) }, 'native', 1); s.start();
   const cat = declare(s, { gameRound: 1, effectiveRound: 2 }); complete(s, cat.id);
   settle(s); s.act('confirm_settlement');
-  return { source: copyResolvedRoom(resolvedObservationRoom(s.stored().room, s.observationRepository)), skunk: s.id(1) };
+  const source = copyResolvedRoom(resolvedObservationRoom(s.stored().room, s.observationRepository));
+  for (const game of stored(source).games) game.records.draft.rulesVersion = ARCHIVED_VERSION;
+  return { source, skunk: s.id(1) };
 }
 
 test('real archived reflection receipt → replay uses archived referees/policy only and preserves half-point reward', () => {

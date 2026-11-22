@@ -86,7 +86,7 @@ function Performance({ record, version, setVersion, stats, animate, selector }: 
   animate: boolean;
   selector: { current: HTMLSelectElement | null };
 }) {
-  const current = String(useSite().catalog.globals.ZOO_VERSION || '1013');
+  const current = String(useSite().catalog.globals.ZOO_VERSION || '1107');
   const rows = useMemo(() => {
     const versions = new Map<string, StatRow>();
     if (stats.state !== 'ready') return versions;
@@ -127,7 +127,7 @@ function Detail({ role: published, histories, fetcher }: {
   fetcher: Fetch;
 }) {
   const { catalog, photos } = useSite();
-  const current = String(catalog.globals.ZOO_VERSION || '1013');
+  const current = String(catalog.globals.ZOO_VERSION || '1107');
   const latest = useLatest(published, fetcher);
   const role = latest.role;
   const record = histories.state === 'ready' ? histories.value[String(role.id)] : undefined;

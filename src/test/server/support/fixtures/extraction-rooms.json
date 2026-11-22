@@ -192,7 +192,7 @@
    {
     "records": {
      "draft": {
-      "rulesVersion": "1013",
+      "rulesVersion": "1107",
       "bans": {},
       "banConfirmations": {},
       "picks": {
@@ -2170,7 +2170,7 @@
   "current": {
    "records": {
     "draft": {
-     "rulesVersion": "1013",
+     "rulesVersion": "1107",
      "bans": {
       "fixture-000002": [
        "lion"
