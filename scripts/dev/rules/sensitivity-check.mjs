@@ -32,6 +32,8 @@ const animalTests = key => testsIn(partition('animals')).filter(file => {
 
 // The catalog tests notice changed wording, not changed scoring; behaviour must be caught elsewhere.
 const behaviour = name => testsIn(partition(name)).filter(file => !file.includes('/catalog/'));
+// Scoring treats both reflection modes alike; the archived skill summary (history, achievements) tells them apart.
+const ARCHIVE_READERS = ['src/test/server/engine/room/room-history.test.mjs', 'src/test/server/engine/room/record-readers.test.mjs'];
 
 /** Numeric leaves of a params object as paths. */
 const numbers = (value, path = []) => typeof value === 'number' ? [path]
@@ -68,7 +70,8 @@ for (const animal of productionRuleSet().animals) {
   for (const [key, allowed] of Object.entries(INTERACTION_POLICIES)) {
     const current = animal.interactions?.[key];
     for (const value of allowed.filter(item => item !== current)) cases.push({ object: animal.key, change: `interactions.${key}: ${current} → ${value}`,
-      files: [...own, ...behaviour('interactions')], tries: [{ type: 'policy', animal: animal.key, key, value }],
+      files: [...own, ...behaviour('interactions'), ...(key === 'reflection' ? ARCHIVE_READERS : [])],
+      tries: [{ type: 'policy', animal: animal.key, key, value }],
       unreachable: unreachable(animal, key, value) });
   }
 }
