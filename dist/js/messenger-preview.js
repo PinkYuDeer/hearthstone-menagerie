@@ -11,20 +11,20 @@
   const icon = container.querySelector('.account-identity-icon');
   icon.innerHTML = '<svg viewBox="0 0 120 100" aria-hidden="true"><use class="motif" href="#bird"/></svg>';
   container.querySelector('.account-muted').textContent = '动物园宣发 · 隐藏身份';
-  let timer;
-  function replay() {
-    clearTimeout(timer);
-    body.classList.remove('playing');
-    const name = choices.find(button => button.dataset.choice === body.dataset.design).querySelector('strong').textContent;
-    if (reduced.matches) {
-      status.textContent = '当前试样：' + name + ' · 已按系统偏好显示静态效果';
-      return;
-    }
-    void body.offsetWidth;
-    body.classList.add('playing');
-    status.textContent = '正在播放：' + name;
-    timer = setTimeout(() => { body.classList.remove('playing'); status.textContent = '当前试样：' + name; }, 1050);
+  const template = document.getElementById('delivery-effect');
+  const card = container.querySelector('.account-identity-achievement');
+  for (const surface of [document.querySelector('.display-label'), card]) {
+    surface.append(template.content.cloneNode(true));
   }
+  function replay() {
+    const name = choices.find(button => button.dataset.choice === body.dataset.design).querySelector('strong').textContent;
+    status.textContent = '当前试样：' + name + (reduced.matches ? ' · 静态邮戳' : ' · 飞信投递');
+    if (reduced.matches) return;
+    for (const scene of document.querySelectorAll('.delivery-scene')) {
+      for (const motion of scene.getAnimations({subtree:true})) motion.currentTime = 0;
+    }
+  }
+  reduced.addEventListener('change', replay);
   for (const button of choices) button.addEventListener('click', () => {
     body.dataset.design = button.dataset.choice;
     for (const option of choices) option.setAttribute('aria-pressed', String(option === button));
@@ -37,4 +37,5 @@
     theme.setAttribute('aria-pressed', String(dark));
   });
   document.getElementById('replay').addEventListener('click', replay);
+  replay();
 })();
