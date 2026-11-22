@@ -6,7 +6,7 @@ using Zoo.Collector.Core;
 namespace Zoo.Agent;
 
 /// <summary>Maps one durable semantic observation to the v2 event contract.</summary>
-public static class IngestV2EventMapper
+public static class IngestEventMapper
 {
     public static JsonElement Map(StoredObservation stored, string captureId, long transportSequence)
     {

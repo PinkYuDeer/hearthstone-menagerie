@@ -3,7 +3,7 @@ using Zoo.Collector.Core;
 
 namespace Zoo.Collector.Transport;
 
-// Both the durable spool and v2 upload use this bounded public vocabulary.
+// Both the durable spool and upload use this bounded public vocabulary.
 // No names, account words, card entities or UI text cross this boundary.
 internal static class NativeWarbandTransport
 {

@@ -5,7 +5,7 @@ namespace Zoo.Agent;
 
 public sealed partial class SpoolStore
 {
-    private void InitializeIngestV2Transport()
+    private void InitializeIngestTransport()
     {
         bool HasObservationColumn(string name)
         {
@@ -25,7 +25,7 @@ public sealed partial class SpoolStore
         SetDefault("ingestV2PendingBaselinePlayers", "[]");
     }
 
-    public JsonElement IngestV2BaselinePlayers()
+    public JsonElement IngestBaselinePlayers()
     {
         lock (gate)
         {
@@ -38,26 +38,26 @@ public sealed partial class SpoolStore
         }
     }
 
-    public void ReconcileIngestV2Ack(long serverAck)
+    public void ReconcileIngestAck(long serverAck)
     {
-        if (serverAck < 0) throw new IngestV2TransportException("ingest-v2 server ack is invalid.");
+        if (serverAck < 0) throw new IngestTransportException("ingest-v2 server ack is invalid.");
         lock (gate)
         {
             long localAck = long.Parse(GetSetting("ingestV2Ack") ?? "0", CultureInfo.InvariantCulture);
             using var wrongCapture = Command("SELECT COUNT(*) FROM observations WHERE ingest_seq IS NOT NULL AND ingest_capture<>$capture",
                 ("$capture", CaptureId));
             if (Convert.ToInt64(wrongCapture.ExecuteScalar(), CultureInfo.InvariantCulture) != 0)
-                throw new IngestV2TransportException("ingest-v2 local assignment belongs to another capture.");
+                throw new IngestTransportException("ingest-v2 local assignment belongs to another capture.");
             using var maximum = Command("SELECT COALESCE(MAX(ingest_seq),$ack) FROM observations WHERE ingest_capture=$capture",
                 ("$ack", localAck), ("$capture", CaptureId));
             long assigned = Convert.ToInt64(maximum.ExecuteScalar(), CultureInfo.InvariantCulture);
-            if (serverAck < localAck) throw new IngestV2TransportException("ingest-v2 server ack regressed.");
-            if (serverAck > Math.Max(localAck, assigned)) throw new IngestV2TransportException("ingest-v2 server ack leads local assignments.");
+            if (serverAck < localAck) throw new IngestTransportException("ingest-v2 server ack regressed.");
+            if (serverAck > Math.Max(localAck, assigned)) throw new IngestTransportException("ingest-v2 server ack leads local assignments.");
             string pendingCapture = GetSetting("ingestV2PendingCapture") ?? "";
             long pendingFrom = long.Parse(GetSetting("ingestV2PendingFrom") ?? "0", CultureInfo.InvariantCulture);
             long pendingThrough = long.Parse(GetSetting("ingestV2PendingThrough") ?? "0", CultureInfo.InvariantCulture);
             if (serverAck != localAck && (pendingCapture != CaptureId || pendingFrom != localAck + 1 || pendingThrough != serverAck))
-                throw new IngestV2TransportException("ingest-v2 server ack does not match the prepared batch.");
+                throw new IngestTransportException("ingest-v2 server ack does not match the prepared batch.");
             string baseline = serverAck == pendingThrough && serverAck > localAck
                 ? GetSetting("ingestV2PendingBaselinePlayers") ?? "[]"
                 : GetSetting("ingestV2BaselinePlayers") ?? "[]";
@@ -76,7 +76,7 @@ public sealed partial class SpoolStore
     }
 
     /// <summary>Drops queued events nobody can be shown (see
-    /// IngestV2EventMapper.Unattributed) and releases the unacknowledged
+    /// IngestEventMapper.Unattributed) and releases the unacknowledged
     /// transport numbers after them, so the rest upload contiguously. Waits
     /// while a prepared batch is unsettled.</summary>
     public bool DropUnattributedObservations(IReadOnlyList<StoredObservation> observations)
@@ -101,18 +101,18 @@ public sealed partial class SpoolStore
         }
     }
 
-    public void PrepareIngestV2Upload(IReadOnlyList<StoredObservation> observations,
-        IngestV2EncodedChunk chunk)
+    public void PrepareIngestUpload(IReadOnlyList<StoredObservation> observations,
+        IngestEncodedChunk chunk)
     {
         lock (gate)
         {
             if (observations.Count == 0 || observations.Any(row => row.IngestSequence is null))
-                throw new IngestV2TransportException("ingest-v2 prepared batch is incomplete.");
+                throw new IngestTransportException("ingest-v2 prepared batch is incomplete.");
             long localAck = long.Parse(GetSetting("ingestV2Ack") ?? "0", CultureInfo.InvariantCulture);
             long first = observations[0].IngestSequence!.Value;
             long through = observations[^1].IngestSequence!.Value;
             if (first != localAck + 1 || observations.Where((row, index) => row.IngestSequence != first + index).Any())
-                throw new IngestV2TransportException("ingest-v2 prepared batch is not contiguous.");
+                throw new IngestTransportException("ingest-v2 prepared batch is not contiguous.");
             string baseline = chunk.BaselinePlayers.GetRawText();
             Reserve(32768 + EncodingSize(baseline), true);
             using var tx = db.BeginTransaction();
@@ -126,7 +126,7 @@ public sealed partial class SpoolStore
         }
     }
 
-    public StoredObservation[] AssignIngestV2Sequences(IReadOnlyList<StoredObservation> observations, long firstSeq)
+    public StoredObservation[] AssignIngestSequences(IReadOnlyList<StoredObservation> observations, long firstSeq)
     {
         if (observations.Count == 0 || firstSeq < 1) throw new ArgumentOutOfRangeException(nameof(firstSeq));
         lock (gate)
@@ -140,18 +140,18 @@ public sealed partial class SpoolStore
                 using var query = Command("SELECT ingest_seq,ingest_capture FROM observations WHERE id=$i", ("$i", observations[i].Id));
                 query.Transaction = tx;
                 using var reader = query.ExecuteReader();
-                if (!reader.Read()) throw new IngestV2TransportException("ingest-v2 assignment row is missing.");
+                if (!reader.Read()) throw new IngestTransportException("ingest-v2 assignment row is missing.");
                 long? existing = reader.IsDBNull(0) ? null : reader.GetInt64(0);
                 string? existingCapture = reader.IsDBNull(1) ? null : reader.GetString(1);
                 reader.Close();
                 if (existing is not null && (existing != expected || existingCapture != CaptureId))
-                    throw new IngestV2TransportException("ingest-v2 local assignment is not contiguous.");
+                    throw new IngestTransportException("ingest-v2 local assignment is not contiguous.");
                 if (existing is null)
                 {
                     using var assign = Command("UPDATE observations SET ingest_seq=$s,ingest_capture=$capture WHERE id=$i AND ingest_seq IS NULL",
                         ("$s", expected), ("$capture", CaptureId), ("$i", observations[i].Id));
                     assign.Transaction = tx;
-                    if (assign.ExecuteNonQuery() != 1) throw new IngestV2TransportException("ingest-v2 assignment was lost.");
+                    if (assign.ExecuteNonQuery() != 1) throw new IngestTransportException("ingest-v2 assignment was lost.");
                 }
                 result[i] = observations[i] with { IngestSequence = expected };
             }
@@ -160,28 +160,28 @@ public sealed partial class SpoolStore
         }
     }
 
-    public void CommitIngestV2Batch(IReadOnlyList<StoredObservation> observations,
+    public void CommitIngestBatch(IReadOnlyList<StoredObservation> observations,
         IReadOnlyList<JsonElement> receipts, long ack, string nextEpoch, int nextChunk, JsonElement baselinePlayers)
     {
         lock (gate)
         {
             if (observations.Count == 0 || observations.Count != receipts.Count
                 || observations.Any(row => row.IngestSequence is null))
-                throw new IngestV2TransportException("ingest-v2 settlement is incomplete.");
+                throw new IngestTransportException("ingest-v2 settlement is incomplete.");
             long first = observations[0].IngestSequence!.Value;
             long last = observations[^1].IngestSequence!.Value;
             long localAck = long.Parse(GetSetting("ingestV2Ack") ?? "0", CultureInfo.InvariantCulture);
             if (first != localAck + 1 || last != ack || nextChunk is < 0 or > 63)
-                throw new IngestV2TransportException("ingest-v2 settlement ack is not contiguous.");
+                throw new IngestTransportException("ingest-v2 settlement ack is not contiguous.");
             if (GetSetting("ingestV2PendingCapture") != CaptureId
                 || long.Parse(GetSetting("ingestV2PendingFrom") ?? "0", CultureInfo.InvariantCulture) != first
                 || long.Parse(GetSetting("ingestV2PendingThrough") ?? "0", CultureInfo.InvariantCulture) != last
                 || GetSetting("ingestV2PendingBaselinePlayers") != baselinePlayers.GetRawText())
-                throw new IngestV2TransportException("ingest-v2 settlement does not match its prepared batch.");
+                throw new IngestTransportException("ingest-v2 settlement does not match its prepared batch.");
             for (int i = 0; i < observations.Count; i++)
             {
                 if (observations[i].IngestSequence != first + i)
-                    throw new IngestV2TransportException("ingest-v2 settlement assignments are not contiguous.");
+                    throw new IngestTransportException("ingest-v2 settlement assignments are not contiguous.");
                 ValidateObservationReceipt(observations[i], receipts[i]);
             }
             string baseline = baselinePlayers.GetRawText();
@@ -194,7 +194,7 @@ public sealed partial class SpoolStore
                     ("$s", observation.Metadata.ControlSeq), ("$capture", CaptureId),
                     ("$q", observation.IngestSequence!.Value));
                 delete.Transaction = tx;
-                if (delete.ExecuteNonQuery() != 1) throw new IngestV2TransportException("ingest-v2 settlement row changed.");
+                if (delete.ExecuteNonQuery() != 1) throw new IngestTransportException("ingest-v2 settlement row changed.");
             }
             Set("ingestV2Ack", Number(ack), tx);
             Set("ingestV2Epoch", nextEpoch, tx);
@@ -214,4 +214,4 @@ public sealed partial class SpoolStore
     }
 }
 
-public sealed class IngestV2TransportException(string message) : Exception(message);
+public sealed class IngestTransportException(string message) : Exception(message);

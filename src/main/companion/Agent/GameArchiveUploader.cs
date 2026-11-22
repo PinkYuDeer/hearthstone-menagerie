@@ -6,9 +6,9 @@ namespace Zoo.Agent;
 public sealed class GameArchiveUploader
 {
     public const int ChunkBytes = 262144;
-    private readonly IngestV2Client client;
+    private readonly IngestClient client;
     private readonly string sessionToken;
-    public GameArchiveUploader(IngestV2Client client, string sessionToken)
+    public GameArchiveUploader(IngestClient client, string sessionToken)
     { this.client = client ?? throw new ArgumentNullException(nameof(client)); this.sessionToken = sessionToken; }
 
     public async Task<JsonElement> UploadRangeAsync(string sourcePath, long startOffset, long endOffset,

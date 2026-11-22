@@ -4,13 +4,13 @@ public sealed partial class SpoolStore
 {
     /// <summary>The website finished this physical game under its animal rules.
     /// Retain parser offsets, but neither queue nor retry its later observations.</summary>
-    public bool StopIngestV2GameUpload(string sessionId, long serverAck, string scope)
+    public bool StopIngestGameUpload(string sessionId, long serverAck, string scope)
     {
         if (string.IsNullOrWhiteSpace(sessionId)) return false;
         lock (gate)
         {
             if (GetSetting("ingestStoppedGameSession") == sessionId && GetSetting("ingestStoppedGameScope") == scope) return false;
-            ReconcileIngestV2Ack(serverAck);
+            ReconcileIngestAck(serverAck);
             Reserve(16384, true);
             using var tx = db.BeginTransaction();
             Set("ingestStoppedGameSession", sessionId, tx);
@@ -29,7 +29,7 @@ public sealed partial class SpoolStore
 
     /// <summary>Only an authoritative in-room heartbeat permitting upload calls
     /// this, including a judge's correction within the same round/attempt.</summary>
-    public void ResumeIngestV2GameUpload()
+    public void ResumeIngestGameUpload()
     {
         lock (gate)
         {

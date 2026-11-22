@@ -292,7 +292,7 @@ public sealed partial class AgentHost
 {
     private string? UpdateRecoveryPlayerId()
     {
-        var context = accountSession is null ? null : ingestV2Session?.GetCompanionContext(accountSession.AccountId);
+        var context = accountSession is null ? null : ingestSession?.GetCompanionContext(accountSession.AccountId);
         return context is { } value && value.TryGetProperty("playerId", out var player) ? player.GetString() : null;
     }
 }

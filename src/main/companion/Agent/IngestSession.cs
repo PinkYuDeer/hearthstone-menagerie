@@ -7,15 +7,15 @@ namespace Zoo.Agent;
 /// to its durable spool: a lost response is retried with the same event seq
 /// and the returned ack becomes the next upload boundary.
 /// </summary>
-public sealed record IngestV2UploadResult(JsonElement Response, long Ack, string NextEpoch,
+public sealed record IngestUploadResult(JsonElement Response, long Ack, string NextEpoch,
     int NextChunk, JsonElement BaselinePlayers);
 
-public sealed class IngestV2Session : IDisposable
+public sealed class IngestSession : IDisposable
 {
-    private readonly IngestV2Client client;
+    private readonly IngestClient client;
     private readonly string deviceToken;
     private string? expectedAccountId;
-    private IngestV2StreamEncoder? encoder;
+    private IngestStreamEncoder? encoder;
     private JsonElement? companionContext;
     private string? websitePlayerId;
     private string? websiteAccountId;
@@ -42,7 +42,7 @@ public sealed class IngestV2Session : IDisposable
 
     public void ClearCompanionContext() => companionContext = null;
 
-    public IngestV2Session(IngestV2Client client, string deviceToken)
+    public IngestSession(IngestClient client, string deviceToken)
     {
         this.client = client ?? throw new ArgumentNullException(nameof(client));
         this.deviceToken = string.IsNullOrWhiteSpace(deviceToken)
@@ -98,7 +98,7 @@ public sealed class IngestV2Session : IDisposable
         GameUuid = gameUuid;
         UpdateRoomState(result);
         if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out var value) || value < 0)
-            throw new IngestV2TransportException("ingest-v2 capture ack is missing or invalid.");
+            throw new IngestTransportException("ingest-v2 capture ack is missing or invalid.");
         Ack = value;
         UpdateArchiveState(result);
         return result;
@@ -107,7 +107,7 @@ public sealed class IngestV2Session : IDisposable
     public void StartTransport(JsonElement baselinePlayers)
     {
         encoder?.Dispose();
-        encoder = new IngestV2StreamEncoder(baselinePlayers);
+        encoder = new IngestStreamEncoder(baselinePlayers);
     }
 
     public void RequireRecovery(bool requireLogin = false)
@@ -149,8 +149,8 @@ public sealed class IngestV2Session : IDisposable
         return result;
     }
 
-    public async Task<IngestV2UploadResult> UploadAsync(IReadOnlyList<JsonElement> events,
-        Action<IngestV2EncodedChunk>? prepared = null, CancellationToken ct = default)
+    public async Task<IngestUploadResult> UploadAsync(IReadOnlyList<JsonElement> events,
+        Action<IngestEncodedChunk>? prepared = null, CancellationToken ct = default)
     {
         if (SessionToken is null || CaptureId is null) throw new InvalidOperationException("LoginAsync and EnsureCaptureAsync must complete before upload.");
         if (events is null || events.Count == 0) throw new ArgumentException("events are required.", nameof(events));
@@ -169,13 +169,13 @@ public sealed class IngestV2Session : IDisposable
         if (!result.TryGetProperty("ack", out var ack) || !ack.TryGetInt64(out long next))
         {
             RequireRecovery();
-            throw new IngestV2TransportException("ingest-v2 ack is missing or invalid.");
+            throw new IngestTransportException("ingest-v2 ack is missing or invalid.");
         }
         if (next != expected || result.TryGetProperty("gap", out var gap) && gap.ValueKind == JsonValueKind.True
             || result.TryGetProperty("resetRequired", out var reset) && reset.ValueKind == JsonValueKind.True)
         {
             RequireRecovery();
-            throw new IngestV2TransportException(next < Ack
+            throw new IngestTransportException(next < Ack
                 ? "ingest-v2 ack regressed." : "ingest-v2 ack did not cover exactly the submitted frame.");
         }
         Ack = next;
@@ -185,7 +185,7 @@ public sealed class IngestV2Session : IDisposable
         if (encoder.Chunk >= 64)
         {
             encoder.Dispose();
-            encoder = new IngestV2StreamEncoder(baseline);
+            encoder = new IngestStreamEncoder(baseline);
         }
         return new(result, Ack, encoder.Epoch, encoder.Chunk, baseline);
     }

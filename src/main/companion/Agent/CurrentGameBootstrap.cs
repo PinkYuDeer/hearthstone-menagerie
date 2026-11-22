@@ -289,7 +289,7 @@ public sealed partial class LocalSemanticCollector
     private bool IsBootstrapCandidate(CollectorEvent value)
     {
         if (plan.Mode == "test") return true;
-        // Keep room facts and every detail that any current formal animal may
+        // Keep room facts and every detail that any current animal may
         // need, even when the handshake changes the round/player subscription.
         // Generic action/visual histories must not consume the recovery budget.
         if (value.Kind is "player_activity" or "recruitment_counters") return false;
@@ -299,7 +299,7 @@ public sealed partial class LocalSemanticCollector
         if (value.Kind == "board_snapshot" && value.Phase == "combat"
             && AgentJson.Element(value.Data).TryGetProperty("trigger", out var trigger)
             && trigger.ValueKind == JsonValueKind.String && trigger.GetString() == "combat_setup_complete") return true;
-        // Explicit subscriptions can extend the formal contract without a new
+        // Explicit subscriptions can extend the capture contract without a new
         // local allowlist; final commit still applies the newly confirmed plan.
         return plan.Allows(value);
     }

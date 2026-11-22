@@ -304,8 +304,8 @@ public sealed partial class MainWindow : Window
         UpdateDataDirectoryAvailability();
         var pending = status.Number("pendingFrames");
         var queueSummary = pending == 0 ? "本地待传队列为空" : $"{pending} 条记录待同步 · {TaskPresentation.FormatBytes(status.Number("pendingBytes"))}";
-        var ingestV2 = ConnectionPresentation.IngestV2Summary(status);
-        C<TextBlock>("QueueSummary").Text = ingestV2.Length == 0 ? queueSummary : queueSummary + " · " + ingestV2;
+        var ingestSummary = ConnectionPresentation.IngestSummary(status);
+        C<TextBlock>("QueueSummary").Text = ingestSummary.Length == 0 ? queueSummary : queueSummary + " · " + ingestSummary;
         C<TextBlock>("DiskSummary").Text = $"{TaskPresentation.FormatBytes(status.Number("diskBytes"))} / {TaskPresentation.FormatBytes(status.Number("hardLimitBytes"))}";
         C<TextBlock>("DiskSummary").IsVisible = true;
         C<Button>("ResetLocalButton").IsEnabled = !_backendUnavailable && MaintenancePresentation.BlockedReason(status) is null;

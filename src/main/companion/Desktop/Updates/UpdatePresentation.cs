@@ -28,7 +28,7 @@ public static class UpdatePresentation
         return $"已下载 {downloaded} / {total} · 本地复用 {reused}" + phase;
     }
 
-    // Every login updates in-app: ingest-v2 sessions obtain the download-only
+    // Every login updates in-app: ingest sessions obtain the download-only
     // capability from POST /ingest/v2/update-access (2026-10-28).
     public static string DownloadProgressText(CompanionUpdateProgress progress) => progress.Phase == "initializing"
         ? "下载 · 正在核对所需文件"

@@ -5,7 +5,7 @@ namespace Zoo.Desktop;
 
 public sealed partial class AgentSession
 {
-    // Pipe readiness is not a login result: the remembered v2 device may still
+    // Pipe readiness is not a login result: the remembered device may still
     // be waiting for its first server verification. Never publish that interim
     // anonymous status as a completed startup.
     internal async Task<JsonElement> GetStartupStatusAsync(CancellationToken ct,

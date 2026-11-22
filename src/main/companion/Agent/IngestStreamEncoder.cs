@@ -4,11 +4,11 @@ using System.Text.Json.Nodes;
 
 namespace Zoo.Agent;
 
-public sealed record IngestV2EncodedChunk(string Epoch, int Chunk, bool Reset, byte[] Body,
+public sealed record IngestEncodedChunk(string Epoch, int Chunk, bool Reset, byte[] Body,
     JsonElement BaselinePlayers, JsonElement Frame);
 
 /// <summary>One continuous Brotli q6 epoch plus state-delta-v1 baselines.</summary>
-public sealed class IngestV2StreamEncoder : IDisposable
+public sealed class IngestStreamEncoder : IDisposable
 {
     private readonly MemoryStream output = new();
     private readonly BrotliStream brotli;
@@ -17,7 +17,7 @@ public sealed class IngestV2StreamEncoder : IDisposable
     public string Epoch { get; }
     public int Chunk { get; private set; }
 
-    public IngestV2StreamEncoder(JsonElement baselinePlayers)
+    public IngestStreamEncoder(JsonElement baselinePlayers)
     {
         Epoch = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         if (baselinePlayers.ValueKind == JsonValueKind.Array)
@@ -27,7 +27,7 @@ public sealed class IngestV2StreamEncoder : IDisposable
         brotli = new BrotliStream(output, new BrotliCompressionOptions { Quality = 6 }, true);
     }
 
-    public async Task<IngestV2EncodedChunk> EncodeAsync(string captureId, long firstSeq,
+    public async Task<IngestEncodedChunk> EncodeAsync(string captureId, long firstSeq,
         IReadOnlyList<JsonElement> events, CancellationToken ct)
     {
         if (Chunk >= 64) throw new InvalidOperationException("br-stream-v1 epoch is complete.");
@@ -56,7 +56,7 @@ public sealed class IngestV2StreamEncoder : IDisposable
         if (all.LongLength <= emitted) throw new InvalidDataException("Brotli stream emitted no chunk bytes.");
         byte[] body = all.AsSpan(checked((int)emitted)).ToArray();
         emitted = all.LongLength;
-        var result = new IngestV2EncodedChunk(Epoch, Chunk, reset, body, postFrameBaseline,
+        var result = new IngestEncodedChunk(Epoch, Chunk, reset, body, postFrameBaseline,
             JsonSerializer.Deserialize<JsonElement>(frame.ToJsonString(), AgentJson.Options));
         Chunk++;
         return result;

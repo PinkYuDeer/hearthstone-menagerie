@@ -33,7 +33,7 @@ public sealed partial class SpoolStore : IDisposable
         SetDefault("captureId", "local_" + Guid.NewGuid().ToString("N"));
         SetDefault("controlSeq", "1");
         InitializeSemanticCoalescing();
-        InitializeIngestV2Transport();
+        InitializeIngestTransport();
         InitializeSemantic();
         MigrateSemanticObservationOffsets();
         MigrateSemanticCoalescing();
@@ -252,10 +252,10 @@ public sealed partial class SpoolStore : IDisposable
     // Take only a ready prefix. A retry deadline must never let a later control
     // overtake an earlier one; semantic mode also leaves legacy raw controls alone.
     public StoredObservation[] NextObservations(bool semanticOnly = false,
-        int maximumCount = IngestV2UploadWorker.MaximumObservationBatchCount,
-        int maximumBytes = IngestV2UploadWorker.MaximumObservationBatchBytes, DateTimeOffset? now = null)
+        int maximumCount = IngestUploadWorker.MaximumObservationBatchCount,
+        int maximumBytes = IngestUploadWorker.MaximumObservationBatchBytes, DateTimeOffset? now = null)
     {
-        if (maximumCount is < 1 or > IngestV2UploadWorker.MaximumObservationBatchCount || maximumBytes < 32768)
+        if (maximumCount is < 1 or > IngestUploadWorker.MaximumObservationBatchCount || maximumBytes < 32768)
             throw new ArgumentOutOfRangeException(nameof(maximumCount));
         lock (gate)
         {
@@ -332,7 +332,7 @@ public sealed partial class SpoolStore : IDisposable
             {
                 int attempts = observation.Attempts + 1;
                 using var c = Command("UPDATE observations SET attempts=$a,next_attempt=$n WHERE id=$i",
-                    ("$a", attempts), ("$n", (now + IngestV2UploadWorker.Backoff(attempts)).ToString("O")), ("$i", observation.Id));
+                    ("$a", attempts), ("$n", (now + IngestUploadWorker.Backoff(attempts)).ToString("O")), ("$i", observation.Id));
                 c.Transaction = tx; c.ExecuteNonQuery();
             }
             tx.Commit(); Checkpoint();

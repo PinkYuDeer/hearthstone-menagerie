@@ -7,12 +7,12 @@ using System.Security.Cryptography;
 namespace Zoo.Agent;
 
 /// <summary>Small v2 client.  Pairing confirmation remains website-owned.</summary>
-public sealed class IngestV2Client : IDisposable
+public sealed class IngestClient : IDisposable
 {
     private readonly HttpClient http;
     private readonly TimeSpan requestTimeout;
     public long UploadedFrameBodyBytes { get; private set; }
-    public IngestV2Client(string serverUrl, HttpMessageHandler? handler = null, TimeSpan? requestTimeout = null)
+    public IngestClient(string serverUrl, HttpMessageHandler? handler = null, TimeSpan? requestTimeout = null)
     {
         this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(20);
         if (this.requestTimeout <= TimeSpan.Zero || this.requestTimeout.TotalMilliseconds > uint.MaxValue - 1)
@@ -92,7 +92,7 @@ public sealed class IngestV2Client : IDisposable
     }
 
     public async Task<JsonElement> UploadCompressedFrameAsync(string sessionToken, string captureId,
-        IngestV2EncodedChunk chunk, CancellationToken ct = default)
+        IngestEncodedChunk chunk, CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"ingest/v2/captures/{Uri.EscapeDataString(captureId)}/frames");

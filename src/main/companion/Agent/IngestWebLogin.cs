@@ -29,7 +29,7 @@ public sealed partial class AgentHost
             if (!DeliveryDrained && !IsIngestDevice(credential))
                 throw new InvalidOperationException("原设备还有待同步记录，请先恢复原登录并完成同步，再重新配对；本地记录已保留。");
             lock (webLoginSync) ingestWebLogin = null;
-            using var client = new IngestV2Client(serverUrl, httpHandler);
+            using var client = new IngestClient(serverUrl, httpHandler);
             var result = await client.CreatePairingAsync(ct);
             string id = result.GetProperty("pairingId").GetString() ?? "";
             string code = result.GetProperty("code").GetString() ?? "";
@@ -61,7 +61,7 @@ public sealed partial class AgentHost
                 lock (webLoginSync) if (ReferenceEquals(ingestWebLogin, pending)) ingestWebLogin = null;
                 return AgentJson.Element(new { status = "expired" });
             }
-            using var client = new IngestV2Client(serverUrl, httpHandler);
+            using var client = new IngestClient(serverUrl, httpHandler);
             JsonElement result;
             try { result = await client.LoginAsync(pending.DeviceToken, ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
@@ -128,7 +128,7 @@ public sealed partial class AgentHost
                 || !string.IsNullOrWhiteSpace(knownOwner) && knownOwner != owner)
                 throw new InvalidOperationException("原账号还有待同步记录，请在网页使用原账号登录；本地记录已保留。");
             sessionToken = proof.GetProperty("sessionToken").GetString() ?? "";
-            if (string.IsNullOrWhiteSpace(sessionToken) || ingestV2Session is null)
+            if (string.IsNullOrWhiteSpace(sessionToken) || ingestSession is null)
                 throw new InvalidDataException("原设备登录信息无效；本地记录已保留。");
         }
         string name = result.TryGetProperty("accountName", out var accountName) && accountName.ValueKind == JsonValueKind.String
@@ -139,9 +139,9 @@ public sealed partial class AgentHost
             : new DeviceCredential(pending.DeviceToken, pending.Id, "ingest-v2", "ingest-v2-semantic-v1");
         if (!resumeDevice) { store.ValidateBindCapture(received.CaptureId); credentialStore.Save(received); }
         if (pending.RememberMe) accountSessions.Save(session); else accountSessions.Clear();
-        if (resumeDevice) ingestV2Session!.ResumeLogin(existingDeviceLogin!.Value, owner);
-        else { store.BindCapture(received); credential = received; InitializeIngestV2(received); }
-        ingestV2Session!.RequireAccount(owner);
+        if (resumeDevice) ingestSession!.ResumeLogin(existingDeviceLogin!.Value, owner);
+        else { store.BindCapture(received); credential = received; InitializeIngest(received); }
+        ingestSession!.RequireAccount(owner);
         accountSession = session; ingestAccountVerified = true; rememberMe = pending.RememberMe;
         SaveNativeAccountOwner(session);
         store.SetSetting("nativeRememberMe", rememberMe ? "true" : "false");
@@ -160,22 +160,22 @@ public sealed partial class AgentHost
 
     private async Task TickIngestAccountAsync(CancellationToken ct)
     {
-        if (accountSession is null || credential is null || ingestV2Session is null || !NativePrivacyAccepted
+        if (accountSession is null || credential is null || ingestSession is null || !NativePrivacyAccepted
             || CaptureStopping || NativeReauthenticationRequired) return;
         if (store.GetSetting("nativePaused") == "true" && ingestAccountVerified)
-        { nativeConnectionState = "paused"; ingestV2Session.ClearCompanionContext(); return; }
+        { nativeConnectionState = "paused"; ingestSession.ClearCompanionContext(); return; }
         if (DateTimeOffset.UtcNow < nextNativeHandshake || !await nativeGate.WaitAsync(0, ct)) return;
         try
         {
             if (accountSession is null || credential is null || CaptureStopping) return;
             nextNativeHandshake = DateTimeOffset.UtcNow.AddSeconds(5);
-            if (ingestV2Session.SessionToken is null)
+            if (ingestSession.SessionToken is null)
             {
-                var login = await ingestV2Session.LoginAsync(ct);
+                var login = await ingestSession.LoginAsync(ct);
                 if (CaptureStopping) return;
                 if (login.GetProperty("accountId").GetString() != accountSession.AccountId)
                 {
-                    ingestV2Session.RequireRecovery(requireLogin: true); ingestAccountVerified = false;
+                    ingestSession.RequireRecovery(requireLogin: true); ingestAccountVerified = false;
                     store.SetSetting("nativeReauthenticationRequired", "true");
                     captureEnabled = false; store.SetSetting("captureEnabled", "false");
                     nativeConnectionState = "authorization_required";
@@ -188,13 +188,13 @@ public sealed partial class AgentHost
             // Pausing collection must not prevent a remembered account from
             // being verified on cold startup. Keep collection and room reads paused.
             if (store.GetSetting("nativePaused") == "true")
-            { nativeConnectionState = "paused"; ingestV2Session.ClearCompanionContext(); return; }
-            try { await ingestV2Session.RefreshStatusAsync(ct); }
+            { nativeConnectionState = "paused"; ingestSession.ClearCompanionContext(); return; }
+            try { await ingestSession.RefreshStatusAsync(ct); }
             catch (HttpRequestException error) when (error.StatusCode == HttpStatusCode.Unauthorized)
             {
                 // A short-lived ingest session can expire while the remembered
                 // device remains valid. Revalidate its owner on the next tick.
-                ingestV2Session.RequireRecovery(requireLogin: true);
+                ingestSession.RequireRecovery(requireLogin: true);
                 ingestAccountVerified = false;
                 captureEnabled = false; store.SetSetting("captureEnabled", "false");
                 nativeConnectionState = "connecting"; nextNativeHandshake = DateTimeOffset.MinValue;
@@ -204,13 +204,13 @@ public sealed partial class AgentHost
             try
             {
                 if (CaptureStopping || accountSession is null || store.GetSetting("nativePaused") == "true") return;
-                nativeRoomId = ingestV2Session.RoomId;
+                nativeRoomId = ingestSession.RoomId;
                 // Assignment display is website-owned and available before a
                 // Hearthstone game starts. Skill actions remain on the website.
-                nativeTaskBindingReady = ingestV2Session.GetCompanionContext(accountSession.AccountId) is not null;
-                nativeConnectionState = ingestV2Session.WebState switch
+                nativeTaskBindingReady = ingestSession.GetCompanionContext(accountSession.AccountId) is not null;
+                nativeConnectionState = ingestSession.WebState switch
                 { "in_room" => "waiting_game", "ambiguous_room" => "ambiguous_room", _ => "waiting_room" };
-                captureEnabled = ingestV2Session.WebState == "in_room";
+                captureEnabled = ingestSession.WebState == "in_room";
                 if (captureEnabled && captureReads.IsCancellationRequested) { captureReads.Dispose(); captureReads = new(); }
                 store.SetSetting("captureEnabled", captureEnabled ? "true" : "false");
                 lastNativeHandshake = DateTimeOffset.UtcNow; lastError = null;
@@ -219,14 +219,14 @@ public sealed partial class AgentHost
         }
         catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
-            ingestV2Session.ClearCompanionContext(); nativeTaskBindingReady = false;
+            ingestSession.ClearCompanionContext(); nativeTaskBindingReady = false;
             ingestAccountVerified = false; captureEnabled = false; store.SetSetting("captureEnabled", "false");
             store.SetSetting("nativeReauthenticationRequired", "true"); nativeConnectionState = "authorization_required";
             lastError = "登录已失效，请重新网页登录；本地记录已保留。";
         }
         catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or OperationCanceledException)
         {
-            ingestV2Session.ClearCompanionContext(); nativeTaskBindingReady = false;
+            ingestSession.ClearCompanionContext(); nativeTaskBindingReady = false;
             captureEnabled = false; store.SetSetting("captureEnabled", "false");
             nativeConnectionState = "offline"; lastError = "网站暂时无法连接，正在自动重试；本地记录已保留。";
         }

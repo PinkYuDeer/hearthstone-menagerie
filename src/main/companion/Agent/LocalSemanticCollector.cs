@@ -213,8 +213,8 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
         { store.SetSetting("semanticSkipResume", "true"); waitForFreshGame = true; lostContinuitySession = store.GetSetting("nativeGameSessionId"); }
         if (store.GetSetting("capturePlan") is string saved)
             try { plan = SemanticCapturePlan.Parse(JsonDocument.Parse(saved).RootElement); } catch (JsonException) { }
-        // No server plan (ingest-v2 sends none): capture what ingest consumes.
-        if (plan.Revision == "base") plan = SemanticCapturePlan.IngestV2Default();
+        // No server plan (ingest sends none): capture what ingest consumes.
+        if (plan.Revision == "base") plan = SemanticCapturePlan.IngestDefault();
     }
 
     public void ApplyCapturePlan(JsonElement value)
@@ -316,7 +316,7 @@ public sealed partial class LocalSemanticCollector : ILocalCollector
             captureId = store.CaptureId; engine = new(sink); sink.Events.Clear(); nextOpponents.Clear(); emittedPairings.Clear(); lastRound = 0; lastGift = null;
             // A new capture starts from the same plan as a fresh start; a bare
             // base plan would silently drop choices, boards and recruitment.
-            plan = SemanticCapturePlan.IngestV2Default();
+            plan = SemanticCapturePlan.IngestDefault();
         }
         bool resumed = store.GetSetting("semanticSkipResume") == "true";
         // --from-now applies equally to the explicit fixture used by acceptance

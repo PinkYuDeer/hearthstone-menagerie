@@ -10,7 +10,7 @@ public sealed partial class AgentHost
     private bool nativeReceiverMembershipRejected;
     private JsonElement? IngestCompanionContext => !CaptureStopping && accountSession?.Protocol == "ingest-v2" && ingestAccountVerified
         && nativeConnectionState is not ("offline" or "connecting" or "paused" or "authorization_required")
-        ? ingestV2Session?.GetCompanionContext(accountSession.AccountId) : null;
+        ? ingestSession?.GetCompanionContext(accountSession.AccountId) : null;
     private bool NativeTaskBindingPending => accountSession is not null && (accountSession.Protocol == "ingest-v2"
         ? IngestCompanionContext is null : !nativeTaskBindingReady);
 

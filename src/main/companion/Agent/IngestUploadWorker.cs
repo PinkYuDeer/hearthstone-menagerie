@@ -3,9 +3,9 @@ using System.Collections.Concurrent;
 
 namespace Zoo.Agent;
 
-/// <summary>Strict delivery of durable semantic observations to ingest-v2.</summary>
-public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session session, Func<DeviceCredential?> credential,
-    Func<IngestV2CaptureDecision>? captureGate = null, bool requireServerState = false,
+/// <summary>Strict delivery of durable semantic observations to ingest.</summary>
+public sealed class IngestUploadWorker(SpoolStore store, IngestSession session, Func<DeviceCredential?> credential,
+    Func<IngestCaptureDecision>? captureGate = null, bool requireServerState = false,
     GameArchiveCoordinator? archiveCoordinator = null, Func<DeviceCredential, object>? captureContext = null,
     Func<PartyStatusDecision>? partyStatus = null, Func<PartyStatusDecision>? selectionStatus = null,
     Func<PartyStatusDecision>? matchmakingStatus = null, Func<string?>? gameSessionId = null)
@@ -42,8 +42,8 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     await session.EnsureCaptureAsync(auth.CaptureId, "agent-" + auth.CaptureId,
                         captureContext?.Invoke(auth) ?? new { provider = "zoo-agent", profileDigest = auth.ProfileDigest,
                             gameUuid = "agent-" + auth.CaptureId }, ct);
-                    store.ReconcileIngestV2Ack(session.Ack);
-                    session.StartTransport(store.IngestV2BaselinePlayers());
+                    store.ReconcileIngestAck(session.Ack);
+                    session.StartTransport(store.IngestBaselinePlayers());
                 }
                 var decision = captureGate?.Invoke();
                 if (requireServerState)
@@ -65,18 +65,18 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                         string? stoppedSession = gameSessionId?.Invoke();
                         if (!string.IsNullOrWhiteSpace(stoppedSession))
                         {
-                            store.StopIngestV2GameUpload(stoppedSession, session.Ack, scope);
-                            session.StartTransport(store.IngestV2BaselinePlayers());
+                            store.StopIngestGameUpload(stoppedSession, session.Ack, scope);
+                            session.StartTransport(store.IngestBaselinePlayers());
                         }
                         ClearRecoveredIdleError(); return false;
                     }
-                    store.ResumeIngestV2GameUpload();
+                    store.ResumeIngestGameUpload();
                     decision = captureGate?.Invoke();
                 }
                 if (decision is { Upload: false }) { ClearRecoveredIdleError(); return false; }
                 rows = store.NextObservations(semanticOnly: true, maximumCount: MaximumObservationBatchCount,
                     maximumBytes: MaximumObservationBatchBytes);
-                var unattributed = rows.Where(IngestV2EventMapper.Unattributed).ToArray();
+                var unattributed = rows.Where(IngestEventMapper.Unattributed).ToArray();
                 if (unattributed.Length > 0)
                 {
                     bool dropped = store.DropUnattributedObservations(unattributed);
@@ -89,18 +89,18 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                     ClearRecoveredIdleError();
                     return archived;
                 }
-                rows = store.AssignIngestV2Sequences(rows, session.Ack + 1);
+                rows = store.AssignIngestSequences(rows, session.Ack + 1);
                 long firstSequence = rows[0].IngestSequence!.Value;
-                var events = rows.Select(row => IngestV2EventMapper.Map(row, auth.CaptureId, row.IngestSequence!.Value)).ToArray();
+                var events = rows.Select(row => IngestEventMapper.Map(row, auth.CaptureId, row.IngestSequence!.Value)).ToArray();
                 ValidateContiguous(events, session.Ack + 1);
                 var uploaded = await session.UploadAsync(events,
-                    chunk => store.PrepareIngestV2Upload(rows, chunk), ct);
+                    chunk => store.PrepareIngestUpload(rows, chunk), ct);
                 var receipts = rows.Select(row => AgentJson.Element(new
                 {
                     status = "accepted", receiptId = "ingest-v2:" + row.Metadata.ObservationId,
                     observationId = row.Metadata.ObservationId, controlSeq = row.Metadata.ControlSeq
                 })).ToArray();
-                store.CommitIngestV2Batch(rows, receipts, uploaded.Ack, uploaded.NextEpoch,
+                store.CommitIngestBatch(rows, receipts, uploaded.Ack, uploaded.NextEpoch,
                     uploaded.NextChunk, uploaded.BaselinePlayers);
                 if (store.PendingSemantic().Count == 0) await DrainArchivesAsync(ct);
                 LastError = null;
@@ -113,7 +113,7 @@ public sealed class IngestV2UploadWorker(SpoolStore store, IngestV2Session sessi
                 session.RequireRecovery();
                 return true;
             }
-            catch (IngestV2TransportException error)
+            catch (IngestTransportException error)
             {
                 LastError = error.Message;
                 session.RequireRecovery();

@@ -89,7 +89,7 @@ public sealed partial class AgentHost
             // until the authenticated handshake succeeds for this launch.
             captureEnabled = false; store.SetSetting("captureEnabled", "false");
             if (accountSession.Protocol != "ingest-v2") (collector as LocalSemanticCollector)?.EnableNativeRouting(boundGameSession);
-            else ingestV2Session?.RequireAccount(accountSession.AccountId);
+            else ingestSession?.RequireAccount(accountSession.AccountId);
             (collector as LocalSemanticCollector)?.ArmNativeInput(logDirectory);
         }
     }
@@ -103,7 +103,7 @@ public sealed partial class AgentHost
                 throw new InvalidOperationException("请先登录网站账户，再下载伴侣更新。");
             JsonElement access;
             if (accountSession.Protocol == "ingest-v2")
-                access = ingestV2Session is { } session ? await session.UpdateAccessAsync(ct)
+                access = ingestSession is { } session ? await session.UpdateAccessAsync(ct)
                     : throw new InvalidOperationException("伴侣尚未连接网站，请稍后再检查更新。");
             else access = await api.UpdateAccessAsync(accountSession, ct);
             // Return only the short-lived, download-only capability through
@@ -401,13 +401,13 @@ public sealed partial class AgentHost
                     lastError = store.GetSetting("uploadPausedReason") ?? "recovery_required：需要先完成服务器对账。";
                     return;
                 }
-                if (credential != received) { store.BindCapture(received, preserveLiveSource: true); credentialStore.Save(received); credential = received; InitializeIngestV2(received); }
-                else if (ingestV2Uploader is null) InitializeIngestV2(received);
+                if (credential != received) { store.BindCapture(received, preserveLiveSource: true); credentialStore.Save(received); credential = received; InitializeIngest(received); }
+                else if (ingestUploader is null) InitializeIngest(received);
                 nativeRoomId = roomId; store.SetSetting("nativeRoomId", roomId); store.SetSetting("nativePlayerId", playerId);
                 if (recoverAuthorization)
                 {
                     store.SetSetting("uploadPausedReason", "");
-                    store.SetSetting(UploadAuthorizationFailure.Setting, ""); ingestV2Uploader?.AuthorizationRecovered();
+                    store.SetSetting(UploadAuthorizationFailure.Setting, ""); ingestUploader?.AuthorizationRecovered();
                 }
                 nativeTaskBindingReady = true; nativeTaskBindingError = null; nativeReceiverMembershipRejected = false; lastError = null;
                 if (result.TryGetProperty("gameClosed", out var gameClosed) && gameClosed.ValueKind == JsonValueKind.True
