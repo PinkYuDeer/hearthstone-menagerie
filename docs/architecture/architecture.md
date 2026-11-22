@@ -1,97 +1,96 @@
 # 架构与职责
 
-## 仓库与数据
+现行架构（2026-11-21，beta 可维护性计划阶段 07 完成时）。改了架构、存储、协议或发布流程，同步改这里和[运维手册](../operations/runbook.md)。
 
-- 主站 `master` 负责页面、账号、讨论、成就和权威赛事规则；内测负责采集器、伴侣、协议与内测页面。
-- 规则以主站 `lib/tournament.mjs`、`lib/skills.mjs` 为准。跨仓库移植须核对差异，禁止整文件覆盖另一仓库的规则或房间 UI。
-- 动物规则引擎重构期间以内测分支为准，主站移植另行安排。
-- 旧规则引擎冻结至切换；临时影子观察器仅在`ZOO_RULES_SHADOW=1`运行新计分推导并写共享日志，隔离全部观察异常。默认关闭，切换收尾删除。
-- 动物与 RuleSet 只声明当前功能，不含内部版本或源码摘要；保留发布状态与抽选属性，不按局冻结规则集。
-- 新事实层只回答实际观察；能力是否达标、授予窗口与计分属于动物定义。来源与更正保留在 `refs`。
-- 通用人工事实按房间、本局、attempt、选手和游戏回合共享，不按能力申请隔离；旧按申请读取仅作迁移适配。单次命令的派生缓存按房间对象和修订隔离。
-- 普通初甲、淘汰和升本能力读取不采用苍鹰/大象声明或兔子截图回执；初甲旧表与旧淘汰推导仅供显式兼容查询。物理升本记录必须有回合，按选手/回合合并，证据身份来自记录而非读取它的能力。
-- 狮子直接从生效回合的完整通用招募榜选择存活末位，旧专用绑定不作为候选前置条件；苍鹰限制保留选出目标所用初甲事实的来源引用。
-- `rules/facts/support/timepoints.mjs` 定义本局与单回合的八个时点；事实定义拥有自己的时点、人工字段和来源契约，登记目录从事实定义推导。
-- 裁判用 `record_rule_fact`、`revise_rule_fact`、`withdraw_rule_fact` 保存 `current.ruleFacts` 与操作账本，随局归档；表单携带预期局/attempt，服务端阻止跨局排队写入。事实仅供新引擎读取，不改旧计分记录。
-- 人工事实更正覆盖同一物理坐标，保留历史与撤回恢复；通用事实和表单仅本房裁判可见，不伪造执行回执。客户端与服务器以操作编号保证重试幂等。
-- 自动事实提取由各事实文件声明，`applyIngestFactEvidence` 在网站事务中消费最新固定封印快照，逐条核对来源身份、水位、回合与连续性；已接入预告/实际对位、升本、战果、开战阵容数量、招募开始榜、淘汰回合、最终名次、全员初始护甲、逐回合黑暗之赐次数、战斗开场生命/实际伤害、下一招募确认的实际损失、冻结升本资源和实际击杀，不依赖动物声明。私有 `current.ingestFactPool` 随局归档，所有网页视角均隐藏。
-- 每个事实的取证约束写在 `rules/facts/<事实>.mjs` 文件头；事实文件只导入 `rules/facts/`、`rules/shared/` 与 `ingest/storage/continuity.mjs`，由 `check-rules-boundaries.mjs` 检查。
-- 卡牌目录在事务外准备并固定；补齐、更新或撤销目录后，同一封印重新提取通用池，比较结果保证重复输入不增修订，也可重建旧派生缓存；较旧context/来源水位仍拒绝回退。
-- 当前快照提取修订11、来源归约版本source-v2-18；恢复时拒绝缺帧证明的旧检查点，从持久原始事件重提取，不重写历史封印。
-- 主站使用 Node HTTP、SQLite WAL 与逐视角鉴权 SSE。运行数据留在受忽略的 `data/`，不进入 Git。
-- 长期约定和确认事实放 `docs/`，过程记录放 `docs/records/`，编译产物放 `build/`；`zoo-work/` 只保临时文件。持久数据与运行依赖遵循[目录约定](../governance/workspace-guide.md)。
-- 架构文档描述代码与接口，不证明运行进程已加载该代码。部署与回退按[运维手册](../operations/runbook.md)执行。
+## 1. 模块
 
-## 采集与网站
+```
+伴侣（玩家电脑，安装目录顶层只有 Zoo.exe）
+  Core：解析游戏日志 → 观察器一种事件一个文件 ──按协议上报──→ 服务器
+  Platform/：日志位置、内存读取、凭据、窗口、进程与更新的接口；Windows 实现在 Platform/Windows/
 
-- 游戏日志只由客户端 Core 解析；Agent 持久化队列并上传语义事件，服务器不重新解析上传的原始日志。
-- ingest 独立存储来源帧、摘要、控制记录和 `room_events`；网站适配层消费领域事件并调用赛事引擎。协议以 [ingest-v2](ingest-v2.md) 为准。
-- 事件去重、领域效果和消费游标须在同一网站 SQLite 事务提交，提交后才向浏览器发布。
-- 动物长期身份使用稳定 `animalKey`。历史数字 ID 只按对应规则版本解释，禁止用当前编号表重解释历史对局。
-- 名称、完整 BattleTag 与真实账号判断统一使用 `NameResolution`；重构不得降低事实来源或身份可信度。
-- 内测兼容路径及隔离实现不代表正式部署。删除旧模块前须确认消费者、恢复路径与数据保留条件。
+服务器（一个进程，src/main/server/server.mjs，网站与采集同在端口 4175）
+  ingest/：鉴权、去重、排序、连续性证明 → 固定封印的规则快照
+      ↓ 观察（附来源与连续性）
+  engine/rules/facts/<kind>.mjs   ←── 裁判人工登记（同一个池，人工优先）
+      ↓ 事实（known / unknown / conflict，带来源 refs）
+  engine/rules/kernel/ + animals/<key>.mjs + interactions/   规则内核、动物、交互
+      ↑ 读记录                 ↓ 推导结果
+  engine/room/records/（只存输入） ←─写── engine/room/commands/ ──→ engine/room/projections/、page/（只在内存）
 
-## 人工战斗范围确认
+页面（src/main/web/room/，Preact + TypeScript）
+  发命令 ──→ 命令执行器；收到按观看者裁剪的公开房间 ──→ 阶段组件 phases/、登记组件 registrations/<种类>.tsx
+```
 
-- 动物以纯 `coverageRequests` 声明待闭合范围；候选适配器从当前授予、声明和三态事实推导，不能由客户端指定目标或分数。
-- `review_combat_coverage` 只接受房间裁判；完整确认保存在独立 `combatCoverageLedger`，不伪造采集证据或战斗记录。
-- 确认绑定有限真实终点、请求身份和领域指纹。读取即时验证，领域变更永久停用旧确认并保留历史；恢复原值仍须重新确认。
-- `COMBAT_COVERAGE_VERSION` 是服务器确认协议版本；改变范围规则、参数或事实语义时必须递增，使旧确认退出计算。
-- 原始确认账本不进入房间视图；裁判取得核对摘要，选手只取得自己的进度，其他选手及观众不取得私密范围或摘要。
-- 蜘蛛、雄鸡的真实裁判局后核对复用动物范围候选，确认绑定具体核对记录；自动采集核对保留自动权威。
-- 旧人工核对仅在唯一授予身份、当前来源及真实有限范围均有效时提供覆盖。首次领域写入前保存基线，改变后永久停用；旧采集人工缓存不能绕过失效状态。
-- 局后核对基线与更替历史保存在私有记录中，随局归档；读取和视图投影不执行迁移写入。
-- 河豚全灭终局携带精确冠军来源；有限范围校验据此接受合法的冠军淘汰事实，普通名次与死亡矛盾仍拒绝。
+- **伴侣**：Launcher、Desktop、Agent、Updater。Desktop 只依赖 `Zoo.Agent.Contracts`；Agent 依赖 Contracts 与 Core。游戏日志只在伴侣里解析，服务器不重新解析原始日志。
+- **采集**（`ingest/`）：存来源帧、事件、检查点和规则快照（`data/live/ingest.sqlite`）；按来源归约版本（`SOURCE_REDUCER_VERSION`）重放事件，拒绝版本不符或散列不符的检查点。协议见 [ingest-v2](ingest-v2.md)。
+- **事实**（`rules/facts/`）：一个文件一种事实，声明形状、时点、自动来源、人工表单、可见性和合并方式；只回答“实际发生了什么”，不判断能力是否达标。
+- **规则内核**（`rules/kernel/`）：授予、窗口、声明、义务和固定的计分管线（第 2 节）。**动物**（`rules/animals/<key>.mjs`）只声明自己的参数、声明表单、交互策略和计分函数；名字、照片、图鉴都从这里推导。
+- **房间命令层**（`engine/room/`）：命令只写记录；只有命令执行器调用推导；门禁读上一条命令的投影；命令在副本上执行，出错整条丢弃；读接口不改房间。
+- **页面**：只读公开房间（投影），不出现动物键，不自己判断该谁做什么；“现在谁该登记什么”由服务端的登记清单给出。
 
+## 2. 数据流
 
-## 伴侣边界
+**一条事实从日志到计分**（三层）：
+1. 伴侣观察器把日志里的一种事件变成协议表里的一条观察，带本地序号上传；断线重传按序号去重。
+2. 采集模块按设备与来源排序、证明连续性，把一个房间一段时间的观察封成固定快照；网站在同一事务里消费最新快照。
+3. 事实文件的 `automatic.extract` 从快照读观察，得出事实；裁判对同一坐标的人工登记优先。动物只读事实，不读观察和来源。
 
-- 伴侣由 Launcher、Desktop、Agent、Updater 组成。Desktop 依赖 `Zoo.Agent.Contracts`；Agent 依赖 Contracts 与 Core；Desktop 不引用 Agent/Core 实现。
-- 与操作系统绑定的功能（日志与安装位置、内存读取、凭据、单实例与入口登记、叠层窗口、进程与更新替换）只经 `Platform/` 的接口使用；Windows 实现在 `Platform/Windows/`，只有 Agent 与 Desktop 的入口选择平台。
-- 安装目录顶层只有 `Zoo.exe` 一个可执行文件，其余程序在 `app/` 下；`publish-windows.ps1` 用 `check-single-entry.mjs` 检查。
-- Core、Replay 与伴侣使用 .NET 10，源码统一在 `src/main/companion/`；旧测试不搬，按待办 T 重写。构建输入变化时显式构建 Desktop 与 Agent 两个根项目，输入和完整产物未变化时复用构建。
-- 构建目录直接使用 `build/`，唯一性与替换规则见[构建约定](../governance/builds.md)。
-- 安装包禁止包含 `plugins/`、`bundled-plugins/`；不依赖 BepInEx 插件身份证明。恢复当前局可使用已保存的 `CurrentGameBootstrap` 连接依据。
-- 外部只读身份桥须校验游戏 UUID、账号一致性及新鲜度；缺失或冲突时保留未知，不保证取得八人完整 BattleTag。
-- 组队名单先采用捆绑的 x64 HearthMirror/Scry 读取，再替换为自研读取器；权限和字段边界见 [ingest-v2](ingest-v2.md)。
-- 不恢复伴侣内置日志模拟及旧 `simulation` 协议。开发重放只用隔离入口和数据目录，不占用正式服务端口。
+**一次登记从页面到结算**：
+1. 服务端按房间当前状态生成登记清单（谁、哪一种登记、必须还是可选）。
+2. 页面按清单画登记组件，提交命令（带预期的局与修订）。
+3. 命令执行器校验权限和门禁，只把输入写进房间记录。
+4. 推导：内核从记录和事实池重算全部结果；投影（分数、登记清单、公开房间）只在内存，按观看者裁剪后推送。
+5. 结算时本局冻结归档；已归档的局永不重算、永不改写，换规则也不变。
 
-## 登录与退出
+**房间记录的形状**：`meta`（修订、阶段、设置）、`roster`（选手与裁判）、`current`（本局）、`games[]`（已归档的局）。每局的 `records` 分为 `draft`、`declarations`、`facts`、`decisions`、`receipts`、`observations`，只存输入，不存算出来的字段（类型在 `engine/room/records/*-types.d.ts`）。
 
-- Agent 经 ingest-v2 创建配对；Desktop 只接收公开配对 ID 与同源网页地址。网站账号批准后，由 Agent 使用本机保管的设备秘密换取会话。
-- 记住登录使用当前 Windows 用户的 DPAPI。冷启动须复核服务端账号；归属不符时暂停。
-- `loginRestorePending` 区分已保存登录正在验证与未登录；桌面保持初始化，验证成功后先检查版本，再直接进入主页。网络失败保留重试，明确失效才回登录页；暂停采集不阻止账号验证。
-- 有积压队列的设备重新批准登录时，只能在网站账号、服务端账号及本地归属一致后复用原设备和 capture；禁止重置 ACK、编码基线、来源与待传记录。
-- 取消、退出及归属变化须拦截迟到的批准结果。`zoo-companion://authorization/?state=<pairingId>` 仅唤起窗口，不能携带凭据或授权新登录。
-- 配对连接状态接口只对批准账号开放，仅返回公开配对 ID 与连接布尔值，禁止缓存。
-- 普通退出须停止读取、持久化已解析批次、等待 Agent 实际退出并释放锁；不等待网络队列清空。
-- 退出 `stop` 使用 `forExit:true`，不得覆盖用户主动暂停的持久选择。停止或更新回调失败时恢复界面及显式重连能力。
-- 已有部署缺少运行凭据时须恢复原凭据，禁止静默创建新密钥。
+**计分管线**（`rules/kernel/pipeline.mjs`）：名次分 → 技能产生 → 拦截（巨型、免疫、护甲、反弹，`rules/interactions/`）→ 派生 → 调整（平分）→ 定稿 → 罚分 → 合计。结算顺序的玩家说明见[积分结算与显示](../product/scoring.md)。
 
-## 页面与发布
+## 3. 依赖方向
 
-- 页面源在 `src/main/web/`；正式页面、演示和测试视角共用控件与动画，模拟资产独立。
-- 赛事页面以 `src/main/web/js/tournament/main.js` 为原生 ESM 入口；兼容入口导入同一实现，禁止复制业务状态机。
-- 发布工具从完整 `src/main/web/` 快照构建静态依赖，再生成 hash 和预压缩资源；拒绝包导入、缺失文件与越界路径。
-- 发布仅压缩空白，不启用 tree shaking 或标识符压缩；按需模块保持外置并重定位引用。
-- 通过 `scripts/release/publish.mjs` 原子切换 `run/pages/pointer.json` 的 current/previous，禁止手改 `run/pages/`。保留版本的 hash 资源须可访问。
-- 无 pointer 时读取 `src/main/web/`；pointer 损坏须报错。内测读取部署副本的页面，使用 no-store；源码与页面均经 deploy-server.mjs 部署后生效。
-- 认证、Oracle 与私有资源保持权限检查和 no-store；侧车资源不能独立公开访问。
+| 规则 | 由谁检查 |
+|---|---|
+| 动物键只出现在 `rules/animals/<key>.mjs`；外面不间接取某只动物的文件 | `check-rules-boundaries` 的 `animal-key-location`、`animal-key-indirection` |
+| 动物 → 事实、内核、`rules/shared/`；动物之间不互相导入；动物只读合格的事实 | 同上，`C2-evidence` |
+| 内核与动物不读时钟、不取随机数、不做 I/O、不改输入 | 同上，`B6-*` |
+| 事实只导入 `rules/facts/`、`rules/shared/`、`ingest/storage/continuity.mjs` | 同上，`fact-leaf-import` |
+| 服务端与页面用 animalKey，不用数字编号（历史编号只在 `ruleset.mjs`） | `B7-numeric-animal`、`check:source` |
+| 采集模块不出现动物键，不按事实种类写处理 | `check:source`、采集分区测试 |
+| 页面只读公开房间，不导入引擎 | 页面分区测试（只读契约样本）、`check:imports` |
+| 伴侣观察器与协议不调用 Windows 专有接口 | 伴侣 C# 测试（`AgentPlatformTests`、`DesktopPlatformTests`） |
+| 记录、登记清单、公开房间、协议表的形状一处声明 | `check:types` |
 
-## 恢复与运行环境
+## 4. 长期有效的规则
 
-- SQLite 在建表和迁移前执行 `VACUUM INTO` 快照，保留十份；备份失败则停止启动。备份读取已提交 WAL 视图，禁止直接复制在线数据库文件。
-- 运行时使用系统 Node 26+。监督器只管理自身子进程，校验端口归属，保留退避与安全日志，不打印秘密参数。
-- 任务入口失败后每六十秒重试，最多五次；正常维护退出不重试。原地重启无需另获确认，但须尽快恢复并做公网探测。
-- `RuntimePrerequisite`检查x64 .NET完整性，`RuntimeDeployment`决定签名可选.runtime集合的下载与清理，`UpdateCore`负责签名和安装事务；显式编译清单保持完整。
-- apphost使用AppRelative(.runtime)、Global；系统同major/minor稳定patch满足时，普通启动在结束旧进程后清理匹配签名的自带运行时，更新跳过该集合。系统不满足则保留并使用私有运行时，损坏私有目录不能被全局检测掩盖。
-- 更新blob按请求协商gzip；仓库保存压缩表示及摘要，只公开鉴权哈希路由；客户端按网络字节计进度、解压后验签名长度和SHA256。
-- 更新清单按optional-runtime-v1能力头选择稳定版或自包含兼容版；兼容清单及文件保留签名，发布时验证版本顺序、能力声明和自包含配置。旧更新器通过兼容版迁移后才进入可选运行时布局。
-- 测试运行器直接执行 src/test；规则内核、动物一致性与房间 guard 按最低层验证，静态检查与编译不能替代行为验收。
+- **事实池与人工优先**：同一物理坐标（选手、局、游戏回合、时点）的事实只有一份，人工登记覆盖自动来源，保留历史与撤回恢复；缺证就是未知，不猜，不伪造回执。
+- **时间模型**：一局按游戏回合计，八个时点由 `rules/facts/support/timepoints.mjs` 定义；判断迟到的采集数据按事实发生的回合，不按收到的时间。
+- **狐狸、兔子、河豚、鸳鸯平分与臭鼬反弹**的结算口径见[用户确认的规则与约定](../product/confirmed-rules.md)。
+- **只保留最新行为**：不保向前兼容，不翻译旧字段；已保存的数据用转换工具一次性改写（`scripts/maintenance/convert-rooms-latest.mjs`）。
+- **记录与投影分开**：记录只存输入；投影随时可以从记录重算，不保存。
+- **数据变更**：先自动快照、支持 `--dry-run`、先在副本上验证；秘密、真实日志和生产库不进 Git。
+- **路径**：运行路径只由 `src/main/server/paths.mjs` 提供；跨目录导入用 `package.json` 的 imports 别名。运行时为系统 Node 26+。
 
+## 5. 三件事各改哪里
 
-## 路径与参考依赖
+| 要做的事 | 只改 | 步骤 |
+|---|---|---|
+| 新增一只动物 | `rules/animals/<key>.mjs`、它的测试、一张照片 | [新增动物](../testing/new-animal-checklist.md) |
+| 新增一种采集事实 | 伴侣一个观察器、协议表一条、`rules/facts/<kind>.mjs`，各带测试 | [新增事实](../testing/new-fact-checklist.md) |
+| 新增一种登记 | 服务端登记清单一种 `kind`、页面一个 `registrations/<种类>.tsx`，各带测试 | [新增登记](../testing/new-registration-checklist.md) |
 
-- 路径统一由 `src/main/server/paths.mjs` 提供，脚本共用；跨子目录导入使用 imports 别名。
-- 根 `lib/` 是被忽略的参考与依赖目录；C# 仅引用按 `config/vendor.json` 校验后的 `data/vendor/`，不依赖本机来源路径。
-- 内测切分支、线上数据库与发布目录迁移、计划任务和公网运行验收属于[服务阶段 P](../records/archive/2026-11/beta-repository-layout-plan-20261104.md)（未完成的 P5、P6 见[旧完成计划阶段 19（已移出现行计划）](../records/archive/2026-11/beta-new-engine-20261107/19-cleanup.md)），静态检查和编译不能证明已经部署。
+## 6. 伴侣、登录与更新
+
+- 安装目录顶层只有 `Zoo.exe`，其余程序在 `app/` 下（`check-single-entry.mjs` 检查）；不带插件目录，不依赖 BepInEx。
+- 配对：Agent 经采集接口创建配对，网站账号批准后用本机保管的设备秘密换取会话；记住登录用当前 Windows 用户的 DPAPI，冷启动复核账号归属。
+- 重新登录只在网站账号、服务端账号与本地归属一致时复用原设备和采集，不重置确认序号与待传记录；取消、退出和归属变化拦截迟到的批准。
+- 普通退出停止读取、保存已解析批次、等 Agent 退出并释放锁，不等网络队列清空；退出不覆盖用户主动暂停的选择。
+- 应用内增量更新：清单与文件签名，按网络字节计进度，解压后验长度与 SHA256；构建即发布到 beta 更新源。
+
+## 7. 页面发布与恢复
+
+- 页面源在 `src/main/web/`；`scripts/release/publish.mjs` 构建带散列的资源并原子切换 `run/pages/pointer.json`，不手改 `run/pages/`。认证、私有资源保持权限检查和 no-store。
+- 服务与页面从 `run/server/current.json` 指向的部署副本运行，经 `scripts/release/deploy-server.mjs` 部署后生效；beta 按需启动、验完即停。
+- SQLite 在建表和迁移前 `VACUUM INTO` 快照，保留十份，备份失败就不启动；备份读取已提交的 WAL 视图，不直接复制在线库文件。
+- 监督器只管自己的子进程，校验端口归属；任务入口失败每六十秒重试，最多五次。
+- 运行数据在受忽略的 `data/`，编译产物在 `build/`，长期约定在 `docs/`，过程记录在 `docs/records/`，`zoo-work/` 只放临时文件。

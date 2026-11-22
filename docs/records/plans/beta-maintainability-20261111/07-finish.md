@@ -15,7 +15,7 @@
     - 结果（2026-11-21）：`dc53e2c0` 事实值、人工登记、页面、样本和测试标题改为 corpse；采集协议与已存的观察原文按散列寻址，仍叫 ghost，事实层从这里取值。beta 库 10 个房间已转换，重推与基线逐局相同。
   - 提交：`refactor: <模块> 去掉历史前缀`。
 
-- [ ] **任务 2. 架构文档**
+- [x] **任务 2. 架构文档**
   - 范围：`docs/architecture/architecture.md`、`docs/product/scoring.md`、`docs/governance/user-agreements.md`、`docs/governance/working-agreement.md`、`docs/testing/README.md`。
   - `architecture.md` 重写，不超过 120 行，结构：
     1. 模块图（以 README 第 1.4 节的目标架构为底稿，改成“现在是什么样”）：伴侣、采集模块、规则引擎（动物、事实、内核）、房间命令层、页面，各一句话职责；
@@ -28,6 +28,7 @@
   - 用户确认过的规则裁定（README 第 7 节表中“用户意见”为同意的）写进 `user-agreements.md`。
   - `working-agreement.md` 中关于门槛的说法与本计划 README 第 4 节核对一致。
   - 提交：`docs: 现行架构与约定`。
+  - 结果（2026-11-21）：`architecture.md` 重写为 96 行：模块图、两条数据流、房间记录形状、计分顺序、依赖方向与对应检查、长期规则、三份步骤文档；伴侣、登录、发布与恢复各一节。确认过的裁定都已在 `confirmed-rules.md`；`scoring.md` 补结算顺序，两份约定文档的测试说法与 README 第 4 节一致。
 
 - [ ] **任务 3. 完成核对**
   - 逐条核对下面的“完成标准”，每条写证据：命令输出、提交号或记录文件。不满足的回到对应阶段补做。
