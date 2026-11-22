@@ -119,6 +119,14 @@ export function Field(props: FieldProps) {
       {help}
     </div>;
   }
+  // A boolean that only accepts true is an acknowledgement: one checkbox, unchecked until the user ticks it.
+  if (types.length === 1 && types[0] === 'boolean' && schema.enum?.length === 1 && schema.enum[0] === true) {
+    return <div>
+      <label><input id={id} name={name} type="checkbox" aria-describedby={describedBy} checked={value === true}
+        onChange={e => update(e.currentTarget.checked ? true : undefined)} /> {label}</label>
+      {help}
+    </div>;
+  }
   if (types.includes('object') || types.includes('array')) {
     return <fieldset><legend>{label}</legend>{help}
       {types.includes('object') ? <ObjectFields {...props} /> : <ArrayFields {...props} />}

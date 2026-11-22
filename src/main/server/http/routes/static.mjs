@@ -169,7 +169,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
         ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/room-next/home.html')
         : path === '/arena' ? '/room-next/index.html' : compiledPages[path]
         ?? (path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
-        : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
+        : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
     } catch { throw new RoomError('路径无效'); }
     if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) {
       json(response, 404, { error: '文件不存在' });

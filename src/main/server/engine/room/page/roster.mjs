@@ -9,6 +9,9 @@ const empty = { type: 'object', properties: {}, additionalProperties: false };
 /** @param {string} field @param {string} [label] @returns {PageForm} */
 const named = (field, label) => ({ ...empty, required: [field], properties: { [field]: { type: 'string', minLength: 1,
   ...(field === 'name' && { maxLength: 24 }), title: label ?? (field === 'title' ? '房间名称' : '选手名称') } } });
+/** Disbanding voids the match; the judge ticks this before the command is sent. @type {PageForm} */
+const voidMatch = { ...empty, required: ['voidMatchConfirmed'], properties: { voidMatchConfirmed: { type: 'boolean', enum: [true],
+  title: '我确认作废此次对局' } } };
 /** @param {number[]} choices @returns {PageForm} */
 const chooseSeat = choices => ({ ...empty, required: ['seat'], properties: { seat: { type: 'integer', title: '目标座位', enum: choices,
   optionLabels: Object.fromEntries(choices.map(seat => [seat, `${seat} 号位`])) } } });
@@ -88,6 +91,6 @@ export function rosterRegistrations(room, viewer, offer, options = {}) {
     })) add('start_beta_test', '用测试人机补齐空位', {}, { target: 'companion', confirmation: `将由测试人机补齐剩余 ${free.length} 席，确认开始？` });
   }
   add('rename_room', '更改房间名称', {}, { form: named('title'), values: { title: room.meta.title ?? '' } });
-  add('dissolve_room', '解散房间', {}, { confirmation: `确定解散「${room.meta.title ?? '本房间'}」？不能继续当前赛事。` });
+  add('dissolve_room', '解散房间', {}, { form: voidMatch, confirmation: `确定解散「${room.meta.title ?? '本房间'}」？不能继续当前赛事。` });
   return rows;
 }

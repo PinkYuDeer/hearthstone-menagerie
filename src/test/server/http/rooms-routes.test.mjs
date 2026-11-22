@@ -207,7 +207,10 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
   assert.equal(JSON.parse(h.db.prepare('SELECT state FROM sessions WHERE token=?').get(player.token).state).name, 'Renamed#1');
   assert.deepEqual(h.calls.slice(-3), [['presence', room.id, false], ['publish', room.id, false], 'view']);
   const before = structuredClone(h.engine.storedRoom(room.id));
-  const dissolved = await h.action(room, judge, 'dissolve_room');
+  const unconfirmed = await h.action(room, judge, 'dissolve_room');
+  assert.equal(unconfirmed.status, 400, 'disbanding without ticking “确认作废此次对局” is refused');
+  assert.ok(h.engine.storedRoom(room.id));
+  const dissolved = await h.action(room, judge, 'dissolve_room', { voidMatchConfirmed: true });
   assert.equal(dissolved.status, 200);
   assert.deepEqual(dissolved.data, { deleted: true, roomId: room.id });
   assert.deepEqual(JSON.parse(h.db.prepare('SELECT state FROM account_match_history WHERE room_id=?').get(room.id).state),

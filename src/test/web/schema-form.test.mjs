@@ -166,3 +166,16 @@ test('draft reload: an unsent draft returns after the page reloads in this tab, 
     assert.equal(f.field('value.gameRound').value, '', 'a sent draft is not restored');
     assert.deepEqual(JSON.parse(sessionStorage.getItem('zoo_room_form_drafts')), {});
   });
+
+test('disband contract: the void-match acknowledgement is a checkbox; unticked it blocks sending, ticked it sends true', async t => {
+  const row = roomSample('lobby-display-judge').registrations.find(item => item.command?.type === 'dissolve_room');
+  const f = await setup(t, row);
+  assert.equal(f.field('voidMatchConfirmed').type, 'checkbox');
+  await f.send();
+  assert.ok(f.root.querySelector('[role="alert"]'));
+  assert.equal(f.commands.length, 0);
+  await f.act(() => { f.field('voidMatchConfirmed').click(); });
+  await f.send();
+  await f.click('确认提交');
+  assert.deepEqual(f.commands, [{ type: 'dissolve_room', payload: { voidMatchConfirmed: true } }]);
+});

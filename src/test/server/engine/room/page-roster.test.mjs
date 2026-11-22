@@ -78,3 +78,13 @@ test('身份特效由账户身份成就给出：每个视角看到同一份公�
     assert.equal(symbiosis.identityEffect, 'starry');
   }
 });
+
+test('disbanding → the judge must tick “我确认作废此次对局”; without it the room stays', () => {
+  const f = fixture(), row = f.find(f.judge, 'dissolve_room');
+  assert.deepEqual(row.form.required, ['voidMatchConfirmed']);
+  assert.throws(() => f.send(f.judge, row), { status: 400 });
+  assert.throws(() => f.send(f.judge, row, { voidMatchConfirmed: false }), { status: 400 });
+  assert.ok(f.page(f.judge));
+  f.send(f.judge, row, { voidMatchConfirmed: true });
+  assert.throws(() => f.page(f.judge), { status: 404 });
+});

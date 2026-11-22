@@ -28,7 +28,7 @@ test('账号历史存储：同id归档upsert，live覆盖归档；每次读入�
   h.action('rename_room', { title: 'Live room wins' });
   const live = h.accountHistory();
   assert.equal(stored(live.rooms[h.room.id]).title, 'Live room wins');
-  h.action('dissolve_room');
+  h.action('dissolve_room', { voidMatchConfirmed: true });
   assert.deepEqual(h.accountHistory().rooms[h.room.id], updated);
   assert.equal(stored(live.rooms[h.room.id]).title, 'Live room wins');
   h.archiveRoom(h.room.id, original);

@@ -408,7 +408,10 @@ export const ROOM_ROSTER_COMMANDS = [
     room.roster.god.name = name;
   }),
   command('rename_room', ['judge'], (room, payload) => { room.meta.title = cleanTitle(payload.title); }),
-  command('dissolve_room', ['judge'], () => ({ removeRoom: true })),
+  command('dissolve_room', ['judge'], (room, payload) => {
+    if (payload.voidMatchConfirmed !== true) fail('请勾选“我确认作废此次对局”后再解散房间', 400);
+    return { removeRoom: true };
+  }),
   command('move_seat', ['player', 'judge'], (room, payload, ctx) => {
     const own = ctx.actor.role === 'judge' ? null : ownedPlayer(room, ctx);
     if (own && payload.playerId && payload.playerId !== own.id) fail('只能移动自己的座位', 403);

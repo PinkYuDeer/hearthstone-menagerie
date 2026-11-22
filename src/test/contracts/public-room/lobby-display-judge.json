@@ -243,8 +243,19 @@
       "subject": {},
       "form": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false
+        "properties": {
+          "voidMatchConfirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "title": "我确认作废此次对局"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "voidMatchConfirmed"
+        ]
       },
       "confirmation": "确定解散「八席练习」？不能继续当前赛事。",
       "command": {
