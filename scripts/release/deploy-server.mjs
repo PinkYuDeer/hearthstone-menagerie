@@ -57,7 +57,7 @@ async function retain(current) {
   for (const version of versions) if (!keep.has(version.id)) { await verify(version.directory); await rm(version.directory, { recursive: true }); }
 }
 
-export async function deployServer({ rollback = false, restart = false } = {}) {
+export async function deployServer({ rollback = false, restart = false, site = 'beta' } = {}) {
   await mkdir(root, { recursive: true }); await plainPath(root);
   const lockFile = join(root, '.deploy.lock'), lock = await open(lockFile, 'wx', 0o600);
   try {
@@ -106,14 +106,16 @@ export async function deployServer({ rollback = false, restart = false } = {}) {
       cwd: repositoryRoot, env: { ...process.env, ZOO_RUNTIME_ROOT: repositoryRoot }, windowsHide: true, stdio: 'inherit' });
     const next = { version: 1, current: id, previous: prior?.current === id ? prior.previous : prior?.current ?? null, updatedAt: new Date().toISOString() };
     await pointer(next); await retain(next);
-    if (restart) execFileSync(process.execPath, [join(repositoryRoot, 'scripts/server/restart-live.mjs'), '--', '--auth-enabled', '--data-directory', join(repositoryRoot, 'data/live')], { cwd: repositoryRoot, windowsHide: true, stdio: 'inherit' });
+    if (restart) execFileSync(process.execPath, [join(repositoryRoot, 'scripts/server/restart-live.mjs'), '--', '--site', site, '--auth-enabled', '--data-directory', join(repositoryRoot, 'data/live')], { cwd: repositoryRoot, windowsHide: true, stdio: 'inherit' });
     return next;
   } finally { await lock.close(); await rm(lockFile); }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const args = process.argv.slice(2);
-  if (args.some(a => !['--rollback', '--restart'].includes(a))) throw new Error('Usage: deploy-server.mjs [--rollback] [--restart]');
-  deployServer({ rollback: args.includes('--rollback'), restart: args.includes('--restart') }).then(value => console.log(JSON.stringify(value)))
+  const siteAt = args.indexOf('--site'), site = siteAt >= 0 ? args[siteAt + 1] : 'beta';
+  if (!['beta', 'main'].includes(site) || args.some((a, i) => i !== siteAt && i !== siteAt + 1 && !['--rollback', '--restart'].includes(a)))
+    throw new Error('Usage: deploy-server.mjs [--site beta|main] [--rollback] [--restart]');
+  deployServer({ rollback: args.includes('--rollback'), restart: args.includes('--restart'), site }).then(value => console.log(JSON.stringify(value)))
     .catch(error => { console.error(error.message); process.exitCode = 1; });
 }

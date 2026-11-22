@@ -1,5 +1,5 @@
 import * as layout from '#server/paths.mjs';
-// Restart the live beta site (one process on 4175, capture module included) in place.
+// Restart the live site in place: beta (4175) or, with `--site main` in the runner arguments, the main site (4173).
 //
 // 1. Pre-check: a child starts the website with the beta options on
 //    free ports and throwaway data; it must answer before the live process is touched.
@@ -17,6 +17,7 @@ import { ROOT } from "./config.mjs";
 import { workPath } from "#scripts/maintenance/work-root.mjs";
 import { DatabaseSync } from 'node:sqlite';
 import { startRuntime } from './run.mjs';
+import { parseRunArguments, SITES } from './run-config.mjs';
 
 const RUNNER = layout.scriptPath("server/run.mjs");
 const LOG = layout.logPath('run.log');
@@ -101,10 +102,13 @@ function requireIdle() {
 async function main(argv) {
   const skipPrecheck = argv.includes('--skip-precheck'), split = argv.indexOf('--');
   const fallbackArgs = split >= 0 ? argv.slice(split + 1) : null;
-  const live = liveRunner();
-  if (live && !live.args) throw new Error(`port 4175 belongs to pid ${live.pid}, which is not this repository's runner: ${live.commandLine}`);
+  // The site comes from the arguments the caller passed; without them, the beta port is looked at.
+  const wanted = fallbackArgs ? parseRunArguments(fallbackArgs) : null;
+  const port = wanted?.websitePort ?? SITES.beta.ports[0], marker = (wanted?.site ?? 'beta').toUpperCase();
+  const live = liveRunner(port);
+  if (live && !live.args) throw new Error(`port ${port} belongs to pid ${live.pid}, which is not this repository's runner: ${live.commandLine}`);
   const args = live?.args ?? fallbackArgs;
-  if (!args) throw new Error('nothing is running on 4175; pass runner arguments after --');
+  if (!args) throw new Error(`nothing is running on ${port}; pass runner arguments after --`);
   requireIdle();
   if (!skipPrecheck) {
     console.log('pre-check: website on a free port …');
@@ -115,24 +119,24 @@ async function main(argv) {
     requireIdle();
     console.log(`stopping live runner pid ${live.pid}`);
     execFileSync('taskkill', ['/PID', String(live.pid), '/T', '/F'], { stdio: 'ignore' });
-    await waitForListen(4175, false);
+    await waitForListen(port, false);
   }
   await mkdir(dirname(LOG), { recursive: true });
   await appendFile(LOG, `\n=== restart ${new Date().toISOString()} args: ${args.join(' ')}\n`);
   console.log(`started runner via pid ${startIndependent(args)}; log ${LOG}`);
   try {
     // A reducer version change replays the capture journal before the website listens.
-    await waitForListen(4175, true, 300_000);
+    await waitForListen(port, true, 300_000);
     const config = JSON.parse(execFileSync(process.execPath, [RUNNER, ...args, '--check'], { cwd: ROOT, encoding: 'utf8' }));
     for (const line of await Promise.all([
-      probe('http://127.0.0.1:4175/api/info', config.authEnabled ? [401] : [200]),
+      probe(`http://127.0.0.1:${port}/api/info`, config.authEnabled ? [401] : [200]),
       probe(new URL('/', config.publicOrigin).href, [200, 303]),
       probe(new URL('/ingest/v2/health', config.publicOrigin).href, [200]),
     ])) console.log('probe ok:', line);
-    console.log('BETA_RESTART_OK');
+    console.log(`${marker}_RESTART_OK`);
   } catch (error) {
     const tail = (await readFile(LOG, 'utf8').catch(() => '')).split('\n').slice(-30).join('\n');
-    console.error(`BETA_RESTART_FAILED ${error.message}\n--- log tail ---\n${tail}`);
+    console.error(`${marker}_RESTART_FAILED ${error.message}\n--- log tail ---\n${tail}`);
     process.exitCode = 1;
   }
 }
