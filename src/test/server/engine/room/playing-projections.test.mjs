@@ -2,7 +2,7 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { publicSkillStates } from '#server/engine/room/ability-display.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { room, sessions, ids, at, physicalFact } from '#test/server/engine/room/support/fixture.mjs';
@@ -34,7 +34,7 @@ test('current projector supplies timing lists and a first-game God elephant labe
   const f = create(input), raw = f.raw();
   assert.ok(Array.isArray(stored(raw).live.timingRequiredPlayerIds));
   assert.ok(Array.isArray(stored(raw).live.timingMissingPlayerIds));
-  assert.equal(publicSkillStates(raw, { isJudge: true }, false, RULE_SET).GOD.label, '已生效');
+  assert.equal(publicSkillStates(raw, { isJudge: true }, false, productionRuleSet()).GOD.label, '已生效');
   assert.equal(stored(raw).binding.bindingNotRequired, false);
   const count = f.calls(), before = f.engine.serialize(); f.engine.getRoomPage('room'); f.engine.getPrivateRoom('room');
   assert.equal(f.calls(), count); assert.deepEqual(f.engine.serialize(), before);

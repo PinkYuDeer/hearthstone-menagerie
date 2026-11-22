@@ -1,13 +1,13 @@
 import { bindGamePlayer, classifySource, websitePlayerId } from "./classification.mjs";
-import { canonicalJson, contentHash } from "./store.mjs";
+import { canonicalJson, contentHash } from "#server/protocol/documents.mjs";
 import { ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
 import { memoryCombatRows } from "./extractors.mjs";
-import { SNAPSHOT_LISTS, afterTerminal, keepAnnotation, keepObservation } from "#server/ingest/storage/observations.mjs";
+import { RULE_SNAPSHOT_VERSION, SNAPSHOT_LISTS, afterTerminal, ruleSnapshotRosterDigest } from "#server/protocol/snapshot.mjs";
+import { keepAnnotation, keepObservation } from "#server/ingest/storage/observations.mjs";
 
 // Server-only evidence. This is deliberately independent of declarations,
 // verdicts and public room events. Its caller must persist the returned value
 // with the seal, rather than reconstructing an old seal from newer summaries.
-export const RULE_SNAPSHOT_VERSION = 1;
 export const RULE_SNAPSHOT_EXTRACTION_REVISION = 12;
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -30,19 +30,6 @@ const normalizedRounds = new WeakMap();
 const terminalOf = context => Number.isSafeInteger(context?.terminalRound) && context.terminalRound > 0 ? context.terminalRound : null;
 const PRIVATE = new Set(['combatOpenings', 'protections', 'affordability', 'selections', 'recruitment', 'coinCaps']);
 
-/** Same roster binding the website can recompute without ingest account or
- * source binding details. Only active seats should be supplied by callers. */
-export function ruleSnapshotRosterDigest(players) {
-  if (!Array.isArray(players)) fail('roster');
-  const rows = players.map(player => {
-    checkedObject(player, 'roster.player');
-    const id = websitePlayerId(player), name = player.fullBattleTag ?? player.name ?? null;
-    if (!text(id) || name !== null && !text(name)) fail('roster.player');
-    return { playerId: id, name: name === null ? null : name.normalize('NFC') };
-  });
-  if (new Set(rows.map(row => row.playerId)).size !== rows.length) fail('roster.duplicate');
-  return contentHash(rows.sort((a, b) => a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0));
-}
 
 // Separate evidence identity from the website's mutation counter. Consuming a
 // notification increments that counter and must not manufacture another seal.

@@ -17,7 +17,7 @@ export function legacyTrace(effects, { definitions, untimedRound, defaultRound =
   return immutable(effects.filter(effect => effect.kind === 'score' || effect.kind === 'note').map(effect => {
     const { source } = effect;
     const entry = { playerId: effect.recipient, sourceId: source.subjectId,
-      requestId: source.useId ?? source.legacyRequestId ?? `instance:${source.instanceId}`,
+      requestId: source.useId ?? source.anchorUseId ?? `instance:${source.instanceId}`,
       animalKey: source.animalKey,
       delta: effect.delta ?? 0,
       effectRound: Object.hasOwn(effect, 'displayRound') ? effect.displayRound ?? untimedRound : effect.kind === 'note'

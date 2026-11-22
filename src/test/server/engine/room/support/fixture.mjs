@@ -1,7 +1,7 @@
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
 
 export const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -16,7 +16,7 @@ export function room({ cat = false, phase = 'playing' } = {}) {
     const request = PREGAME_COMMANDS.find(row => row.type === 'request_skill');
     const payload = { type: 'request_skill', payload: { gameRound: 1, effectiveRound: 2 } };
     const ctx = { at, actor: { id: 'A', role: 'player', name: 'A' },
-      session: sessions()['player-A'], ruleSet: RULE_SET, id: () => 'cat-use' };
+      session: sessions()['player-A'], ruleSet: productionRuleSet(), id: () => 'cat-use' };
     request.validate(input, payload, ctx);
     for (const [path, value] of Object.entries(request.write(input, payload, ctx).patch)) {
       const names = path.split('.'); let target = input;

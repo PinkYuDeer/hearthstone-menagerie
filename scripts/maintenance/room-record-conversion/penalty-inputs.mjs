@@ -1,5 +1,5 @@
 import { animalKeyOf } from '#server/engine/rules/shared/animal-identity.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 
 const requireInput = (condition, message) => { if (!condition) throw new TypeError(message); };

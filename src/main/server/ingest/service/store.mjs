@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, renameSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { canonicalJson, contentHash, hashJson } from '#server/protocol/documents.mjs';
 import { mergeResolvedRoomContext } from "./resolved-room-context.mjs";
 import { createRuleSnapshotChunkStore, ruleSnapshotContentHash } from "./rule-snapshot-storage.mjs";
 
@@ -9,47 +10,6 @@ export class StoreError extends Error {
   constructor(status, code, message = code) { super(message); this.status = status; this.code = code; }
 }
 
-// Sorted-key JSON emitted directly (no intermediate sorted copies). Same
-// output and the same rejections as sorting a copy and calling JSON.stringify.
-const isIndexKey = key => /^(?:0|[1-9][0-9]*)$/.test(key) && Number(key) < 4294967295;
-function canonicalText(x) {
-  if (x === null) return 'null';
-  switch (typeof x) {
-    case 'string': return JSON.stringify(x);
-    case 'boolean': return x ? 'true' : 'false';
-    case 'number':
-      if (!Number.isFinite(x)) throw new StoreError(422, 'invalid_number');
-      return JSON.stringify(x);
-    case 'object': {
-      if (Array.isArray(x)) {
-        let text = '[';
-        for (let i = 0; i < x.length; i++) text += (i ? ',' : '') + canonicalText(x[i]);
-        return text + ']';
-      }
-      // Match the object-rebuild semantics exactly: array-index keys keep
-      // their numeric order (which Object.keys already returns first), only
-      // the remaining string keys are sorted.
-      const keys = Object.keys(x);
-      let firstString = 0;
-      while (firstString < keys.length && isIndexKey(keys[firstString])) firstString++;
-      if (firstString < keys.length) {
-        const rest = keys.slice(firstString).sort();
-        for (let i = 0; i < rest.length; i++) keys[firstString + i] = rest[i];
-      }
-      let text = '{';
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i], value = x[key];
-        if (value === undefined) throw new StoreError(422, 'undefined_field');
-        text += (i ? ',' : '') + JSON.stringify(key) + ':' + canonicalText(value);
-      }
-      return text + '}';
-    }
-    default: throw new StoreError(422, 'invalid_json');
-  }
-}
-export function canonicalJson(value) { return canonicalText(value); }
-const hashJson = json => createHash('sha256').update(json).digest('hex');
-export const contentHash = value => hashJson(canonicalJson(value));
 const parse = text => text == null ? null : JSON.parse(text);
 const FRAME_CODEC = 'events-ref-v1';
 const clone = x => structuredClone(x);
@@ -114,10 +74,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
   }
   db.exec('CREATE INDEX IF NOT EXISTS captures_by_room ON captures(room_id)');
   const states = new Map(), checkpointTimes = new Map(), sources = new Map();
-  // Optional room projection hooks: afterAppend runs inside the frame's
-  // transaction so an acknowledged frame always has its room seal; onRollback
-  // lets the in-memory projection discard state from a failed group commit.
-  let frameHooks = {};
   const loadRound = (id, round) => stmt('SELECT event_json FROM events WHERE capture_id=? AND game_round IS ? ORDER BY seq')
     .all(id, round === 0 ? null : round).map(row => parse(row.event_json));
   let closed = false, transactionDepth = 0;
@@ -392,11 +348,9 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
       states.set(id, nextState); if (checkpointDue) checkpointTimes.set(id, now());
       return { ack: lastSeq, expectedSeq: lastSeq + 1, appended: added.length };
     },
-    setFrameHooks(hooks = {}) { frameHooks = hooks; },
     appendFramesBatch(entries) {
       const beforeStates = new Map(states), beforeTimes = new Map(checkpointTimes);
       const affected = [...new Set(entries.map(e => e.captureId))].map(id => sources.get(id)).filter(Boolean);
-      const touched = [];
       for (const source of affected) source.begin();
       try {
         const result = tx(() => entries.map(({ captureId, frame, receivedAt }) => {
@@ -404,14 +358,11 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
           source?.begin();
           try {
             return tx(() => {
-              if (frameHooks.beforeAppend) {
-                touched.push(captureId); frameHooks.beforeAppend(captureId, { receivedAt });
-              } else if (Number.isSafeInteger(receivedAt) && receivedAt >= 0) {
+              if (Number.isSafeInteger(receivedAt) && receivedAt >= 0) {
                 const status = api.getCapture(captureId).status;
                 api.updateCaptureStatus(captureId, { lastSeenAt: Math.max(status.lastSeenAt ?? 0, receivedAt) });
               }
               const value = api.appendFrame(captureId, frame);
-              if (value.appended > 0 && frameHooks.afterAppend) { touched.push(captureId); frameHooks.afterAppend(captureId, value); }
               source?.commit();
               return { result: value };
             });
@@ -420,7 +371,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
             // Persistent isolation must survive the rolled-back frame savepoint.
             if (error.isolate) stmt('UPDATE captures SET isolated_reason=? WHERE capture_id=?').run(error.isolate, captureId);
             if (priorTime === undefined) checkpointTimes.delete(captureId); else checkpointTimes.set(captureId, priorTime);
-            if (touched.at(-1) === captureId) frameHooks.onRollback?.([captureId]);
             return { error };
           }
         }));
@@ -430,7 +380,6 @@ export function createIngestStore({ path = ':memory:', reducer = state => state,
         for (const source of affected) source.rollback();
         states.clear(); for (const [id, state] of beforeStates) states.set(id, state);
         checkpointTimes.clear(); for (const [id, time] of beforeTimes) checkpointTimes.set(id, time);
-        if (touched.length) frameHooks.onRollback?.(touched);
         throw error;
       }
     },

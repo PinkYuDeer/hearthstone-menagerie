@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { documentHash, isVerifiedDocument } from '#server/protocol/documents.mjs';
 import { assertSourceInputsDocument, isSourceInputsJson, sameSourceInputScope } from './source-input-validation.mjs';
 /** @import { SourceInputsDraft, SourceInputsDocument, SourceValueRef } from './source-input-types.js' */
 /** @import { ObservationSourceRef, ObservationDocument } from '../../../ingest/integration/observation-repository-types.js' */
@@ -42,8 +42,8 @@ export function assertSourceInputsClosure(document, { resolve, allowUnboundGame 
     const key = referenceKey(reference);
     requireInput(!originals.has(key), 'duplicate_original');
     const original = resolve(reference);
-    requireInput(original !== null && isSourceInputsJson(original), 'missing_original');
-    requireInput(original.kind === reference.kind && contentHash(original) === reference.documentHash, 'original_hash_mismatch');
+    requireInput(original !== null && (isVerifiedDocument(original) || isSourceInputsJson(original)), 'missing_original');
+    requireInput(original.kind === reference.kind && documentHash(original) === reference.documentHash, 'original_hash_mismatch');
     requireInput(sameSourceInputScope(originalScope(original), payload.scope, allowUnboundGame), 'original_scope_mismatch');
     originals.set(key, original);
   }
@@ -54,8 +54,8 @@ export function assertSourceInputsClosure(document, { resolve, allowUnboundGame 
       const key = referenceKey(reference);
       requireInput(!seen.has(key), 'duplicate_legacy_source'); seen.add(key);
       const original = resolve(reference);
-      requireInput(original !== null && isSourceInputsJson(original), 'missing_legacy_source');
-      requireInput(original.kind === reference.kind && contentHash(original) === reference.documentHash, 'legacy_source_hash_mismatch');
+      requireInput(original !== null && (isVerifiedDocument(original) || isSourceInputsJson(original)), 'missing_legacy_source');
+      requireInput(original.kind === reference.kind && documentHash(original) === reference.documentHash, 'legacy_source_hash_mismatch');
     }
   }
   if (payload.owner.kind === 'admission') {

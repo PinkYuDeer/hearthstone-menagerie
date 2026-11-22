@@ -5,7 +5,7 @@ import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRoom, setStored, stored } from '#test/server/support/room-builder.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
@@ -56,7 +56,7 @@ function evidence(value, options = [{}]) {
     writable: true, configurable: true, enumerable: false });
   return snapshot;
 }
-const derive = value => deriveScores(RULE_SET, value);
+const derive = value => deriveScores(productionRuleSet(), value);
 const score = d => d.effects.find(effect => effect.source.animalKey === 'viper' && effect.kind === 'score');
 
 test('05蝮蛇投影：裁判目标与可信完整榜一致无冲突，实际仍对确认者扣2分', () => {

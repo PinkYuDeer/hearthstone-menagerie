@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { DemoController } from '#server/tournament/demo.mjs';
-import { seeded } from '#test/server/support/demo-views.mjs';
+import { seeded } from '#test/server/support/seeded.mjs';
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 import { confirmEntryNotices } from '#test/server/support/room.mjs';

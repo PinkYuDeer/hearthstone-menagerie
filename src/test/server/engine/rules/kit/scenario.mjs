@@ -1,6 +1,6 @@
 import { buildRoom, stored, setStored, withStored } from '#test/server/support/room-builder.mjs';
 /** Authored adapter/kernel inputs, never a substitute for old room-engine or HTTP tests.
- * Source: architecture §§3,15.6 / test-writing-rules §N, 1013/v2, 2026-11-03. */
+ * Source: architecture §§3,15.6 / docs/testing/test-writing-rules.md. */
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';

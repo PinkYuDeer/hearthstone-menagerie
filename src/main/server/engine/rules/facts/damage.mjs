@@ -1,8 +1,8 @@
 /**
  * 取证约束：
  * `damage` 的确认时点为下一回合招募开始：严格战果经同源同区间、相邻回合的完整原子榜闭合，全跨度连续。金额只取战果的生命/
- * 护甲实际损失，榜单只证明闭合，恢复/自伤不会计入金额；投影双方各自的损失与胜负。双方对位/幽灵反证阻塞该战双方，不扩散到
- * 无关玩家。缺闭合时只保留反证，不能补成已知；无后续招募的最后一战目前由裁判补录，幽灵临时体不产生真人损失。
+ * 护甲实际损失，榜单只证明闭合，恢复/自伤不会计入金额；投影双方各自的损失与胜负。双方对位/尸体反证阻塞该战双方，不扩散到
+ * 无关玩家。缺闭合时只保留反证，不能补成已知；无后续招募的最后一战目前由裁判补录，尸体临时体不产生真人损失。
  */
 import { factSource, factRequestId } from '#server/engine/rules/shared/fact-records.mjs';
 import { factPlayerId, factGameRound, factId } from '#server/engine/rules/shared/fact-records.mjs';
@@ -38,7 +38,7 @@ function automaticDamage(room, snapshot) {
     const actual = raw.find(row => row.sourceId === result.sourceId && row.seq === result.seq);
     const opponentId = result.value?.opponentId ?? result.partial?.opponentId ?? actual?.value?.opponentPlayerId;
     if (!opponentId || !actual || actual.state !== 'known' || !integer(actual.value.damageApplied, 0, 1_000_000)) return [];
-    if (result.state === 'known' && result.value.ghost === true) return [];
+    if (result.state === 'known' && result.value.corpse === true) return [];
     const source = snapshot.sources.find(source => source.sourceId === result.sourceId);
     const start = Math.min(result.seq, ...result.refs.flatMap(ref => ref.identity?.sourceId === result.sourceId
       ? [ref.identity.seq] : []));
@@ -46,7 +46,7 @@ function automaticDamage(room, snapshot) {
       && row.intervalId === result.intervalId && row.seq > result.seq
       && !intervalInterrupted(snapshot, source, start, row.seq, result.intervalId,
         ['players', 'combatOpenings', 'combatResults'])).toSorted((a, b) => a.seq - b.seq)[0];
-    const qualified = result.state === 'known' && result.value.ghost === false;
+    const qualified = result.state === 'known' && result.value.corpse === false;
     // A real pairing concerns both players. Another authenticated opening may
     // refute that pairing, but cannot complete its missing result or closure.
     const counterevidence = qualified ? battles.filter(row => {
@@ -55,7 +55,7 @@ function automaticDamage(room, snapshot) {
         : row.key.playerId === opponentId ? result.key.playerId : null;
       if (!expectedOpponent) return false;
       const pairing = row.value ?? row.partial;
-      return row.state === 'conflict' || pairing?.ghost === true
+      return row.state === 'conflict' || pairing?.corpse === true
         || pairing?.opponentId != null && pairing.opponentId !== expectedOpponent;
     }) : [];
     const conflicting = result.state === 'conflict' || counterevidence.length > 0;

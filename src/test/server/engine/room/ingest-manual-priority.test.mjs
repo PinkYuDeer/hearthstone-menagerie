@@ -16,7 +16,7 @@ import * as ingestDamageCases from '#test/server/support/ingest-cases/ingest-dam
 import * as ingestDarkGiftCountCases from '#test/server/support/ingest-cases/ingest-dark-gift-count.mjs';
 import * as ingestEliminationCases from '#test/server/support/ingest-cases/ingest-elimination.mjs';
 import * as ingestFactsCases from '#test/server/support/ingest-cases/ingest-facts.mjs';
-import * as ingestGhostCoverageCases from '#test/server/support/ingest-cases/ingest-ghost-coverage.mjs';
+import * as ingestCorpseCoverageCases from '#test/server/support/ingest-cases/ingest-corpse-coverage.mjs';
 import * as ingestInitialArmorCases from '#test/server/support/ingest-cases/ingest-initial-armor.mjs';
 import * as ingestKillCases from '#test/server/support/ingest-cases/ingest-kill.mjs';
 import * as ingestMinionCountCases from '#test/server/support/ingest-cases/ingest-minion-count.mjs';
@@ -88,22 +88,22 @@ test('R1.5 自动战果：绑定型 partial 可用；异对位与矛盾结果冲
   apply(s, { events: [result(), { ...result({ outcome: 'loss' }), seq: 6 }] });
   assert.equal(fact(s).state, 'conflict');
   s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-manual-correction' });
+    value: { opponentId: s.id(3), outcome: 'win', corpse: false }, operationId: 'battle-manual-correction' });
   assert.equal(fact(s).value.outcome, 'win');
   const row = storedOf(s).facts.entries[0];
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回战果更正', operationId: 'battle-withdraw-operation' });
   assert.equal(fact(s).state, 'conflict');
 });
-test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从击杀记录缺席推断', () => {
+test('R1.5 战果覆盖基础：明确尸体仍保留战果，致死状态不从击杀记录缺席推断', () => {
   const s = setup();
   apply(s, { health: 0, events: [result()] });
   assert.equal(fact(s).state, 'known');
-  assert.equal(fact(s).value.ghost, true);
+  assert.equal(fact(s).value.corpse, true);
   assert.equal(fact(s).value.lethal, false);
-  const ghostFacts = roomFacts(s);
-  assert.notEqual(ghostFacts.get('damage', { ...query(s), occurrence: 1 }).state, 'known');
-  assert.notEqual(ghostFacts.get('battle.courage', query(s)).state, 'known');
-  assert.equal(ghostFacts.observe('kill', at(4)).items.length, 0);
+  const corpseFacts = roomFacts(s);
+  assert.notEqual(corpseFacts.get('damage', { ...query(s), occurrence: 1 }).state, 'known');
+  assert.notEqual(corpseFacts.get('battle.courage', query(s)).state, 'known');
+  assert.equal(corpseFacts.observe('kill', at(4)).items.length, 0);
   apply(s, { events: [result({ lethal: true })] });
   assert.equal(fact(s).value.lethal, true);
   applyEvidence(s, opponentFactSnapshot(s, { captures: [
@@ -111,10 +111,10 @@ test('R1.5 战果覆盖基础：明确幽灵仍保留战果，致死状态不从
   ] }));
   assert.equal(fact(s).state, 'conflict', '同一战果的致死反证不因胜负一致而丢失');
   s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'win', ghost: false }, operationId: 'battle-without-lethal' });
+    value: { opponentId: s.id(3), outcome: 'win', corpse: false }, operationId: 'battle-without-lethal' });
   assert.equal(fact(s).value.lethal, undefined, '人工只登记胜负不能自动补为非致死');
   assert.throws(() => s.act('record_rule_fact', { kind: 'battle.result', key: query(s),
-    value: { opponentId: s.id(3), outcome: 'tie', ghost: false, lethal: true }, operationId: 'battle-invalid-tie' }));
+    value: { opponentId: s.id(3), outcome: 'tie', corpse: false, lethal: true }, operationId: 'battle-invalid-tie' }));
 });
 }
 
@@ -139,9 +139,9 @@ test('R1.5 目录随封印提供：缺目录的同封印重放不重派生；新
   assert.equal(applyEvidence(s, second).changed, false);
   assert.equal(s.stored().revision, after);
 });
-test('R1.5 人工阵容共享：幽灵原始阵容保留计数；直接更正计数优先，撤回恢复基础阵容推导', () => {
+test('R1.5 人工阵容共享：尸体原始阵容保留计数；直接更正计数优先，撤回恢复基础阵容推导', () => {
   const s = setup(), key = { ...query(s), tribes: ['野兽'] };
-  s.act('record_rule_fact', { kind: 'board.combatStart', key: query(s), value: { opponentId: s.id(3), ghost: true,
+  s.act('record_rule_fact', { kind: 'board.combatStart', key: query(s), value: { opponentId: s.id(3), corpse: true,
     friendlyBoard: [{ tribes: ['BEAST'], tavernTier: 1 }], opponentBoard: [{ tribes: ['ALL'], tavernTier: 2 }] },
     operationId: 'manual-combat-board' });
   assert.equal(roomFacts(s).get('tribe.count', key).value.selfCount, 1);
@@ -272,7 +272,7 @@ test('R1.5 自动事实合并：同值多源去重、异值冲突；人工更正
   apply(s, { captures: [{}, { opponent: 2 }] });
   assert.equal(roomFacts(s).get('opponent.actual', query(s)).state, 'conflict');
   s.act('record_rule_fact', { kind: 'opponent.actual', key: query(s),
-    value: { opponentId: s.id(1), ghost: false }, operationId: 'facts-manual-correction' });
+    value: { opponentId: s.id(1), corpse: false }, operationId: 'facts-manual-correction' });
   assert.equal(roomFacts(s).get('opponent.actual', query(s)).value.opponentId, s.id(1));
   assert.equal(roomFacts(s).observe('opponent.actual', at(4)).value.length, 1);
   const row = storedOf(s).facts.entries[0];
@@ -320,70 +320,70 @@ test('R1.5 同封印重放：不重提取、不增修订；事实池是记录不
 });
 }
 
-// ingest-ghost-coverage
+// ingest-corpse-coverage
 {
-  const { board, apply, key, coverage } = ingestGhostCoverageCases;
-test('R1.5 ghost proof cannot hide real damage/kill observations or manual battle corrections', () => {
+  const { board, apply, key, coverage } = ingestCorpseCoverageCases;
+test('R1.5 corpse proof cannot hide real damage/kill observations or manual battle corrections', () => {
   for (const kind of ['damage', 'kill', 'battle.result']) {
     const s = setup(); apply(s);
     const data = kind === 'damage'
       ? { key: { playerId: s.id(0), gameRound: 4, occurrence: 1 }, value: { killerId: s.id(3), damage: 0, outcome: 'win' } }
       : kind === 'kill' ? { key: { victimId: s.id(1), gameRound: 4 }, value: { killerId: s.id(0), lethal: true } }
-        : { key: { playerId: s.id(0), gameRound: 4 }, value: { opponentId: s.id(3), outcome: 'win', ghost: false, lethal: false } };
-    s.act('record_rule_fact', { kind, ...data, operationId: `ghost-contradiction-${kind.replaceAll('.', '-')}` });
+        : { key: { playerId: s.id(0), gameRound: 4 }, value: { opponentId: s.id(3), outcome: 'win', corpse: false, lethal: false } };
+    s.act('record_rule_fact', { kind, ...data, operationId: `corpse-contradiction-${kind.replaceAll('.', '-')}` });
     for (const metric of ['damage', 'kills']) {
       assert.notEqual(coverage(s, metric).state, 'known', kind);
       assert.notEqual(roomFacts(s).get('kill.coverage', key(s, metric)).state, 'known', kind);
     }
   }
 });
-test('R1.5 ghost coverage: judge incomplete range overrides automatic closure; withdrawal restores it', () => {
+test('R1.5 corpse coverage: judge incomplete range overrides automatic closure; withdrawal restores it', () => {
   const s = setup(); apply(s);
   s.act('record_rule_fact', { kind: 'kill.coverage', key: key(s, 'kills'),
-    value: { closed: false, complete: false, noTrigger: false }, operationId: 'ghost-incomplete-proof' });
+    value: { closed: false, complete: false, noTrigger: false }, operationId: 'corpse-incomplete-proof' });
   assert.equal(coverage(s, 'kills').state, 'unknown');
   const row = storedOf(s).facts.entries.at(-1);
-  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回不完整范围', operationId: 'ghost-withdraw-proof' });
+  s.act('withdraw_rule_fact', { factId: row.id, version: row.version, note: '撤回不完整范围', operationId: 'corpse-withdraw-proof' });
   assert.equal(coverage(s, 'kills').state, 'known');
 });
-test('R1.5 ghost closure follows corrected next-recruit board and actual opponent; withdrawal restores proof', () => {
+test('R1.5 corpse closure follows corrected next-recruit board and actual opponent; withdrawal restores proof', () => {
   const s = setup(); apply(s);
   const players = board().payload.players.map(row => ({ playerId: s.id(row.playerId - 1),
     place: row.leaderboardPlace, health: row.playerId === 4 ? 30 : row.health }));
   s.act('record_rule_fact', { kind: 'board.recruitStart', key: { gameRound: 5 },
-    value: { players }, operationId: 'ghost-correct-board' });
+    value: { players }, operationId: 'corpse-correct-board' });
   const row = storedOf(s).facts.entries.at(-1);
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'conflict');
   s.act('revise_rule_fact', { factId: row.id, version: row.version, key: { gameRound: 6 },
-    value: { players }, note: '更正榜单回合', operationId: 'ghost-move-board' });
+    value: { players }, note: '更正榜单回合', operationId: 'corpse-move-board' });
   for (const metric of ['damage', 'kills']) {
     assert.equal(coverage(s, metric).state, 'unknown');
     assert.equal(coverage(s, metric).reason, 'manual_coordinates_corrected');
   }
   s.act('withdraw_rule_fact', { factId: row.id, version: row.version + 1,
-    note: '撤回榜单更正', operationId: 'ghost-withdraw-board' });
+    note: '撤回榜单更正', operationId: 'corpse-withdraw-board' });
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'known');
   s.act('record_rule_fact', { kind: 'opponent.actual', key: { playerId: s.id(0), gameRound: 4 },
-    value: { opponentId: s.id(3), ghost: false }, operationId: 'ghost-correct-opponent' });
+    value: { opponentId: s.id(3), corpse: false }, operationId: 'corpse-correct-opponent' });
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'conflict');
 });
-test('R1.5 ghost closure: correcting all facts to another ghost cannot borrow the old pairing proof', () => {
+test('R1.5 corpse closure: correcting all facts to another corpse cannot borrow the old pairing proof', () => {
   const s = setup(); apply(s);
   const rows = [
     { kind: 'opponent.actual', key: { playerId: s.id(0), gameRound: 4 },
-      value: { opponentId: s.id(2), ghost: true } },
+      value: { opponentId: s.id(2), corpse: true } },
     { kind: 'battle.result', key: { playerId: s.id(0), gameRound: 4 },
-      value: { opponentId: s.id(2), ghost: true, outcome: 'win', lethal: false } },
+      value: { opponentId: s.id(2), corpse: true, outcome: 'win', lethal: false } },
     { kind: 'board.recruitStart', key: { gameRound: 5 }, value: {
       players: board().payload.players.map(row => ({ playerId: s.id(row.playerId - 1),
         place: row.leaderboardPlace, health: row.playerId === 3 ? 0 : row.health })) } },
   ];
   for (const [index, row] of rows.entries())
-    s.act('record_rule_fact', { ...row, operationId: `ghost-other-pair-${index}` });
+    s.act('record_rule_fact', { ...row, operationId: `corpse-other-pair-${index}` });
   for (const metric of ['damage', 'kills']) assert.notEqual(coverage(s, metric).state, 'known');
   for (const row of [...storedOf(s).facts.entries])
     s.act('withdraw_rule_fact', { factId: row.id, version: row.version,
-      note: '撤回不同对位', operationId: `ghost-other-pair-withdraw-${row.id}` });
+      note: '撤回不同对位', operationId: `corpse-other-pair-withdraw-${row.id}` });
   for (const metric of ['damage', 'kills']) assert.equal(coverage(s, metric).state, 'known');
 });
 }
@@ -535,7 +535,7 @@ test('R1.5 生还矛盾：独立完整或部分保护反证保留冲突，通用
     operationId: 'withdraw-survival-correction' });
   assert.equal(read(s).state, 'conflict');
 });
-test('R1.5 生还全链：通用自动事实进入原生、复制与共生计分，幽灵不计分且人工不完整范围优先', async () => {
+test('R1.5 生还全链：通用自动事实进入原生、复制与共生计分，尸体不计分且人工不完整范围优先', async () => {
   const catalog = await signedFactCatalog(), rules = createRuleSet([dog, parrot], { facts: FACT_DEFINITIONS });
   for (const source of ['native', 'copy', 'god']) {
     const s = sourceScenario('dog', source);
@@ -595,14 +595,14 @@ test('R1.5 击杀覆盖：明确非致死、本人击杀与本人被击杀分方
   assert.equal(read(s, 'kills').state, 'known');
   assert.equal(read(s, 'kills').value.noTrigger, true);
   record(s, 'battle.result', { playerId: s.id(0), gameRound: 4 },
-    { opponentId: s.id(3), outcome: 'win', ghost: false });
+    { opponentId: s.id(3), outcome: 'win', corpse: false });
   assert.equal(read(s, 'kills').state, 'unknown');
   assert.equal(read(s, 'battles').state, 'known');
 });
 test('R1.5 范围覆盖：离散回合只查所选回合；人工明确不完整范围优先，不能被自动证明绕过', () => {
   const s = setup(), playerId = s.id(0);
   for (const gameRound of [1, 3]) record(s, 'battle.result', { playerId, gameRound },
-    { opponentId: s.id(3), outcome: 'win', ghost: false, lethal: false });
+    { opponentId: s.id(3), outcome: 'win', corpse: false, lethal: false });
   assert.equal(read(s, 'battles', rounds([1, 3])).state, 'known');
   assert.equal(read(s, 'battles', until(3)).state, 'unknown');
   apply(s);
@@ -632,7 +632,7 @@ test('R1.5 首次击杀：人工单次击杀及窗口外候选都要完整前缀
 test('R1.5 击杀覆盖一致性：同回合已知击杀另一位非对手 → 保留对位冲突', () => {
   const s = setup(), playerId = s.id(0), gameRound = 4;
   record(s, 'battle.result', { playerId, gameRound },
-    { opponentId: s.id(3), outcome: 'win', ghost: false, lethal: true });
+    { opponentId: s.id(3), outcome: 'win', corpse: false, lethal: true });
   record(s, 'damage', { playerId, gameRound, occurrence: 1 }, { killerId: s.id(3), damage: 0, outcome: 'win' });
   for (const victimId of [s.id(3), s.id(2)])
     record(s, 'kill', { victimId, gameRound }, { killerId: playerId, lethal: true });
@@ -641,7 +641,7 @@ test('R1.5 击杀覆盖一致性：同回合已知击杀另一位非对手 → �
 test('R1.5 致死覆盖一致性：已知受害者实际损失为零 → 不能闭合致死战斗', () => {
   for (const outcome of ['loss', 'win']) {
     const s = setup(), playerId = s.id(0), gameRound = 4, opponentId = s.id(3);
-    record(s, 'battle.result', { playerId, gameRound }, { opponentId, outcome, ghost: false, lethal: true });
+    record(s, 'battle.result', { playerId, gameRound }, { opponentId, outcome, corpse: false, lethal: true });
     record(s, 'damage', { playerId, gameRound, occurrence: 1 }, { killerId: opponentId, damage: 0, outcome });
     const victimId = outcome === 'loss' ? playerId : opponentId;
     const killerId = outcome === 'loss' ? opponentId : playerId;
@@ -654,25 +654,25 @@ test('R1.5 致死覆盖一致性：已知受害者实际损失为零 → 不能�
 test('R1.5 击杀覆盖一致性：不能只挑第一条伤害而漏掉同回合另一对手', () => {
   const s = setup(), playerId = s.id(0), gameRound = 4;
   record(s, 'battle.result', { playerId, gameRound },
-    { opponentId: s.id(3), outcome: 'win', ghost: false, lethal: false });
+    { opponentId: s.id(3), outcome: 'win', corpse: false, lethal: false });
   record(s, 'damage', { playerId, gameRound, occurrence: 1 }, { killerId: s.id(3), damage: 0, outcome: 'win' });
   record(s, 'damage', { playerId, gameRound, occurrence: 2 }, { killerId: s.id(2), damage: 3, outcome: 'loss' });
   assert.notEqual(read(s, 'kills').state, 'known');
   assert.notEqual(read(s, 'damage').state, 'known');
 });
-test('R1.5 幽灵覆盖：人工生命数值不代替幽灵身份；已知幽灵与真人勇事实矛盾时保留冲突', () => {
+test('R1.5 尸体覆盖：人工生命数值不代替尸体身份；已知尸体与真人勇事实矛盾时保留冲突', () => {
   const s = setup(), playerId = s.id(0), gameRound = 4;
   apply(s, [{ next: false, actual: false, events: [result()] }]);
   record(s, 'battle.courage', { playerId, gameRound },
     { opponentId: s.id(3), selfHealth: 20, opponentHealth: 30, damage: 3 });
   assert.equal(read(s, 'courage').state, 'unknown');
   record(s, 'battle.result', { playerId, gameRound },
-    { opponentId: s.id(3), outcome: 'win', ghost: true, lethal: false });
+    { opponentId: s.id(3), outcome: 'win', corpse: true, lethal: false });
   assert.equal(read(s, 'courage').state, 'conflict');
 });
-test('R1.5 覆盖审计：勇与损失的完整范围保留必需的战果和幽灵资格引用', () => {
+test('R1.5 覆盖审计：勇与损失的完整范围保留必需的战果和尸体资格引用', () => {
   const s = setup(), playerId = s.id(0), gameRound = 4, opponentId = s.id(3);
-  record(s, 'battle.result', { playerId, gameRound }, { opponentId, outcome: 'win', ghost: false, lethal: false });
+  record(s, 'battle.result', { playerId, gameRound }, { opponentId, outcome: 'win', corpse: false, lethal: false });
   record(s, 'battle.courage', { playerId, gameRound }, { opponentId, selfHealth: 20, opponentHealth: 30, damage: 3 });
   record(s, 'damage', { playerId, gameRound, occurrence: 1 }, { killerId: opponentId, damage: 0, outcome: 'win' });
   for (const metric of ['courage', 'damage']) {

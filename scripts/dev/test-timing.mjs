@@ -71,13 +71,13 @@ export function importClosure(entry, resolver = createResolver(), cache = new Ma
   return seen;
 }
 
-/** Guard files named in the component column of docs/testing/key-behaviours.md. */
+/** Test files named in the G rows of docs/testing/key-behaviours.md. */
 export function guardFiles(files, root = repositoryRoot) {
   const text = readFileSync(join(root, 'docs/testing/key-behaviours.md'), 'utf8');
   const names = new Set();
   for (const line of text.split(/\r?\n/)) {
-    const cells = line.split('|').map(cell => cell.trim());
-    if (/^G\d+$/.test(cells[1] ?? '') && cells[6] === 'guard') for (const name of cells[5].split('、')) names.add(name.trim());
+    if (!/^\|\s*G\d+/.test(line)) continue;
+    for (const [, name] of line.matchAll(/([\w.-]+)\.test\.mjs/g)) names.add(name);
   }
   return files.filter(file => names.has(file.split(/[\\/]/).pop().replace(/\.test\.mjs$/, '')));
 }

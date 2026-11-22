@@ -89,7 +89,8 @@ public sealed partial class CollectorEngine
             a.AttackValue, applied, healthLost, armorLost, cap, d.Hp is int hp ? hp <= 0 : null,
             issues.Count == 0 ? "observed" : "partial", issues, Perspective(),
             new PlayerStateSource("hero_attack", attacker.Id, d.Id, attacker.CardId,
-                Snapshot(attacker).Name, Snapshot(d).Name, prevented ? "observed_hero_attack_prevented" : "observed_hero_attack_result"));
+                Snapshot(attacker).Name, Snapshot(d).Name, prevented ? "observed_hero_attack_prevented" : "observed_hero_attack_result"),
+            LocalArmor: LocalHeroArmor());
         RememberHeroCombatSettlement(a.Hp, a.Armor, d, lastCombat);
         combatHasResult = true; Emit(EventKinds.CombatResult, lastCombat);
         if (lastCombat.Lethal == true)
@@ -98,6 +99,10 @@ public sealed partial class CollectorEngine
             EmitPlayerSnapshot(new PlayerStateFrame("lethal_combat", players, Perspective(), PlayerHistoryQuality(players), Owner(d)));
         }
     }
+    // The local player's own persistent hero takes the combat damage directly (only opponent heroes are copies),
+    // so its absolute armor read when the result is known is the armor it ends this combat with.
+    private int? LocalHeroArmor() => localPlayer is int id && lastPlayerStates.TryGetValue(id, out var state)
+        && state.HeroEntityId is int heroId && entities.TryGetValue(heroId, out var hero) ? ObservedArmor(hero) : null;
     private void ObserveClearedCombat()
     {
         if (!combatOpen || combatHasResult || combatSawHeroAttack || lastBattle?.Round != round
@@ -123,7 +128,8 @@ public sealed partial class CollectorEngine
                 && CombatBoardsEmpty() && (blocks.Count == 0 || blocks.Count == 1 && blockContexts.Peek() is { BlockType: "TRIGGER", ActorEntityId: var actorId } && actorId == gameId);
             lastCombat = tie
                 ? new(round, localPlayer, Opponent(), "tie", null, null, null, 0, 0, 0, null, false,
-                    "observed", [], Perspective(), new PlayerStateSource("combat_board_clear", null, null, null, null, null, "observed_both_boards_eliminated"))
+                    "observed", [], Perspective(), new PlayerStateSource("combat_board_clear", null, null, null, null, null, "observed_both_boards_eliminated"),
+                    LocalArmor: LocalHeroArmor())
                 : new(round, localPlayer, Opponent(), "unknown", null, null, null, null, null, null, null, null,
                     "partial", ["hero_attack_not_observed"], Perspective());
             Emit(EventKinds.CombatResult, lastCombat);

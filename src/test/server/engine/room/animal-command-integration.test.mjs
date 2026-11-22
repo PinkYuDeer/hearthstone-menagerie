@@ -152,7 +152,7 @@ import { stored } from '#test/server/support/room-builder.mjs';
     const cleared = deriveScores(ruleSet, game.room()).effects.filter(row => row.source.animalKey === 'panda');
     assert.equal(cleared.find(row => row.recipient === game.ids[2]).delta, panda.params.reward);
     assert.equal(cleared.find(row => row.recipient === game.ids[3]).delta, panda.params.reward);
-    assert.equal(cleared.every(row => row.source.useId === null && row.source.legacyRequestId === null
+    assert.equal(cleared.every(row => row.source.useId === null && row.source.anchorUseId === null
       && row.source.instanceId === grant.instanceId), true);
   });
 }

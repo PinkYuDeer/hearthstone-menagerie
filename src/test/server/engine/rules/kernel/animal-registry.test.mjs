@@ -88,18 +88,18 @@ test('real Node loader evaluates only elephant across pure constructor, scenario
 });
 
 test('complete bootstrap preserves every original catalog identity and validates all discovered modules', async () => {
-  const { RULE_SET, ANIMAL_KEYS, ANIMAL_NAMES } = await import('#server/engine/rules/bootstrap.mjs');
+  const { productionRuleSet, productionAnimalKeys, productionAnimalNames } = await import('#server/engine/rules/bootstrap.mjs');
   const expected = ['lion', 'elephant', 'mouse', 'deer', 'turtle', 'weasel', 'parrot', 'cat', 'rabbit', 'fox',
     'bear', 'skunk', 'viper', 'monkey', 'pangolin', 'goshawk', 'wolf', 'spider', 'mandarin-duck', 'panda',
     'hedgehog', 'peacock', 'owl', 'rooster', 'flamingo', 'pufferfish', 'dog', 'koi'];
   const original = loadAnimals(expected);
   assert.deepEqual(original.map(row => row.key), expected);
   assert.deepEqual(original.map(row => row.catalog.id), Array.from({ length: 28 }, (_, index) => index + 1));
-  assert.deepEqual(ANIMAL_KEYS, RULE_SET.animals.map(row => row.key));
-  assert.equal(new Set(RULE_SET.animals.map(row => row.catalog.id)).size, RULE_SET.animals.length);
-  for (const animal of RULE_SET.animals) {
+  assert.deepEqual(productionAnimalKeys(), productionRuleSet().animals.map(row => row.key));
+  assert.equal(new Set(productionRuleSet().animals.map(row => row.catalog.id)).size, productionRuleSet().animals.length);
+  for (const animal of productionRuleSet().animals) {
     assert.equal(validateAnimalDefinition(animal), animal);
-    assert.equal(ANIMAL_NAMES[animal.key], animal.catalog.name);
+    assert.equal(productionAnimalNames()[animal.key], animal.catalog.name);
   }
   assert.deepEqual(loadAnimals(['elephant']).map(row => row.key), ['elephant']);
 });

@@ -3,15 +3,12 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 const clone = structuredClone;
 const START = Date.parse('2026-11-14T00:00:00.000Z');
-export const seeded = initial => {
-  let seed = initial >>> 0;
-  return () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
-};
+import { seeded } from '#test/server/support/seeded.mjs';
 
 export const frozenCoreHash = sample => createHash('sha256')
   .update(JSON.stringify({ events: sample.events, expected: sample.expected, evidence: sample.evidence })).digest('hex');
@@ -178,7 +175,7 @@ export function coverageOf(samples) {
   const add = (source, sample, proof) => {
     const keys = [source.animalKey, source.selectedAnimalKey].filter(Boolean);
     for (const key of keys) {
-      const animal = RULE_SET.animals.find(row => row.key === key);
+      const animal = productionRuleSet().animals.find(row => row.key === key);
       if (!animal) continue;
       animals.add(key);
       if (!triggeredBy.has(key)) triggeredBy.set(key, { sample: sample.name, ...proof, source });
@@ -196,7 +193,7 @@ export function coverageOf(samples) {
   }
   return { animals: [...animals].sort(), policies: [...policies].sort(), confirmedForms: [...selected].sort(),
     copiedAnimals: [...copies].sort(), proof: Object.fromEntries(triggeredBy),
-    missingAnimals: RULE_SET.animals.filter(row => !animals.has(row.key)).map(row => row.key),
-    missingPolicies: [...new Set(RULE_SET.animals.flatMap(row => Object.entries(row.interactions)
+    missingAnimals: productionRuleSet().animals.filter(row => !animals.has(row.key)).map(row => row.key),
+    missingPolicies: [...new Set(productionRuleSet().animals.flatMap(row => Object.entries(row.interactions)
       .map(([policy, value]) => `${policy}.${value}`)))].filter(value => !policies.has(value)).sort() };
 }

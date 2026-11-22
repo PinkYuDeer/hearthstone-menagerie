@@ -32,7 +32,7 @@ export function reflectionReward(effect, layer, delta, index, final = false) {
     ...(effect.eventTime ? { eventTime: { ...effect.eventTime,
       sourceInstanceId: effect.eventTime.sourceInstanceId ?? effect.source.instanceId } } : {}), tags: ['derived'],
     refs: [...(effect.refs ?? []), ...layer.refs], label: { key: final ? 'finalReward' : 'reward', args: { delta, recipient: effect.recipient } },
-    reflectionReward: true, reflectedRequestId: effect.source.useId ?? effect.source.legacyRequestId,
+    reflectionReward: true, reflectedRequestId: effect.source.useId ?? effect.source.anchorUseId,
     reflectedPlayerId: effect.recipient, reflectionLayerIndex: index,
     ...(final ? { finalAveragingReward: true } : {}), parentEffectKey: effect.key,
   });

@@ -1,7 +1,7 @@
 import koalaDefinition from '#server/engine/rules/animals/koala.mjs';
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
-import { archiveTriggerEvidence } from './source-input-rows.mjs';
+import { archiveTriggerEvidence, currentNames } from './source-input-rows.mjs';
 import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
 
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -73,7 +73,7 @@ function splitHistories(raw, claim, review, collection, plan, label) {
 function splitRecord(raw, collection, label) {
   assert.ok(object(raw) && typeof raw.id === 'string', label + ' missing authentic id');
   if (observedRecord(raw, collection)) return { claim: null, review: clone(raw), plan: { observed: true } };
-  const keys = inputKeys[collection], claim = pick(raw, keys), review = { ...pick(raw, ['id']), ...omit(raw, keys) };
+  const keys = inputKeys[collection], claim = currentNames(pick(raw, keys)), review = { ...pick(raw, ['id']), ...omit(raw, keys) };
   const plan = { observed: false, histories: [] };
   splitHistories(raw, claim, review, collection, plan, label);
   if (own(raw, 'eventSnapshot')) {

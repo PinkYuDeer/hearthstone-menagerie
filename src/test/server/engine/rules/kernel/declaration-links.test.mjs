@@ -4,7 +4,7 @@ import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { resolveDeclarationIdentity, declarationIdentity, linkDeclarations,
   abilityReferenceInputs } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
-import { RULE_SET } from '#server/engine/rules/index.mjs';
+import { productionRuleSet } from '#server/engine/rules/index.mjs';
 import { derive } from '#server/engine/rules/kernel/derive.mjs';
 import { prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 
@@ -26,7 +26,7 @@ const freeze = value => {
 const definition = (key, extra = {}) => ({ key, status: 'released', archetype: 'declaredScore',
   interactions: { copy: 'allowed', symbiosis: 'allowed' }, ...extra });
 const byId = (linked, id) => linked.links.find(row => row.use.id === id);
-const runtimeFor = input => prepareAnimalRuntime({ ...derive(RULE_SET, input), constraints: RULE_SET.constraints });
+const runtimeFor = input => prepareAnimalRuntime({ ...derive(productionRuleSet(), input), constraints: productionRuleSet().constraints });
 
 test('links preserve original S/J references and first-review semantics, exposing coordinates only', () => {
   const original = use('original'), ruling = review(original.id), second = review(original.id, { status: 'rejected' });
@@ -37,7 +37,7 @@ test('links preserve original S/J references and first-review semantics, exposin
   assert.deepEqual(result.links[0].identity, { useId: original.id, instanceId: 'native:A:mouse',
     selectedAnimalKey: 'mouse', animalKey: 'mouse', origin: 'native', actorType: 'player',
     ownerId: 'A', subjectId: 'A', grantUseId: null });
-  for (const field of ['payload', 'status', 'withdrawal', 'approvedAt', 'legacyRequestId', 'revision'])
+  for (const field of ['payload', 'status', 'withdrawal', 'approvedAt', 'anchorUseId', 'revision'])
     assert.equal(Object.hasOwn(result.links[0].identity, field), false);
   assert.throws(() => result.links.push({}), TypeError);
   assert.throws(() => { result.links[0].identity.animalKey = 'deer'; }, TypeError);
@@ -63,19 +63,19 @@ test('explicit old copy FK survives reordered S/J and cannot be revived by a new
     assert.equal(byId(linked, currentUse.id).identity.grantUseId, current.id);
     assert.equal(byId(linked, oldUse.id).review, reviews[2]);
     assert.deepEqual(linked.diagnostics, []);
-    const derived = derive(RULE_SET, input);
-    const runtime = prepareAnimalRuntime({ ...derived, constraints: RULE_SET.constraints });
+    const derived = derive(productionRuleSet(), input);
+    const runtime = prepareAnimalRuntime({ ...derived, constraints: productionRuleSet().constraints });
     assert.equal(runtime.activations.some(row => row.use?.id === oldUse.id), false);
     const activation = runtime.activations.find(row => row.use?.id === currentUse.id);
     assert.equal(activation.use, derived.records.declarations.uses.find(row => row.id === currentUse.id));
     assert.equal(activation.review, derived.records.decisions.declarationReviews.find(row => row.id === currentUse.id));
     assert.equal(activation.identity.grantUseId, current.id);
-    assert.equal(runtime.activations.every(row => row.source.legacyRequestId === row.use.id), true);
+    assert.equal(runtime.activations.every(row => row.source.anchorUseId === row.use.id), true);
     stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     const reordered = linkDeclarations(input, instances);
     assert.deepEqual(byId(reordered, oldUse.id).identity, byId(linked, oldUse.id).identity);
-    assert.deepEqual(prepareAnimalRuntime({ ...derive(RULE_SET, input), instances: derived.instances,
-      constraints: RULE_SET.constraints }).activations, runtime.activations);
+    assert.deepEqual(prepareAnimalRuntime({ ...derive(productionRuleSet(), input), instances: derived.instances,
+      constraints: productionRuleSet().constraints }).activations, runtime.activations);
     stored(input).declarations.uses.reverse(); stored(input).decisions.declarationReviews.reverse();
     assert.deepEqual(input, before);
   }
@@ -159,7 +159,7 @@ test('explicit definition sets flow through selected, copied and unresolved anim
   assert.equal(byId(linked, original.id).identity.instanceId, `copy:A:${donor.key}`);
   assert.equal(byId(linked, unresolved.id).identity.animalKey, donor.key);
   assert.equal(byId(linked, unresolved.id).identity.relationState, 'unknown');
-  const derived = derive({ ...RULE_SET, animals }, input);
+  const derived = derive({ ...productionRuleSet(), animals }, input);
   assert.deepEqual(byId(derived.links, original.id).identity, byId(linked, original.id).identity);
   assert.equal(resolveDeclarationIdentity(input, original, { animals: [selected, provider] }).identity, null);
   stored(input).draft.abilitySelections.A.status = 'pending';
@@ -196,8 +196,8 @@ test('passive J anchors remain references with unchanged 0/1/many diagnostics an
     assert.equal(linked.abilityReferences.length, count);
     const activation = runtime.activations[0];
     assert.equal(activation.use, null); assert.equal(activation.source.useId, null);
-    assert.equal(activation.source.legacyRequestId, count === 1 ? reviews[0].id : null);
-    assert.equal((activation.source.useId ?? activation.source.legacyRequestId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
+    assert.equal(activation.source.anchorUseId, count === 1 ? reviews[0].id : null);
+    assert.equal((activation.source.useId ?? activation.source.anchorUseId ?? activation.source.instanceId) === 'native:A:elephant', count !== 1);
     assert.equal(runtime.projectPlacement().diagnostics.some(row => row.code === 'ambiguous_passive_alias'), count > 1);
     assert.deepEqual(stored(input).declarations.uses, []); assert.deepEqual(input, before);
     if (count === 1) {

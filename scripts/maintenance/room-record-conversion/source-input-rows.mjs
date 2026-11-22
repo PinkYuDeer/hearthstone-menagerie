@@ -1,4 +1,4 @@
-import { canonicalJson } from '#server/ingest/service/store.mjs';
+import { canonicalJson } from '#server/protocol/documents.mjs';
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 export const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -10,6 +10,8 @@ export function record(value) {
 /** @param {unknown} value @param {string[]} names */
 export const pick = (value, names) => Object.fromEntries(names.filter(name => Object.hasOwn(record(value), name))
   .map(name => [name, structuredClone(record(value)[name])]));
+/** Old rows call a fight against an eliminated player `ghost`; records call it `corpse`. */
+export const currentNames = ({ ghost, ...rest }) => ghost === undefined ? rest : { ...rest, corpse: ghost };
 /** Project only the original optional name evidence leaves; qualification remains with the real caller.
  * @param {unknown} value */
 export function gameNames(value) {
@@ -184,7 +186,7 @@ export function arrayInputs(field, value, source, evidence) {
     const row = record(saved), path = ['payload', 'value', index], origin = { source, path };
     let kind, data;
     if (field === 'ingestOpeningRegistrations') {
-      kind = 'opening-observation'; data = row.conclusion == null ? {} : pick(row.conclusion, ['opponentId', 'ghost']);
+      kind = 'opening-observation'; data = row.conclusion == null ? {} : currentNames(pick(row.conclusion, ['opponentId', 'ghost']));
       return [input(kind, row, origin, data, { binding: binding(row, ['playerId']) })];
     }
     if (field === 'upgradeAssessments') { kind = 'upgrade-assessment'; data = pick(row, upgrades); }
@@ -206,7 +208,7 @@ export function arrayInputs(field, value, source, evidence) {
           throw new TypeError('invalid_legacy_combat_outcome');
       }
       else if (field === 'combatReports') { kind = 'combat-claim'; data = pick(row, combat); }
-      else if (field === 'battleReports') { kind = 'battle-report'; data = pick(row, battle); }
+      else if (field === 'battleReports') { kind = 'battle-report'; data = currentNames(pick(row, battle)); }
       else if (field === 'damageReports') { kind = 'damage-report'; data = damageData(row); }
       else if (field === 'achievementReports') {
         kind = 'coin-cap'; data = { ...pick(row, ['coinCap', 'revision', 'playerName', 'evidenceDigest']), replaySeed: row.authority === 'ingest_auto' };

@@ -1,7 +1,7 @@
 import { createTestEngine } from '#test/server/support/engine.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
 
-export const seeded = seed => () => { seed = Math.imul(seed, 1664525) + 1013904223 >>> 0; return seed / 4294967296; };
+import { seeded } from '#test/server/support/seeded.mjs';
 
 /** Drive the isolated demo with ordinary public room commands. `view` is the judge's page
  * projection; `raw` is the stored room, cached per revision by the controller. */

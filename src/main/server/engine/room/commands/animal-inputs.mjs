@@ -1,6 +1,6 @@
 /** @typedef {import('../records/room-record-types.js').DraftRoom} DraftRoom */
 import { reject } from '#server/engine/room/authority.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { deriveGrants, animalForUse } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal, validateSchemaValue } from '#server/engine/rules/kernel/declarations.mjs';
 import { immutable, canonicalText } from '#server/engine/rules/shared/immutable.mjs';
@@ -116,7 +116,7 @@ function prepare(room, payload, ctx) {
   if (participant != null && (!plain(participant) || Object.keys(participant).some(key => !['id', 'kind'].includes(key))
       || typeof participant.id !== 'string' || !participant.id || typeof participant.kind !== 'string' || !participant.kind))
     reject('参与人坐标无效');
-  const ruleSet = ctx.options.ruleSet ?? RULE_SET;
+  const ruleSet = ctx.options.ruleSet ?? productionRuleSet();
   const groups = [...animalInputChoices(room, ctx.actor, ruleSet, payload.instanceId)].filter(group =>
     group.registration.id === payload.registrationId && (payload.useId == null || group.source.use?.id === payload.useId)
     && (referenced || visibleInputSource(room.meta.phase, group.source.instance, ctx.actor)));

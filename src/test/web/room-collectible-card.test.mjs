@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAnimalCatalogSeed } from '#server/engine/animal-catalog.mjs';
+import { readFileSync } from 'node:fs';
 import { loadRoomModule, roomDom, roomSample } from '#test/web/support/room-dom.mjs';
 
-const roles = createAnimalCatalogSeed().roles;
+// The published catalog sample; the catalog test keeps it equal to what the server serves.
+const roles = JSON.parse(readFileSync(new URL('../contracts/catalog/roles.json', import.meta.url), 'utf8'));
 
 async function pregame(t) {
   const dom = roomDom(t);

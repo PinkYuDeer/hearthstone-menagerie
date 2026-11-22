@@ -11,6 +11,9 @@ const require = createRequire(import.meta.url);
 const { h, render } = require('preact');
 const { act } = require('preact/test-utils');
 const source = fileURLToPath(new URL('../../../main/web/room/', import.meta.url));
+// Site pages may import shared room components and the legacy scripts they still bridge to, never anything outside the web tree.
+const pages = fileURLToPath(new URL('../../../main/web/pages/', import.meta.url));
+const web = fileURLToPath(new URL('../../../main/web/', import.meta.url));
 const scratch = fileURLToPath(new URL('../../../../run/tmp/room-components/', import.meta.url));
 const suites = new WeakMap();
 const inside = (root, file) => {
@@ -34,26 +37,35 @@ async function startSuite(t) {
   return { dir, modules };
 }
 
-/** Load a TS/TSX entry relative to the room source tree. Type-only server imports are erased and never executed. */
-export async function loadRoomModule(t, entry) {
-  if (!/^(?:[\w-]+\/)*[\w-]+\.tsx?$/u.test(entry)) throw new Error(`Invalid room module: ${entry}`);
+function loadModule(t, base, root, entry) {
+  if (!/^(?:[\w-]+\/)*[\w-]+\.tsx?$/u.test(entry)) throw new Error(`Invalid page module: ${entry}`);
   if (!suites.has(t)) suites.set(t, startSuite(t));
-  const { dir, modules } = await suites.get(t);
-  if (!modules.has(entry)) {
-    const outfile = resolve(dir, `module-${modules.size}.cjs`);
-    modules.set(entry, build({
-      entryPoints: [resolve(source, entry)], outfile, bundle: true, platform: 'node', target: 'node26', format: 'cjs',
-      jsx: 'automatic', jsxImportSource: 'preact', external: ['preact', '@preact/signals', '@preact/signals-core'],
-      loader: { '.css': 'empty' }, logLevel: 'silent', metafile: true,
-    }).then(({ metafile }) => {
-      for (const file of Object.keys(metafile.inputs)) {
-        if (!inside(source, resolve(file))) throw new Error(`Room component imports outside its source tree: ${file}`);
-      }
-      return require(outfile);
-    }));
-  }
-  return modules.get(entry);
+  const key = base + entry;
+  return suites.get(t).then(({ dir, modules }) => {
+    if (!modules.has(key)) {
+      const outfile = resolve(dir, `module-${modules.size}.cjs`);
+      modules.set(key, build({
+        entryPoints: [resolve(base, entry)], outfile, bundle: true, platform: 'node', target: 'node26', format: 'cjs',
+        jsx: 'automatic', jsxImportSource: 'preact', external: ['preact', '@preact/signals', '@preact/signals-core'],
+        loader: { '.css': 'empty' }, logLevel: 'silent', metafile: true,
+      }).then(({ metafile }) => {
+        for (const file of Object.keys(metafile.inputs)) {
+          if (!inside(root, resolve(file))) throw new Error(`Page component imports outside its source tree: ${file}`);
+          // esbuild reads sources natively; reading each once lets the test dependency record see them.
+          readFileSync(resolve(file));
+        }
+        return require(outfile);
+      }));
+    }
+    return modules.get(key);
+  });
 }
+
+/** Load a TS/TSX entry relative to the room source tree. Type-only server imports are erased and never executed. */
+export const loadRoomModule = (t, entry) => loadModule(t, source, source, entry);
+
+/** Load a TS/TSX entry relative to src/main/web/pages. */
+export const loadPageModule = (t, entry) => loadModule(t, pages, web, entry);
 
 /** Install one Window per Node test; restore every previous global descriptor, including read-only Node globals. */
 export function roomDom(t, url = 'http://localhost/arena') {

@@ -10,7 +10,19 @@ import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-fac
 import { readIngestFact, ingestObservationDigest } from '#server/engine/rules/shared/ingest-fact-readers.mjs';
 import { roomScope, sameScope, integer, uniqueRefs, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
 import recruitBoard from '#server/engine/rules/facts/board-recruit-start.mjs';
-import { projectCoinCapStates } from '#server/ingest/integration/ingest-coin-cap.mjs';
+import coinCapFact from '#server/engine/rules/facts/coin-cap.mjs';
+
+/** The automatic coin cap of each participant, for the viewer's own seat and the judge only. */
+function coinCapStates(room) {
+  return room.roster.players.filter(player => !player.managed && !['left', 'retired'].includes(player.membership)).flatMap(player => {
+    const outcome = readIngestFact(room, coinCapFact, { playerId: player.id });
+    if (!outcome) return [];
+    const value = outcome.state === 'known' ? outcome.value : null;
+    return [{ playerId: player.id, coinCap: value?.coinCap ?? null, gameRound: value?.gameRound ?? null, final: value?.final === true,
+      state: value ? value.final ? 'final' : 'observed' : outcome.reason === 'coin_cap_conflict' ? 'conflict' : 'pending_evidence',
+      source: 'automatic' }];
+  });
+}
 
 function completeBoard(room, observed) {
   const players = observed?.value?.players, ids = (room.roster.players ?? []).map(row => row.id);
@@ -90,5 +102,5 @@ export function projectIngestStates(room, derivation) {
       snapshotDigest: automaticFactPool(room)?.snapshotDigest,
       refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
   }
-  return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: projectCoinCapStates(room) });
+  return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: coinCapStates(room) });
 }

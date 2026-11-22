@@ -1,10 +1,10 @@
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { sameObservationScope, sameObservationAttempt } from '#server/engine/rules/shared/observation-inputs.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash, documentHash } from '#server/protocol/documents.mjs';
 import { isPenaltyInputDocument } from './penalty-inputs.mjs';
 import { isRegistrationInputDocument } from './registration-inputs.mjs';
 import { assertSourceInputsClosure } from './source-inputs.mjs';
-import { ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
+import { ruleSnapshotRosterDigest } from '#server/protocol/snapshot.mjs';
 
 /** @import { DraftRoom, DraftRound } from './room-record-types.js' */
 /** @import { ObservationRecords, ObservationScope, SealedSnapshotAdmission } from './observation-record-types.js' */
@@ -166,7 +166,7 @@ export function resolveObservationInputs(room, section, roomRound, repository, o
       document = null;
       inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
     }
-    if (!document || document.kind !== reference.kind || contentHash(document) !== reference.documentHash) {
+    if (!document || document.kind !== reference.kind || documentHash(document) !== reference.documentHash) {
       if (!document) inputs.diagnostics.push({ code: 'observation_document_missing', reference });
       else inputs.diagnostics.push({ code: 'observation_document_invalid', reference });
       invalid(reference);

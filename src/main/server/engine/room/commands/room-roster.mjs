@@ -10,7 +10,7 @@ import { createDecisionRecords } from '#server/engine/room/records/decisions.mjs
 import { createFactRecords } from '#server/engine/room/records/facts.mjs';
 import { createDeclarationRecords } from '#server/engine/room/records/declarations.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { validSeat, activePlayer } from '#server/engine/rules/kernel/lifecycle.mjs';
 export { validSeat, activePlayer };
 
@@ -273,9 +273,9 @@ export const ANIMAL_REFRESH_REVEAL_MS = 2800;
  * @returns {string[]} */
 export function allowedAnimals(room, firstGameDrawable = false) {
   const configured = room.meta?.settings?.allowedAnimalKeys;
-  const eligible = new Set(RULE_SET.animals.filter(animal => animal.status === 'released'
+  const eligible = new Set(productionRuleSet().animals.filter(animal => animal.status === 'released'
     && (!firstGameDrawable || animal.draft.firstGameDrawable)).map(animal => animal.key));
-  const ordered = configured ?? RULE_SET.animals.map(animal => animal.key);
+  const ordered = configured ?? productionRuleSet().animals.map(animal => animal.key);
   return ordered.filter(animalKey => eligible.has(animalKey));
 }
 /** @param {DraftRoom} room */

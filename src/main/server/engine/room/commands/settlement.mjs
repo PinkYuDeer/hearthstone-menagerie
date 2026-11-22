@@ -5,7 +5,7 @@ import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs'
  * Historical archives are never interpreted as live scoring inputs or edited.
  * Every command records human input only: scores and phases are projections. */
 import { factRecordRows, factInput, factId, factPlayerId, factSource, factReview, factReviewState, factReportMetadata } from '#server/engine/rules/shared/fact-records.mjs';
-import { coinCapReportSignatureMaterial } from '#server/engine/rules/automatic-coin-cap.mjs';
+import { originalSource } from '#server/engine/rules/shared/source-inputs.mjs';
 import { copyDraftFields } from '#server/engine/room/records/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { emptyCurrent, integer } from '#server/engine/room/commands/room-roster.mjs';
@@ -267,8 +267,8 @@ function achievementRows(room) { return factRecordRows(room, 'achievementClaims'
 function rememberReport(room, claim, decision, previous, actor, at) {
   const review = factReview(previous);
   if (factSource(previous) && !previous.claim) {
-    // Legacy O keeps its exact proof body; modern O keeps the actual admission-event summary, never its whole seal.
-    const original = coinCapReportSignatureMaterial(room, previous);
+    // A converted automatic report keeps its exact original body as audit material.
+    const original = structuredClone(originalSource(room, factSource(previous)));
     if (!original) throw new TypeError('Original coin-cap report audit material unavailable');
     (decision.observationRevisions ??= []).push({ coinCap: original.coinCap, authority: original.authority, source: original.source,
       evidenceDigest: original.evidenceDigest, submittedBy: clone(original.submittedBy),

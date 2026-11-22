@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { animalKeyOf, deriveScores, RULE_SET } from '#server/engine/rules/index.mjs';
+import { animalKeyOf, deriveScores, productionRuleSet } from '#server/engine/rules/index.mjs';
 import { settlementWriteback } from '#server/engine/room/projection.mjs';
 import { canonical } from '#server/engine/rules/shared/immutable.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
@@ -215,7 +215,7 @@ export function inspectArchivedGame(sourceRoom, index, { metadata = {} } = {}) {
     ...(error.issues?.length ? { issues: error.issues } : {}), message: error.message }; }
   let output;
   try {
-    const derivation = deriveScores(RULE_SET, input, options), issue = derivationIssue(input, derivation);
+    const derivation = deriveScores(productionRuleSet(), input, options), issue = derivationIssue(input, derivation);
     if (issue) return { ...identity, status: 'excluded', ...issue };
     const written = settlementWriteback(input, derivation);
     output = { ...written, results: written.skillResults };

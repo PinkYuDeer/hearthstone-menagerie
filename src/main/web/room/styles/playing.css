@@ -75,7 +75,7 @@
 #room-app .playing-transition {
   margin: 1rem 0 0;
 }
-.playing-panel ul:not(.playing-lineup-grid) {
+.playing-panel ul:not(.playing-lineup-grid, .seat-loadout-gifts, .selection-preview-grid) {
   padding-inline-start: 1.3rem;
   margin: .4rem 0;
 }
@@ -88,6 +88,26 @@
 }
 .playing-finish:disabled {
   opacity: .6;
+}
+.playing-order {
+  display: inline-flex;
+  margin-top: .55rem;
+  border: 1px solid var(--play-line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.playing-order button {
+  padding: .25rem .8rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}
+.playing-order button[aria-pressed="true"] {
+  background: var(--play-accent);
+  color: var(--play-surface);
 }
 .playing-lineup-grid {
   display: grid;

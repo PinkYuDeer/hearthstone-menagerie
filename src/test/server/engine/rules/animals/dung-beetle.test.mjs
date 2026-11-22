@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import dungBeetle from '#server/engine/rules/animals/dung-beetle.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
+import bear from '#server/engine/rules/animals/bear.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import { createRuleSet } from '#server/engine/rules/ruleset.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
@@ -161,7 +162,7 @@ test('dung-beetle delayed God: pre-entry death disables the entire ability witho
   assert.ok(deriveScores(missingEndpoint.rules, missingEndpoint.room).needs.some(row => row.query.kind === 'game.terminal'));
 });
 
-test('dung-beetle declaration and interactions: terminal tier bounds are real schema input; armor and reflection process the two scores independently', () => {
+test('dung-beetle declaration and interactions: tier bounds are schema input; bear, armor, reflection treat the two scores apart', () => {
   const declaration = tier => {
     const rules = createRuleSet([dungBeetle], { facts: FACT_DEFINITIONS });
     return scenario({ ruleSet: rules }).players(ids).pick('A', 'dung-beetle')
@@ -169,6 +170,9 @@ test('dung-beetle declaration and interactions: terminal tier bounds are real sc
   };
   for (const tier of [0, 7, 2.5]) assert.throws(() => declaration(tier), { status: 400 });
   for (const tier of [1, 6]) assert.equal(declarationUses(declaration(tier).persisted())[0].payload.tavernTier, tier);
+  // 用户确认 2026-11-14：实际主体受巨型保护时，投票分和等级分各自免疫。
+  const immune = fixture({ opponents: [bear], godAnimal: 'bear' });
+  assert.deepEqual(scores(deriveScores(immune.rules, immune.room)), [0, 0]);
   const armored = fixture({ opponents: [turtle], godAnimal: 'turtle' });
   assert.deepEqual(scores(deriveScores(armored.rules, armored.room)), [1, 0.75]);
   const reflected = fixture({ opponents: [skunk], reflection: true });

@@ -1,5 +1,5 @@
 /** Source capabilities are supplied by adapters, without site or engine dependencies. */
-import { SNAPSHOT_SECTIONS } from '#server/ingest/storage/observations.mjs';
+import { SNAPSHOT_SECTIONS } from '#server/protocol/snapshot.mjs';
 
 const catalogs = new WeakSet();
 const text = value => typeof value === 'string' && value.trim().length > 0;

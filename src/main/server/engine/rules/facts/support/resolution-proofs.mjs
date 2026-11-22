@@ -34,7 +34,7 @@ function evidence(handle, domain = {}) {
   if (!saved) throw new TypeError('Invalid resolution proof handle');
   const { definition, input, origin } = saved, { activation } = input;
   const identity = activation ? { ...input.identity,
-    legacyRequestId: activation.use?.id ?? activation.source?.legacyRequestId ?? null } : input.identity;
+    anchorUseId: activation.use?.id ?? activation.source?.anchorUseId ?? null } : input.identity;
   return { ...definition.records.proofMetadata({ ...input, identity, domain }, origin), identity };
 }
 

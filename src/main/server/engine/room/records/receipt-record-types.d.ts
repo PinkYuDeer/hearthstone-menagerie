@@ -132,7 +132,7 @@ export interface ObligationWindow { from: number; until: number; rounds: number[
 export interface ExecutionSource {
   instanceId?: string; animalKey?: string; origin?: 'native' | 'copy' | 'symbiosis';
   ownerId?: ReceiptIdentity; subjectId?: ReceiptIdentity | null; useId?: string | null;
-  grantUseId?: string | null; legacyRequestId?: string | null;
+  grantUseId?: string | null; anchorUseId?: string | null;
 }
 export interface InstructionLayer { key: string; nonScoreReward: number; selfReflection: boolean; source: ExecutionSource }
 export interface ExecutionInstruction {

@@ -115,10 +115,10 @@ function refreshRestrictions(room, derivation, notices) {
   return sources.map(source => {
     const links = derivation.links.links.filter(link => link.use.id === source.useId);
     const aliases = derivation.activations.filter(activation => !activation.use
-      && activation.source?.legacyRequestId === source.useId);
+      && activation.source?.anchorUseId === source.useId);
     const provenance = links.length === 1 ? links[0].identity : links.length === 0 && aliases.length === 1 ? aliases[0].source : null;
     const instance = provenance && derivation.instances.find(row => row.instanceId === provenance.instanceId);
-    const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.legacyRequestId) === source.useId);
+    const effects = derivation.effects.filter(row => (row.source.useId ?? row.source.anchorUseId) === source.useId);
     const notice = notices.find(row => row.requestId === source.useId);
     const targetIds = [...new Set([...(notice?.targetIds ?? []), ...effects.map(row => row.recipient).filter(Boolean)])];
     const originalTargetIds = [...new Set([...(notice?.originalTargetIds ?? []), notice?.originalTargetId,

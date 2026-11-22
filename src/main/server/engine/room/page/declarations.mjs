@@ -1,4 +1,4 @@
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { RoomError } from '#server/engine/room/authority.mjs';
 import { declarationFormPolicy, requireDeclarationChange } from '#server/engine/room/commands/pregame.mjs';
 import { DeclarationError } from '#server/engine/rules/kernel/declarations.mjs';
@@ -133,7 +133,7 @@ function recorded(rows, room, viewer, offer, rules, work, use) {
 /** @returns {PageRegistration[]} */
 export function declarationRegistrations(room, viewer, offer, options = {}) {
   if (viewer.role === 'observer' || !['pregame', 'playing', 'postgame', 'settlement'].includes(room.meta.phase)) return [];
-  const rules = options.ruleSet ?? RULE_SET;
+  const rules = options.ruleSet ?? productionRuleSet();
   const work = declarationWork(room);
   /** @type {PageRegistration[]} */
   const rows = [];

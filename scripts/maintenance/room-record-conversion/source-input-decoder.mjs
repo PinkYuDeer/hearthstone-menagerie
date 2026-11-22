@@ -1,4 +1,4 @@
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 import { sameObservationScope } from '#server/engine/rules/shared/observation-inputs.mjs';
 import { finalizeSourceInputs } from '#server/engine/room/records/source-inputs.mjs';

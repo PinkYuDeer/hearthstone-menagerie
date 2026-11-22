@@ -1,9 +1,9 @@
 /**
  * 取证约束：
- * 战果保留 Core 的严格攻击/双空场平局证明；幽灵身份取同源同区间、早于结果的开场，检查完整序列。幽灵战果保留为原始
+ * 战果保留 Core 的严格攻击/双空场平局证明；尸体身份取同源同区间、早于结果的开场，检查完整序列。打尸体的战果保留为原始
  * 事实，猫头鹰沿用现行 v2 资格排除计分。
  *
- * 战果保留严格观察到的致死状态和幽灵胜负；致死表示本场输家死亡。人工未登记致死状态时保持未知，平局不能致死；幽灵战果不生
+ * 战果保留严格观察到的致死状态和打尸体的胜负；致死表示本场输家死亡。人工未登记致死状态时保持未知，平局不能致死；打尸体的战果不生
  * 成真人伤害、勇或击杀。
  */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
@@ -61,7 +61,7 @@ function automaticResults(room, snapshot) {
   });
   const results = provenObservations(room, snapshot, 'combatResults', (record, gameRound) => {
     const v = record.value;
-    // A ghost still has a real battle result, but cannot prove a living target's loss.
+    // A corpse still has a real battle result, but cannot prove a living target's loss.
     if (!combatResultProven(record, gameRound)) return null;
     const observation = observedOpponent(room, record, gameRound);
     return observation && { ...observation,
@@ -82,16 +82,16 @@ function automaticResults(room, snapshot) {
     const reliable = related.filter(row => row.state === 'known');
     const disagrees = related.some(row => (row.value?.opponentId ?? row.partial?.opponentId) != null
         && (row.value?.opponentId ?? row.partial?.opponentId) !== opponentId)
-      || new Set(reliable.map(row => row.value.ghost)).size > 1;
+      || new Set(reliable.map(row => row.value.corpse)).size > 1;
     const proof = reliable[0]?.value;
     return { ...result, refs: [...result.refs, ...related.flatMap(row => row.refs)],
       state: disagrees ? 'conflict' : proof ? 'known' : 'unknown',
-      reason: disagrees ? 'combat_result_opening_disagrees' : 'combat_opponent_ghost_unproven',
-      value: disagrees || !proof ? null : { opponentId, outcome: result.outcome, ghost: proof.ghost,
+      reason: disagrees ? 'combat_result_opening_disagrees' : 'combat_opponent_corpse_unproven',
+      value: disagrees || !proof ? null : { opponentId, outcome: result.outcome, corpse: proof.corpse,
         lethal: result.lethal } };
   });
   // An opening folded into its result is not a second, result-less battle. Other primary openings may contradict a
-  // result's physical opponent/ghost; they cannot provide its missing outcome or bridge another source's gap.
+  // result's physical opponent/corpse; they cannot provide its missing outcome or bridge another source's gap.
   const openingPartials = openings.filter(row => !consumed.has(row)).map(row => ({ ...row, value: null,
     state: row.state === 'conflict' ? 'conflict' : 'unknown',
     partial: row.state === 'known' ? row.value : row.partial,
@@ -106,7 +106,7 @@ export default defineFact({
   manual: manualInput({ title: '战斗胜负', key: { playerId: playerField('选手'), gameRound: roundField() },
     value: { opponentId: playerField('实际对手'), outcome: field('enum', '胜负', { options: ['win', 'loss', 'tie'],
       optionLabels: { win: '胜', loss: '负', tie: '平' } }),
-      ghost: field('boolean', '是否打尸体（对手已出局）'),
+      corpse: field('boolean', '是否打尸体（对手已出局）'),
       lethal: field('boolean', '本场输家是否被战斗击杀', { optional: true }) },
     check: (_room, key, value) => key.playerId !== value.opponentId
       && !(value.outcome === 'tie' && value.lethal === true),

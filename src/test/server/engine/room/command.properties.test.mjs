@@ -4,8 +4,9 @@ import fc from 'fast-check';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { DemoController } from '#server/tournament/demo.mjs';
-import { seeded } from '#test/server/support/demo-views.mjs';
+import { seeded } from '#test/server/support/seeded.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
+import { propertySettings } from '#test/server/support/property-runs.mjs';
 
 const at = '2026-11-16T12:00:00.000Z';
 const drawOperationId = 'property-room-draw-operation';
@@ -78,5 +79,5 @@ test('executor property: rejected commands are atomic, draw replay is single-eff
     assert.deepEqual(persistentInputs(rebuilt), saved);
     assert.deepEqual(views(rebuilt), views(engine));
     assert.equal(cold.counts().derives, 1, 'one active projection rebuild, no read-induced derivation');
-  }), { seed: 20261116, numRuns: 32 });
+  }), propertySettings(20261116, 32));
 });

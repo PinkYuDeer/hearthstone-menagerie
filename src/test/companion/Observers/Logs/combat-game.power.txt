@@ -24,6 +24,7 @@ D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=CARDTYPE value=HERO
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_ID value=5
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=CONTROLLER value=5
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=HEALTH value=30
+D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=ARMOR value=3
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=ZONE value=PLAY
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_LEADERBOARD_PLACE value=1
 D 20:00:01.0000000 GameState.DebugPrintPower() -     tag=PLAYER_TECH_LEVEL value=1

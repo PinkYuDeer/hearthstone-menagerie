@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { RULES_VERSION } from '#server/engine/rules/shared/rule-constants.mjs';
 import copyAnimal from '#server/engine/rules/animals/parrot.mjs';
 import singleHitAnimal from '#server/engine/rules/animals/viper.mjs';
 
-const definitions = new Map(RULE_SET.animals.map(definition => [definition.key, definition]));
+const definitions = new Map(productionRuleSet().animals.map(definition => [definition.key, definition]));
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const own = (value, key) => Object.hasOwn(value, key);
 const clone = structuredClone;

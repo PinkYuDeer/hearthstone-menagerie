@@ -37,6 +37,7 @@
 ## 伴侣排障
 
 - 伴侣分发与运行位置为 `run/companion/`，Desktop 与 Agent 必须来自同一次完整构建。
+- 发布伴侣到 beta 更新源：先把 Desktop 与 Agent 的版本号加一，再用 PowerShell 7 并设 UTF-8 输出运行：`pwsh -NoProfile -Command "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); & ./scripts/companion/publish-windows.ps1"`。Windows PowerShell 5.1 会读错脚本，不设 UTF-8 会读错中文路径。
 - 网页登录走设备配对码；配对成功以经认证的设备心跳为准，重启不沿用旧在线记录；私有上下文不得写入公共 capture。
 - 登录成功不代表已入房：核对私有 `companionContext`、唯一活动席位、规则版本和账号归属。
 - 断线、401、409、gap 或 ACK 异常时保留队列与 SQLite 副本；不改 ACK、不删 observations，不清缓存绕过设备归属。

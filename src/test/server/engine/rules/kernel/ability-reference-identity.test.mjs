@@ -36,7 +36,7 @@ test('native J references expose only original coordinates, without S, approval 
   assert.deepEqual(result, { identity: { reviewId: original.id, instanceId: 'native:A:panda',
     selectedAnimalKey: 'panda', animalKey: 'panda', origin: 'native', actorType: 'player',
     ownerId: 'A', subjectId: 'A', grantUseId: null }, diagnostics: [] });
-  for (const key of ['useId', 'legacyRequestId', 'payload', 'status', 'withdrawal', 'approvedAt', 'pandaRulingProof'])
+  for (const key of ['useId', 'anchorUseId', 'payload', 'status', 'withdrawal', 'approvedAt', 'pandaRulingProof'])
     assert.equal(Object.hasOwn(result.identity, key), false);
   assert.equal(Object.hasOwn(original.abilityRef, 'sourceUseId'), false);
   assert.equal(stored(input).decisions.declarationReviews[0], original);

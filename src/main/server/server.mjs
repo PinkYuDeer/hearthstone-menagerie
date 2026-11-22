@@ -60,7 +60,7 @@ import { createStaticRoutesHttp } from '#server/http/routes/static.mjs';
 export { lanUrls } from '#server/http/routes/static.mjs';
 import { streamCookieToken } from "#server/http/room-stream-cookie.mjs";
 
-import { RULE_SET, assertRegistry } from '#server/engine/rules/index.mjs';
+import { productionRuleSet, assertRegistry } from '#server/engine/rules/index.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,7 +75,7 @@ function normalizeJoinOrigin(value) {
 }
 
 export async function createServer(options = {}) {
-  assertRegistry(options.ruleSet ?? RULE_SET, { sourceCatalog: options.sourceCatalog, site: options.site ?? 'beta' });
+  assertRegistry(options.ruleSet ?? productionRuleSet(), { sourceCatalog: options.sourceCatalog, site: options.site ?? 'beta' });
   const oracleOptions = oracleConfig(options.oracleGate);
   let mengConfig = options.mengConfig;
   if (mengConfig === undefined) {

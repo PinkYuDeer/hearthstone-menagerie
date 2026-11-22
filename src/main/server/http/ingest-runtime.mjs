@@ -1,8 +1,8 @@
 import { createCardCatalogHttp, ruleSnapshotCardBuilds } from '#server/engine/verified-card-catalog.mjs';
 import { ingestRuleSnapshotMatchesRoom } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 
-/** Assembly only: the capture module tells the website which room has a new sealed snapshot, and the website admits
- * that room's latest snapshot through the shared room transaction. Facts are derived from observations, so the two
+/** Assembly only: the capture module tells the website which room has new observations; the website seals that room
+ * once and admits the seal through the shared room transaction. Facts are derived from observations, so the two
  * SQLite files need no common commit: `start()` re-admits every room's latest snapshot after a restart. */
 export function createIngestRuntime({ engine, transaction, NO_MUTATION, publish, isStopping, ingest = null,
   catalogRefreshMs = 1000, admissionGapMs = 1000, now = Date.now, wait = ms => new Promise(done => setTimeout(done, ms)), cardCatalogRegistry, cardCatalogService, getVerifiedCardCatalog } = {}) {
@@ -29,8 +29,11 @@ export function createIngestRuntime({ engine, transaction, NO_MUTATION, publish,
     .map(build => [build, catalogs(build)?.revision, catalogs(build)?.payloadSha256])]);
   const admittedDigest = roomId => engine.storedRoom(roomId)?.current?.records.observations.watermarks?.digest ?? null;
   async function admit(roomId, { refreshCatalog = false } = {}) {
+    if (!ingest || isStopping()) return;
+    // A catalog refresh re-evaluates the seal already taken; only new observations need a new one.
+    if (!refreshCatalog) ingest.refresh(roomId);
     const snapshot = loadRuleEvidence(roomId);
-    if (!snapshot || isStopping() || !refreshCatalog && admittedDigest(roomId) === snapshot.digest) return;
+    if (!snapshot || !refreshCatalog && admittedDigest(roomId) === snapshot.digest) return;
     const catalogs = await prepareCardCatalogs([snapshot]);
     const fingerprint = catalogFingerprint(snapshot, catalogs);
     if (refreshCatalog && evaluatedCatalogs.get(roomId) === fingerprint) return;
@@ -43,9 +46,9 @@ export function createIngestRuntime({ engine, transaction, NO_MUTATION, publish,
     }, room => { if (room) publish(room); });
     evaluatedCatalogs.set(roomId, fingerprint);
   }
-  // One admission per room at a time; a notification during it schedules exactly one more. Admission rederives the
-  // whole room on the shared event loop, so the next one waits max(gap, twice the last one's cost): a burst of frames
-  // is admitted once with its newest seal, and admission never takes more than about a third of the loop.
+  // One admission per room at a time; a notification during it schedules exactly one more. Sealing and admission
+  // rederive the whole room on the shared event loop, so the next one waits max(gap, twice the last one's cost): a
+  // burst of frames is sealed and admitted once, and this never takes more than about a third of the loop.
   const running = new Map(), again = new Set(), nextAt = new Map();
   let lastError = null;
   function schedule(roomId) {

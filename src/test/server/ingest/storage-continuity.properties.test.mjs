@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { createIngestStore } from '#server/ingest/service/store.mjs';
+import { propertySettings } from '#test/server/support/property-runs.mjs';
 
 // Storage reads only the protocol samples; it does not import the companion or any fact.
 const folder = new URL('../../contracts/protocol/valid/', import.meta.url);
 const samples = readdirSync(folder).filter(name => name.endsWith('.json')).sort()
   .map(name => JSON.parse(readFileSync(new URL(name, folder), 'utf8')));
-const settings = { seed: 20261118, numRuns: 60 };
+const settings = propertySettings(20261118, 60);
 const captureId = 'property-capture';
 
 function observations(count) {

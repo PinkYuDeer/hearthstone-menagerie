@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMAL_KEYS, ANIMAL_NAMES, registryErrors, assertRegistry, RULE_SET, loadRuleSet }
+import { productionAnimalKeys, productionAnimalNames, registryErrors, assertRegistry, productionRuleSet, loadRuleSet }
   from '#server/engine/rules/bootstrap.mjs';
 import { createRuleSet, animalKeyOf } from '#server/engine/rules/ruleset.mjs';
 import { defineAnimal, animalDefinitionErrors, INTERACTION_POLICIES } from '#server/engine/rules/define-animal.mjs';
@@ -11,24 +11,24 @@ const fact = () => ({ kind: 'test.fact', scope: 'player', shape: { value: 'numbe
   merge: 'humanOverAuto', read: () => [], keys: () => [] });
 
 test('ruleset §1.3: current catalog → complete bijection with the encyclopedia catalog names', () => {
-  assert.equal(ANIMAL_KEYS.length, CATALOG_ANIMAL_COUNT);
-  for (const key of ANIMAL_KEYS) {
+  assert.equal(productionAnimalKeys().length, CATALOG_ANIMAL_COUNT);
+  for (const key of productionAnimalKeys()) {
     assert.equal(animalKeyOf(key), key);
-    assert.equal(ANIMAL_NAMES[key], catalogAnimalName(catalogAnimalId(key)));
+    assert.equal(productionAnimalNames()[key], catalogAnimalName(catalogAnimalId(key)));
   }
   assert.throws(() => animalKeyOf('unknown'), RangeError);
   assert.throws(() => animalKeyOf(1), RangeError);
 });
 
 test('registry §1.9: duplicate animal key → registration rejected', () => {
-  const definition = createRuleSet(ANIMAL_KEYS.map(key => ({ key, name: ANIMAL_NAMES[key], status: 'released' })), { facts: [RULE_SET.facts[0]] });
+  const definition = createRuleSet(productionAnimalKeys().map(key => ({ key, name: productionAnimalNames()[key], status: 'released' })), { facts: [productionRuleSet().facts[0]] });
   assert.equal(assertRegistry(definition), definition);
   assert.throws(() => assertRegistry({ ...definition, animals: [...definition.animals, definition.animals[0]] }),
     error => error.code === 'rules_registry');
 });
 
 test('registry §1.9: missing fact metadata or unavailable source → registration rejected', () => {
-  const definition = createRuleSet(ANIMAL_KEYS.map(key => ({ key, name: ANIMAL_NAMES[key], status: 'released' })), { facts: [fact()] });
+  const definition = createRuleSet(productionAnimalKeys().map(key => ({ key, name: productionAnimalNames()[key], status: 'released' })), { facts: [fact()] });
   assert.ok(registryErrors({ ...definition, facts: [] }).length > 0);
   const incomplete = fact(); delete incomplete.coverage;
   assert.ok(registryErrors({ ...definition, facts: [incomplete] }).length > 0);
@@ -36,10 +36,10 @@ test('registry §1.9: missing fact metadata or unavailable source → registrati
 });
 
 test('registry §1.9/§15.2: malformed fact adapter or source → startup rejects before derivation', () => {
-  const valid = RULE_SET.facts[0];
+  const valid = productionRuleSet().facts[0];
   for (const patch of [{ read: null }, { keys: null }, { shape: null }, { merge: null }, { sources: {} }]) {
     const facts = [{ ...valid, ...patch }];
-    assert.ok(registryErrors({ ...RULE_SET, facts }).length > 0);
+    assert.ok(registryErrors({ ...productionRuleSet(), facts }).length > 0);
     assert.throws(() => loadRuleSet({ facts }), error => error.code === 'rules_registry');
   }
 });
@@ -53,7 +53,7 @@ const authored = patch => ({ key: 'elephant', status: 'testing', archetype: 'pas
   params: { promote: 2 }, paramsSchema: { type: 'object', required: ['promote'], additionalProperties: false,
     properties: { promote: { type: 'integer', minimum: 1 } } },
   present: { catalogKey: 'elephant', formKey: null, texts: {} }, emit: () => ({ effects: [], needs: [] }), ...patch });
-const containing = animal => ({ ...RULE_SET, animals: RULE_SET.animals.map(value => value.key === animal.key ? animal : value) });
+const containing = animal => ({ ...productionRuleSet(), animals: productionRuleSet().animals.map(value => value.key === animal.key ? animal : value) });
 const rejectsAuthored = animal => {
   const definition = containing(animal);
   assert.ok(registryErrors(definition).length > 0);
@@ -62,11 +62,11 @@ const rejectsAuthored = animal => {
 };
 
 test('registry architecture §15/checklist 2.5a: base catalog and unmigrated stub without archetype → registration accepts current definitions', () => {
-  assert.deepEqual(registryErrors(RULE_SET), []);
+  assert.deepEqual(registryErrors(productionRuleSet()), []);
   // Checklist 2.6: the sixteen score modules must be real default implementations.
   for (const key of ['elephant', 'deer', 'mouse', 'weasel', 'monkey', 'koi', 'panda', 'hedgehog',
     'wolf', 'spider', 'flamingo', 'viper', 'peacock', 'owl', 'dog', 'rooster'])
-    assert.equal(typeof RULE_SET.animals.find(row => row.key === key)?.emit, 'function', key);
+    assert.equal(typeof productionRuleSet().animals.find(row => row.key === key)?.emit, 'function', key);
   const stub = { key: 'elephant', status: 'released' };
   const definition = containing(stub);
   assert.equal(assertRegistry(definition), definition);

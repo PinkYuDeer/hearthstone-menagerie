@@ -1,6 +1,6 @@
 import { RoomError } from '#server/engine/room/authority.mjs';
 import { godRoleChoices, godRoleWindow } from '#server/engine/room/commands/draft.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 
 /** A room setup command, not an animal declaration: any room judge can choose, even if only the God owner can activate it.
  * @param {import('./public-page.js').PageViewer} viewer
@@ -19,7 +19,7 @@ export function setupRegistrations(room, viewer, offer, options = {}) {
   }
   if (!keys.length && !reason) reason = '当前没有可选的上帝能力';
   const writable = keys.length > 0;
-  const names = new Map((options.ruleSet ?? RULE_SET).animals.map(animal => [animal.key, animal.catalog.name]));
+  const names = new Map((options.ruleSet ?? productionRuleSet()).animals.map(animal => [animal.key, animal.catalog.name]));
   const choices = writable ? keys : chosen ? [chosen] : [];
   return [{ id: 'setup:god-role', kind: 'declaration', title: chosen ? '本局上帝能力' : '选择本局上帝能力',
     status: chosen ? 'completed' : !writable ? 'waiting' : blocking ? 'required' : 'available', blocking,

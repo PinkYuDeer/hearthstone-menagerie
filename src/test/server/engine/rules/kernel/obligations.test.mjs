@@ -2,7 +2,7 @@ import { declarationUses, declarationReview } from '#server/engine/rules/shared/
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defineObligation, obligationKey, reconcileObligations, recordObligationReceipt,
-  verifiedStoredObligation, needObligations, deriveRecordObligations, RULE_SET } from '#server/engine/rules/index.mjs';
+  verifiedStoredObligation, needObligations, deriveRecordObligations, productionRuleSet } from '#server/engine/rules/index.mjs';
 import { linkDeclarations } from '#server/engine/rules/kernel/declaration-inputs.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { sourceScenario } from '#test/server/support/room.mjs';
@@ -105,7 +105,7 @@ function recordInput(use, review = null) {
   const room = buildRoom({ declarations: { uses: [use], diceRolls: [] },
     decisions: { declarationReviews: review ? [review] : [] } });
   const records = stored(room).records;
-  return { room, records, links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals };
+  return { room, records, links: linkDeclarations(room, [], { animals: productionRuleSet().animals }), needs: [], animals: productionRuleSet().animals };
 }
 
 test('§7 pending declaration → review blocker; actual approval → completed; revised content → fresh work', () => {
@@ -132,7 +132,7 @@ for (const source of ['native', 'god']) test(`§7 real ${source} pregame declara
     source === 'god' ? s.judge : s.players[0]);
   const view = s.stored(), room = view.room;
   const obligations = deriveRecordObligations({ room, records: view.records,
-    links: linkDeclarations(room, [], { animals: RULE_SET.animals }), needs: [], animals: RULE_SET.animals });
+    links: linkDeclarations(room, [], { animals: productionRuleSet().animals }), needs: [], animals: productionRuleSet().animals });
   const request = declarationUses(room).findLast(row => source === 'god' ? row.actorType === 'god' : row.playerId === s.id(0));
   assert.equal(declarationReview(room, request).status, 'approved');
   const review = obligations.find(row => row.kind === 'review' && row.useId === request.id);

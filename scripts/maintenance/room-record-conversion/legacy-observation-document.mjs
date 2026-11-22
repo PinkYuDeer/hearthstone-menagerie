@@ -1,4 +1,5 @@
-import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
+import { loadAnimal } from '#server/engine/rules/animal-registry.mjs';
+import { hasAnimalModule } from '#server/engine/rules/animal-keys.mjs';
 import { sameObservationScope, sameObservationAttempt } from '#server/engine/rules/shared/observation-inputs.mjs';
 
 /** @import { FactScope } from '#server/engine/room/records/fact-record-types.js' */
@@ -72,8 +73,8 @@ const battleOutcome = value => value === 'win' || value === 'loss' || value === 
 const tribeValue = value => arrayOf(value, tribe => typeof tribe === 'string'
   && ['野兽', '恶魔', '龙', '元素', '机械', '鱼人', '畸变怪', '海盗', '野猪人', '亡灵', '中立'].includes(tribe));
 /** @param {unknown} value */
-const registeredBattleAnimal = value => typeof value === 'string' && loadAllAnimals().some(definition => definition.key === value
-  && (definition.registrations ?? []).some(row => row.kind === 'battle-record' && row.command === 'record_skill_battle'));
+const registeredBattleAnimal = value => hasAnimalModule(value) && (loadAnimal(value).registrations ?? [])
+  .some(row => row.kind === 'battle-record' && row.command === 'record_skill_battle');
 /** @param {unknown} value @returns {value is HistoricalAutomaticRow<BattleClaim>[]} */
 const battlesValue = value => arrayOf(value, row => originalShape(row, { ...inputFields,
   actorType: item => item === 'player' || item === 'god',

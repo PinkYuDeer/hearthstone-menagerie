@@ -20,7 +20,8 @@ export const PROTOCOL_TABLE = Object.freeze({
       complete: 'boolean?', final: 'boolean?', eliminated: 'boolean?', eliminationRound: 'integer',
       eliminationEvidence: 'eliminationEvidence?', playState: 'string?', placementStatus: 'string?',
       terminalEvidence: 'string?', settlement: 'settlement?', evidence: 'string|string[]?', boundary: 'string?',
-      quality: 'string?'
+      quality: 'string?', heroCardId: 'string?', heroPowerCardId: 'string?', heroPowerDbId: 'integer?',
+      lesserTrinketDbId: 'integer?', greaterTrinketDbId: 'integer?'
     } },
     eliminationEvidence: { fields: {
       heroEntityId: 'integer', transitionRound: 'integer', transitionLine: 'integer', confirmationRound: 'integer',
@@ -85,7 +86,7 @@ export const PROTOCOL_TABLE = Object.freeze({
       round: 'integer', localPlayerId: 'player?', opponentPlayerId: 'player?', outcome: 'string',
       attackerEntityId: 'integer?', defenderEntityId: 'integer?', attackValue: 'integer?', damageApplied: 'integer?',
       healthLost: 'integer?', armorLost: 'integer?', damageCap: 'integer?', lethal: 'boolean?', quality: 'string',
-      issues: 'string[]', pairingScope: 'string?', source: 'combatSource?', perspective: 'perspective?'
+      issues: 'string[]', pairingScope: 'string?', source: 'combatSource?', perspective: 'perspective?', localArmor: 'integer?'
     }, required: ['quality', 'localPlayerId', 'opponentPlayerId', 'outcome', 'healthLost', 'armorLost', 'damageApplied',
       'lethal', 'issues', 'source'] },
     combat_start_protection: { visibility: 'public', moment: 'combat_start', fields: {

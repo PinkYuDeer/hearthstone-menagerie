@@ -56,17 +56,17 @@ test('Placement fact projection: reports at death boundary remain valid, later o
   assert.equal(projected(createRoomFacts(saved), { terminal: known(9) }).observe('battle.result', until(12)).items.length, 0);
 });
 
-test('Placement fact projection: rejected ghost death → a later real action revives, retained raw scalar cannot suppress it', () => {
+test('Placement fact projection: rejected corpse death → a later real action revives, retained raw scalar cannot suppress it', () => {
   const saved = room(); stored(saved).facts.eliminationRounds = { B: 12, D: 11 };
   stored(saved).facts.combatEvents.push({ id: 'real-D', killerId: 'D', victimId: 'E', gameRound: 12, lethal: true });
   const facts = createRoomFacts(saved);
   assert.equal(facts.observe('kill', until(12)).items.some(row => row.value.id === 'real-D'), false);
   const cleaned = projected(facts, { eliminations: [{ playerId: 'C', outcome: known(10) },
-    { playerId: 'D', outcome: { state: 'unknown', value: null, source: 'projection', reason: 'ghost_death_excluded' } }] });
+    { playerId: 'D', outcome: { state: 'unknown', value: null, source: 'projection', reason: 'corpse_death_excluded' } }] });
   assert.deepEqual(cleaned.observe('kill', until(12)).items.map(row => row.value.id), ['real-D']);
 });
 
-test('Placement fact projection: manual damage entry attacker died earlier → no ghost damage; correction restores same entry', () => {
+test('Placement fact projection: manual damage entry attacker died earlier → no corpse damage; correction restores same entry', () => {
   const saved = room(); setReportCases(saved, 'damageClaims', [{ claim: { id: 'damage', playerId: 'A',
     skillRequestId: 'hedgehog-use', entries: [{ killerId: 'C', gameRound: 11, damage: 10 }] },
     review: { id: 'damage', status: 'approved' } }]);

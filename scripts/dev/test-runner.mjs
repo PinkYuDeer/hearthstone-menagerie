@@ -7,8 +7,29 @@ import { HOOK, nonCodeSnapshot, readHookOutput, repositoryRoot, writeRecord } fr
 
 const testRoot = join(repositoryRoot, 'src/test');
 
-/** Repository-relative test files, sorted; `smoke` keeps only files under a `smoke` directory. */
-export function listTests({ smoke = false } = {}) {
+/** Test partitions (plan README §4.3): name, Chinese name, directory. Every test file belongs to exactly one. */
+export const PARTITIONS = Object.freeze([
+  ['animals', '动物', 'src/test/server/engine/rules/animals'],
+  ['interactions', '交互', 'src/test/server/engine/rules/interactions'],
+  ['kernel', '内核', 'src/test/server/engine/rules/kernel'],
+  ['facts', '事实', 'src/test/server/engine/rules/facts'],
+  ['room', '房间', 'src/test/server/engine/room'],
+  ['http', '接口', 'src/test/server/http'],
+  ['ingest', '采集', 'src/test/server/ingest'],
+  ['accounts', '账号', 'src/test/server/accounts'],
+  ['scripts', '脚本', 'src/test/server/scripts'],
+  ['web', '页面', 'src/test/web'],
+  ['companion', '伴侣', 'src/test/companion'],
+  ['replay', '回放', 'src/test/server/replay'],
+  ['smoke', '整局', 'src/test/server/smoke'],
+].map(([name, label, directory]) => Object.freeze({ name, label, directory })));
+
+export const partitionOf = file => PARTITIONS.find(row => file.startsWith(row.directory + '/'));
+
+/** Repository-relative test files, sorted; `smoke` keeps only the smoke partition, `partition` one partition by name. */
+export function listTests({ smoke = false, partition = null } = {}) {
+  const only = partition && PARTITIONS.find(row => row.name === partition || row.label === partition);
+  if (partition && !only) throw new Error(`Unknown test partition ${partition}; use one of ${PARTITIONS.map(row => row.name).join(', ')}`);
   const files = [];
   const visit = directory => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -20,7 +41,9 @@ export function listTests({ smoke = false } = {}) {
     }
   };
   visit(testRoot);
-  return files.sort();
+  const outside = files.filter(file => !partitionOf(file));
+  if (outside.length) throw new Error(`Test files outside every partition: ${outside.join(', ')}`);
+  return files.filter(file => !only || partitionOf(file) === only).sort();
 }
 
 /**
@@ -35,7 +58,7 @@ export function runTests(files, { suite, budget, record = false, full = false })
   const start = performance.now();
   return new Promise(resolveRun => {
     const child = spawn(process.execPath, [...(record ? ['--import', HOOK] : []), '--test', '--test-concurrency',
-      String(Math.min(8, availableParallelism())), ...files],
+      String(Math.min(16, availableParallelism())), ...files],
     { cwd: repositoryRoot, stdio: 'inherit', env: { ...process.env, ...(record ? { ZOO_TEST_DEPS_DIR: directory } : {}) } });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill(); }, budget);

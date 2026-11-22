@@ -2,7 +2,7 @@
  * alone derives targets, scores and execution obligations. */
 import { isDeepStrictEqual } from 'node:util';
 import { reject as fail, RoomError } from '#server/engine/room/authority.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { resolveSelectedAbility } from '#server/engine/rules/shared/ability-selection.mjs';
 import { isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';
 import { animalForUse, instanceIdFor } from '#server/engine/rules/kernel/grants.mjs';
@@ -68,14 +68,14 @@ function own(room, ctx) {
       || (found.membership ?? 'active') !== 'active') fail('只能以本人选手身份登记', 403);
   return found;
 }
-function definition(key, rules = RULE_SET) {
+function definition(key, rules = productionRuleSet()) {
   const found = rules.animals.find(row => row.key === key);
   if (!found) fail('本局动物能力无效', 409);
   return found;
 }
 /** @param {DraftRoom} room */
 function sourceCandidates(room, payload, ctx, command) {
-  const rules = ctx.ruleSet ?? RULE_SET;
+  const rules = ctx.ruleSet ?? productionRuleSet();
   const owner = own(room, ctx), godSubject = room.current.records.decisions.godBinding?.playerId ?? ctx.projection?.god?.boundPlayerId;
   if (payload.actorType != null && !['player', 'god'].includes(payload.actorType)) fail('技能来源类型无效');
   if (owner && (payload.actorType === 'god' || payload.ownerId != null && payload.ownerId !== owner.id))
@@ -136,7 +136,7 @@ function source(room, payload, ctx, command) {
   return eligible[0];
 }
 /** @param {DraftRoom} room @param {{animalKey:string}|null} selected */
-function reportPhase(room, selected = null, command = 'record_combat', rules = RULE_SET) {
+function reportPhase(room, selected = null, command = 'record_combat', rules = productionRuleSet()) {
   if (room.meta?.phase === 'settlement' && (!selected || !registrationsFor(definition(selected.animalKey, rules), command)
     .some(row => row.phases.includes(room.meta?.phase)))) fail('当前阶段不能登记本项战斗事实', 409);
 }
@@ -203,7 +203,7 @@ function combat(room, payload) {
 }
 /** @param {DraftRoom} room */
 function combatSource(room, payload, ctx) {
-  const rules = ctx.ruleSet ?? RULE_SET;
+  const rules = ctx.ruleSet ?? productionRuleSet();
   if (ctx.actor.role === 'judge' && payload.skillRequestId == null) {
     const supportsSettlement = key => registrationsFor(definition(key, rules), 'record_combat')
       .some(row => row.phases.includes('settlement'));
@@ -401,7 +401,7 @@ function matchingBattles(room, fields, registration) {
     && (!registration.schema?.properties?.opponentId || factGameRound(row) === fields.gameRound));
 }
 /** @param {DraftRoom} room */
-function duplicateBattle(room, fields, ignored = null, rules = RULE_SET) {
+function duplicateBattle(room, fields, ignored = null, rules = productionRuleSet()) {
   const registration = registrationFor({ definition: definition(fields.animalKey, rules) }, battleType, fields.metric);
   if (matchingBattles(room, fields, registration).some(row => identity(row) !== ignored))
     fail('本回合已有有效或待确认战斗登记，请先撤回', 409);
@@ -490,7 +490,7 @@ export const PLAYING_COMBAT_COMMANDS = [
     if (factSource(event)) Object.assign(review(room, 'combatEvents', identity(event)), { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
   }),
   command('record_skill_battle', ['judge', 'player'], (room, payload, ctx) => {
-    exact(payload, battleFields(ctx.ruleSet ?? RULE_SET)); const selected = source(room, payload, ctx, battleType); reportPhase(room, selected, battleType, ctx.ruleSet);
+    exact(payload, battleFields(ctx.ruleSet ?? productionRuleSet())); const selected = source(room, payload, ctx, battleType); reportPhase(room, selected, battleType, ctx.ruleSet);
     const fields = battle(room, payload, ctx, selected); const adopted = adoptedBattle(room, fields, ctx);
     duplicateBattle(room, fields, adopted ? identity(adopted) : null, ctx.ruleSet); note(payload.note);
     requireReportCapacity(room, battleType, ctx.actor.role);

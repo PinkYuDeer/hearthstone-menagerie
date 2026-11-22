@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
 import { runContainer } from '#server/engine/room/command.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { room } from '#test/server/engine/room/support/fixture.mjs';
 import { setStored, stored } from '#test/server/support/room-builder.mjs';
 
@@ -36,15 +36,15 @@ test('lobby command lifecycle: zero through eight players keeps real derive call
 test('incomplete lobby guard preserves malformed-identity, score-table and declaration rejection', () => {
   const input = room({ phase: 'lobby' });
   setStored(input, 'players', []); stored(input).draft.picks = {};
-  assert.equal(deriveScores(RULE_SET, input).settlement.state, 'blocked');
+  assert.equal(deriveScores(productionRuleSet(), input).settlement.state, 'blocked');
   const badIdentity = structuredClone(input); setStored(badIdentity, 'players', [{ id: 'same' }, { id: 'same' }]);
-  assert.throws(() => deriveScores(RULE_SET, badIdentity), /unique identities/);
+  assert.throws(() => deriveScores(productionRuleSet(), badIdentity), /unique identities/);
   const badScores = structuredClone(input); setStored(badScores, 'baseScores', [1]);
-  assert.throws(() => deriveScores(RULE_SET, badScores), /eight finite scores/);
+  assert.throws(() => deriveScores(productionRuleSet(), badScores), /eight finite scores/);
   const prematureChoice = structuredClone(input); stored(prematureChoice).draft.picks = { A: 'cat' };
-  assert.throws(() => deriveScores(RULE_SET, prematureChoice), /cannot contain animal choices/);
+  assert.throws(() => deriveScores(productionRuleSet(), prematureChoice), /cannot contain animal choices/);
   const nonLobby = structuredClone(input); setStored(nonLobby, 'phase', 'playing');
-  assert.throws(() => deriveScores(RULE_SET, nonLobby), /unique identities/);
+  assert.throws(() => deriveScores(productionRuleSet(), nonLobby), /unique identities/);
 });
 
 test('container transaction render failure rolls back every room and session after all derivations', () => {

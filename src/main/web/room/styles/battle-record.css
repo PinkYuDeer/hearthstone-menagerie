@@ -106,7 +106,7 @@
 .battle-record-face.is-opponent {
   box-shadow: 0 0 0 2px #8e1f19, 0 0 0 3px #ffb19c, 0 2px 4px 3px #0005;
 }
-.battle-record-face.is-ghost {
+.battle-record-face.is-corpse {
   filter: grayscale(1) brightness(.85);
   opacity: .7;
 }

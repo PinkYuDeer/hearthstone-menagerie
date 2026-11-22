@@ -109,7 +109,7 @@ public sealed record CombatSummary(int Round, int? LocalPlayerId, int? OpponentP
     int? AttackerEntityId, int? DefenderEntityId, int? AttackValue, int? DamageApplied,
     int? HealthLost, int? ArmorLost, int? DamageCap, bool? Lethal, string Quality,
     IReadOnlyList<string> Issues, ObservationPerspective? Perspective = null, PlayerStateSource? Source = null,
-    string PairingScope = "actual_participant_result");
+    string PairingScope = "actual_participant_result", int? LocalArmor = null);
 public sealed record CombatPairing(int PlayerId, int OpponentPlayerId, string Boundary,
     string PairingScope, IReadOnlyList<string> Evidence);
 public sealed record ObservationPerspective(bool? IsSpectating, int? WatchedPlayerId,

@@ -17,6 +17,8 @@ interface PlacementMeasurement { playerId: string; rank: number | null; gameRoun
 export type ResultConflict = { code: 'winner_eliminated'; playerId: string; rank: number; gameRound: number }
   | ({ code: 'elimination_after_terminal'; terminalRound: number } & PlacementMeasurement)
   | { code: 'elimination_order_disagrees'; earlier: PlacementMeasurement; later: PlacementMeasurement };
+/** A catalog card the page can show; `cardId` is null when the catalog lacks the observed card. */
+export interface PageCard { cardId: string | null; name: string; text: string; imageId: string | null }
 export interface PlayingDisplay {
   clock: { gameRound: number; phase: string } | null;
   stage: { kind: string; gameRound: number | null } | null;
@@ -25,11 +27,14 @@ export interface PlayingDisplay {
     coinCap: { gameRound: number | null; amount: number | null; state: string; final: boolean } | null;
     companionConnected: boolean | null; hero: string | null; health: number | null; armor: number | null;
     tavernTier: number | null; place: number | null; board: { gameRound: number; count: number | null;
-      state: 'known' | 'unknown' | 'conflict' } | null; eliminated: boolean | null; eliminationRound: number | null }[];
-  choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[] }[];
+      state: 'known' | 'unknown' | 'conflict' } | null; eliminated: boolean | null; eliminationRound: number | null;
+    heroCard: PageCard | null; heroPower: PageCard | null; trinkets: (PageCard & { slot: 'lesser' | 'greater' })[]; triples: number | null;
+    warband: { gameRound: number; tribe: string | null; count: number | null; darkGifts: (PageCard & { count: number })[] } | null }[];
+  choices: { playerId: string; category: string; status: 'offered' | 'selected'; gameRound: number; candidates: string[]; selected: string[];
+    cards: (PageCard & { selected: boolean; power: PageCard | null; darkGifts: PageCard[] })[] }[];
   party: { observedAt: string; members: { playerId: string | null; name: string | null; ready: boolean; status: string; rating?: number | null }[] } | null;
   battles: { gameRound: number; playerId: string; opponentId: string | null; result: string | null; damage: number | null;
-    ghost: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];
+    corpse: boolean; killerId: string | null; damageTaken: number | null; damageDealt: number | null }[];
   notices: string[];
 }
 export interface ArchiveIdentity {

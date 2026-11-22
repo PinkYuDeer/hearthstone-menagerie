@@ -155,7 +155,7 @@ export function abilityReferenceInputs(room, instances) {
       continue;
     }
     const instance = matches[0];
-    rows.push({ instanceId: instance.instanceId, useId: review.id, legacyRequestId: review.id,
+    rows.push({ instanceId: instance.instanceId, useId: review.id, anchorUseId: review.id,
       selectedAnimalKey: ref.animalKey, animalKey: instance.animalKey, origin: instance.origin,
       actorType: instance.origin === 'symbiosis' ? 'god' : 'player', ownerId: instance.owner,
       subjectId: instance.subject, grantUseId: instance.sourceUseId ?? null });

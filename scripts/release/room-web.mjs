@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, context } from 'esbuild';
 import { buildPath, codeRoot, webRoot as defaultWebRoot } from '#server/paths.mjs';
@@ -9,7 +9,9 @@ const outside = (root, file) => {
   const where = relative(root, file);
   return isAbsolute(where) || where.split(/[\\/]/)[0] === '..';
 };
-const assetName = /^app\.[a-f0-9]{12}\.(?:js|css)$/;
+const assetName = /^[a-z]+\.[a-f0-9]{12}\.(?:js|css)$/;
+const pageName = /^[a-z]+$/;
+const assetSlot = '<!--page-assets-->';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 
 // The forest loader and the cloud world are plain markup, so the first paint already shows them while the room script loads.
@@ -43,7 +45,33 @@ ${css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : ''}
 `;
 }
 
-function pageFiles(result, root, webRoot, hashed) {
+// The room keeps its generated document; every pages/<name>/ with a page.html is one more entry, named after its directory.
+async function pageEntries(webRoot) {
+  const list = [{ name: 'app', source: join(webRoot, 'room/main.tsx'), html: 'index.html' }];
+  const directory = join(webRoot, 'pages');
+  const items = await readdir(directory, { withFileTypes: true }).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
+  for (const item of items) {
+    if (!item.isDirectory() || !pageName.test(item.name) || ['app', 'index'].includes(item.name)) continue;
+    const template = join(directory, item.name, 'page.html');
+    if (!(await stat(template).catch(() => null))?.isFile()) continue;
+    list.push({ name: item.name, source: join(directory, item.name, 'main.tsx'), html: item.name + '.html', template });
+  }
+  return list;
+}
+
+async function pageDocument(entry, js, css) {
+  if (!entry.template) return document(js, css);
+  const template = await readFile(entry.template, 'utf8');
+  if (template.split(assetSlot).length !== 2) throw new Error('Page template needs exactly one ' + assetSlot + ': ' + entry.template);
+  const style = css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : '';
+  const tags = style + '<script type="module" src="/room-next/' + js + '"></script>';
+  return template.replace(assetSlot, tags);
+}
+
+async function pageFiles(result, root, webRoot, hashed, entries) {
   // A candidate under run/server must not resolve a missing package up into the mutable worktree.
   for (const input of Object.keys(result.metafile.inputs)) {
     const file = resolve(root, input);
@@ -53,24 +81,29 @@ function pageFiles(result, root, webRoot, hashed) {
   }
   const files = new Map(), names = new Map();
   for (const output of result.outputFiles) {
-    const ext = extname(output.path);
-    if (!['.js', '.css'].includes(ext) || basename(output.path, ext) !== 'app') {
+    const ext = extname(output.path), base = basename(output.path, ext);
+    if (!['.js', '.css'].includes(ext) || !entries.some(entry => entry.name === base)) {
       throw new Error('Unexpected room page output: ' + output.path);
     }
-    const name = 'app' + (hashed ? '.' + sha(output.contents) : '') + ext;
-    names.set(ext, name);
+    const name = base + (hashed ? '.' + sha(output.contents) : '') + ext;
+    names.set(base + ext, name);
     files.set(name, Buffer.from(output.contents));
   }
-  if (!names.has('.js')) throw new Error('Room page JavaScript entry missing');
-  files.set('index.html', Buffer.from(document(names.get('.js'), names.get('.css'))));
+  for (const entry of entries) {
+    if (!names.has(entry.name + '.js')) throw new Error('Room page JavaScript entry missing: ' + entry.name);
+    files.set(entry.html, Buffer.from(await pageDocument(entry, names.get(entry.name + '.js'), names.get(entry.name + '.css'))));
+  }
   return files;
 }
 
 async function installPage(directory, files) {
   await mkdir(directory, { recursive: true });
-  const html = join(directory, 'index.html');
-  const previous = await readFile(html, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; return ''; });
-  for (const [name, bytes] of files) if (name !== 'index.html') {
+  const pages = [...files.keys()].filter(name => name.endsWith('.html'));
+  const previous = await Promise.all(pages.map(name => readFile(join(directory, name), 'utf8').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return '';
+  })));
+  for (const [name, bytes] of files) if (!name.endsWith('.html')) {
     // Never truncate an asset an open browser may already be fetching.
     const file = join(directory, name);
     await writeFile(file, bytes, { flag: 'wx' }).catch(async error => {
@@ -78,14 +111,16 @@ async function installPage(directory, files) {
       if (!(await readFile(file)).equals(bytes)) throw new Error('Room page hash collision or corrupt output: ' + name);
     });
   }
-  const temporary = html + '.' + randomUUID() + '.tmp';
-  try {
-    await writeFile(temporary, files.get('index.html'), { flag: 'wx' });
-    await rename(temporary, html); // all referenced content is already installed
-  } finally { await rm(temporary, { force: true }); }
+  for (const name of pages) {
+    const html = join(directory, name), temporary = html + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(temporary, files.get(name), { flag: 'wx' });
+      await rename(temporary, html); // all referenced content is already installed
+    } finally { await rm(temporary, { force: true }); }
+  }
   // Keep the previous HTML's dependencies for an in-flight request, not every hash ever built in watch mode.
   for (const name of await readdir(directory)) {
-    if (assetName.test(name) && !files.has(name) && !previous.includes('/room-next/' + name + '"')) await rm(join(directory, name));
+    if (assetName.test(name) && !files.has(name) && !previous.some(text => text.includes('/room-next/' + name + '"'))) await rm(join(directory, name));
   }
 }
 
@@ -94,21 +129,27 @@ async function installPage(directory, files) {
 export async function buildRoomWeb({ webRoot = defaultWebRoot, root = codeRoot, directory, watch = false, onBuild } = {}) {
   if (outside(codeRoot, fileURLToPath(import.meta.resolve('esbuild')))) throw new Error('Room page compiler missing in this checkout');
   if (watch && !directory) throw new Error('Room page watch requires an output directory');
-  const options = { absWorkingDir: root, entryPoints: [join(webRoot, 'room/main.tsx')], outfile: 'app.js',
+  const entries = await pageEntries(webRoot);
+  // A page template is read on every build; watching it lets an edit to the shell alone rebuild the page.
+  const templates = { name: 'page-templates', setup(api) {
+    api.onLoad({ filter: /[\\/]pages[\\/][a-z]+[\\/]main\.tsx$/ }, async args => ({ contents: await readFile(args.path, 'utf8'), loader: 'tsx',
+      watchFiles: [join(dirname(args.path), 'page.html')] }));
+  } };
+  const options = { absWorkingDir: root, entryPoints: entries.map(entry => ({ in: entry.source, out: entry.name })), outdir: 'room-web',
     // Do not inherit a tsconfig.json from the worktree above an isolated deployment candidate.
     tsconfigRaw: {}, bundle: true, write: false, platform: 'browser', format: 'esm', target: 'es2022',
-    jsx: 'automatic', jsxImportSource: 'preact',
+    jsx: 'automatic', jsxImportSource: 'preact', plugins: [templates],
     metafile: true, minify: true, charset: 'utf8', legalComments: 'inline', logLevel: 'warning',
     external: ['/assets/*'], define: { 'process.env.NODE_ENV': '"production"' } };
   async function finish(result) {
-    const files = pageFiles(result, root, webRoot, !!directory);
+    const files = await pageFiles(result, root, webRoot, !!directory, entries);
     if (directory) await installPage(directory, files);
     onBuild?.(files);
     return files;
   }
   if (!watch) return { files: await finish(await build(options)) };
   const first = Promise.withResolvers();
-  const compiler = await context({ ...options, plugins: [{ name: 'room-page-output', setup(api) {
+  const compiler = await context({ ...options, plugins: [templates, { name: 'room-page-output', setup(api) {
     api.onEnd(async result => {
       if (result.errors.length) { first.reject(new Error(result.errors[0].text)); return; }
       try { first.resolve(await finish(result)); }

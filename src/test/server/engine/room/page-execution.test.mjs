@@ -30,7 +30,7 @@ function playing(s) {
   const seat = 3, target = s.players[1];
   const skill = declare(s, { gameRound: 3, effectiveRound: 4 }, 'native', seat);
   s.act('record_rule_fact', { kind: 'opponent.actual', key: { gameRound: 4, playerId: s.id(seat) },
-    value: { opponentId: s.id(1), ghost: false }, operationId: 'page-execution-actual-opponent' });
+    value: { opponentId: s.id(1), corpse: false }, operationId: 'page-execution-actual-opponent' });
   return { owner: s.players[seat], target, outsider: s.players[2], skill };
 }
 

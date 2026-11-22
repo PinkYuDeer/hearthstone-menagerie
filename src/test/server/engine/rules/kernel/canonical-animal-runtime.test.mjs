@@ -113,13 +113,13 @@ for (const count of [0, 1, 2]) test(`passive ${count} original J anchors produce
   f.args.records.declarations.uses = []; f.args.links.links = [];
   f.args.records.decisions.declarationReviews = [];
   for (const id of ['old-b', 'old-a'].slice(0, count)) {
-    f.args.links.abilityReferences.push({ ...f.identity, useId: id, legacyRequestId: id });
+    f.args.links.abilityReferences.push({ ...f.identity, useId: id, anchorUseId: id });
     f.args.records.decisions.declarationReviews.push({ id, status: 'approved', abilityRef: { animalKey: 'synthetic', playerId: 'A' } });
   }
   const before = structuredClone(f.args.records), compiled = runtime(f), activation = compiled.activations[0];
   assert.equal(compiled.activations.length, 1); assert.equal(activation.use, null);
   assert.equal(activation.source.useId, null);
-  assert.equal(activation.source.legacyRequestId, count === 1 ? 'old-b' : null);
+  assert.equal(activation.source.anchorUseId, count === 1 ? 'old-b' : null);
   const diagnostic = compiled.projectPlacement().diagnostics.find(row => row.code === 'ambiguous_passive_alias');
   assert.deepEqual(diagnostic?.candidateUseIds, count === 2 ? ['old-a', 'old-b'] : undefined);
   assert.deepEqual(f.args.records, before);
@@ -193,7 +193,7 @@ test('Viper typed J proof overrides only original manual binding and does not re
 test('Panda consumes typed empty ruling and instance J ruling without audit or ctx.resolutions', () => {
   const f = fixture(panda);
   f.args.links.links = []; f.args.records.declarations.uses = [];
-  const ref = { ...f.identity, useId: 'panda-anchor', legacyRequestId: 'panda-anchor' };
+  const ref = { ...f.identity, useId: 'panda-anchor', anchorUseId: 'panda-anchor' };
   f.args.links.abilityReferences.push(ref);
   const review = { id: 'panda-anchor', status: 'approved', abilityRef: { animalKey: 'panda', playerId: 'A' },
     payload: { overrides: [], simultaneousPlayerIds: [] }, pandaRulingProof: { recordId: 'ruling', kind: 'panda_adjudication' } };

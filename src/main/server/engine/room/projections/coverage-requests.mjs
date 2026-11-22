@@ -35,7 +35,7 @@ export function projectCombatCoverageCandidates(room, derivation) {
     const definition = instance.definition;
     if (typeof request.slot !== 'string' || !request.slot || !definition.uses.includes(request.factKind)
         || typeof request.noTrigger !== 'boolean' || isEmpty(request.window)) return [];
-    const requestId = source.useId ?? source.legacyRequestId ?? instance.instanceId;
+    const requestId = source.useId ?? source.anchorUseId ?? instance.instanceId;
     const dependencies = { requestId, grantUseId: instance.sourceUseId, instanceId: instance.instanceId,
       factKinds: definition.uses, params: definition.params };
     const canConfirm = request.ready === true && endpoint(room, derivation.facts, request);

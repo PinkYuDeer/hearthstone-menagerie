@@ -23,7 +23,7 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
     const declarations = declarationWork.filter(row => row.content.ownerId === person.id);
     const ownChecks = checks.filter(row => row.visibility.includes(person.id));
     const selection = stage === 'pre' ? derivation.preparationInputs.selections?.find(row => row.ownerId === person.id) : null;
-    const hasUse = derivation.activations.some(row => row.instance.owner === person.id && (row.use?.id || row.source.legacyRequestId));
+    const hasUse = derivation.activations.some(row => row.instance.owner === person.id && (row.use?.id || row.source.anchorUseId));
     let status = kind === 'god' && godMissing ? 'waiting' : hasUse ? 'approved' : 'unnecessary';
     const states = declarations.map(row => row.content.uses.some(use => use.status === 'pending') ? 'pending'
       : row.state === 'completed' ? 'approved' : 'waiting').concat(ownChecks.map(checkStatus));

@@ -20,6 +20,10 @@ export function loadRuleSet({ sourceCatalog = BETA_SOURCE_CATALOG, site = 'beta'
     { sourceCatalog, site, requireFacts });
 }
 
-export const RULE_SET = loadRuleSet();
-export const ANIMAL_KEYS = Object.freeze(RULE_SET.animals.map(animal => animal.key));
-export const ANIMAL_NAMES = Object.freeze(Object.fromEntries(RULE_SET.animals.map(animal => [animal.key, animal.catalog.name])));
+// The production rule set is assembled on first use: importing this module evaluates no animal, so a test that
+// hands the engine its own small rule set never loads the others.
+let production = null, keys = null, names = null;
+export const productionRuleSet = () => production ??= loadRuleSet();
+export const productionAnimalKeys = () => keys ??= Object.freeze(productionRuleSet().animals.map(animal => animal.key));
+export const productionAnimalNames = () => names ??= Object.freeze(Object.fromEntries(productionRuleSet().animals
+  .map(animal => [animal.key, animal.catalog.name])));

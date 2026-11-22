@@ -11,7 +11,7 @@ import { declarationReviewFields, registeredRecordFields } from '#server/engine/
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { obligationExecutionRange } from '#server/engine/rules/shared/receipt-records.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { canonicalText, isImmutable } from '#server/engine/rules/shared/immutable.mjs';
 import { deriveGodBinding } from '#server/engine/room/god-binding.mjs';
 import { recordObligationReceipt } from '#server/engine/rules/kernel/obligations.mjs';
@@ -182,7 +182,7 @@ function observationRoom(runtime, work) {
       observationOptions(runtime, round)) } : round) };
 }
 function derive(runtime, work) {
-  return readonly(sync(runtime.derive(runtime.options.ruleSet ?? RULE_SET, ruleInput(observationRoom(runtime, work)))));
+  return readonly(sync(runtime.derive(runtime.options.ruleSet ?? productionRuleSet(), ruleInput(observationRoom(runtime, work)))));
 }
 
 function immutableArchives(before, work, command) {
@@ -607,7 +607,7 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
     observationSources: rt.observationTransaction,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
     sessions: readonly(copy(rt.state.sessions)), options: rt.admissionOptions ? Object.freeze({ ...rt.options, ...rt.admissionOptions }) : rt.options,
-    ruleSet: rt.options.ruleSet ?? RULE_SET,
+    ruleSet: rt.options.ruleSet ?? productionRuleSet(),
     scope: readonly(scopeOf(before)), projection: previous.current.ruleProjection,
     obligations: previous.current.obligations });
   sync(command.validate?.(previous, frozenPayload, ctx));

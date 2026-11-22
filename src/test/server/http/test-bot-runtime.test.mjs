@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
-import { ANIMAL_KEYS } from '#server/engine/rules/bootstrap.mjs';
+import { productionAnimalKeys } from '#server/engine/rules/bootstrap.mjs';
 import { createRoomTransactions, persistFullState } from '#server/http/room-store.mjs';
 import { createTestBotRuntime } from '#server/http/test-bot-runtime.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
@@ -21,7 +21,7 @@ function controlledTimer(t) {
 function fixture(t, { playing = false } = {}) {
   const first = ['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck'];
   const engine = new RoomEngine({}, { betaTestRoomsEnabled: true, randomInt: n => n - 1,
-    allowedAnimalKeys: [...first, ...ANIMAL_KEYS.filter(key => !first.includes(key))] });
+    allowedAnimalKeys: [...first, ...productionAnimalKeys().filter(key => !first.includes(key))] });
   const judge = engine.createSession({ role: 'judge', name: 'BotRuntimeJudge#1001' });
   const human = engine.createSession({ role: 'player', name: 'BotRuntimePlayer#1001' });
   const room = engine.createRoom(judge.token, { title: 'Bot runtime orchestration' });

@@ -1,4 +1,5 @@
-import { canonicalJson, StoreError } from "./store.mjs";
+import { StoreError } from "./store.mjs";
+import { canonicalJson } from "#server/protocol/documents.mjs";
 
 const idOf = player => player.playerId ?? player.id;
 const scope = context => canonicalJson([context.roomRound ?? null, context.gameUuid ?? null, context.attemptId ?? null]);

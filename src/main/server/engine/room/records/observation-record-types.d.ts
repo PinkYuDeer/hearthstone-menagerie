@@ -23,15 +23,12 @@ export interface HistoricalObservationClockBinding {
 export interface ObservationClockBinding extends HistoricalObservationClockBinding {
   snapshotDigest: string; refs: ObservationClockRef[];
 }
-export type CoinCapAdmissionScope = [roomId: string, roomRound: number, attemptId: string | null, gameUuid: string | null];
-export interface CoinCapAdmissionWatermark { scope: CoinCapAdmissionScope; snapshotDigest: string }
 
 /** Values are retained only when the corresponding original admission recorded them. */
 export interface ObservationWatermarks {
   digest?: string; contextRevision?: number; sourceWatermarks?: SourceWatermarks; sourceDigests?: SourceDigests;
   snapshot?: ObservationReference<'sealed_snapshot'> | null; sourceDescriptors?: ObservationSourceDescriptor[];
   gameClockBinding?: HistoricalObservationClockBinding; gameClockRevision?: number;
-  coinCap?: CoinCapAdmissionWatermark;
 }
 export interface SealedObservationPlayer {
   id: string; seat: number; name: string | null; accountId: string | null; fullBattleTag?: string;
@@ -39,7 +36,6 @@ export interface SealedObservationPlayer {
 export interface SealedSnapshotAdmission {
   document: ObservationReference<'sealed_snapshot'>;
   players: SealedObservationPlayer[];
-  coinCapUpdates?: { playerId: string; reportId: string }[];
   id: string; at: string; kind: string; digest: string; contextRevision: number;
   sourceWatermarks: SourceWatermarks; sourceDigests: SourceDigests;
 }

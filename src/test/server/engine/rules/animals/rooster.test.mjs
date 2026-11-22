@@ -78,7 +78,7 @@ const courage = (builder, gameRound, extra = {}, id = `courage:${gameRound}`) =>
   { playerId: 'A', gameRound }, { opponentId: 'B', selfHealth: 10, opponentHealth: 20,
     damage: rooster.params.minCourageDamage, ...extra }, { id }), 'courage');
 const armed = () => peaceful({ winner: true }).record('armor.terminal', { playerId: 'A', gameRound: 20 },
-  { armor: rooster.params.minArmor + 1 }, { id: 'armor' });
+  { armor: 1 }, { id: 'armor' });
 const baseline = () => courage(kill(armed(), 'H', 7, ['A', 'B', 'C']), 5)
   .record('eliminationRound', key('H'), { gameRound: 7 }, { id: 'death:H' });
 const copied = () => closed(closed(peaceful().pick('D', 'parrot')
@@ -223,7 +223,7 @@ test('rooster 勇: participation conflict → sub-threshold battle stays irrelev
 
 test('rooster 图鉴: champion with explicit zero armor → Wen remains and Wu is known zero', () => {
   const result = evaluate(peaceful({ winner: true }).record('armor.terminal', { playerId: 'A', gameRound: 20 },
-    { armor: rooster.params.minArmor }));
+    { armor: 0 }));
   assert.equal(scores(result, 'wen')[0].delta, rooster.params.wenReward);
   assert.equal(scores(result, 'wu').length, 0); assert.equal(result.settlement.state, 'ready');
 });
@@ -276,7 +276,7 @@ for (const armorRound of [10, 20]) test(
     .record('board.recruitStart', { gameRound: 11 }, { players: players.map((playerId, index) => ({
       playerId, place: index + 1, health: playerId === 'H' ? 0 : 20,
     })) })
-    .record('armor.terminal', { playerId: 'A', gameRound: armorRound }, { armor: rooster.params.minArmor + 1 });
+    .record('armor.terminal', { playerId: 'A', gameRound: armorRound }, { armor: 1 });
   closed(closed(builder, 'battle.courage', 'A', 10), 'kill.coverage', 'A', 10, 'kills');
   const before = builder.persisted(), result = deriveScores(rules, builder.productRoom());
   assert.equal(result.terminal.value, 10); assert.equal(result.placements.find(row => row.playerId === 'A').outcome.value, 1);
@@ -302,7 +302,7 @@ function armorGame(origin = 'native', terminal = 20) {
   else builder.god('rooster', { bind: 'A' });
   return builder;
 }
-const terminalArmor = (builder, gameRound, { armor = rooster.params.minArmor + 1, id = `armor:${gameRound}` } = {}) =>
+const terminalArmor = (builder, gameRound, { armor = 1, id = `armor:${gameRound}` } = {}) =>
   builder.record('armor.terminal', { playerId: 'A', gameRound }, { armor }, { id });
 const armorWork = (result, origin = 'native') => Object.values(result.obligationState).find(row => row.slot === 'armor'
   && row.content.subjectId === 'A' && row.instanceId.startsWith(`${origin}:`));
@@ -318,11 +318,12 @@ for (const origin of ['native', 'copy', 'symbiosis'])
 
 for (const origin of ['native', 'copy', 'symbiosis'])
   test(`rooster guard10 ${origin}: actual terminal armor including explicit zero → obligation completed from that round`, () => {
-    for (const armor of [rooster.params.minArmor, rooster.params.minArmor + 1]) {
+    // 图鉴：游戏结束时仍有护甲，再 +1 分——护甲 0 不加，1 起加。
+    for (const armor of [0, 1]) {
       const result = evaluate(terminalArmor(armorGame(origin), 20, { armor }), origin === 'copy' ? [parrot] : []), work = armorWork(result, origin);
       assert.equal(work.state, 'completed'); assert.equal(work.resolution.value.gameRound, 20);
       const effects = scores(result, 'wu').filter(row => row.source.subjectId === 'A');
-      assert.equal(effects.length, armor > rooster.params.minArmor ? 1 : 0);
+      assert.equal(effects.length, armor > 0 ? 1 : 0);
       if (effects.length) assert.equal(effects[0].round, work.content.terminal);
     }
   });

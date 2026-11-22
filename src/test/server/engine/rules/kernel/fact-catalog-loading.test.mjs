@@ -8,6 +8,7 @@ const catalogUrl = import.meta.resolve('#server/engine/rules/facts/catalog.mjs')
 const definitionsUrl = import.meta.resolve('#server/engine/rules/facts/definitions.mjs');
 const automaticUrl = import.meta.resolve('#server/engine/rules/automatic-observations.mjs');
 const roomBuilderUrl = import.meta.resolve('#test/server/support/room-builder.mjs');
+// Facts registered before 2026-11-21 keep their order; a new fact is appended, so this list never needs to grow.
 const originalKinds = ['placement.final', 'eliminationRound', 'kill', 'damage', 'battle.result', 'opponent.actual',
   'board.recruitStart', 'armor.initial', 'armor.terminal', 'survival.killable', 'tribe.count', 'tavern.upgrade',
   'tavern.affordability', 'minion.play', 'darkGift.count', 'board.minionCount', 'game.terminal', 'kill.coverage',
@@ -22,8 +23,8 @@ function isolated(script, args) {
 }
 
 test('fact definitions preserve the original catalog order, frozen array and static module identities', async () => {
-  assert.deepEqual(FACT_DEFINITIONS.map(fact => fact.kind), originalKinds);
-  assert.equal(new Set(FACT_DEFINITIONS.map(fact => fact.kind)).size, originalKinds.length);
+  assert.deepEqual(FACT_DEFINITIONS.slice(0, originalKinds.length).map(fact => fact.kind), originalKinds);
+  assert.equal(new Set(FACT_DEFINITIONS.map(fact => fact.kind)).size, FACT_DEFINITIONS.length);
   assert.equal(factDefinitions(), FACT_DEFINITIONS);
   assert.equal(factDefinitions(), factDefinitions());
   assert.equal(Object.isFrozen(FACT_DEFINITIONS), true);
@@ -87,6 +88,6 @@ for (const [first, second] of [[automaticUrl, catalogUrl], [catalogUrl, automati
         snapshotDigest: 'empty', contextRevision: 0, sourceWatermarks: {}, facts: [] });
       process.stdout.write(JSON.stringify({ kinds: FACT_DEFINITIONS.map(fact => fact.kind), animals: [...animals] }));
     `, [first, second, definitionsUrl, catalogUrl, automaticUrl, roomBuilderUrl]);
-    assert.deepEqual(result, { kinds: originalKinds, animals: [] });
+    assert.deepEqual(result, { kinds: FACT_DEFINITIONS.map(fact => fact.kind), animals: [] });
   });
 }

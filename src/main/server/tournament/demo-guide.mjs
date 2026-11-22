@@ -1,6 +1,6 @@
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { declarationUses, declarationReview, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
-import { ANIMAL_KEYS, RULE_SET } from '#server/engine/rules/index.mjs';
+import { productionAnimalKeys, productionRuleSet } from '#server/engine/rules/index.mjs';
 import { validateDeclaration } from '#server/engine/rules/kernel/declarations.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
 import { PASSIVE_ROLES, definitionFor, effectiveRole, stageFor, lessonFor, openingGodRole }
@@ -175,7 +175,7 @@ export class DemoGuideController {
   planValid(room, plan) {
     if (!plan?.payload?.payload || !plan.playerId) return false;
     try {
-      validateDeclaration(RULE_SET, room, { playerId: plan.playerId, animalKey: roleOf(room.current.records.draft.picks[plan.playerId]),
+      validateDeclaration(productionRuleSet(), room, { playerId: plan.playerId, animalKey: roleOf(room.current.records.draft.picks[plan.playerId]),
         kind: plan.payload.kind, payload: plan.payload.payload });
       return !this.controller.frozen(room, plan.playerId);
     } catch { return false; }
@@ -449,7 +449,7 @@ export class DemoGuideController {
         // over the initial random preview. Complete only its missing choices.
         const unavailable = new Set([...Object.entries(room.current.records.draft.picks).filter(([id]) => id !== playerId).map(([, role]) => roleOf(role)),
           ...Object.entries(room.current.records.draft.bans).filter(([id]) => id !== playerId).flatMap(([, roles]) => roles)]);
-        const available = ANIMAL_KEYS.filter(key => !unavailable.has(key));
+        const available = productionAnimalKeys().filter(key => !unavailable.has(key));
         const previous = active.plan.payload;
         const animalKey = selected || this.controller.randomRolePool(room, [previous.animalKey, ...available])
           .find(id => available.includes(id) && !bans.includes(id));

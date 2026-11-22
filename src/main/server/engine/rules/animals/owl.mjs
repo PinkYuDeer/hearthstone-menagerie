@@ -1,6 +1,6 @@
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 猫头鹰：赛前指定昼夜分界，白昼落败与黑夜获胜分别给双方计分。
- * 黄昏、平局和不触发的胜负保留事实但不计分；幽灵战斗不触发梦呓。
+ * 黄昏、平局和不触发的胜负保留事实但不计分；打尸体的战斗不触发梦呓。
  * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
@@ -65,7 +65,7 @@ const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { 
 // 事实：只声明原有依赖，缺证不补造完成。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
-  // 真实对手、回合与胜负；排除幽灵，逐场判断白昼和黑夜。
+  // 真实对手、回合与胜负；排除尸体，逐场判断白昼和黑夜。
   'battle.result',
   // 真实或推导终局，关闭有效战斗观察窗口。
   'game.terminal',
@@ -86,7 +86,7 @@ const registrations = [
   { id: 'battle', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
     command: 'record_skill_battle', factKind: 'battle.result' , schema: { type: 'object', required: ['opponentId', 'outcome'], properties: {
       opponentId: { type: 'string' }, outcome: { type: 'string', enum: ['win', 'loss', 'tie'], title: '战斗结果须为win、loss或tie' },
-      ghost: { type: 'boolean', title: '打尸体（对手已出局）' } } },
+      corpse: { type: 'boolean', title: '打尸体（对手已出局）' } } },
     validate(fields) { return fields; }},
   { id: 'battle-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'resolve_skill_battle', factKind: 'battle.result' },
@@ -125,8 +125,8 @@ export default defineAnimal({
         || !ctx.players.some(player => player.id === battle.opponentId)
         || !Number.isSafeInteger(battle.gameRound) || !['win', 'loss', 'tie'].includes(battle.outcome))
         throw new TypeError('Invalid owl battle fact');
-      // 幽灵战斗仍保留观察事实，但不触发梦呓计分。
-      if (battle.ghost === true) continue;
+      // 打尸体的战斗仍保留观察事实，但不触发梦呓计分。
+      if (battle.corpse === true) continue;
       // 白昼失利扣分、黑夜胜利加分；同一战斗分别向双方发出原技能分。
       const day = battle.gameRound < boundary;
       const delta = day && battle.outcome === 'loss' ? ctx.params.dayPenalty

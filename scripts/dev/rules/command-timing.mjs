@@ -16,11 +16,11 @@ import { performance } from 'node:perf_hooks';
 import { Session } from 'node:inspector';
 // Only this opt-in developer tool consumes these explicit synthetic test inputs.
 import { COMMAND_TIMING_ANIMALS as ANIMALS, COMMAND_TIMING_AT as AT, COMMAND_TIMING_TOKEN as TOKEN,
-  commandTimingSpecimen } from '#test/server/dev/fixtures/command-timing.mjs';
+  commandTimingSpecimen } from '#test/server/replay/fixtures/command-timing.mjs';
 // Check before importing production modules: golden hooks execute at import time.
 for (const key of ['ZOO_RULES_GOLDEN_DIR', 'ZOO_RULES_GOLDEN_REPLAY', 'NODE_V8_COVERAGE'])
   if (process.env[key]) throw new Error(`${key} must be unset: baseline must not activate external recording/coverage`);
-const [{ RoomEngine }, { deriveScores }, { RULE_SET },
+const [{ RoomEngine }, { deriveScores }, { productionRuleSet },
   { animalKeyOf, RULES_VERSION }] = await Promise.all([
   import('#server/engine/room/engine.mjs'),
   import('#server/engine/rules/kernel/derive.mjs'), import('#server/engine/rules/bootstrap.mjs'),
@@ -38,7 +38,7 @@ const options = () => ({ now: () => AT, randomInt: () => 0, id: (() => {
 const specimen = animalKey => commandTimingSpecimen(animalKey, RULES_VERSION);
 
 function describeSpecimen(animal) {
-  const input = specimen(animal), derivation = deriveScores(RULE_SET, input);
+  const input = specimen(animal), derivation = deriveScores(productionRuleSet(), input);
   const instances = derivation.instances.filter(instance => instance.animalKey === animal);
   assert.ok(instances.length, `${animal}: fixture must instantiate its actual animal rules`);
   const instanceIds = new Set(instances.map(instance => instance.instanceId));
@@ -107,7 +107,7 @@ async function inspectorCounter() {
     ({ breakpointId } = await post('Debugger.setBreakpointOnFunctionCall', { objectId: result.objectId }));
     session.on('Debugger.paused', paused);
     const before = meter.value;
-    deriveScores(RULE_SET, specimen(ANIMALS[0]));
+    deriveScores(productionRuleSet(), specimen(ANIMALS[0]));
     assert.equal(meter.value - before, 1, 'function-call counter calibration must count exactly one direct real derivation');
     if (pauseError) throw pauseError;
     return { meter, assertHealthy() { if (pauseError) throw pauseError; }, async close() {

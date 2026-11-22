@@ -56,7 +56,7 @@
             "minimum": 0,
             "title": "实际伤害"
           },
-          "ghost": {
+          "corpse": {
             "type": "boolean",
             "title": "打尸体（对手已出局）"
           }

@@ -45,7 +45,7 @@ function automaticBattleHealth(room, snapshot) {
     const pair = observedOpponent(room, row.record, row.key.gameRound);
     const opponentId = pair?.value?.opponentId ?? pair?.partial?.opponentId;
     return { ...row, state: pair?.state === 'conflict' ? 'conflict'
-      : row.state === 'known' && pair?.state === 'known' && pair.value.ghost === false ? 'known' : 'unknown',
+      : row.state === 'known' && pair?.state === 'known' && pair.value.corpse === false ? 'known' : 'unknown',
     value: row.value && pair?.value ? { ...row.value, opponentId: pair.value.opponentId } : null,
     partial: opponentId ? { ...row.partial, opponentId } : null };
   });
@@ -68,7 +68,7 @@ function automaticBattleHealth(room, snapshot) {
     let outgoing = null;
     if (damage.state === 'known') outgoing = damage.value.outcome === 'win' ? damage.value.damageApplied : 0;
     const validDamage = integer(outgoing, 0, 1_000_000);
-    const complete = !conflict && result.state === 'known' && result.value.ghost === false
+    const complete = !conflict && result.state === 'known' && result.value.corpse === false
       && validDamage && known.length > 0;
     return { ...result, refs: [...result.refs, ...related.flatMap(row => row.refs)],
       state: conflict ? 'conflict' : complete ? 'known' : 'unknown', value: complete ? { ...known[0].value,

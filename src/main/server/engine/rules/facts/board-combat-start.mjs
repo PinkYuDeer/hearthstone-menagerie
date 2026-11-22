@@ -1,6 +1,6 @@
 /**
  * 取证约束：
- * `board.combatStart` 保存同一完整开场的双方阵容，校验实体/位置唯一性、归属、完整性及时间别名；不拼半板，不把幽灵阵容镜
+ * `board.combatStart` 保存同一完整开场的双方阵容，校验实体/位置唯一性、归属、完整性及时间别名；不拼半板，不把尸体阵容镜
  * 像为已死选手本人战斗。种族与星级使用精确build的验签目录和同帧原始CARDRACE/TECH_LEVEL，日志优先；动态主种族不拼旧双种族
  * ，客户端元数据不能冒充日志。
  */
@@ -103,13 +103,13 @@ function automaticBoard(room, snapshot, options) {
       return { ...metadata, state, value, reason, ...extra };
     };
     const complete = (value, extra = {}) => {
-      if (value.ghost !== null) return done('known', value, undefined, extra);
-      const { ghost: _ghost, ...partial } = value;
-      return done('unknown', null, 'opponent_ghost_unproven', { ...extra, partial });
+      if (value.corpse !== null) return done('known', value, undefined, extra);
+      const { corpse: _corpse, ...partial } = value;
+      return done('unknown', null, 'opponent_corpse_unproven', { ...extra, partial });
     };
-    if (candidate.reason || !pair || pair.state !== 'known' && pair.reason !== 'opponent_ghost_unproven')
+    if (candidate.reason || !pair || pair.state !== 'known' && pair.reason !== 'opponent_corpse_unproven')
       return done(pair?.state === 'conflict' ? 'conflict' : 'unknown', null, candidate.reason ?? pair?.reason);
-    const pairing = pair.value ?? { ...pair.partial, ghost: null };
+    const pairing = pair.value ?? { ...pair.partial, corpse: null };
     const flags = ['friendlyBoardComplete', 'localBoardComplete'];
     const ownField = Object.hasOwn(v, 'friendlyBoard') ? 'friendlyBoard' : 'board';
     const own = v[ownField], opponent = v.opponentBoard;
@@ -162,12 +162,12 @@ const boardField = label => field('array', label, { maxItems: 7, unordered: true
 
 export default defineFact({
   kind: 'board.combatStart', scope: 'turnPlayer', boundary: 'combatStart', coverage: null,
-  shape: { opponentId: 'player', ghost: 'boolean|null', friendlyBoard: 'minion[]', opponentBoard: 'minion[]' },
+  shape: { opponentId: 'player', corpse: 'boolean|null', friendlyBoard: 'minion[]', opponentBoard: 'minion[]' },
   visibility: 'owner_private', merge: 'humanOverAuto', sourceModule: import.meta.url,
   sources: { manual: { formKey: 'combat-board', authority: 'judge' },
     ingest: { sections: ['combatOpenings', 'buildObservations'] } },
   manual: manualInput({ title: '开战双方完整阵容', key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { opponentId: playerField('实际对手'), ghost: field('boolean', '是否打尸体（对手已出局）', { nullable: true }),
+    value: { opponentId: playerField('实际对手'), corpse: field('boolean', '是否打尸体（对手已出局）', { nullable: true }),
       friendlyBoard: boardField('本人阵容'), opponentBoard: boardField('对手阵容') },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   automatic: { extract: automaticBoard }, read: () => unknown('combat_board_missing'), keys: () => [],

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
-import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/ingest/storage/observations.mjs';
+import { isVerifiedDocument } from '#server/protocol/documents.mjs';
+import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/protocol/snapshot.mjs';
 /** @import { SourceInputsDocument } from './source-input-types.js' */
 /** @typedef {(value: unknown) => boolean} Check */
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -64,7 +65,7 @@ const clockBinding = shape({ roomRound: number, gameUuid: text, snapshotDigest: 
     ['sourceId', 'seq', 'eventId', 'intervalId'])) }, ['roomRound', 'gameUuid']);
 /** An event proof: the declared proof fields, naming at least its event id. */
 /** @type {Check} */ const proof = value => storedAnnotation('proof', value) && object(value) && Object.hasOwn(value, 'eventId');
-/** Values of each snapshot list, generated from the protocol table (ingest/storage/observations.mjs). */
+/** Values of each snapshot list, generated from the protocol table (protocol/snapshot.mjs). */
 /** @type {Record<string, Check>} */
 const snapshotValues = Object.fromEntries(Object.keys(SNAPSHOT_SECTIONS).map(name => [name, value => storedObservation(name, value)]));
 const player = snapshotValues.players;
@@ -94,12 +95,12 @@ const physicalChecks = {
   eliminationRound: [shape({ playerId: text }), shape({ gameRound: number })],
   kill: [shape({ victimId: text, gameRound: number }), shape({ killerId: text, lethal: boolean, alivePlayerIds: strings })],
   damage: [shape({ ...physicalPlayerRound, occurrence: number }), shape({ killerId: text, damage: number, outcome })],
-  'battle.result': [shape(physicalPlayerRound), shape({ opponentId: text, outcome, ghost: boolean, lethal: boolean })],
-  'opponent.actual': [shape(physicalPlayerRound), shape({ opponentId: text, ghost: boolean })],
+  'battle.result': [shape(physicalPlayerRound), shape({ opponentId: text, outcome, corpse: boolean, lethal: boolean })],
+  'opponent.actual': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: boolean })],
   'board.recruitStart': [shape({ gameRound: number }), shape({ players: array(shape({ playerId: text, place: one(1, 2, 3, 4, 5, 6, 7, 8), health: number }, ['playerId', 'place', 'health'])) })],
   'armor.initial': [shape({}), shape({ initialArmorByPlayer: dictionary(number) })],
   'armor.terminal': [shape(physicalPlayerRound), shape({ armor: number })],
-  'survival.killable': [shape(physicalPlayerRound), shape({ opponentId: text, killable: nb, survived: boolean, hasIceBlock: nb, ghost: boolean })],
+  'survival.killable': [shape(physicalPlayerRound), shape({ opponentId: text, killable: nb, survived: boolean, hasIceBlock: nb, corpse: boolean })],
   'tribe.count': [shape({ ...physicalPlayerRound, tribes: array(one('野兽', '恶魔', '龙', '元素', '机械', '鱼人', '畸变怪', '海盗', '野猪人', '亡灵', '中立', '纳迦', '图腾')) }),
     shape({ opponentId: text, selfCount: number, opponentCount: number })],
   'tavern.upgrade': [shape(physicalPlayerRound), shape({ upgraded: boolean, fromTier: one(1, 2, 3, 4, 5, 6, 7, null), toTier: one(1, 2, 3, 4, 5, 6, 7, null), explicitEvent: boolean })],
@@ -111,8 +112,8 @@ const physicalChecks = {
     shape({ closed: boolean, complete: boolean, noTrigger: boolean })],
   'battle.courage': [shape(physicalPlayerRound), shape({ opponentId: text, selfHealth: number, opponentHealth: number, damage: number })],
   'game.clock': [shape({}), shape({ gameRound: number, phase: one('recruit', 'combat', 'complete') })],
-  'opponent.next': [shape(physicalPlayerRound), shape({ opponentId: text, ghost: boolean })],
-  'board.combatStart': [shape(physicalPlayerRound), shape({ opponentId: text, ghost: nb, friendlyBoard: array(boardEntity), opponentBoard: array(boardEntity) })],
+  'opponent.next': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: boolean })],
+  'board.combatStart': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: nb, friendlyBoard: array(boardEntity), opponentBoard: array(boardEntity) })],
 };
 /** @type {Check} */
 const physical = value => object(value) && typeof value.factKind === 'string' && Object.hasOwn(physicalChecks, value.factKind)
@@ -121,10 +122,10 @@ const physical = value => object(value) && typeof value.factKind === 'string' &&
 const dataChecks = {
   'physical-measurement': physical,
   'combat-event': shape({ ...combat, reportIds: strings, directRecorded: boolean, outcome: nullable(outcome), triggerEvidence }), 'combat-claim': shape(combat),
-  'battle-report': shape({ opponentId: text, outcome, ghost: boolean, metric: one('courage', 'armored_win', 'survival'), tribes: strings,
+  'battle-report': shape({ opponentId: text, outcome, corpse: boolean, metric: one('courage', 'armored_win', 'survival'), tribes: strings,
     ...fields('selfCount opponentCount selfHealth opponentHealth damage armor', number), ...fields('survived killable hasIceBlock', boolean) }),
   'damage-report': shape({ noTrigger: boolean, entries: array(damageEntry), eventIds: strings, reportRevision: number }),
-  'coin-cap': shape({ coinCap: number, revision: number, playerName: text, replaySeed: boolean, evidenceDigest: text }), 'opening-observation': shape({ opponentId: text, ghost: boolean }),
+  'coin-cap': shape({ coinCap: number, revision: number, playerName: text, replaySeed: boolean, evidenceDigest: text }), 'opening-observation': shape({ opponentId: text, corpse: boolean }),
   'physical-positions': shape({ scope: nullable(scope), placements: nullable(array(nt)) }),
   'physical-deaths': shape({ scope: nullable(scope), eliminationRounds: nullable(dictionary(nn)) }),
   'source-ownership': value => shape({ category: one('placements', 'slots', 'eliminations'), value: value => value === null || text(value) || number(value),
@@ -174,9 +175,16 @@ export function isSourceInputsJson(value, ancestors = new Set()) {
   ancestors.delete(value);
   return valid;
 }
+const validDocuments = new WeakSet();
 /** Structural validation only. No old tags, ledger plans, animal modules or rule evaluation.
  * @param {unknown} value @returns {value is SourceInputsDocument} */
-export function isSourceInputsDocument(value) { return isSourceInputsJson(value) && documentShape(value); }
+export function isSourceInputsDocument(value) {
+  if (isVerifiedDocument(value) && validDocuments.has(/** @type {object} */ (value))) return true;
+  const valid = (isVerifiedDocument(value) || isSourceInputsJson(value)) && documentShape(value);
+  // A verified document is deep-frozen, so its shape cannot change after this check.
+  if (valid && isVerifiedDocument(value)) validDocuments.add(/** @type {object} */ (value));
+  return valid;
+}
 /** @param {unknown} value @returns {asserts value is SourceInputsDocument} */
 export function assertSourceInputsDocument(value) {
   if (!isSourceInputsDocument(value)) throw new TypeError('invalid_source_inputs:shape');

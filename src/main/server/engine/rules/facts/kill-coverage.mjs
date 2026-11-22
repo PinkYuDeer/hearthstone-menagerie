@@ -7,7 +7,7 @@
  * 失矛盾不能闭合。首次击杀对所有来源检查1至候选回合的`kills`覆盖，窗口外候选和旧嵌入注记也不能跳过。旧技能范围确认缺少物
  * 理谓词方向，不升级为通用证明，审计原样保留。
  *
- * 幽灵战斗的损失/击杀范围只闭合真实本地主体：严格战果与下一回合完整原子榜须同来源、同区间且全跨度连续；不产生零事件或幽
+ * 打尸体的战斗的损失/击杀范围只闭合真实本地主体：严格战果与下一回合完整原子榜须同来源、同区间且全跨度连续；不产生零事件或幽
  * 灵本人的范围。证明须匹配当前真实对手与战果，人工更正、独立反证及不完整范围优先，不能借旧对位证明闭合另一场战斗。
  */
 /** Physical interval proofs. Missing observations never establish a zero. */
@@ -25,10 +25,10 @@ const boundaries = { battles: 'combatResult', courage: 'combatResult', survival:
 const complete = (noTrigger = false, notApplicable = false) => known({ noTrigger, notApplicable }, 'physical_facts');
 const withRefs = (result, rows) => ({ ...result, refs: uniqueRefs(rows.flatMap(row => row.refs ?? [])) });
 
-function automaticGhostCoverage(room, snapshot) {
+function automaticCorpseCoverage(room, snapshot) {
   const boards = recruitBoardFact.automatic.extract(room, snapshot).filter(row => row.state === 'known');
   return battleResultFact.automatic.extract(room, snapshot)
-    .filter(row => row.state === 'known' && row.value.ghost === true && row.outcome != null)
+    .filter(row => row.state === 'known' && row.value.corpse === true && row.outcome != null)
     .flatMap(battle => {
       const source = snapshot.sources.find(row => row.sourceId === battle.sourceId);
       const start = Math.min(battle.seq, ...battle.refs.flatMap(ref => ref.identity?.sourceId === battle.sourceId
@@ -41,20 +41,20 @@ function automaticGhostCoverage(room, snapshot) {
         return ['damage', 'kills'].map(metric => ({ ...battle,
           key: { playerId: battle.key.playerId, metric, fromRound: battle.key.gameRound, throughRound: battle.key.gameRound },
           state: dead ? 'known' : 'conflict', value: dead ? { closed: true, complete: true, noTrigger: true } : null,
-          refs: [...battle.refs, ...board.refs], ...(!dead ? { reason: 'ghost_next_recruit_player_alive' } : {}) }));
+          refs: [...battle.refs, ...board.refs], ...(!dead ? { reason: 'corpse_next_recruit_player_alive' } : {}) }));
       });
     });
 }
 
-function ghostCoverage(context, playerId, metric, gameRound, battle, observed) {
+function corpseCoverage(context, playerId, metric, gameRound, battle, observed) {
   const actual = context.get('opponent.actual', { playerId, gameRound });
   if (actual.state === 'conflict' || actual.source === 'human' && actual.state !== 'known') return actual;
-  if (actual.state === 'known' && (actual.value.ghost !== true || actual.value.opponentId !== battle.value.opponentId))
-    return withRefs(conflict('ghost_actual_opponent_disagrees'), [battle, actual]);
+  if (actual.state === 'known' && (actual.value.corpse !== true || actual.value.opponentId !== battle.value.opponentId))
+    return withRefs(conflict('corpse_actual_opponent_disagrees'), [battle, actual]);
   const board = context.get('board.recruitStart', { gameRound: gameRound + 1 });
   if (board.state !== 'known') return withRefs(board, [battle, actual, board]);
   if (!(board.value.players.find(row => row.playerId === battle.value.opponentId)?.health <= 0))
-    return withRefs(conflict('ghost_next_recruit_player_alive'), [battle, actual, board]);
+    return withRefs(conflict('corpse_next_recruit_player_alive'), [battle, actual, board]);
   const damage = context.observe('damage', at(gameRound));
   const relatedDamage = damage.items.filter(row => [playerId, battle.value.opponentId].includes(row.value?.playerId)
     || [playerId, battle.value.opponentId].includes(row.value?.killerId)
@@ -70,16 +70,16 @@ function ghostCoverage(context, playerId, metric, gameRound, battle, observed) {
   const disputed = observations.find(row => row.state === 'conflict') ?? observations.find(row => row.state !== 'known');
   if (disputed) return withRefs(disputed, rows);
   if (observations.length || observed?.items.some(row => row.state === 'known'))
-    return withRefs(conflict('ghost_has_real_battle_observation'), rows);
+    return withRefs(conflict('corpse_has_real_battle_observation'), rows);
   if (observed?.items.length) return withRefs(observed, rows);
   const proof = context.automatic?.('kill.coverage', { playerId, metric, fromRound: gameRound, throughRound: gameRound });
   const rawBattle = context.automatic?.('battle.result', { playerId, gameRound });
   if (proof?.state === 'known' && (rawBattle?.state !== 'known'
-    || rawBattle.value.ghost !== true || rawBattle.value.opponentId !== battle.value.opponentId
+    || rawBattle.value.corpse !== true || rawBattle.value.opponentId !== battle.value.opponentId
     || rawBattle.value.outcome !== battle.value.outcome))
-    return withRefs(unknown('ghost_automatic_battle_changed'), [...rows, proof, ...(rawBattle ? [rawBattle] : [])]);
+    return withRefs(unknown('corpse_automatic_battle_changed'), [...rows, proof, ...(rawBattle ? [rawBattle] : [])]);
   return withRefs(proof?.state === 'known' ? complete(true, true)
-    : proof ?? unknown('ghost_next_recruit_confirmation_missing'),
+    : proof ?? unknown('corpse_next_recruit_confirmation_missing'),
   [...rows, ...(proof ? [proof] : []), ...(rawBattle ? [rawBattle] : [])]);
 }
 
@@ -129,26 +129,26 @@ function turnCoverage(context, playerId, metric, gameRound) {
     if (observed.state !== 'known') return observed;
     if (observed.items.length !== 1) return withRefs(unknown('physical_turn_incomplete'), [observed]);
     const value = observed.items[0].value;
-    const noTrigger = value.ghost === true || value.survived === false
+    const noTrigger = value.corpse === true || value.survived === false
       || value.killable === false || value.hasIceBlock === true;
     const trigger = value.killable === true && value.survived === true && value.hasIceBlock === false;
-    return withRefs(noTrigger || trigger ? complete(noTrigger, value.ghost === true)
+    return withRefs(noTrigger || trigger ? complete(noTrigger, value.corpse === true)
       : unknown('survival_observation_incomplete'), [observed]);
   }
   const battle = context.get('battle.result', { playerId, gameRound });
   if (battle.state === 'conflict') return battle;
   if (metric === 'battles') return withRefs(battle.state === 'known'
-    ? complete(battle.value.ghost === true, battle.value.ghost === true) : battle, [battle]);
+    ? complete(battle.value.corpse === true, battle.value.corpse === true) : battle, [battle]);
   const observed = metric === 'kills' ? null
     : context.observe(metric === 'courage' ? 'battle.courage' : 'damage', at(gameRound), { playerId });
   if (observed?.state === 'conflict') return withRefs(observed, [battle, observed]);
-  if (battle.state === 'known' && battle.value.ghost === true) {
-    if (metric !== 'courage') return ghostCoverage(context, playerId, metric, gameRound, battle, observed);
+  if (battle.state === 'known' && battle.value.corpse === true) {
+    if (metric !== 'courage') return corpseCoverage(context, playerId, metric, gameRound, battle, observed);
     return withRefs(observed?.items.some(row => row.state === 'known')
-      ? conflict('ghost_has_real_battle_observation') : complete(true, true), [battle, observed]);
+      ? conflict('corpse_has_real_battle_observation') : complete(true, true), [battle, observed]);
   }
   if (battle.state !== 'known') return withRefs(battle, [battle, ...(observed ? [observed] : [])]);
-  if (battle.value.ghost !== false) return withRefs(unknown('combat_opponent_ghost_unproven'), [battle]);
+  if (battle.value.corpse !== false) return withRefs(unknown('combat_opponent_corpse_unproven'), [battle]);
   if (metric === 'kills') {
     const proof = battle.state === 'known' ? turnKills(context, playerId, gameRound, battle.value) : battle;
     return withRefs(proof, [battle, proof]);
@@ -209,7 +209,7 @@ export function metricCoverage(metric) {
 export default defineFact({
   // Automatic range rows are raw closure proofs. Public get/coverage must still
   // run turnCoverage so corrections and independent contradictions take effect.
-  automatic: { extract: automaticGhostCoverage, merge: read => read },
+  automatic: { extract: automaticCorpseCoverage, merge: read => read },
   manual: manualInput({ title: '基础战斗事实覆盖范围',
     key: { playerId: playerField('选手'), metric: field('enum', '事实类别', {
       options: ['kills', 'damage', 'battles', 'survival', 'courage', 'activities', 'selections'],

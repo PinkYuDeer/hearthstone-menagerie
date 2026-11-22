@@ -1,7 +1,7 @@
 /** Pure admission of sealed source observations. No actions, runtime creation,
  * rule derivation, target verdicts, penalties or obligation receipts. */
-import { contentHash } from '#server/ingest/service/store.mjs';
-import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from '#server/ingest/service/rule-snapshot.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
+import { RULE_SNAPSHOT_VERSION, ruleSnapshotRosterDigest } from '#server/protocol/snapshot.mjs';
 import { validateIngestRuleSnapshot } from '#server/ingest/integration/ingest-rule-evidence.mjs';
 import { extractAutomaticFactPool as buildIngestFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { roomScope, sameScope } from '#server/engine/rules/facts/support/common.mjs';
@@ -110,13 +110,10 @@ function snapshotInputRows(snapshot, admission, watermarks) {
     { ...base, kind: 'context', data: { enabled: true, version: 2, roomRound: snapshot.roomRound, gameUuid: snapshot.gameUuid } }];
   if (watermarks.gameClockBinding?.snapshotDigest === snapshot.digest) inputs.push({ ...base, kind: 'clock',
     data: { binding: clone(watermarks.gameClockBinding), revision: watermarks.gameClockRevision } });
-  for (const update of admission.coinCapUpdates ?? []) inputs.push({ ...base, kind: 'coin-cap',
-    binding: { playerId: update.playerId }, reference: { identity: { reportId: update.reportId },
-      key: { id: update.reportId, playerId: update.playerId }, evidenceRefs: [] }, data: {} });
   return inputs;
 }
 
-/** Finalize the same actual admission after coin identifiers and clock witnesses were recorded.
+/** Finalize the same actual admission after its clock witnesses were recorded.
  * @param {import('#server/engine/room/records/room-record-types.js').DraftRoom} room
  * @param {import('./observation-repository-types.js').ObservationSourceTransaction} sourceView */
 export function finalizeSnapshotSourceInputs(room, sourceView) {

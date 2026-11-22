@@ -99,8 +99,8 @@ test('fox manual actual pairing writes physical coordinates, supports real corre
   f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'manual' });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.opponentId, ids(f)[1]);
   assert.equal(facts(f).get('opponent.next', { playerId: ids(f)[0], gameRound: 11 }).state, 'unknown');
-  f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, ghost: true, version: 1 });
-  assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.ghost, true);
+  f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, corpse: true, version: 1 });
+  assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.corpse, true);
   assert.equal(stored(f.raw()).facts.entries[0].history.length, 2); assert.deepEqual(stored(f.raw()).decisions.declarationReviews, skills);
 });
 

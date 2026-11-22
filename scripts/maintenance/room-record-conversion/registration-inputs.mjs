@@ -1,5 +1,5 @@
 import { animalKeyForModule } from '#server/engine/rules/animal-keys.mjs';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { parseLegacyObservationDocument } from '#scripts/maintenance/room-record-conversion/legacy-observation-document.mjs';
 import { isRegistrationInputDocument } from '#server/engine/room/records/registration-inputs.mjs';
 

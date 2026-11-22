@@ -52,7 +52,7 @@ function currentInstruction(request, rows) {
   }
   if (layers.length) {
     if (!signature || signature.immune || signature.ineffective || setKey(signature.targetIds ?? []) !== setKey(executions.flatMap(row => row.audience))
-      || setKey(signature.reflectionRequestIds ?? []) !== setKey(layers.map(layer => layer.source.useId ?? layer.source.legacyRequestId))) return false;
+      || setKey(signature.reflectionRequestIds ?? []) !== setKey(layers.map(layer => layer.source.useId ?? layer.source.anchorUseId))) return false;
   }
   return true;
 }

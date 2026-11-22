@@ -1,10 +1,10 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { ANIMAL_REFRESH_REVEAL_MS } from '#server/engine/room/commands/room-roster.mjs';
-import { ANIMAL_KEYS, ANIMAL_NAMES, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
+import { productionAnimalKeys, productionAnimalNames, animalKeyOf, isAnimalKey } from '#server/engine/rules/index.mjs';
 import { demoRefreshEnabled, definitionFor, effectiveRole } from '#server/tournament/demo-rules.mjs';
 
-const roleName = animalKey => { try { return ANIMAL_NAMES[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
+const roleName = animalKey => { try { return productionAnimalNames()[animalKeyOf(animalKey)] ?? ''; } catch { return ''; } };
 
 const phaseKey = room => `${room.meta?.gameNumber}:${room.meta?.phase}`;
 const ACTION_LABELS = {
@@ -330,7 +330,7 @@ export class DemoObserverController {
       this.entry.controller.invalidated(this.entry.roomId);
       const updated = this.room();
       if (updated.current.records.draft.godAnimalKey === animalKey) {
-        const available = ANIMAL_KEYS.filter(key => !Object.values(updated.current.records.draft.picks).includes(key));
+        const available = productionAnimalKeys().filter(key => !Object.values(updated.current.records.draft.picks).includes(key));
         this.entry.controller.act(updated.id, this.entry.session.token, { type: 'choose_god_role', animalKey: this.entry.controller.choose(available) });
       }
       this.pendingPlan = null;

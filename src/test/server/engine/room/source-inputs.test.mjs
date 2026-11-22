@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import path from 'node:path';
 import ts from 'typescript';
-import { contentHash } from '#server/ingest/service/store.mjs';
+import { contentHash } from '#server/protocol/documents.mjs';
 import { compileSourceInputs, finalizeSourceInputs, assertSourceInputsClosure } from '#server/engine/room/records/source-inputs.mjs';
 import { assertSourceInputsDocument, isSourceInputsDocument } from '#server/engine/room/records/source-input-validation.mjs';
 import recruitBoardFact from '#server/engine/rules/facts/board-recruit-start.mjs';

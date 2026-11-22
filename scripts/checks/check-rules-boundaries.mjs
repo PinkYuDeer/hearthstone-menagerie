@@ -20,7 +20,7 @@ const literal = node => node?.type === 'Literal' ? node.value
 const key = node => node?.computed ? literal(node.property) : node?.property?.name;
 const propertyKey = node => node?.computed ? literal(node.key) : node?.key?.name ?? node?.key?.value;
 const evidenceField = value => typeof value === 'string'
-  && /qualification|judgeApproved|legacyRequestId|reportId|authority|^ingest/i.test(value);
+  && /qualification|judgeApproved|anchorUseId|reportId|authority|^ingest/i.test(value);
 const name = node => node?.type === 'Identifier' ? node.name : node?.type === 'MemberExpression' ? `${name(node.object)}.${key(node) ?? '*'}` : '';
 const fnType = node => /^(?:FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(node?.type ?? '');
 const mutationTargets = node => node?.type === 'MemberExpression' ? [node]

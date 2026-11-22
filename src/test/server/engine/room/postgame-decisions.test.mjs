@@ -8,7 +8,7 @@ import { PLAYING_FACT_COMMANDS } from '#server/engine/room/commands/playing-fact
 import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { room, setup, physicalFact, ids, at } from '#test/server/engine/room/support/fixture.mjs';
 import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-penalties.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 const commandSet = POSTGAME_DECISION_COMMANDS;
@@ -119,7 +119,7 @@ test('execution penalty review binds real judge decision to the exact current ob
   const input = room({ cat: true, phase: 'postgame' }), first = init(input), current = raw(first);
   const record = bindExecutionPenalty({ id: 'actual-penalty', playerId: 'B', gameRound: 2, requirement: 'do_not_upgrade_tavern',
     delta: -3, active: true, source: 'judge', sourceRequestIds: ['cat-use'],
-    scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null } }, stored(current).live.obligations, RULE_SET.constraints);
+    scope: { roomId: 'room', roomRound: 1, attemptId: null, gameUuid: null } }, stored(current).live.obligations, productionRuleSet().constraints);
   const observationRepository = createObservationRepository();
   authorAutomaticField(input, 'formalExecutionPenalties', [structuredClone(record)], record.scope, observationRepository);
   const f = init(input, { observationRepository }), before = stored(raw(f)).live.obligations;

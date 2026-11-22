@@ -1,4 +1,5 @@
-import { contentHash } from "./store.mjs";
+import { PROTOCOL_TABLE } from '#server/protocol/events.mjs';
+import { contentHash } from "#server/protocol/documents.mjs";
 
 const own = (value, key) => Object.hasOwn(value ?? {}, key);
 // SourceReducer deep-freezes every event before extraction and freezes each
@@ -74,33 +75,22 @@ function compact(_event, value) {
   if (_event.kind === 'public_combat_memory') return { ...pick(value, ['gameUuid', 'quality']),
     entries: Array.isArray(value.entries) ? value.entries.slice(0, 256).filter(item => item && typeof item === 'object')
       .map(item => pick(item, ['ownerId', 'opponentId', 'listOrdinal', 'damage', 'damageTarget'])) : [] };
-  const result = pick(value, ['gameUuid', 'gameType', 'round', 'boundary', 'terminalEvidence', 'reason', 'from', 'to',
-    'lastCompleteSeq', 'complete', 'quality', 'phase', 'playerId', 'localPlayerId', 'opponentPlayerId', 'playerIds',
-    'outcome', 'result', 'damage', 'damageApplied', 'damageDealt', 'healthLost', 'armorLost', 'attackValue',
-    'attackerEntityId', 'defenderEntityId', 'issues', 'lethal', 'source', 'observedRound',
-    'targetRound', 'killerPlayerId', 'victimPlayerId', 'trigger', 'localBoardComplete', 'friendlyBoardComplete',
-    'opponentBoardComplete', 'viewPlayerId', 'action', 'fromValue', 'toValue', 'fromTier', 'toTier', 'canUpgrade', 'tier', 'gold',
-    'coinCap', 'coinCapEvidence', 'stateQuality', 'final', 'cost', 'resources', 'upgradeCost', 'availableCoins', 'boardMinionCount', 'handMinionCount', 'coinSpellCount',
-    'bloodCoinSpellCount', 'corruptedCoinSpellCount', 'shortfall', 'boardComplete', 'handComplete',
-    'tavernTier', 'maximumTavernTier', 'choiceId', 'selectionId', 'category', 'choiceType', 'origin', 'opportunity',
-    'offered', 'selected', 'countMin', 'countMax', 'build',
-    'catalogHash', 'catalogStatus', 'processRunning', 'scene', 'stage', 'spectating', 'basis', 'health', 'armor',
-    'immune', 'iceBlock', 'damageCap', 'protection', 'localProtection', 'opponentProtection', 'pairingScope', 'evidence']);
-  for (const field of ['board', 'friendlyBoard', 'opponentBoard']) if (_event.kind !== 'tavern_upgrade_affordability' && Array.isArray(value[field]))
-    result[field] = value[field].map(compactEntity);
-  if (_event.kind === 'tavern_upgrade_affordability') result.resourceProof = upgradeResourceProof(_event);
+  // The gateway accepted only the protocol table's fields; each observation keeps those, with entities compacted.
+  const fields = PROTOCOL_TABLE.events[_event.kind]?.fields ?? {}, result = pick(value, Object.keys(fields));
+  const entity = item => item && typeof item === 'object' ? compactEntity(item) : item;
+  for (const [field, type] of Object.entries(fields)) if (/^entity(\[\]|\?|\||$)/.test(type) && result[field] != null)
+    result[field] = Array.isArray(result[field]) ? result[field].map(entity) : entity(result[field]);
+  // Upgrade affordability keeps only the validated resource summary of the private board and hand.
+  if (_event.kind === 'tavern_upgrade_affordability') {
+    delete result.board; delete result.hand; result.resourceProof = upgradeResourceProof(_event);
+  }
   if (['selection_snapshot', 'selection_picked'].includes(_event.kind)) {
-    for (const field of ['candidates', 'selected']) if (Array.isArray(value[field]))
-      result[field] = value[field].map(entity => entity && typeof entity === 'object' ? compactEntity(entity) : entity);
-    if (value.source && typeof value.source === 'object') result.source = compactEntity(value.source);
     if (value.origin && typeof value.origin === 'object') result.origin = pick(value.origin,
       ['kind', 'sourceEntityId', 'sourceCardId', 'round', 'order', 'evidence']);
     if (value.opportunity && typeof value.opportunity === 'object') result.opportunity = pick(value.opportunity,
       ['playerId', 'buttonEntityId', 'remaining', 'used', 'evidence']);
   }
   if (Array.isArray(value.players)) result.players = value.players.map(p => pick(p, playerFields));
-  // The seq/eventRef can reload additional raw evidence from SQLite for a rule
-  // audit; unknown/private shop payload is never copied into a round summary.
   return result;
 }
 export const CONTEXT_KINDS = new Set(['session_context', 'role_changed', 'perspective_changed']);

@@ -10,7 +10,7 @@ function fixture({ origin = 'native', passive = false, alias = passive ? null : 
   review = { id: alias, status: 'approved', evidenceRevision: 4, evidenceRequired: true },
   mechanical = true, mode = 'two_step', facet = {}, recipient = 'p2', fact = () => unknown } = {}) {
   const source = { instanceId: `${origin}:p1:owl`, animalKey: 'owl', origin, ownerId: 'p1', subjectId: 'p1',
-    useId: passive ? null : 'use-1', grantUseId: origin === 'copy' ? 'copy-grant' : null, legacyRequestId: alias };
+    useId: passive ? null : 'use-1', grantUseId: origin === 'copy' ? 'copy-grant' : null, anchorUseId: alias };
   const use = passive ? null : { id: 'use-1', animalKey: 'owl', playerId: 'p1', ownerId: 'p1', actorType: 'player',
     kind: 'use', payload: { gameRound: 3 }, revision: 2, withdrawal: { active: false } };
   const activation = { instance: { instanceId: source.instanceId, owner: 'p1', origin,
@@ -60,7 +60,7 @@ test('canonical J and game retain frozen pre-switch execution keys, contents and
 test('use, copy grant, original passive alias and null source identities are never rewritten', () => {
   for (const options of [{}, { origin: 'copy' }, { passive: true, alias: 'historical-alias' }, { passive: true }]) {
     const input = fixture(options), original = structuredClone(input.effects[0].source);
-    const result = deriveExecutionObligations(input), root = original.useId ?? original.legacyRequestId ?? original.instanceId;
+    const result = deriveExecutionObligations(input), root = original.useId ?? original.anchorUseId ?? original.instanceId;
     assert.equal(result.groups[0].useId, root);
     assert.deepEqual(result.groups[0].effects[0].source, original);
     assert.equal(result.groups[0].key, JSON.stringify([root, 'p2']));
@@ -200,7 +200,7 @@ test('reflection chain retains exact source coordinates, groups one reward per l
   const input = fixture({ fact: () => ({ state: 'known', value: { satisfied: true }, refs: [] }),
     review: { id: 'use-1', status: 'approved' } });
   const layerSource = { instanceId: 'copy:p3:parrot', animalKey: 'parrot', selectedAnimalKey: 'chameleon',
-    origin: 'copy', ownerId: 'p3', subjectId: 'p3', useId: 'reflection-use', grantUseId: 'reflection-grant', legacyRequestId: null };
+    origin: 'copy', ownerId: 'p3', subjectId: 'p3', useId: 'reflection-use', grantUseId: 'reflection-grant', anchorUseId: null };
   const layer = { key: 'layer-1', nonScoreReward: 1, selfReflection: false, source: layerSource };
   input.effects[0].reflected = true;
   input.effects[0].reflectionLayers = [layer];

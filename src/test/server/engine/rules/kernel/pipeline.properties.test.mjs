@@ -11,10 +11,11 @@ import { from, until, intersect } from '#server/engine/rules/shared/windows.mjs'
 import { applyImmunity } from '#server/engine/rules/interactions/immunity.mjs';
 import { buildRoom, stored, withStored } from '#test/server/support/room-builder.mjs';
 import { applyProductionFact } from '#test/server/engine/rules/kit/production-facts.mjs';
+import { propertySettings } from '#test/server/support/property-runs.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-15T12:00:00.000Z';
-const settings = { seed: 20261115, numRuns: 100 };
+const settings = propertySettings(20261115, 100);
 const eight = arbitrary => fc.array(arbitrary, { minLength: 8, maxLength: 8 });
 const windowInput = fc.tuple(fc.integer({ min: 1, max: 100 }), fc.integer({ min: 1, max: 100 }))
   .map(([left, right]) => ({ start: Math.min(left, right), end: Math.max(left, right) }));

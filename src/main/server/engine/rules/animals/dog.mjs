@@ -1,7 +1,7 @@
 import { active } from '#server/engine/rules/facts/support/common.mjs';
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 狗：战斗开始时可被击杀而真实存活，每回合最多获得一次苟活分。
- * 资格、回合与覆盖须有实际观察，幽灵或冰箱不能用最终名次替代核实。
+ * 资格、回合与覆盖须有实际观察，尸体或冰箱不能用最终名次替代核实。
  * 依据：图鉴「苟活加分」、现行 v2 事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
@@ -42,7 +42,7 @@ const declare = { stages: [], charges: 0, acceptance: 'auto', targets: { count: 
 // 事实：完整生还观察限定资格，终局和死亡共同限定能力核对窗口。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
 const uses = [
-  // 战斗开始可被击杀、实际存活、无冰箱与幽灵身份等资格。
+  // 战斗开始可被击杀、实际存活、无冰箱与尸体身份等资格。
   'survival.killable',
   // 真实或推导终局，限制后续不再计入的回合。
   'game.terminal',
@@ -63,7 +63,7 @@ const registrations = [
     schema: { type: 'object', required: ['opponentId', 'killable', 'survived'], properties: {
       opponentId: { type: 'string' }, killable: { type: 'boolean', title: '可被击杀' },
       survived: { type: 'boolean', title: '实际存活' }, hasIceBlock: { type: 'boolean', title: '寒冰屏障' },
-      ghost: { type: 'boolean', title: '打尸体（对手已出局）' } } },
+      corpse: { type: 'boolean', title: '打尸体（对手已出局）' } } },
     validate(fields) { return { ...fields, metric: 'survival' }; }},
   { id: 'survival-fact', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'survival.killable' },
@@ -96,9 +96,9 @@ export default defineAnimal({
         continue;
       }
       const value = item.value;
-      // Preserve the existing v2 rule: ghost battles remain auditable facts,
+      // Preserve the existing v2 rule: corpse battles remain auditable facts,
       // but do not qualify for 苟活加分.
-      if (value.ghost === true) continue;
+      if (value.corpse === true) continue;
       let triggered;
       if (value.hasIceBlock === true || value.survived === false || value.killable === false) triggered = false;
       else if (value.killable === true && value.survived === true && value.hasIceBlock === false) triggered = true;

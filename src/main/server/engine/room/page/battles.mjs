@@ -4,7 +4,7 @@ import { factRecordRows, factInput, factId, factPlayerId, factGameRound, factReq
   from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
-import { RULE_SET } from '#server/engine/rules/bootstrap.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 
 /** @import {PageForm, PageRegistration, PageViewer} from './public-page.js' */
 /** @import {DraftRoom} from '../records/room-record-types.js' */
@@ -173,7 +173,7 @@ function addEvents(rows, room, viewer, visibleReportIds, can) {
 /** @param {DraftRoom} room @param {PageViewer} viewer @returns {PageRegistration[]} */
 export function battleRegistrations(room, viewer, offer, options = {}) {
   if (!['playing', 'postgame', 'settlement', 'finished'].includes(room.meta.phase)) return [];
-  const ctx = { actor: viewer, ruleSet: options.ruleSet ?? RULE_SET, projection: room.current.ruleProjection };
+  const ctx = { actor: viewer, ruleSet: options.ruleSet ?? productionRuleSet(), projection: room.current.ruleProjection };
   /** @type {PageRegistration[]} */
   const rows = [];
   const open = Object.values(room.current.obligations ?? {}).filter(row => row.state === 'open'

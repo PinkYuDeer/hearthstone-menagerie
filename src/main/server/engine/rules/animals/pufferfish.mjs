@@ -206,19 +206,20 @@ const unresolved = reason => unknown(reason, 'puffer_projection');
 const compare = (left, right) => GRANT_PRIORITY[left.instance.origin] - GRANT_PRIORITY[right.instance.origin]
   || left.instance.instanceId.localeCompare(right.instance.instanceId);
 
-function protections(activation, alive, round, interactions, sourceRefs) {
+/** Bear protection and reflection apply only as this animal declares them in `interactions`. */
+function protections(activation, alive, round, runtime, sourceRefs) {
   const refs = [...sourceRefs], layers = [], protectedIds = [], triggered = [];
   for (const playerId of [activation.instance.subject, ...alive]) {
-    const immune = interactions.targetProtection(playerId, round);
+    const immune = interactions.immunity === 'none' ? result(false) : runtime.targetProtection(playerId, round);
     refs.push(...(immune.refs ?? []));
     if (immune.state !== 'known') return { outcome: immune };
     if (immune.value) {
       if (playerId !== activation.instance.subject) protectedIds.push(playerId);
-      triggered.push(...(interactions.layers ?? []).filter(layer => layer.slot === 'immunity'
+      triggered.push(...(runtime.layers ?? []).filter(layer => layer.slot === 'immunity'
         && layer.targetId === playerId && contains(layer.window, round)).map(layer => layer.key));
       continue;
     }
-    const reflection = interactions.reflectionLayers(playerId, round);
+    const reflection = interactions.reflection === 'none' ? result([]) : runtime.reflectionLayers(playerId, round);
     refs.push(...(reflection.refs ?? []));
     if (reflection.state !== 'known') return { outcome: reflection };
     layers.push(...reflection.value.map(layer => ({ ...layer, targetId: playerId })));

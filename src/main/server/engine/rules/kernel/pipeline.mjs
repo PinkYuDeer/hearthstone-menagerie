@@ -38,7 +38,7 @@ function windowEffect(effect, activation, timeOutcome = null) {
   const unbounded = JSON.stringify(activation.window) === JSON.stringify(whole());
   const requestWindow = effect.timing === 'request_window';
   if (requestWindow) {
-    const requestId = activation.use?.id ?? activation.source?.legacyRequestId;
+    const requestId = activation.use?.id ?? activation.source?.anchorUseId;
     if (requestId == null || !effect.refs.some(ref => ref.identity?.requestId === requestId
       && ref.qualification?.judgeApproved === true && ref.qualification.timing === 'request_window'))
       throw new TypeError('Window timing requires judge evidence for this request');
@@ -251,7 +251,7 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
     constraints: ruleSet.constraints ?? [], records, game, recorded: recordedObligations });
   const animalWork = activations.flatMap(activation => {
     const work = activation.instance.definition.execution?.obligations?.(activation, contextFor(activation)) ?? [];
-    const useId = activation.use?.id ?? activation.source?.legacyRequestId ?? null;
+    const useId = activation.use?.id ?? activation.source?.anchorUseId ?? null;
     if (!Array.isArray(work) || work.some(row => row.instanceId !== activation.instance.instanceId || row.useId !== useId))
       throw new TypeError('Animal obligation must belong to its activation');
     return work;
@@ -261,7 +261,7 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
     const derived = score(layer.activation, 'constraint-reflection', layer.subjectId, delta, {
       discriminator: { groupKey: reward.groupKey, layerKey: layer.key }, round: effect.round, tags: ['derived'],
       refs: [...(effect.refs ?? []), ...layer.refs], label: { key: 'reward', args: { delta, recipient: effect.recipient } },
-      reflectionReward: true, nonScoreReflection: true, reflectedRequestId: effect.source.useId ?? effect.source.legacyRequestId,
+      reflectionReward: true, nonScoreReflection: true, reflectedRequestId: effect.source.useId ?? effect.source.anchorUseId,
       reflectedPlayerId: effect.recipient, originalTargetId: reward.originalRecipient, backlash: delta < 0,
       reflectionLayerIndex: (effect.reflectionLayers ?? []).findIndex(row => row.key === layer.key), parentEffectKey: effect.key,
     });
