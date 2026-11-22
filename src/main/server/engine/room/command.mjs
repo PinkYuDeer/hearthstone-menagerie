@@ -206,7 +206,7 @@ const recordShapes = {
   meta: ['revision', 'gameNumber', 'phase', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts', 'closedIncomplete'],
   'meta.testMode': ['live', 'demo', 'tutorial'],
   'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
-  'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'scheduledSkillRounds', 'allowedAnimalKeys'],
+  'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'allowedAnimalKeys'],
   'roster.players': ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
     'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
   'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],

@@ -41,7 +41,7 @@ export interface DraftRound extends Omit<DraftRoom['current'], 'records'> {
 }
 export interface RoomSettings {
   orderBasis?: 'round' | 'total'; skunkDamageMode?: 'single'; automaticReferee?: boolean;
-  scheduledSkillRounds?: boolean; allowedAnimalKeys?: AnimalKey[];
+  allowedAnimalKeys?: AnimalKey[];
 }
 export interface RoomTestMode { live?: JsonValue; demo?: boolean; tutorial?: boolean }
 export interface RoomTestConfiguration {

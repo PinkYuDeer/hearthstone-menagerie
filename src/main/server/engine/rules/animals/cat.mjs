@@ -18,7 +18,7 @@ const catalog = {
   "brief": "下一回合全场不能升级酒馆，包括自己。",
   "when": "战斗中提前1回合发动",
   "rules": "在前一回合的战斗阶段申报，下一回合招募阶段开始时，全场玩家均不得升级酒馆，包含自己。每局限 2 次，每次单独记录生效回合。",
-  "note": "申报回合与生效回合相差 1，不指定单独目标；由裁判核对实际操作。",
+  "note": "默认下一回合，可以选更晚的回合，最晚第 10 回合。不指定单独目标；由裁判核对实际操作。",
   "position": "一声猫令，全场停在原地。",
   "interactions": [],
   "changedVersion": "1007",
@@ -55,13 +55,12 @@ const declare = { stages: ['during'], charges: params.charges, acceptance: 'auto
       gameRound: { type: 'integer', minimum: params.minimumRound, maximum: params.maximumRound,
         title: '声明回合', description: '提前声明禁升，生效回合不得超过第10回合。', placeholder: '请输入当前游戏回合（1–9）' },
       effectiveRound: { type: 'integer', minimum: params.minimumRound + 1, maximum: params.maximumEffectiveRound,
-        title: '生效回合', description: '默认下一回合；启用预约回合时可选择更晚的回合。', placeholder: '留空使用下一回合' },
+        title: '生效回合', description: '默认下一回合，可以选更晚的回合，最晚第 10 回合', placeholder: '留空使用下一回合' },
     } },
     validate(payload, ctx) {
       const gameRound = payload.gameRound, effectiveRound = payload.effectiveRound ?? gameRound + 1;
       if (!Number.isSafeInteger(gameRound) || gameRound < ctx.params.minimumRound || gameRound > ctx.params.maximumRound
-        || !Number.isSafeInteger(effectiveRound) || effectiveRound > ctx.params.maximumEffectiveRound || effectiveRound <= gameRound
-        || ctx.room?.meta?.settings?.scheduledSkillRounds !== true && effectiveRound !== gameRound + 1)
+        || !Number.isSafeInteger(effectiveRound) || effectiveRound > ctx.params.maximumEffectiveRound || effectiveRound <= gameRound)
         throw new TypeError('Cat requires a later effect by round 10, normally in the next round');
       return { gameRound, effectiveRound };
     } };

@@ -25,3 +25,20 @@ for (const source of ['native', 'copy', 'god']) {
     assert.deepEqual(notified, ids);
   });
 }
+
+// 用户裁定 2026-11-18：总是可以预约更晚的生效回合，晚于申报回合、不晚于第 10 回合；没有房间开关。
+const scheduleRows = [
+  { payload: { gameRound: 3 }, effect: 4 }, { payload: { gameRound: 3, effectiveRound: 7 }, effect: 7 },
+  { payload: { gameRound: 9, effectiveRound: 10 }, effect: 10 },
+  { payload: { gameRound: 3, effectiveRound: 11 }, rejected: true }, { payload: { gameRound: 5, effectiveRound: 5 }, rejected: true },
+];
+for (const { payload, effect, rejected } of scheduleRows) test(`rabbit 申报第 ${payload.gameRound} 回合、生效 ${payload.effectiveRound ?? '未填'} → ${rejected ? '拒绝' : `第 ${effect} 回合生效`}`, () => {
+  const rules = createRuleSet([rabbit], { facts: FACT_DEFINITIONS, constraints: CONSTRAINT_DEFINITIONS });
+  const s = sourceScoreFixture('rabbit', 'native', { ruleSet: rules });
+  const declare = () => s.request('A', payload, { id: 'use:rabbit', stage: 'during' });
+  if (rejected) { assert.throws(declare, error => error.status === 400); return; }
+  declare();
+  const rounds = deriveScores(rules, s.productRoom()).effects.filter(row => row.kind === 'constraint'
+    && row.source.animalKey === 'rabbit').map(row => row.round);
+  assert.ok(rounds.length > 0); assert.deepEqual([...new Set(rounds)], [effect]);
+});

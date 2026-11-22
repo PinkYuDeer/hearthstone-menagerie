@@ -78,7 +78,6 @@ const createRoom = {
       games: [], current: emptyCurrent() };
     if (automaticReferee) {
       room.meta.settings.automaticReferee = true;
-      if (options.fullCompanionTestOnly) room.meta.settings.scheduledSkillRounds = true;
       room.roster.hostName = actor.name;
       if (actor.role === 'player') {
         room.roster.god = { id: `god-${id}`, name: '自动裁判', automatic: true };
