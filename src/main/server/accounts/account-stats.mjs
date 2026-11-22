@@ -277,7 +277,7 @@ function roleSummary(matches, kind) {
 }
 
 /** Account-owned, confirmed score history; never returns room/session objects. */
-export function accountStats(engine, account, { includeAnimals = true, page, pageSize = 10, score: scoreFilter = 'all', role = 'all' } = {}) {
+export function accountStats(engine, account, { includeAnimals = true, includeMatches = true, page, pageSize = 10, score: scoreFilter = 'all', role = 'all' } = {}) {
   if (page !== undefined && (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1)) {
     throw new RangeError('赛事分页参数须为正整数');
   }
@@ -294,6 +294,7 @@ export function accountStats(engine, account, { includeAnimals = true, page, pag
   };
   summary.averageScore = average(summary.totalScore, summary.rounds);
   const roleSummaries = Object.fromEntries(['player', 'god'].map(kind => [kind, roleSummary(matches, kind)]));
+  if (!includeMatches) return { summary, roleSummaries, ...(includeAnimals ? { animals: animalHistory(matches) } : {}) };
   const roleMatches = matches
     .filter(match => role === 'all' || (match.roles ?? [match.role]).includes(role))
     .map(match => {

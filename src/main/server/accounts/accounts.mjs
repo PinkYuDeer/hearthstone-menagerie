@@ -838,7 +838,7 @@ export class AccountStore {
     }
     const earned = new Map(account.achievements.map(item => [item.id, item]));
     const achievements = Object.keys(GAMEPLAY_ACHIEVEMENTS).filter(id => earned.has(id)).map(id => earned.get(id));
-    const pageSize = 9, total = achievements.length, pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const pageSize = 6, total = achievements.length, pageCount = Math.max(1, Math.ceil(total / pageSize));
     const currentPage = Math.min(requestedPage, pageCount);
     return { achievements: achievements.slice((currentPage - 1) * pageSize, currentPage * pageSize),
       total, page: currentPage, pageSize, pageCount };

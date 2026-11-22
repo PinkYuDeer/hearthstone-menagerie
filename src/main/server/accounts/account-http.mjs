@@ -12,7 +12,7 @@ const cookie = (request, name) => {
   try { return raw ? decodeURIComponent(raw.slice(name.length + 1)) : ''; } catch { return ''; }
 };
 
-export function createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, afterRegistration = () => {}, afterLifecycle = () => {}, oracleGate }) {
+export function createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, gardenAnalytics = null, afterRegistration = () => {}, afterLifecycle = () => {}, oracleGate }) {
   const attempts = new Map();
   const ipAttempts = new Map();
   const concurrent = new Map();
@@ -59,10 +59,16 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     if (account) {
       request.accountToken = cookie(request, ACCOUNT_COOKIE);
       const includeProgress = request.method === 'GET' && /^\/api\/(?:auth\/me|account)(?:\?|$)/.test(request.url);
-      const coinReport = request.method === 'GET' && /^\/api\/account\/refresh-coins\/(?:statistics|distributions)(?:\?|$)/.test(request.url);
+      const coinReport = request.method === 'GET' && /^\/api\/account\/(?:analytics|refresh-coins\/(?:statistics|distributions))(?:\?|$)/.test(request.url);
       return request.account = refreshCertification(account, includeProgress, !coinReport);
     }
     return null;
+  }
+  function accountCapabilities(account) {
+    return account && { ...account,
+      refreshCoinsEnabled: Boolean(refreshCoins),
+      canViewGardenAnalytics: Boolean(gardenAnalytics?.canView(account)),
+      canUseDemoRooms: Boolean(notifications?.canPublish(account.id)) };
   }
   function refreshCertification(account, includeProgress = false, restoreProtection = true) {
     if (!account) return account;
@@ -74,9 +80,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     if (pending && progress && accounts.reconcileJudgeCertification(account.id, progress.completedPlayerRounds)) {
       account = accounts.profile(account.id);
     }
-    return { ...account, ...(progress ? { judgeCertification: progress } : {}),
-      refreshCoinsEnabled: Boolean(refreshCoins),
-      canUseDemoRooms: Boolean(notifications?.canPublish(account.id)) };
+    return accountCapabilities({ ...account, ...(progress ? { judgeCertification: progress } : {}) });
   }
   function required(request) { if (!request.account) throw fail('请先验证账户', 401); return request.account; }
   function verifyActor(request, url) {
@@ -144,7 +148,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         await oracleGate?.recordOutcome(request, { action: method, payload, success: true });
         if (method === 'register') {
           afterRegistration(result.account);
-          result.account = accounts.profile(result.account.id);
+          result.account = accountCapabilities(accounts.profile(result.account.id));
         }
         setSession(request, response, result);
         json(response, method === 'register' ? 201 : 200, { account: result.account, welcome: result.welcome });
@@ -202,6 +206,15 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     if (path === '/api/account' || path.startsWith('/api/account/')) {
       if (path === '/api/account/gameplay-achievements') response.setHeader('Cache-Control', 'private, no-store');
       const account = required(request);
+      if (path === '/api/account/analytics') {
+        response.setHeader('Cache-Control', 'private, no-store');
+        if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); throw fail('请求方法不支持', 405); }
+        if (url.searchParams.has('expectedAccountId') && url.searchParams.get('expectedAccountId') !== account.id) {
+          throw fail('登录账户已变更，请返回自己的个人主页后查看', 409, 'ACCOUNT_CHANGED');
+        }
+        if (!gardenAnalytics) throw fail('全园大数据尚未开放', 404, 'GARDEN_ANALYTICS_DISABLED');
+        json(response, 200, gardenAnalytics.statistics(account, { days: url.searchParams.get('days') ?? '7' })); return true;
+      }
       if (path === '/api/account/rewards/redeem') {
         response.setHeader('Cache-Control', 'private, no-store');
         if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); throw fail('请求方法不支持', 405); }
@@ -212,7 +225,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         }
         const reward = parseRewardCode(payload?.code);
         if (reward.kind === 'invite') {
-          json(response, 200, { kind: reward.kind, account: await accounts.redeemInvite(account.id, reward.code) });
+          json(response, 200, { kind: reward.kind, account: accountCapabilities(await accounts.redeemInvite(account.id, reward.code)) });
         } else {
           if (!refreshCoins) throw fail('刷新币功能尚未开放', 404, 'REFRESH_COINS_DISABLED');
           const result = refreshCoins.redeemCode(account.id, { code: reward.code });
@@ -380,10 +393,15 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); throw fail('请求方法不支持', 405); }
         checkOrigin(request);
         const payload = await bodyJson(request);
-        const result = accounts.setAchievementVisibility(account.id, payload?.achievementId, payload?.hidden);
+        const result = accountCapabilities(accounts.setAchievementVisibility(account.id, payload?.achievementId, payload?.hidden));
         json(response, 200, { account: url.searchParams.get('achievementView') === 'summary' ? accounts.achievementSummary(result) : result }); return true;
       }
       if (path === '/api/account/stats' && request.method === 'GET') {
+        const view = url.searchParams.get('view') ?? 'history';
+        if (!['summary', 'history'].includes(view)) throw fail('赛事视图参数无效', 400);
+        if (view === 'summary') {
+          json(response, 200, stats(account, { includeAnimals: false, includeMatches: false })); return true;
+        }
         const rawPage = url.searchParams.get('page') ?? '1';
         const page = Number(rawPage);
         if (!/^[1-9]\d*$/.test(rawPage) || !Number.isSafeInteger(page)) throw fail('页码须为正整数', 400);
@@ -419,8 +437,8 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         try { const result = await accounts.changePassword(account.id, payload); setSession(request, response, result); json(response, 200, { account: result.account }); } finally { release(); }
       } else if (path === '/api/account/privacy') {
         response.setHeader('Cache-Control', 'private, no-store');
-        json(response, 200, { account: accounts.updatePrivacy(account.id, payload) });
-      } else if (path === '/api/account/redeem') { json(response, 200, { account: await accounts.redeemInvite(account.id, payload.inviteCode) }); }
+        json(response, 200, { account: accountCapabilities(accounts.updatePrivacy(account.id, payload)) });
+      } else if (path === '/api/account/redeem') { json(response, 200, { account: accountCapabilities(await accounts.redeemInvite(account.id, payload.inviteCode)) }); }
       else if (path === '/api/account/invites') { json(response, 201, { invite: accounts.createInvite(account.id, payload) }); }
       else {
         const revoke = /^\/api\/account\/invites\/([^/]+)\/revoke$/.exec(path);

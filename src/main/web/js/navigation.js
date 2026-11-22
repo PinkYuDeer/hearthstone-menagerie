@@ -124,7 +124,7 @@
     menu.className = 'nav-account-menu';
     menu.setAttribute('role', 'navigation');
     menu.setAttribute('aria-label', '账户菜单');
-    menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="history-link" data-account-history data-hall-view="history" href="/arena?view=history">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
+    menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="personal-history-link" data-account-history href="/matches">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
     wrapper.append(menu);
     label.setAttribute('aria-controls', menu.id);
     let menuOpen = false;
@@ -169,6 +169,9 @@
       profileLink.href = ownProfileUrl();
       if (ownProfilePage()) profileLink.setAttribute('aria-current', 'page');
       else profileLink.removeAttribute('aria-current');
+      const historyLink = menu.querySelector('[data-account-history]');
+      if (['/matches', '/matches.html'].includes(location.pathname)) historyLink.setAttribute('aria-current', 'page');
+      else historyLink.removeAttribute('aria-current');
       const identityPage = label.dataset.identityPage === undefined
         ? location.pathname === '/arena' && new URLSearchParams(location.search).get('identity') === 'choose'
         : label.dataset.identityPage === 'true';

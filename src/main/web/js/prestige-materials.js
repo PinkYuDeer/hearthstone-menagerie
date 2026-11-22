@@ -145,6 +145,12 @@
   let frame = null, previous = null, lastDraw = -Infinity, elapsed = 0, pageSuspended = false;
   const active = surface => surface.visible && !surface.lost && surface.canvas.isConnected
     && !surface.canvas.closest('[hidden]');
+  function inViewport(canvas) {
+    if (!canvas.isConnected || canvas.closest('[hidden]')) return false;
+    const box = canvas.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && box.bottom > 0 && box.right > 0
+      && box.top < window.innerHeight && box.left < window.innerWidth;
+  }
   const intersection = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
     for (const entry of entries) {
       const surface = surfaces.get(entry.target);
@@ -246,15 +252,26 @@
   }
   function mount(canvases) {
     const targets = new Set(canvases);
-    for (const surface of surfaces.values()) if (!targets.has(surface.canvas) || !surface.canvas.isConnected) dispose(surface);
+    for (const surface of surfaces.values()) if (!targets.has(surface.canvas) || !surface.canvas.isConnected) {
+      // Profile tabs retain their DOM for returning visitors. Releasing their contexts
+      // permanently disables those same canvases; pause them until reattached instead.
+      if (globalThis.ZooProfilePanels?.retains(surface.canvas)) surface.visible = false;
+      else dispose(surface);
+    }
     if (pageSuspended) return;
     for (const canvas of targets) {
-      if (!canvas.isConnected || surfaces.has(canvas)) continue;
+      if (!canvas.isConnected) continue;
+      if (surfaces.has(canvas)) {
+        surfaces.get(canvas).visible = !intersection || inViewport(canvas);
+        continue;
+      }
       let gl;
       try { gl = canvas.getContext('webgl', {alpha:true,premultipliedAlpha:false,antialias:false,depth:false,powerPreference:'low-power'}); } catch {}
       if (!gl) continue;
       const material = ({'liquid-gold':0,'brushed-gold':1,'plush-iridescent':2,'plush-champagne':3})[canvas.dataset.material] ?? 0;
-      const surface = {canvas, gl, material, visible:!intersection, lost:false, seed:Math.random() * 30};
+      // Paint an already-visible badge before the first browser paint, without
+      // waiting for IntersectionObserver to replace the CSS fallback asynchronously.
+      const surface = {canvas, gl, material, visible:!intersection || inViewport(canvas), lost:false, seed:Math.random() * 30};
       if (!build(surface)) { gl.getExtension('WEBGL_lose_context')?.loseContext(); continue; }
       surface.onLost = event => {
         event.preventDefault(); surface.lost = true; surface.restorePending = false;

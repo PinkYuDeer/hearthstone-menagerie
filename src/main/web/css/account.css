@@ -16,6 +16,15 @@ html[data-theme=dark] .account-body{--account-record-shell:#10152294;--account-r
 .account-role-stats{--stats-accent:var(--account-ink);min-width:0;padding:23px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-record-section)}
 .account-role-stats[data-stat-role=god]{--stats-accent:var(--account-gold);background:var(--account-god-surface)}
 .account-history{margin-top:22px}
+.account-history-entry{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 0 2px;border-top:1px solid var(--account-line);color:var(--account-ink);text-decoration:none;transition:color .18s}
+.account-history-entry>span{display:grid;gap:7px}
+.account-history-entry strong{font-size:16px;font-weight:500}
+.account-history-entry small{font-size:12px;color:var(--account-muted)}
+.account-history-entry>svg{flex:none;width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s}
+.account-history-entry:hover{color:var(--account-gold)}
+.account-history-entry:hover>svg{transform:translateX(3px)}
+.account-history-entry:focus-visible{outline:2px solid var(--account-gold);outline-offset:6px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){.account-history-entry,.account-history-entry>svg{transition:none}.account-history-entry:hover>svg{transform:none}}
 .account-role-stats-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;min-height:28px}
 .account-role-stats-heading h3{display:flex;align-items:center;gap:9px;color:var(--stats-accent);font-size:18px;font-weight:600;letter-spacing:-.3px;line-height:1.4}
 .account-role-stats-heading svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
@@ -96,9 +105,6 @@ html[data-theme=dark] .account-body{--account-record-shell:#10152294;--account-r
 @media(min-width:761px) and (max-width:1180px){.account-impact-groups{grid-template-columns:minmax(0,1fr);gap:16px}.account-impact-group{padding:0;gap:13px 20px}.account-impact-group:nth-child(2){padding:16px 0 0;border-left:0;border-top:1px solid var(--account-line)}.account-impact-outgoing{gap:15px 6px;margin-top:0;padding-top:16px}}
 @media(max-width:380px){.account-role-stats{--account-detail-value-width:32px}.account-role-placements>div{padding:0 8px}.account-role-placements dd{gap:2px}.account-role-placements .account-stat-unit{font-size:10px}.account-stat-qualifier{margin-left:3px;font-size:9px}.account-impact-outgoing .account-impact-details p{font-size:9px}}
 @media(max-width:480px){.account-role-placements:not(.account-role-placements-no-wins) strong{font-size:clamp(18px,5.6vw,22px)}.account-role-placements:not(.account-role-placements-no-wins) .account-stat-unit{font-size:10px}}
-.account-security-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
-.account-security-heading .account-muted{margin:0;font-size:12px}
-#account-password-panel{max-width:520px;padding-top:24px;margin-top:22px;border-top:1px solid var(--account-line)}
 .account-privacy-card .account-muted{font-size:12px}
 .account-privacy-option{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 0;border-bottom:1px solid var(--account-line);cursor:pointer}
 .account-privacy-option:first-child{padding-top:0}
@@ -110,7 +116,7 @@ html[data-theme=dark] .account-body{--account-record-shell:#10152294;--account-r
 .account-privacy-option input:before{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:var(--account-muted);transition:transform .18s,background .18s}
 .account-privacy-option input:checked{background:var(--account-gold);border-color:var(--account-gold)}
 .account-privacy-option input:checked:before{transform:translateX(17px);background:var(--account-gold-ink)}
-.account-privacy-option input:focus-visible,.account-security-heading .account-button:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px}
+.account-privacy-option input:focus-visible,.account-profile-actions .account-button:focus-visible{outline:2px solid var(--account-gold);outline-offset:4px}
 .account-privacy-option input:disabled{opacity:.55;cursor:wait}
 .account-privacy-card .account-inline-message:empty{display:none}
 @media(prefers-reduced-motion:reduce){.account-privacy-option input,.account-privacy-option input:before{transition:none}}
@@ -477,6 +483,7 @@ html[data-theme="dark"] .account-prestige-management{color:#f4dfb1;border-color:
 .account-material-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0}
 .account-material-surface[data-material-ready="true"]>.account-material-canvas{opacity:1}
 .account-material-surface[data-material-ready="true"]>span,.account-material-surface[data-material-ready="true"]>.account-metal-highlight{display:none}
+.account-hero :is(.account-commemorative-reflection,.account-god-service-reflection){animation-delay:0s}
 .account-plush-surface>.account-material-canvas{inset:calc(-1 * var(--plush-fringe));width:calc(100% + 2 * var(--plush-fringe));height:calc(100% + 2 * var(--plush-fringe))}
 .account-prestige-contributor{position:relative;isolation:isolate;background:radial-gradient(ellipse at 0 0,#c485f345,transparent 60%),var(--prestige-violet-fill);animation:none}
 .account-prestige-sponsor{--liquid-a:#f4dfb15c;--liquid-b:#b7894059;--liquid-c:#69491c66;--liquid-d:#fff1c95c;position:relative;isolation:isolate;color:#39260e;background:linear-gradient(135deg,#dac9a4,#ab9062 52%,#d4c3a0);border-color:#c29953a8;animation:none;box-shadow:inset 0 1px 0 #f5dba047,0 0 15px #d0a6571c}
@@ -526,11 +533,6 @@ html[data-theme="dark"] .account-identity-locked.account-prestige-contributor{bo
 .account-identity-icon>svg{display:block;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .account-identity-lockmark{width:10px;height:10px;margin-right:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:1.5}
 #account-panel-achievements{display:flex;flex-direction:column}
-#account-identity-heading{order:1}#account-identity-achievements{order:2}#account-tutorial-heading{order:3}#account-tutorial-achievements{order:4}#account-gameplay-heading{order:5}#account-gameplay-achievements{order:6}#account-gameplay-pagination{order:7}
-#account-panel-achievements[data-has-identity="false"] #account-tutorial-heading{order:1}
-#account-panel-achievements[data-has-identity="false"] #account-tutorial-achievements{order:2}
-#account-panel-achievements[data-has-identity="false"] #account-identity-heading{order:3}
-#account-panel-achievements[data-has-identity="false"] #account-identity-achievements{order:4}
 @media(max-width:980px) and (min-width:681px){.account-hero{align-items:flex-start}.account-hero .account-achievement{font-size:10px;padding:9px 7px}}
 @media(max-width:680px){.account-hero>div:first-child{max-width:100%}.account-hero .account-achievements{width:100%;gap:5px}.account-medal-row{gap:6px;min-height:33px}.account-hero .account-achievement{font-size:9px;padding:8px 6px;border-radius:9px}.account-hero .account-achievement-content>svg{display:inline-block;width:11px;height:11px;margin-right:3px}.account-hero .account-achievement .account-quota-tooltip{left:auto;right:0}}
 @media(prefers-reduced-motion:reduce){.account-prestige-founder::before,.account-prestige-management,.account-liquid-surface>span,.account-plush-fallback,.account-metal-highlight,.account-static-stars>i,.account-shift-stars>i,.account-star-chain svg,.account-star-chain path,.account-star-chain circle{animation:none}.account-star-chain path{stroke-dashoffset:0;opacity:.8}.account-star-chain circle{opacity:.8}.account-prestige-effect>i,.account-shift-stars>i{transition:none}}
@@ -821,11 +823,11 @@ html[data-theme="dark"] :is(.account-prestige-god-service-senior,.account-god-se
 .account-asset-help{align-self:center;margin-left:1px}
 .account-asset-question{display:grid;place-items:center;width:20px;height:20px;padding:0;border:1px solid var(--account-line);border-radius:50%;background:transparent;color:var(--account-muted);font-size:11px!important;line-height:1}
 .account-asset-question:hover{color:var(--account-gold);border-color:var(--account-gold)}
-.account-asset-tooltip{position:absolute;z-index:30;left:0;right:0;top:calc(100% - 8px);padding:17px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 12px 36px #0002;line-height:1.7;font-size:12px;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .16s,transform .16s,visibility .16s}
+.account-asset-tooltip{display:none;position:absolute;z-index:30;left:0;right:0;top:calc(100% - 8px);padding:17px 18px;border:1px solid var(--account-line);border-radius:12px;background:var(--account-surface);color:var(--account-ink);box-shadow:0 12px 36px #0002;line-height:1.7;font-size:12px;visibility:hidden;opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .16s,transform .16s,visibility .16s}
 .account-asset-tooltip>strong{display:block;margin-bottom:8px;font-size:12px;letter-spacing:0;color:var(--account-gold);font-weight:650}
 .account-asset-tooltip p+p{margin-top:7px}
-.account-asset-help:has(.account-asset-question:focus-visible) .account-asset-tooltip:not([data-open=false]),.account-asset-tooltip[data-open=true]{visibility:visible;opacity:1;pointer-events:auto;transform:none}
-@media(hover:hover) and (pointer:fine){.account-asset-help:hover .account-asset-tooltip:not([data-open=false]){visibility:visible;opacity:1;pointer-events:auto;transform:none}}
+.account-asset-help:focus-within .account-asset-tooltip:not([data-open=false]),.account-asset-tooltip[data-open=true]{display:block;visibility:visible;opacity:1;pointer-events:auto;transform:none}
+@media(hover:hover) and (pointer:fine){.account-asset-help:hover .account-asset-tooltip:not([data-open=false]){display:block;visibility:visible;opacity:1;pointer-events:auto;transform:none}}
 .account-assets #account-assets-status{margin-bottom:5px;font-size:11px}
 .account-assets-caption{font-size:12px;color:var(--account-muted);margin-bottom:24px!important}
 .account-assets-links{display:flex;flex-wrap:wrap;gap:11px 22px;margin-top:auto;padding-top:17px;border-top:1px solid var(--account-line);font-size:12px}

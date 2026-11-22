@@ -17,6 +17,19 @@ body.account-body {
   overflow-x: clip;
   background: #eeeaf4;
 }
+body.profile-body {
+  display: flex;
+  flex-direction: column;
+}
+.profile-body > .account-header,
+.profile-body > .account-footer {
+  flex: none;
+}
+.profile-body > .account-main {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
 body.account-body::before {
   content: '';
   position: fixed;
