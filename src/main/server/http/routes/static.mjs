@@ -1,6 +1,5 @@
 import { footprintPage } from '#server/accounts/page-footprints.mjs';
-import { realpath } from 'node:fs/promises';
-import { extname, relative } from 'node:path';
+import { extname } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { RoomError } from '#server/engine/room/engine.mjs';
 import { cleanBattleTag } from '#server/accounts/battletag.mjs';
@@ -171,8 +170,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
       return true;
     }
     const asset = await staticHttp.locate(request, pathname);
-    const realInside = relative(await realpath(asset.root), await realpath(asset.file));
-    if (isOracleBackingPath(realInside)) {
+    if (isOracleBackingPath(asset.realInside)) {
       json(response, 404, { error: '文件不存在' });
       return true;
     }
@@ -181,7 +179,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     if (document && request.method === 'GET' && request.account && footprintPage(request.url)) {
       recordPageVisit?.(request.account.id, request.url);
     }
-    await staticHttp.send(request, response, pathname, {
+    await staticHttp.sendLocated(request, response, asset, {
       headers: document ? {} : { 'Cross-Origin-Resource-Policy': 'same-origin' },
     });
     return true;

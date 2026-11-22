@@ -1,22 +1,14 @@
 <!doctype html>
-<html lang="zh-CN" class="homepage-loading" data-homepage-load-state="loading">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <link rel="preload" as="fetch" href="/assets/animal-catalog.json" crossorigin>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1732">
   <script src="/js/theme.js"></script>
   <meta name="description" content="动物园大乱斗本次赛事规则：首局直接随机，后续低分选禁，按赛前、局中、局后推进，查阅动物角色与累计积分选角口径。">
   <title>动物园里有什么？ · 大乱斗规则手册</title>
   <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
-  <style id="homepage-loading-critical">
-    html.homepage-loading{overflow:hidden!important;scroll-behavior:auto!important;overscroll-behavior:none}
-    html.homepage-loading body{overflow:hidden!important;touch-action:none}
-    html.homepage-loading body>:is(.skip,.topbar,main,footer){opacity:0!important;visibility:hidden!important;pointer-events:none!important}
-    .homepage-loader{position:fixed;inset:0;z-index:200;display:grid;place-items:center;color:#eee9dc;
-      background:#0b201c url('/assets/forest-entry/loader-poster.webp') center/cover}
-    .homepage-loader[hidden]{display:none!important}
-  </style>
-  <link rel="preload" as="image" href="/assets/forest-entry/loader-poster.webp" fetchpriority="high">
   <link rel="stylesheet" href="/css/styles.css">
   <link rel="stylesheet" href="/css/animal-cards.css">
   <link rel="stylesheet" href="/css/animal-author.css">
@@ -26,37 +18,16 @@
   <link rel="stylesheet" href="/css/god-guide.css">
   <link rel="stylesheet" href="/css/reflection-rules.css">
   <link rel="stylesheet" href="/css/animal-interactions.css">
-  <link rel="stylesheet" href="/css/homepage-loader.css">
   <link rel="stylesheet" href="/css/navigation.css">
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/animal-reference-preview.css">
   <link rel="stylesheet" href="/css/interaction-display.css">
   <link rel="stylesheet" href="/css/theme-controls.css">
-  <noscript><style>
-    html.homepage-loading,html.homepage-loading body{overflow:auto!important;touch-action:auto}
-    html.homepage-loading body>:is(.skip,.topbar,main,footer){opacity:1!important;visibility:visible!important;
-      pointer-events:auto!important}
-    .homepage-loader{display:none!important}
-  </style></noscript>
   <script src="/js/theme-assets.js" defer></script>
   <script src="/js/navigation.js" defer></script>
   <!--page-assets-->
 </head>
 <body>
-<section id="homepage-loader" class="homepage-loader" role="dialog" aria-modal="true" aria-label="进入森林" aria-busy="true" tabindex="-1">
-  <div class="homepage-loader-canopy" aria-hidden="true"></div>
-  <div class="homepage-loader-copy">
-    <p class="homepage-loader-eyebrow">THE FOREST / THE ZOO</p>
-    <span class="homepage-loader-emblem" aria-hidden="true">✧</span>
-    <h1>森林正在苏醒。</h1>
-    <p id="homepage-load-caption" role="status" aria-live="polite">稍等片刻，云端就在前方。</p>
-    <div class="homepage-loader-meter"><progress id="homepage-load-progress" max="100" value="0" aria-label="主页加载进度"></progress
-      ><span id="homepage-load-percent" aria-hidden="true">0%</span></div>
-    <div class="homepage-loader-actions" hidden><button type="button" id="homepage-load-retry">重新载入</button
-      ><button type="button" id="homepage-load-continue">先进入主页</button></div>
-  </div>
-  <p class="homepage-loader-note">穿过密林，抵达另一场相遇。</p>
-</section>
 <a class="skip" href="#draft">跳到规则正文</a>
 <header class="topbar" data-scene-navigation="hidden" aria-hidden="true" inert>
   <a class="brand" href="/" aria-label="动物园里有什么？首页"><span class="brand-mark" aria-hidden="true">Z.</span
@@ -66,7 +37,7 @@
     <span class="nav-identity"><a id="remembered-identity-label" class="nav-identity-label" href="/arena?identity=choose" title="点击选择身份"
       aria-label="尚未选择身份，点击选择身份">尚未选择身份</a></span></nav>
 </header>
-<main id="top" aria-busy="true"></main>
+<main id="top"></main>
 <footer><a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true">Z.</span><span>动物园里有什么？</span></a>
   <p>萌友小酒馆趣味娱乐赛 · v26.11.7 更新版</p><a href="/manual.pdf?v=1007" target="_blank" rel="noopener">查看 v26.10.7 版 PDF</a></footer>
 <button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false" title="切换为暗色模式"

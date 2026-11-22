@@ -24,6 +24,31 @@ const pageStatus = async (h, path, cookie) => (await fetch(`http://127.0.0.1:${h
   { redirect: 'manual', headers: { Cookie: cookie } })).status;
 const detailOf = result => { assert.equal(result.status, 200, JSON.stringify(result.data)); return result.data.discussion; };
 
+test('匿名首页直接显示登录表单，带房间号的链接保留登录后的去向', async t => {
+  const h = await httpFixture(t, { engine: createTestEngine() }, { authenticated: true });
+  const origin = `http://127.0.0.1:${h.server.address().port}`;
+  const request = (path, options) => fetch(origin + path, { redirect: 'manual', ...options });
+  const root = await request('/'), login = await request('/auth?returnTo=%2F');
+  assert.equal(root.status, 200);
+  assert.equal(root.headers.get('cache-control'), 'no-store');
+  assert.equal(root.headers.get('content-security-policy'), login.headers.get('content-security-policy'));
+  assert.equal(await root.text(), await login.text());
+  const head = await request('/', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+  for (const path of ['/?room=example', '/arena?room=example']) {
+    const response = await request(path);
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get('location'), origin).searchParams.get('returnTo'), path);
+  }
+  const name = 'Entry#1001';
+  await h.register({ name });
+  const signedIn = await h.request('/api/auth/login', { body: { name, password: PASSWORD } });
+  const resumed = await request('/auth?returnTo=%2F', { headers: { Cookie: signedIn.cookie } });
+  assert.equal(resumed.status, 303);
+  assert.equal(resumed.headers.get('location'), '/');
+});
+
 test('a renamed account keeps its comment, edit right and vote; old cookie and room session stop working', async t => {
   const h = await fixture(t);
   const topic = (await h.request('/api/discussions', { actor: h.author, body: topicInput })).data.discussion;

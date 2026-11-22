@@ -36,6 +36,7 @@ function follow(hash: string) {
   if (openReference(hash) || revealMechanism(hash)) return;
   const id = roleFromHash(hash);
   if (id !== null) requestReveal(id);
+  else document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
 }
 
 /** The home page and the manual: the forest-and-cloud scene, then the rules, the cards, timings and supplements. */
@@ -45,10 +46,8 @@ export function GuideApp({ variant, entered, fetcher = request, onScene }: {
   fetcher?: Fetch;
   onScene?: (ready: boolean) => void;
 }) {
-  const site = useLoaded(async () => {
-    const [catalog, histories] = await Promise.all([loadCatalog(fetcher), loadHistories(fetcher).catch(() => null)]);
-    return { catalog, histories };
-  });
+  const site = useLoaded(() => loadCatalog(fetcher));
+  const archive = useLoaded(() => loadHistories(fetcher), entered && site.state === 'ready');
   const [account, setAccount] = useState<Account | null>(null);
   useEffect(() => {
     void loadAccount(fetcher).then(setAccount);
@@ -77,10 +76,11 @@ export function GuideApp({ variant, entered, fetcher = request, onScene }: {
     };
   }, [entered, site.state]);
   if (site.state !== 'ready') return site.state === 'failed'
-    ? <p class="detail-status" role="status">动物资料暂时无法读取。<button type="button" onClick={site.retry}>重新读取</button></p> : null;
-  const { catalog, histories } = site.value;
+    ? <p class="detail-status" role="status">动物资料暂时无法读取。<button type="button" onClick={site.retry}>重新读取</button></p>
+    : <p class="detail-status" role="status">正在读取动物资料……</p>;
+  const catalog = site.value;
   const count = catalog.roles.length;
-  return <SiteProvider catalog={catalog} histories={histories}>
+  return <SiteProvider catalog={catalog} histories={archive.state === 'ready' ? archive.value : null}>
     <Scene variant={variant} entered={entered} />
     <div class="content-wrap">
       <Overview count={count} tutorial={tutorialLabel(account, 'player')} />

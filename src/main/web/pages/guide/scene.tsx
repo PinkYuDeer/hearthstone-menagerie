@@ -17,7 +17,7 @@ function cloudPictures(): CloudPictures {
   return assets ? assets.manifest[assets.currentTheme()] : fallbackClouds;
 }
 
-function SkyCard({ role }: { role: Role }) {
+function SkyCard({ role, first }: { role: Role; first: boolean }) {
   const { photos } = useSite();
   const photo = photos.get(role.id);
   return <article class="sky-card" data-animal={String(role.id)} aria-label={`${role.name}：${role.skill}，查看动物详情与历史`}
@@ -29,7 +29,8 @@ function SkyCard({ role }: { role: Role }) {
       <span class="sky-card-index">{entryIndex(role)}</span>
       <span class="sky-turn" aria-hidden="true">
         <span class="sky-face sky-front">{photo
-          ? <img class="sky-portrait" alt="" src={'/' + photo.src} width={112} height={112} decoding="async"
+          ? <img class="sky-portrait" alt="" src={first ? '/' + photo.src : undefined}
+            data-src={first ? undefined : '/' + photo.src} width={112} height={112} decoding="async"
             style={photo.position ? { objectPosition: photo.position } : undefined} />
           : <span class="sky-portrait sky-portrait-emoji" aria-hidden="true">{role.emoji || '✦'}</span>}</span>
         <span class="sky-face sky-back"><b>{role.effect}</b><span>{role.when}</span></span>
@@ -227,6 +228,13 @@ function useSceneMotion(scene: { current: HTMLElement | null }, count: number, e
         const radians = degrees * Math.PI / 180;
         const x = Math.sin(radians) * radius;
         const y = radius - Math.cos(radians) * radius;
+        if (Math.abs(degrees) < 82 && Math.abs(x) < width / 2 + cardWidth * 2) {
+          const portrait = card.querySelector<HTMLImageElement>('img[data-src]');
+          if (portrait?.dataset.src) {
+            portrait.src = portrait.dataset.src;
+            delete portrait.dataset.src;
+          }
+        }
         const reachable = opacity > .25 && Math.abs(x) < width / 2 - cardWidth / 3 && Math.abs(degrees) < 60;
         card.style.left = `calc(50% + ${x.toFixed(2)}px - ${cardWidth / 2}px)`;
         card.style.bottom = `${(offsetY - y).toFixed(2)}px`;
@@ -349,7 +357,7 @@ function useSceneMotion(scene: { current: HTMLElement | null }, count: number, e
     narrow?.addEventListener?.('change', measure);
     if (entered) {
       started = true;
-      if (reduced?.matches) {
+      if (reduced?.matches || document.documentElement.dataset.homepageLoadState !== 'ready') {
         curtainsOpen = entranceDone = true;
         left.style.transition = right.style.transition = 'none';
       } else {
@@ -404,7 +412,7 @@ export function Scene({ variant, entered }: { variant: 'home' | 'manual'; entere
         <img src={pictures.backdrop} alt="" width={1672} height={941} fetchpriority="high" /></div>
       <div class="scene-layer scene-clouds" aria-hidden="true"><img src={pictures.foreground} alt="" width={731} height={1280} /></div>
       <div id="sky-collection" class="sky-slider" aria-label="云端角色快速图鉴" aria-hidden="true" inert>
-        {roles.map(role => <SkyCard key={role.id} role={role} />)}</div>
+        {roles.map((role, index) => <SkyCard key={role.id} role={role} first={index < 2} />)}</div>
       <div class="scene-layer scene-portal" aria-hidden="true">
         <img src="/assets/forest-entry/portal.webp" alt="" fetchpriority="high" /></div>
       <div class="scene-layer scene-curtain scene-curtain-left" aria-hidden="true">

@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Fetch, Role } from '../shared/catalog';
 import { loadCatalog, loadHistories } from '../shared/catalog';
 import { loadAccount, type Account } from '../shared/account';
@@ -127,10 +127,8 @@ function Achievements({ account, stats, onTotal }: { account: Account | null; st
 
 /** The catalog: an animal tab (search and turning cards) and an achievement tab, selected by #animals / #achievements. */
 export function CatalogApp({ fetcher = request }: { fetcher?: Fetch }) {
-  const site = useLoaded(async () => {
-    const [catalog, histories] = await Promise.all([loadCatalog(fetcher), loadHistories(fetcher).catch(() => null)]);
-    return { catalog, histories };
-  });
+  const site = useLoaded(() => loadCatalog(fetcher));
+  const archive = useLoaded(() => loadHistories(fetcher), site.state === 'ready');
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [account, setAccount] = useState<Account | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -166,7 +164,7 @@ export function CatalogApp({ fetcher = request }: { fetcher?: Fetch }) {
     if (location.hash !== '#' + next) history.pushState(null, '', '#' + next);
     if (focus) buttons.current[tabs.findIndex(item => item.id === next)]?.focus();
   };
-  const roles = useMemo(() => ready ? site.value.catalog.roles : [], [ready]);
+  const roles = ready ? site.value.roles : [];
   const animalCount = ready ? String(roles.length) : '—';
   return <>
     <section class="catalog-hero" aria-labelledby="catalog-title">
@@ -191,7 +189,7 @@ export function CatalogApp({ fetcher = request }: { fetcher?: Fetch }) {
       {site.state === 'loading' && <p class="catalog-results" role="status">正在整理图鉴……</p>}
       {site.state === 'failed' && <p class="catalog-empty" role="status">图鉴暂时无法读取。
         <button type="button" onClick={site.retry}>重新读取</button></p>}
-      {ready && <SiteProvider catalog={site.value.catalog} histories={site.value.histories}><Animals roles={roles} />
+      {ready && <SiteProvider catalog={site.value} histories={archive.state === 'ready' ? archive.value : null}><Animals roles={roles} />
         <CreditFeedbackDialog /></SiteProvider>}
     </section>
     <section id="catalog-achievements" class="catalog-panel" role="tabpanel" aria-labelledby="catalog-tab-achievements"

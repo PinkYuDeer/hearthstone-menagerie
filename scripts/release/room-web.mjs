@@ -12,6 +12,8 @@ const outside = (root, file) => {
 const assetName = /^[a-z]+\.[a-f0-9]{12}\.(?:js|css)$/;
 const pageName = /^[a-z]+$/;
 const assetSlot = '<!--page-assets-->';
+const linkedStyle = /<link rel="stylesheet" href="(\/css\/[\w-]+\.css)">/g;
+const themeScript = '<script src="/js/theme.js"></script>';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex').slice(0, 12);
 
 // The forest loader and the cloud world are plain markup, so the first paint already shows them while the room script loads.
@@ -62,13 +64,22 @@ async function pageEntries(webRoot) {
   return list;
 }
 
-async function pageDocument(entry, js, css) {
+async function pageDocument(entry, js, css, webRoot) {
   if (!entry.template) return document(js, css);
-  const template = await readFile(entry.template, 'utf8');
+  let template = await readFile(entry.template, 'utf8');
   if (template.split(assetSlot).length !== 2) throw new Error('Page template needs exactly one ' + assetSlot + ': ' + entry.template);
-  const style = css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : '';
-  const tags = style + '<script type="module" src="/room-next/' + js + '"></script>';
-  return template.replace(assetSlot, tags);
+  let style = css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : '';
+  if (template.includes(themeScript)) {
+    const theme = await readFile(join(webRoot, 'js/theme.js'), 'utf8');
+    template = template.replace(themeScript, () => '<script>' + theme + '</script>');
+  }
+  // Keep the linked sheets in their original cascade position relative to inline overrides.
+  template = template.replace(linkedStyle, () => {
+    const link = style;
+    style = '';
+    return link;
+  });
+  return template.replace(assetSlot, style + '<script type="module" src="/room-next/' + js + '"></script>');
 }
 
 async function pageFiles(result, root, webRoot, hashed, entries) {
@@ -91,7 +102,7 @@ async function pageFiles(result, root, webRoot, hashed, entries) {
   }
   for (const entry of entries) {
     if (!names.has(entry.name + '.js')) throw new Error('Room page JavaScript entry missing: ' + entry.name);
-    files.set(entry.html, Buffer.from(await pageDocument(entry, names.get(entry.name + '.js'), names.get(entry.name + '.css'))));
+    files.set(entry.html, Buffer.from(await pageDocument(entry, names.get(entry.name + '.js'), names.get(entry.name + '.css'), webRoot)));
   }
   return files;
 }
@@ -132,8 +143,15 @@ export async function buildRoomWeb({ webRoot = defaultWebRoot, root = codeRoot, 
   const entries = await pageEntries(webRoot);
   // A page template is read on every build; watching it lets an edit to the shell alone rebuild the page.
   const templates = { name: 'page-templates', setup(api) {
-    api.onLoad({ filter: /[\\/]pages[\\/][a-z]+[\\/]main\.tsx$/ }, async args => ({ contents: await readFile(args.path, 'utf8'), loader: 'tsx',
-      watchFiles: [join(dirname(args.path), 'page.html')] }));
+    api.onLoad({ filter: /[\\/]pages[\\/][a-z]+[\\/]main\.tsx$/ }, async args => {
+      const htmlFile = join(dirname(args.path), 'page.html');
+      const [source, html] = await Promise.all([readFile(args.path, 'utf8'), readFile(htmlFile, 'utf8')]);
+      const styles = Array.from(html.matchAll(linkedStyle), ([, url]) => `import ${JSON.stringify(url)};`);
+      return { contents: [...styles, source].join('\n'), loader: 'tsx', watchFiles: [htmlFile, join(webRoot, 'js/theme.js')] };
+    });
+    api.onResolve({ filter: /^\/css\/[\w-]+\.css$/ }, args => ({ path: join(webRoot, args.path) }));
+    api.onResolve({ filter: /^\.\.\/assets\// }, args =>
+      args.kind === 'url-token' ? { path: args.path.slice(2), external: true } : undefined);
   } };
   const options = { absWorkingDir: root, entryPoints: entries.map(entry => ({ in: entry.source, out: entry.name })), outdir: 'room-web',
     // Do not inherit a tsconfig.json from the worktree above an isolated deployment candidate.

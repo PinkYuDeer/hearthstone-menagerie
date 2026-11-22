@@ -16,8 +16,7 @@ export function contentTag(content, encoding = 'identity') {
   return `"${createHash('sha256').update(content).digest('hex')}-${encoding}"`;
 }
 
-export function sendContent(request, response, content, { status = 200, type = 'application/octet-stream',
-  cache = 'no-store', etag = false, compress = true, headers = {}, encoded = null } = {}) {
+export function prepareContent(request, content, { etag = false, compress = true, encoded = null } = {}) {
   let bytes = Buffer.isBuffer(content) ? content : Buffer.from(content);
   let encoding = encoded;
   if (!encoded && compress && !request.zooPreview && bytes.length > 1024) {
@@ -25,7 +24,11 @@ export function sendContent(request, response, content, { status = 200, type = '
     if (encoding === 'br') bytes = brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
     else if (encoding === 'gzip') bytes = gzipSync(bytes, { level: 6 });
   }
-  const tag = etag && contentTag(bytes, encoding);
+  return { bytes, encoding, tag: etag && contentTag(bytes, encoding) };
+}
+
+export function sendPrepared(request, response, { bytes, encoding, tag }, { status = 200, type = 'application/octet-stream',
+  cache = 'no-store', compress = true, headers = {} } = {}) {
   const metadata = { 'Content-Type': type, 'Content-Length': bytes.length, 'Cache-Control': cache,
     'X-Content-Type-Options': 'nosniff', ...(compress ? { Vary: 'Accept-Encoding' } : {}),
     ...(encoding ? { 'Content-Encoding': encoding } : {}), ...(tag ? { ETag: tag } : {}), ...headers };
@@ -36,4 +39,8 @@ export function sendContent(request, response, content, { status = 200, type = '
   }
   response.writeHead(status, metadata);
   response.end(request.method === 'HEAD' ? undefined : bytes);
+}
+
+export function sendContent(request, response, content, options) {
+  sendPrepared(request, response, prepareContent(request, content, options), options);
 }

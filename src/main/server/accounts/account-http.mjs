@@ -109,7 +109,9 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
       response.writeHead(303, { Location: target, 'Cache-Control': 'no-store' });
       response.end(); return true;
     }
-    if (path === '/auth' || path === '/auth.html') {
+    // The anonymous home navigation can carry the login document in its first response.
+    const anonymousHome = !request.account && request.url === '/' && ['GET', 'HEAD'].includes(request.method);
+    if (anonymousHome || path === '/auth' || path === '/auth.html') {
       if (!['GET', 'HEAD'].includes(request.method)) throw fail('请求方法不支持', 405);
       if (request.account && !url.searchParams.has('switch') && !url.searchParams.has('redeem')) { response.writeHead(303, { Location: safeReturn(url.searchParams.get('returnTo')), 'Cache-Control': 'no-store' }); response.end(); return true; }
       if (sendStatic) {

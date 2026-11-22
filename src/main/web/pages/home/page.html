@@ -2,21 +2,30 @@
 <html lang="zh-CN" class="homepage-loading" data-homepage-load-state="loading">
 <head>
   <meta charset="utf-8">
+  <link rel="preload" as="fetch" href="/assets/animal-catalog.json" crossorigin>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0b1732">
   <script src="/js/theme.js"></script>
   <meta name="description" content="动物园大乱斗：首页、玩法介绍与新手教程。为炉石酒馆战棋加入动物身份、技能与多局积分玩法。">
   <title>首页 · 动物园里有什么？</title>
   <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
+  <script>
+    try {
+      if (sessionStorage.getItem('zoo-forest-entered') || document.referrer.startsWith(location.origin + '/') ||
+          matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.remove('homepage-loading');
+        document.documentElement.dataset.homepageLoadState = 'continued';
+      }
+    } catch { /* Keep the first-visit entrance when storage is unavailable. */ }
+  </script>
   <style id="homepage-loading-critical">
     html.homepage-loading{overflow:hidden!important;scroll-behavior:auto!important;overscroll-behavior:none}
     html.homepage-loading body{overflow:hidden!important;touch-action:none}
     html.homepage-loading body>:is(.skip,.topbar,main,footer){opacity:0!important;visibility:hidden!important;pointer-events:none!important}
     .homepage-loader{position:fixed;inset:0;z-index:200;display:grid;place-items:center;color:#eee9dc;
       background:#0b201c url('/assets/forest-entry/loader-poster.webp') center/cover}
-    .homepage-loader[hidden]{display:none!important}
+    html:not(.homepage-loading) .homepage-loader,.homepage-loader[hidden]{display:none!important}
   </style>
-  <link rel="preload" as="image" href="/assets/forest-entry/loader-poster.webp" fetchpriority="high">
   <link rel="stylesheet" href="/css/styles.css">
   <link rel="stylesheet" href="/css/animal-cards.css">
   <link rel="stylesheet" href="/css/animal-author.css">
@@ -50,7 +59,7 @@
     <span class="homepage-loader-emblem" aria-hidden="true">✧</span>
     <h1>森林正在苏醒。</h1>
     <p id="homepage-load-caption" role="status" aria-live="polite">稍等片刻，云端就在前方。</p>
-    <div class="homepage-loader-meter"><progress id="homepage-load-progress" max="100" value="0" aria-label="主页加载进度"></progress
+    <div class="homepage-loader-meter"><progress id="homepage-load-progress" max="100" aria-label="主页加载进度"></progress
       ><span id="homepage-load-percent" aria-hidden="true">0%</span></div>
     <div class="homepage-loader-actions" hidden><button type="button" id="homepage-load-retry">重新载入</button
       ><button type="button" id="homepage-load-continue">先进入主页</button></div>

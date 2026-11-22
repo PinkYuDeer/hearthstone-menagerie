@@ -32,6 +32,17 @@ test('guide: counts follow the catalog, the sky lists every animal in number ord
   assert.match(root.querySelector('.photo-credits .appendix-note').textContent, /云端使用 1 张/);
 });
 
+test('guide: the first forest scene can open before the author archive is requested', async t => {
+  const dom = roomDom(t, 'https://zoo.example/');
+  const { GuideApp } = await loadPageModule(t, 'guide/guide-app.tsx');
+  const { fetcher, calls } = fakeFetch({ '/assets/animal-catalog.json': catalog, '/api/auth/me': { enabled: false } });
+  const scene = [];
+  dom.mount(GuideApp, { variant: 'home', entered: false, fetcher, onScene: ready => scene.push(ready) });
+  await settle(dom);
+  assert.deepEqual(scene, [true]);
+  assert.ok(!calls.some(call => call.url === '/data/animal-history.json'));
+});
+
 test('guide: the manual variant points its second hero button at the quick catalog on the same page', async t => {
   const { root } = await open(t, { variant: 'manual' });
   assert.equal(root.querySelector('.guide-button').getAttribute('href'), '#roster');
@@ -77,7 +88,7 @@ test('guide: an #animal-interaction-N address opens that entry and the list arou
   assert.equal(root.querySelector('#animal-interaction-2').open, true);
 });
 
-test('forest loader: content stays locked until 先进入主页; a missing catalog says so and offers both ways out', async t => {
+function forestShell(t) {
   const dom = roomDom(t, 'https://zoo.example/');
   dom.document.documentElement.classList.add('homepage-loading');
   dom.document.body.innerHTML = `<section id="homepage-loader" tabindex="-1"><p id="homepage-load-caption"></p>
@@ -85,6 +96,21 @@ test('forest loader: content stays locked until 先进入主页; a missing catal
     <div class="homepage-loader-actions" hidden><button type="button" id="homepage-load-retry">重新载入</button>
     <button type="button" id="homepage-load-continue">先进入主页</button></div></section>
     <a class="skip" href="#draft">跳到规则正文</a><header class="topbar"></header><main id="top"></main><footer></footer>`;
+  return dom;
+}
+
+test('forest loader: the catalog unlocks the page even when scene images have not loaded', async t => {
+  const dom = forestShell(t);
+  const main = dom.document.querySelector('main');
+  main.innerHTML = '<section id="zoo-scene"><div class="scene-layer"><img src="/pending-forest.webp"></div></section>';
+  const { startLoader } = await loadPageModule(t, 'guide/loader.ts');
+  assert.equal(await startLoader(Promise.resolve()), 'ready');
+  assert.equal(main.inert, false);
+  assert.equal(dom.document.getElementById('homepage-loader').hidden, true);
+});
+
+test('forest loader: content stays locked until 先进入主页; a missing catalog says so and offers both ways out', async t => {
+  const dom = forestShell(t);
   const { startLoader } = await loadPageModule(t, 'guide/loader.ts');
   const released = startLoader(Promise.reject(new Error('catalog')));
   await settle(dom, 2);

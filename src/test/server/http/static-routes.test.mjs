@@ -308,6 +308,27 @@ test('非文档HTTP：拒绝显式跨站，保留CORP及GET/HEAD、ETag与previe
   }
 });
 
+test('缓存过的静态脚本按编码协商，文件更新后旧 ETag 返回新内容', async t => {
+  const h = await fixture(t);
+  const url = '/js/app.js', file = join(h.web, 'js', 'app.js');
+  const original = '/* first */'.repeat(150), updated = '/* other */'.repeat(150);
+  await writeFile(file, original);
+  const headers = { 'Accept-Encoding': 'br' };
+  const first = await h.request(url, { headers });
+  assert.equal(first.headers.get('content-encoding'), 'br');
+  const conditional = { ...headers, 'If-None-Match': first.headers.get('etag') };
+  assert.equal((await h.request(url, { headers: conditional })).status, 304);
+  const plain = await h.request(url, { headers: { ...conditional, 'Accept-Encoding': 'identity' } });
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers.get('content-encoding'), null);
+  assert.equal(plain.bytes.toString(), original);
+  await writeFile(file, updated);
+  const changed = await h.request(url, { headers: conditional });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.bytes.toString(), updated);
+  assert.notEqual(changed.headers.get('etag'), first.headers.get('etag'));
+});
+
 test('静态安全边界：Oracle直接/编码/别名真实路径均404，越界路径及目录链接403且不泄露文件', async t => {
   const h = await fixture(t);
   for (const path of ['/vendor/cap/widget.js', '/vendor/cap/widget.js.br', '/js/oracle-gate.js',

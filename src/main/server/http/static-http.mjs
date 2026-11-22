@@ -1,7 +1,7 @@
 import { readFile, stat, readdir, realpath } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep, extname, join } from 'node:path';
 import { readReleasePointer, readReleaseManifest } from "./release-state.mjs";
-import { acceptedEncodings, sendContent } from "./http-content.mjs";
+import { acceptedEncodings, prepareContent, sendPrepared } from "./http-content.mjs";
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
@@ -17,6 +17,7 @@ const roomDocument = /^room-next\/[a-z]+\.html$/;
 
 export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot }) {
   const manifests = new Map();
+  const representations = new Map();
   function manifest(id) {
     if (!manifests.has(id)) manifests.set(id, readReleaseManifest(releaseRoot, id));
     return manifests.get(id);
@@ -48,30 +49,46 @@ export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot 
         if (!entry || id !== pointer.current && !entry.immutable) continue;
       }
       try {
-        if (!(await stat(file)).isFile()) continue;
+        const info = await stat(file, { bigint: true });
+        if (!info.isFile()) continue;
         const realRoot = await realpath(root), realFile = await realpath(file);
         if (!inside(realRoot, realFile)) throw Object.assign(new Error('禁止访问该路径'), { status: 403 });
         if (!devRoom && roomSourcePath(relative(realRoot, realFile))) throw missing();
-        return { file, entry, root, immutable: entry?.immutable ?? roomAsset.test(name) };
+        return { file, info, realInside: relative(realRoot, realFile), entry, root, immutable: entry?.immutable ?? roomAsset.test(name) };
       } catch (error) { if (['ENOENT', 'ENOTDIR'].includes(error.code)) continue; throw error; }
     }
     throw missing();
   }
-  async function send(request, response, pathname, { headers = {}, cache, beforeSend } = {}) {
-    const asset = await locate(request, pathname);
+  async function sendLocated(request, response, asset, { headers = {}, cache, beforeSend } = {}) {
     const type = TYPES[extname(asset.file).toLowerCase()] ?? 'application/octet-stream';
-    let bytes, encoding;
-    if (!request.zooPreview && /^(?:text\/|application\/(?:json|wasm))|image\/svg/.test(type)) {
-      for (const name of acceptedEncodings(request.headers['accept-encoding'])) {
-        try { bytes = await readFile(asset.file + (name === 'br' ? '.br' : '.gz')); encoding = name; break; }
-        catch (error) { if (error.code !== 'ENOENT') throw error; }
+    const preview = Boolean(request.zooPreview);
+    const compress = !preview && /^(?:text\/|application\/json)|image\/svg/.test(type);
+    const encodings = !preview && (compress || type === 'application/wasm') ? acceptedEncodings(request.headers['accept-encoding']) : [];
+    let file = asset.file, info = asset.info, encoded;
+    for (const name of encodings) {
+      const sidecar = asset.file + (name === 'br' ? '.br' : '.gz');
+      try { info = await stat(sidecar, { bigint: true }); file = sidecar; encoded = name; break; }
+      catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    const options = { type, encoded, etag: !preview, compress: compress || Boolean(encoded), headers,
+      cache: preview ? 'no-store' : cache ?? (asset.immutable ? 'public, max-age=31536000, immutable' : 'private, no-cache') };
+    const key = `${file}\0${encoded ?? encodings[0] ?? 'identity'}`;
+    const version = `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+    let cached = !preview && representations.get(key);
+    if (!cached || cached.version !== version) {
+      const content = prepareContent(request, await readFile(file), options);
+      cached = { version, content };
+      // Bound retained bodies to at most 32 MiB per website, independent of request count.
+      if (!preview && content.bytes.length <= 256 * 1024) {
+        representations.set(key, cached);
+        if (representations.size > 128) representations.delete(representations.keys().next().value);
       }
     }
-    bytes ??= await readFile(asset.file);
     beforeSend?.(asset.file);
-    sendContent(request, response, bytes, { type, encoded: encoding, etag: !request.zooPreview,
-      compress: !request.zooPreview && Boolean(encoding || /^(?:text\/|application\/json)|image\/svg/.test(type)),
-      cache: request.zooPreview ? 'no-store' : cache ?? (asset.immutable ? 'public, max-age=31536000, immutable' : 'private, no-cache'), headers });
+    sendPrepared(request, response, cached.content, options);
   }
-  return { locate, send };
+  async function send(request, response, pathname, options) {
+    return sendLocated(request, response, await locate(request, pathname), options);
+  }
+  return { locate, send, sendLocated };
 }

@@ -88,6 +88,7 @@
     const $ = id => document.getElementById(id);
     let mode = 'login', busy = false;
     const registrationNotice = '该战网 ID 曾注销。重新注册将继承之前的议事厅内署名，赛事数据将重新计算。旧议题和评论的编辑权限也会恢复；此前隐藏的署名继续隐藏。是否继续注册？';
+    if (location.pathname === '/') history.replaceState(null, '', '/auth?returnTo=%2F' + location.hash);
     const params = new URLSearchParams(location.search), switching = params.has('switch');
     const rawReturn = params.get('returnTo');
     function safeReturn(value) {

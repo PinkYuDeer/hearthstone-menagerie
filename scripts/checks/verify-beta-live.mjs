@@ -10,13 +10,15 @@ let roomId; try { roomId = db.prepare('SELECT id FROM rooms ORDER BY id LIMIT 1'
 if (!roomId) throw new Error('Existing room required for anonymous SSE boundary probe');
 const results = [];
 for (const origin of ['http://127.0.0.1:4175', 'https://test.pinkyudeer.asia']) {
-  const checks = [['/', 303], ['/auth', 200], ['/arena', 303], ['/api/auth/me', 200], ['/api/info', 401], ['/api/rooms', 401],
+  const checks = [['/', 200], ['/auth', 200], ['/arena', 303], ['/api/auth/me', 200], ['/api/info', 401], ['/api/rooms', 401],
     [`/api/rooms/${roomId}/events`, 401], ['/companion/v1/updates/windows-x64/stable', 200]];
   for (const [path, status] of checks) {
     const response = await fetch(origin + path, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'x-zoo-update-capabilities': 'optional-runtime-v1' } });
     if (response.status !== status) throw new Error(`${origin} ${path} returned ${response.status}, expected ${status}`);
     const entry = { origin, path: path.includes(roomId) ? '/api/rooms/<existing>/events' : path, status };
-    if (path === '/api/auth/me') {
+    if (path === '/') {
+      if (!(await response.text()).includes('id="auth-form"')) throw new Error('Anonymous homepage must present the login form');
+    } else if (path === '/api/auth/me') {
       const body = await response.json(); if (body.enabled !== true || body.account !== null) throw new Error('Anonymous authentication boundary invalid');
       entry.authenticationEnabled = true;
     } else if (path.includes('/updates/')) {
