@@ -109,8 +109,8 @@ test('fox declares the next round during play, privately requests target knowled
 test('an accepted fox with no recorded pairing preserves scores and settles after restart', () => {
   const g = fixture();
   g.action(g.judge, 'start_game');
-  const id = g.request(10, { effectiveRound: 9 });
-  g.action(g.judge, 'revise_skill', { requestId: id, payload: { effectiveRound: 10 } });
+  const id = g.request(10, { effectiveRound: 11 });
+  g.action(g.judge, 'revise_skill', { requestId: id, payload: { effectiveRound: 16 } });
   assert.equal(g.skill(id).status, 'approved');
   g.rankings();
   g.action(g.judge, 'finish_game');
@@ -121,7 +121,7 @@ test('an accepted fox with no recorded pairing preserves scores and settles afte
   assert.equal(room.phase, 'finished');
   const round = room.rounds[0];
   const saved = round.skills.find(skill => skill.id === id);
-  assert.deepEqual(saved.payload, { effectiveRound: 10 });
+  assert.deepEqual(saved.payload, { effectiveRound: 16 });
   assert.deepEqual(saved.targetIds, []);
   assert.equal(saved.collaboration, undefined);
   for (const line of preview) {
