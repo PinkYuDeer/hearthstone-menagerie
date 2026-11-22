@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import pufferfish from '#server/engine/rules/animals/pufferfish.mjs';
+import deer from '#server/engine/rules/animals/deer.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import skunk from '#server/engine/rules/animals/skunk.mjs';
 import parrot from '#server/engine/rules/animals/parrot.mjs';
@@ -110,6 +111,23 @@ test('puffer reflection: protected survivor and real interceptor source earn one
   assert.equal(reward.length, 1); assert.equal(reward[0].source.useId, useId);
   assert.equal(reward[0].delta, 0.5); assert.equal(reward[0].reflected, undefined);
   assert.equal(reward[0].nonScoreReflection, true);
+});
+
+test('河豚爆炸后小鹿绑定的幸存者按裁判确认的最终名次计分', () => {
+  const g = start({ 0: 'pufferfish', 1: 'bear', 2: 'skunk', 3: 'deer' }, [bear, skunk, deer]);
+  g.declare(2, { targetId: g.ids[2] });
+  g.declare(3, { targetId: g.ids[2] });
+  death(g); board(g);
+  // 爆炸前熊排在臭鼬前，裁判确认臭鼬最终夺冠。
+  record(g, 'placement.final', { playerId: g.ids[2] }, { rank: 1 });
+  record(g, 'placement.final', { playerId: g.ids[1] }, { rank: 2 });
+  death(g, 1, 14);
+  const result = evaluate(g), rows = result.settlement.results;
+  const subject = rows.find(row => row.playerId === g.ids[3]);
+  const target = rows.find(row => row.playerId === g.ids[2]);
+  assert.equal(result.blasts.length, 1);
+  assert.equal(target.rank, 1);
+  assert.equal(points(result, 'deer')[0].delta, target.baseScore - subject.baseScore);
 });
 
 test('puffer self reflection and bear: no fabricated income, multiple survivors need later standings and terminal', () => {
