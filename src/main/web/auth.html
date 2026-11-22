@@ -26,7 +26,7 @@
       <form id="auth-form" role="tabpanel" aria-labelledby="auth-tab-login">
         <label class="auth-field"><span>战网 ID</span><input name="name" id="auth-name" type="text" autocomplete="username" placeholder="小鹿#5210" maxlength="64" required autocapitalize="off" spellcheck="false"></label>
         <label class="auth-field" id="auth-invite-field" hidden><span>邀请码</span><textarea name="inviteCode" id="auth-invite" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="粘贴收到的完整邀请文本" disabled></textarea></label>
-        <p class="auth-hint" id="auth-legacy-hint" hidden>旧账号用同一战网 ID 凭邀请加入，保留原议题和赛事记录。</p>
+        <p class="auth-hint" id="auth-legacy-hint" hidden>未注销的旧账号用同一战网 ID 凭邀请加入，保留原议题和赛事记录。已注销的战网 ID 重新注册时，赛事数据重新计算。</p>
         <p class="auth-hint" id="auth-recover-hint" hidden>使用最近一次兑换的邀请码验证身份，并设置新密码。</p>
         <label class="auth-field"><span id="auth-password-label">密码</span><input name="password" id="auth-password" type="password" autocomplete="current-password" maxlength="128" required></label>
         <label class="auth-field" id="auth-confirm-field" hidden><span>再次输入密码</span><input id="auth-confirm" type="password" autocomplete="new-password" maxlength="128" disabled></label>
@@ -87,6 +87,7 @@
     'use strict';
     const $ = id => document.getElementById(id);
     let mode = 'login', busy = false;
+    const registrationNotice = '该战网 ID 曾注销。重新注册将继承之前的议事厅内署名，赛事数据将重新计算。旧议题和评论的编辑权限也会恢复；此前隐藏的署名继续隐藏。是否继续注册？';
     const params = new URLSearchParams(location.search), switching = params.has('switch');
     const rawReturn = params.get('returnTo');
     function safeReturn(value) {
@@ -130,8 +131,23 @@
       busy = true; $('auth-submit').disabled = true; message('正在验证…', 'success');
       try {
         const body = { name, password }; if (mode !== 'login') body.inviteCode = $('auth-invite').value.trim();
-        const response = await fetch('/api/auth/' + mode, { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-        const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || data.message || '验证失败，请稍后再试。');
+        if (mode === 'register') {
+          const response = await fetch('/api/auth/registration-info?name=' + encodeURIComponent(name), {credentials:'same-origin', cache:'no-store'});
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || data.message || '暂时无法检查战网 ID，请稍后重试。');
+          if (data.previouslyDeleted || data.inheritDiscussionSignature) {
+            if (!confirm(registrationNotice)) { message('已取消注册。', 'success'); return; }
+            body.acknowledgePreviousSignature = true;
+          }
+        }
+        const send = () => fetch('/api/auth/' + mode, { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+        let response = await send(), data = await response.json().catch(() => ({}));
+        if (mode === 'register' && !response.ok && data.code === 'REGISTRATION_ACK_REQUIRED' && !body.acknowledgePreviousSignature) {
+          if (!confirm(registrationNotice)) { message('已取消注册。', 'success'); return; }
+          body.acknowledgePreviousSignature = true;
+          response = await send(); data = await response.json().catch(() => ({}));
+        }
+        if (!response.ok) throw new Error(data.error || data.message || '验证失败，请稍后再试。');
         $('auth-password').value = ''; $('auth-confirm').value = ''; $('auth-invite').value = '';
         if (mode === 'register' || data.welcome) {
           const tierLabels = {management:'小酒馆管理', sponsor:'赞助伙伴', beta:'初创园长', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者'};

@@ -427,8 +427,15 @@ export class RefreshCoinStore {
     });
   }
 
+  #actorName(row) {
+    // Keep the audit snapshot and ownership immutable. Released BattleTags
+    // never let a later account reveal a former issuer's hidden signature.
+    const account = this.db.prepare('SELECT status,hide_signature FROM accounts WHERE id=?').get(row.actor_account_id);
+    return account?.status === 'deleted' && account.hide_signature ? '已注销账号' : row.actor_name;
+  }
+
   #grant(row) {
-    return { id: row.id, actorAccountId: row.actor_account_id, actorName: row.actor_name,
+    return { id: row.id, actorAccountId: row.actor_account_id, actorName: this.#actorName(row),
       amount: row.amount, reason: row.reason, idempotencyKey: row.idempotency_key,
       recipientCount: row.recipient_count, createdAt: row.created_at };
   }
@@ -442,7 +449,7 @@ export class RefreshCoinStore {
   }
 
   #code(row) {
-    return { id: row.id, code: row.code, actorAccountId: row.actor_account_id, actorName: row.actor_name,
+    return { id: row.id, code: row.code, actorAccountId: row.actor_account_id, actorName: this.#actorName(row),
       amount: row.amount, reason: row.reason, expiresAt: row.expires_at, createdAt: row.created_at,
       redemptionCount: this.db.prepare('SELECT COUNT(*) AS n FROM account_refresh_coin_redemptions WHERE code_id=?').get(row.id).n };
   }
@@ -491,7 +498,7 @@ export class RefreshCoinStore {
       ORDER BY created_at DESC,id DESC,mode DESC LIMIT ? OFFSET ?`).all(...parameters, size, (currentPage - 1) * size);
     const eligibleAccountCount = this.db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE redeemed_invite_id IS NOT NULL').get().n;
     return { distributions: rows.map(row => ({ id: row.id, mode: row.mode, amount: row.amount, reason: row.reason,
-      actorAccountId: row.actor_account_id, actorName: row.actor_name, createdAt: row.created_at, status: row.status,
+      actorAccountId: row.actor_account_id, actorName: this.#actorName(row), createdAt: row.created_at, status: row.status,
       recipientCount: row.recipient_count, redemptionCount: row.redemption_count, totalIssued: row.total_issued,
       expiresAt: row.expires_at, code: row.code })),
       total, page: currentPage, pageSize: size, pageCount, search: query, mode, status,

@@ -27,6 +27,7 @@
   <script src="/js/achievement-previews.js" defer></script>
   <script src="/js/divine-office.js" defer id="zoo-divine-office-script"></script>
   <script src="/js/coin-distribution.js" defer></script>
+  <script src="/js/account-lifecycle.js" defer></script>
   <script src="/js/account.js" defer></script>
   <script src="/js/sponsorship.js" defer></script>
   <script src="/js/management-application.js" defer></script>
@@ -43,7 +44,32 @@
     <section id="account-panel-account" class="account-panel" aria-labelledby="account-section-title" hidden>
       <div class="account-section-heading"><div><p class="account-eyebrow">03 / ACCOUNT</p><h2 id="account-section-title">账户与安全</h2></div><span id="account-tier" class="account-tier"></span></div>
       <div class="account-settings-grid">
-        <article class="account-card"><h3>我的账户</h3><dl class="account-facts" id="account-facts"></dl><button class="account-button account-subtle" type="button" id="account-logout">退出登录</button></article>
+        <article class="account-card" id="account-details-card">
+          <div id="account-details-panel"><h3>我的账户</h3><dl class="account-facts" id="account-facts"></dl><div class="account-profile-actions"><button class="account-button account-subtle" id="account-password-toggle" type="button" aria-expanded="false" aria-controls="account-password-panel">修改密码</button><button class="account-button account-subtle" id="account-rename-toggle" type="button" aria-expanded="false" aria-controls="account-rename-panel">账户改名</button><button class="account-button account-subtle" type="button" id="account-logout">退出登录</button><button class="account-button account-danger" id="account-delete-toggle" type="button" aria-expanded="false" aria-controls="account-delete-panel">注销账户</button></div></div>
+          <div id="account-password-panel" aria-labelledby="account-password-title" hidden><h3 id="account-password-title">修改密码</h3><p class="account-muted" id="account-password-caption">更新密码后，使用新密码登录。</p><form id="account-password-form" aria-describedby="account-password-caption"><label class="account-field" id="account-current-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="account-field"><span>新密码</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="account-field"><span>再次输入新密码</span><input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="account-form-hint">至少 10 位，建议组合大小写字母、数字与符号。</p><div class="account-profile-actions"><button class="account-button account-primary" type="submit">保存密码</button><button class="account-button account-subtle" id="account-password-back" type="button">返回</button></div></form></div>
+          <p id="account-password-message" class="account-inline-message" role="status" aria-live="polite" hidden></p>
+          <div id="account-rename-panel" aria-labelledby="account-rename-title" hidden>
+            <h3 id="account-rename-title">账户改名</h3><p class="account-muted" id="account-rename-caption">修改本站登记的完整战网 ID。账户、个人赛事统计及资产保持原归属；议事厅和图鉴署名随新 ID 更新。</p>
+            <form id="account-rename-form" aria-describedby="account-rename-caption">
+              <label class="account-field"><span>新战网 ID</span><input name="name" type="text" autocomplete="username" maxlength="64" autocapitalize="off" spellcheck="false" placeholder="小鹿#5210" required></label>
+              <label class="account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+              <div class="account-profile-actions"><button class="account-button account-primary" id="account-rename-save" type="submit">确认改名</button><button class="account-button account-subtle" id="account-rename-back" type="button">取消</button></div>
+            </form>
+          </div>
+          <div id="account-delete-panel" aria-labelledby="account-delete-title" hidden>
+            <h3 id="account-delete-title">注销账户</h3><p class="account-lifecycle-warning" id="account-delete-caption">注销后，账户及个人资产将永久删除，无法恢复。议事厅内署名、历史赛事将保留已注销身份及必要成绩记录。</p>
+            <div id="account-delete-intro">
+              <label class="account-delete-option"><input id="account-delete-hide-signature" type="checkbox"><span>在所有地方隐藏署名<small>勾选后，保留记录中的署名统一显示为“已注销账号”；未勾选则保持原样显示。</small></span></label>
+              <div class="account-profile-actions"><button class="account-button account-danger" id="account-delete-continue" type="button">继续注销</button><button class="account-button account-subtle" id="account-delete-back" type="button">取消</button></div>
+            </div>
+            <form id="account-delete-form" aria-describedby="account-delete-caption account-delete-signature-summary" hidden>
+              <p class="account-form-hint" id="account-delete-signature-summary"></p>
+              <label class="account-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+              <div class="account-profile-actions"><button class="account-button account-danger" id="account-delete-save" type="submit">确认永久注销</button><button class="account-button account-subtle" id="account-delete-previous" type="button">返回上一步</button></div>
+            </form>
+          </div>
+          <p id="account-lifecycle-message" class="account-inline-message" role="status" aria-live="polite" hidden></p>
+        </article>
         <article class="account-card account-privacy-card"><h3>隐私设置</h3><p class="account-muted" id="account-privacy-caption">管理个人主页与神明调度局中的公开信息。</p><form id="account-privacy-form" aria-describedby="account-privacy-caption">
           <label class="account-privacy-option"><span><strong>隐藏赛事统计</strong><small>不向他人展示比赛总结与积分统计</small></span><input id="account-privacy-stats" name="hideStats" type="checkbox" role="switch"></label>
           <label class="account-privacy-option"><span><strong>隐藏成就</strong><small>隐藏赛事成就与身份徽章，认证结果保持公开</small></span><input id="account-privacy-achievements" name="hideAchievements" type="checkbox" role="switch"></label>
@@ -57,7 +83,6 @@
           <p id="account-assets-status" class="account-muted" role="status">打开账户页时读取余额。</p><p class="account-assets-caption">第一局随机动物，每次刷新消耗 1 枚。</p>
           <div class="account-assets-links"><a href="/discussions">议事厅签到 <span aria-hidden="true">↗</span></a><a href="/refresh-coins#coin-ledger-title">收支记录 <span aria-hidden="true">↗</span></a><a href="#invites">兑换奖励 <span aria-hidden="true">→</span></a></div>
         </article>
-        <article class="account-card account-password-card"><div class="account-security-heading"><div><h3 id="account-password-title">修改密码</h3><p class="account-muted" id="account-password-caption">更新密码后，使用新密码登录。</p></div><button class="account-button account-subtle" id="account-password-toggle" type="button" aria-expanded="false" aria-controls="account-password-panel">修改密码</button></div><div id="account-password-panel" hidden><form id="account-password-form"><label class="account-field" id="account-current-field"><span>当前密码</span><input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="account-field"><span>新密码</span><input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><label class="account-field"><span>再次输入新密码</span><input name="confirmation" type="password" autocomplete="new-password" minlength="10" maxlength="128" required></label><p class="account-form-hint">至少 10 位，建议组合大小写字母、数字与符号。</p><button class="account-button account-primary" type="submit">保存密码</button></form></div><p id="account-password-message" class="account-inline-message" role="status" aria-live="polite" hidden></p></article>
       </div>
     </section>
     <section id="account-panel-invites" class="account-panel" aria-labelledby="account-invites-title" hidden>

@@ -59,7 +59,8 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     try {
       const actor = engine.session(token);
       if (required) requireBattleTag(actor);
-      return { ...actor, allowNameOwnership: true, canAdoptTopics: request.account?.inviteTier === 'developer',
+      // A signed-in author owns content by account ID, which survives renames.
+      return { ...actor, accountId: request.account?.id ?? null, allowNameOwnership: !request.account, canAdoptTopics: request.account?.inviteTier === 'developer',
         canModerateDiscussions: !!request.account && canPublish(request.account.id) };
     } catch (error) {
       // Discussion endpoints expose an authentication boundary of 401 while

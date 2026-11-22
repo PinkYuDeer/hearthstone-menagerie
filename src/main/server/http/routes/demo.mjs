@@ -8,7 +8,7 @@ export function createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds, 
   function modeRefusal(request, mode) {
     if (!authEnabled || mode === 'player') return null;
     if (mode === 'judge') {
-      if (request.account.hasJudgeCertification || completedPlayerRounds(request.account.name) >= 3) return null;
+      if (request.account.hasJudgeCertification || completedPlayerRounds(request.account) >= 3) return null;
       return Object.assign(new RoomError('请先完成 3 局已确认结算的选手比赛，再进入裁判教程', 403), {
         code: 'JUDGE_PLAYER_ROUNDS_REQUIRED',
       });

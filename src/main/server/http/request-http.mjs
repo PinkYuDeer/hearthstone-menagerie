@@ -49,6 +49,11 @@ export function createProtectedBodyJson({ oracleOptions, oracleGate, responseFor
   };
 }
 
+// Codes the pages act on: tutorial gates and the account rename / deletion flow.
+const CODED_ERRORS = new Set(['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED',
+  'REGISTRATION_ACK_REQUIRED', 'ACCOUNT_IN_ACTIVE_ROOM', 'ACCOUNT_CHANGED', 'PASSWORD_MISMATCH', 'NAME_UNCHANGED', 'ACCOUNT_EXISTS',
+  'DELETION_CONFIRMATION_REQUIRED']);
+
 export function respondError(response, error) {
   const status = error.status ?? error.statusCode ?? (error instanceof RoomError ? 400 : 500);
   const oracleError = error.code?.startsWith('ORACLE_');
@@ -63,7 +68,7 @@ export function respondError(response, error) {
         ...(error.oracle ? { oracle: error.oracle } : {}),
         ...(error.retryAfter ? { retryAfter: error.retryAfter } : {}),
       } : error.code?.startsWith('BATTLETAG_') ? { code: error.code, requiresBattleTag: true }
-        : ['JUDGE_TUTORIAL_REQUIRED', 'JUDGE_PLAYER_ROUNDS_REQUIRED', 'DEMO_MANAGEMENT_REQUIRED'].includes(error.code)
+        : CODED_ERRORS.has(error.code)
           || error instanceof SponsorshipError || error instanceof ManagementApplicationError || error instanceof AnimalFeedbackError
           ? { code: error.code } : {}),
     });

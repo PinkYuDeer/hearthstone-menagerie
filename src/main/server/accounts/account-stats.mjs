@@ -37,6 +37,14 @@ const GOD_KEY = 'god';
 const animalName = animalKey => animalKey === GOD_KEY ? '上帝' : ANIMAL_NAMES[animalKey] ?? '未记录动物';
 const roleNumber = value => isAnimalKey(value) ? value : null;
 const ANIMAL_ORDER = Object.keys(ANIMAL_NAMES);
+/** An account owns a recorded name while it held that name: `account.owns(name, at)`
+ * follows renames and never hands a deleted owner's games to a later registrant.
+ * A bare name compares recorded names only (isolated engines, unauthenticated sites). */
+function ownership(account) {
+  if (typeof account?.owns === 'function') return (name, at) => Boolean(normalizedName(name)) && account.owns(normalizedName(name), at ?? null);
+  const accountName = normalizedName(account);
+  return accountName ? name => normalizedName(name) === accountName : null;
+}
 const animalOrder = key => { const index = ANIMAL_ORDER.indexOf(key); return index < 0 ? Infinity : index; };
 
 function settledRounds(room) {
@@ -92,20 +100,21 @@ function standingsFor(room, rounds) {
   return stats;
 }
 
-function accountMatches(engine, name) {
+function accountMatches(engine, account) {
   const matches = [];
-  if (typeof name !== 'string' || !name.trim() || engine?.options?.isolatedDemo === true) return matches;
-  const accountName = normalizedName(name);
+  const owns = ownership(account);
+  if (!owns || engine?.options?.isolatedDemo === true) return matches;
   const rooms = Object.values(roomStates(engine)).sort((a, b) => String(b.meta?.createdAt ?? '').localeCompare(String(a.meta?.createdAt ?? '')) || String(a.id).localeCompare(String(b.id)));
   for (const room of rooms) {
     if (room.meta?.testRoom?.enabled) continue;
-    const players = allRoomPlayers(room).filter(player => normalizedName(player.name) === accountName);
+    const createdAt = room.meta?.createdAt ?? null;
+    const players = allRoomPlayers(room).filter(player => owns(player.name, player.joinedAt ?? createdAt));
     const playerIds = new Set(players.map(player => player.id));
     const rounds = settledRounds(room);
-    const ownedGodRounds = rounds.filter(round => round.godResult && normalizedName(round.godResult.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name) === accountName);
-    const isGod = normalizedName(room.roster?.god?.name) === accountName || ownedGodRounds.length > 0;
-    const isJudge = (room.roster?.judges ?? []).some(judge => normalizedName(judge.name) === accountName) || normalizedName(room.roster?.creator?.name) === accountName
-      || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => normalizedName(referee.name) === accountName));
+    const ownedGodRounds = rounds.filter(round => round.godResult && owns(round.godResult.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name, round.confirmedAt));
+    const isGod = owns(room.roster?.god?.name, createdAt) || ownedGodRounds.length > 0;
+    const isJudge = (room.roster?.judges ?? []).some(judge => owns(judge.name, judge.joinedAt ?? createdAt)) || owns(room.roster?.creator?.name, createdAt)
+      || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => owns(referee.name, round.confirmedAt)));
     if (!players.length && !isGod && !isJudge) continue;
     const details = [];
     const roleDetails = { player: [], god: [] };
@@ -268,14 +277,14 @@ function roleSummary(matches, kind) {
 }
 
 /** Account-owned, confirmed score history; never returns room/session objects. */
-export function accountStats(engine, name, { includeAnimals = true, page, pageSize = 10, score: scoreFilter = 'all', role = 'all' } = {}) {
+export function accountStats(engine, account, { includeAnimals = true, page, pageSize = 10, score: scoreFilter = 'all', role = 'all' } = {}) {
   if (page !== undefined && (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pageSize) || pageSize < 1)) {
     throw new RangeError('赛事分页参数须为正整数');
   }
   if (!['all', 'scored'].includes(scoreFilter) || !['all', 'player', 'god'].includes(role)) {
     throw new RangeError('赛事筛选参数无效');
   }
-  const matches = accountMatches(engine, name);
+  const matches = accountMatches(engine, account);
   const summary = {
     tournaments: matches.length,
     rounds: matches.reduce((sum, match) => sum + match.rounds, 0),
@@ -316,15 +325,15 @@ export function accountStats(engine, name, { includeAnimals = true, page, pageSi
 }
 
 /** Confirmed real player games, used as the prerequisite for referee certification. */
-export function accountPlayerRounds(engine, name) {
-  const accountName = normalizedName(name);
+export function accountPlayerRounds(engine, account) {
+  const owns = ownership(account);
   // Tutorials use isolated demo engines, marked by their construction options.
-  if (!accountName || !engine || engine.options?.isolatedDemo === true) return 0;
+  if (!owns || !engine || engine.options?.isolatedDemo === true) return 0;
   let count = 0;
   for (const room of Object.values(roomStates(engine))) {
     if (room.meta?.testMode?.demo || room.meta?.testRoom?.enabled) continue;
     const playerIds = new Set(allRoomPlayers(room)
-      .filter(player => normalizedName(player.name) === accountName)
+      .filter(player => owns(player.name, player.joinedAt ?? room.meta?.createdAt))
       .map(player => player.id));
     if (!playerIds.size) continue;
     const countedRounds = new Set();
@@ -342,6 +351,6 @@ export function accountPlayerRounds(engine, name) {
 }
 
 /** Called only when an account explicitly opens its used-animal history. */
-export function accountAnimals(engine, name) {
-  return { animals: animalHistory(accountMatches(engine, name), true) };
+export function accountAnimals(engine, account) {
+  return { animals: animalHistory(accountMatches(engine, account), true) };
 }

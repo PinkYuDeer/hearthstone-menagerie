@@ -40,7 +40,7 @@ function history(origin = 'copy') {
       referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }] } },
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: stored(authored).draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
-  const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round] });
+  const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', createdAt: at, game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round] });
   freeze(room);
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }
@@ -154,4 +154,15 @@ test('consumer catalog/discussion: shipped catalog names/order stay intact, publ
     assert.equal(discussions.list({ animalId: ANIMAL_ROLE_COUNT }).items[0].id, created.id);
     for (const value of [0, ANIMAL_ROLE_COUNT + 1, 1.5, '1']) assert.throws(() => discussions.list({ animalId: value }));
   } finally { db.close(); }
+});
+
+test('account stats with a name-lease owner → a game counts only when its recorded name was held at the time of play', () => {
+  const engine = history('native'), asked = [];
+  const held = { owns: (name, at) => { asked.push(at); return name === playerName('A'); } };
+  assert.equal(accountStats(engine, held).summary.rounds, 1);
+  assert.equal(accountPlayerRounds(engine, held), 1);
+  assert.ok(asked.length && asked.every(at => typeof at === 'string'), 'ownership is asked with the time of play');
+  const released = { owns: () => false };
+  assert.equal(accountStats(engine, released).summary.tournaments, 0);
+  assert.equal(accountPlayerRounds(engine, released), 0);
 });

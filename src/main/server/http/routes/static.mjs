@@ -40,8 +40,10 @@ const compiledPages = {
   '/animal.html': '/room-next/animal.html',
 };
 
+const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
-  refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces }) {
+  refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces, publicProfileById = () => null }) {
   async function pre(request, response, url) {
     const path = url.pathname;
     // Rule JSON follows the same login requirement as its animal page.
@@ -56,6 +58,17 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
         return true;
       }
       json(response, 200, detail);
+      return true;
+    }
+    // A stable profile link: the account ID survives renames, a deleted account has no page.
+    if (path.startsWith('/u/')) {
+      response.setHeader('Cache-Control', 'private, no-store');
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        response.setHeader('Allow', 'GET, HEAD');
+        throw new RoomError('请求方法不支持', 405);
+      }
+      if (!PROFILE_ID.test(path.slice(3)) || !publicProfileById(path.slice(3))) throw new RoomError('个人主页不存在', 404);
+      await staticHttp.send(request, response, '/profile.html', { headers: { 'Referrer-Policy': 'no-referrer' } });
       return true;
     }
     if (path === '/n' || path === '/p' || path.startsWith('/p/')) {

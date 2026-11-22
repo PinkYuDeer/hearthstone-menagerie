@@ -6,6 +6,7 @@ import { applyAcceptedBirdTopics } from "#server/migrations/accepted-birds.mjs";
 import { applyAcceptedAchievementTopics } from "#server/migrations/accepted-achievements.mjs";
 import { applyDiscussionGovernanceTopics } from "#server/migrations/discussion-governance-topics.mjs";
 import { reconcileDiscussionBoosts } from "./discussion-boosts.mjs";
+import { CommunityIdentityStore } from "./community-identities.mjs";
 
 const MAX_PAGE = 50;
 const MAX_RECOMMENDATIONS = 4;
@@ -14,10 +15,12 @@ const MAX_COMMENTS = 200;
 const TOPIC_DISPLAY_MS = 14 * 24 * 60 * 60 * 1000;
 
 const normalizedIdentity = value => String(value ?? '').trim().normalize('NFC');
+const authorIdentity = (alias, original = false) => `COALESCE((SELECT 'account:' || r.${original ? 'origin_account_id' : 'owner_account_id'} FROM community_identity_references r WHERE r.scope='topic' AND r.source_id=${alias}.id AND r.slot='author'), discussion_identity(${alias}.author_name))`;
+const otherVoter = (voter, alias = 't') => `discussion_identity(${voter}) <> ${authorIdentity(alias)} AND discussion_identity(${voter}) <> ${authorIdentity(alias, true)}`;
 const topicSupportCount = `(SELECT COUNT(*) FROM discussion_votes v WHERE v.topic_id = t.id AND v.direction = 1
-  AND discussion_identity(v.voter_identity) <> discussion_identity(t.author_name))`;
+  AND ${otherVoter('v.voter_identity')})`;
 const topicOpposeCount = `(SELECT COUNT(*) FROM discussion_votes v WHERE v.topic_id = t.id AND v.direction = -1
-  AND discussion_identity(v.voter_identity) <> discussion_identity(t.author_name))`;
+  AND ${otherVoter('v.voter_identity')})`;
 
 function recommendationSample(candidates, random) {
   const remaining = [...candidates];
@@ -161,10 +164,11 @@ function actorOf(actor) {
 function voterIdentity(actor, required = false) {
   const name = actor?.token && typeof actor.name === 'string' ? actor.name.trim().normalize('NFC') : '';
   if (!name && required) fail('请先选择身份登录', 403);
-  return name;
+  return actor?.accountId ? `account:${actor.accountId}` : name;
 }
 
-function actorCanEdit(actor, token, ownerName) {
+function actorCanEdit(actor, token, ownerName, ownerAccountId = null) {
+  if (ownerAccountId || actor?.accountId) return ownerAccountId === actor?.accountId;
   if (actor?.token && actor.token === token) return true;
   // Sessions rotate independently of authenticated accounts. The API opts
   // into BattleTag ownership so a new session retains the author's rights.
@@ -270,7 +274,7 @@ const COMMENT_VOTE_SCHEMA = `
   CREATE INDEX discussion_comment_votes_comment_idx ON discussion_comment_votes(comment_id, direction);
 `;
 
-function publicAuthor(row) { return { name: row.author_name, role: row.author_role }; }
+function publicAuthor(row, identities, scope) { return { ...identities.project(scope, row.id, 'author', row.author_name), role: row.author_role }; }
 
 function snapshotEvents(json, authorName = null) {
   const events = JSON.parse(json);
@@ -281,7 +285,7 @@ function snapshotEvents(json, authorName = null) {
   return events.filter(event => !['topic_support', 'comment_author'].includes(event.kind) || !authors.has(normalizedIdentity(event.name)));
 }
 
-function mapComment(row, actor, topic) {
+function mapComment(row, actor, topic, identities) {
   const upVoteCount = Number(row.up_vote_count ?? 0);
   const downVoteCount = Number(row.down_vote_count ?? 0);
   const votedValue = Number(row.voted_direction ?? 0);
@@ -289,15 +293,15 @@ function mapComment(row, actor, topic) {
     id: row.id,
     topicId: row.topic_id,
     body: row.body,
-    author: publicAuthor(row),
-    canEdit: !row.accepted_at && !topicParticipationIsClosed(topic) && actorCanEdit(actor, row.author_token, row.author_name),
+    author: publicAuthor(row, identities, 'comment'),
+    canEdit: !row.accepted_at && !topicParticipationIsClosed(topic) && actorCanEdit(actor, row.author_token, row.author_name, identities.owner('comment', row.id)),
     canModerate: canModerateDiscussions(actor),
-    canAdopt: !row.accepted_at && !topicIsFrozen(topic) && actorCanEdit(actor, topic?.author_token, topic?.author_name),
-    canWithdrawAdoption: !['expired', 'voided'].includes(topic?.status) && Boolean(row.accepted_at) && actorCanEdit(actor, topic?.author_token, topic?.author_name),
+    canAdopt: !row.accepted_at && !topicIsFrozen(topic) && actorCanEdit(actor, topic?.author_token, topic?.author_name, identities.owner('topic', topic?.id)),
+    canWithdrawAdoption: !['expired', 'voided'].includes(topic?.status) && Boolean(row.accepted_at) && actorCanEdit(actor, topic?.author_token, topic?.author_name, identities.owner('topic', topic?.id)),
     acceptedAt: row.accepted_at ?? null,
     revision: row.revision,
     parentId: row.parent_id ?? null,
-    parentAuthor: row.parent_id ? { name: row.parent_author_name, role: row.parent_author_role } : null,
+    parentAuthor: row.parent_id ? { ...identities.project('comment', row.parent_id, 'author', row.parent_author_name), role: row.parent_author_role } : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     editedAt: row.edited_at ?? null,
@@ -308,11 +312,11 @@ function mapComment(row, actor, topic) {
   };
 }
 
-function mapTopic(row, actor, comments = undefined) {
+function mapTopic(row, actor, comments = undefined, identities) {
   const voteCount = Number(row.vote_count ?? 0);
   const opposeCount = Number(row.oppose_count ?? 0);
   const votedValue = voterIdentity(actor) ? Number(row.voted_direction ?? row.voted_by_me ?? 0) : 0;
-  const ownsTopic = actorCanEdit(actor, row.author_token, row.author_name);
+  const ownsTopic = actorCanEdit(actor, row.author_token, row.author_name, identities.owner('topic', row.id));
   const item = {
     id: row.id,
     kind: row.kind,
@@ -325,7 +329,7 @@ function mapTopic(row, actor, comments = undefined) {
     body: row.body,
     positiveBody: row.positive_body ?? null,
     negativeBody: row.negative_body ?? null,
-    author: publicAuthor(row),
+    author: publicAuthor(row, identities, 'topic'),
     canEdit: ownsTopic && row.status !== 'voided',
     canModerate: canModerateDiscussions(actor),
     canAdopt: canAdoptTopics(actor) && ['pending', 'expired'].includes(row.status),
@@ -360,9 +364,10 @@ function mapTopic(row, actor, comments = undefined) {
 export class DiscussionStore {
   #expiryQueries;
 
-  constructor(db, { onAdopt = () => {}, onNotify = () => {}, now = Date.now, random = Math.random } = {}) {
+  constructor(db, { onAdopt = () => {}, onNotify = () => {}, now = Date.now, random = Math.random, identities = null } = {}) {
     if (!db || typeof db.exec !== 'function' || typeof db.prepare !== 'function') throw new TypeError('DiscussionStore 需要 DatabaseSync');
     this.db = db;
+    this.identities = identities ?? new CommunityIdentityStore(db);
     if (typeof onAdopt !== 'function') throw new TypeError('onAdopt 必须是函数');
     this.onAdopt = onAdopt;
     if (typeof onNotify !== 'function') throw new TypeError('onNotify 必须是函数');
@@ -528,7 +533,7 @@ export class DiscussionStore {
           WHERE t.support_reached_at IS NOT NULL AND e.request_mode = 'moderation'
             AND e.action = 'withdraw' AND e.direction = 1 AND e.support_count < 5 AND e.created_at >= t.support_reached_at
             AND (SELECT COUNT(*) FROM discussion_votes AS v WHERE v.topic_id = t.id AND v.direction = 1
-              AND discussion_identity(v.voter_identity) <> discussion_identity(t.author_name)) < 5
+              AND ${otherVoter('v.voter_identity')}) < 5
           GROUP BY t.id
         ) UPDATE discussion_topics AS t SET support_reached_at = (
           SELECT MIN(e.created_at) FROM discussion_vote_events AS e WHERE e.topic_id = t.id
@@ -541,19 +546,19 @@ export class DiscussionStore {
       // was complete or that five legitimate people never supported a topic.
       db.exec(`UPDATE discussion_topics AS t SET support_reached_at = (
         SELECT v.created_at FROM discussion_votes AS v
-        WHERE v.topic_id = t.id AND v.direction = 1 AND discussion_identity(v.voter_identity) <> discussion_identity(t.author_name)
+        WHERE v.topic_id = t.id AND v.direction = 1 AND ${otherVoter('v.voter_identity')}
         ORDER BY v.created_at ASC, v.voter_identity ASC
         LIMIT 1 OFFSET 4
       ) WHERE t.support_reached_at IS NULL AND (
         SELECT COUNT(*) FROM discussion_votes AS v2 WHERE v2.topic_id = t.id AND v2.direction = 1
-          AND discussion_identity(v2.voter_identity) <> discussion_identity(t.author_name)
+          AND ${otherVoter('v2.voter_identity')}
       ) >= 5`);
       // Opposition uses the same effective external-voter rule. Old reasons
       // and votes survive the upgrade; the fifth retained vote supplies the
       // original milestone instead of the server's restart time.
       db.exec(`UPDATE discussion_topics AS t SET opposition_reached_at = (
         SELECT v.created_at FROM discussion_votes AS v
-        WHERE v.topic_id = t.id AND v.direction = -1 AND discussion_identity(v.voter_identity) <> discussion_identity(t.author_name)
+        WHERE v.topic_id = t.id AND v.direction = -1 AND ${otherVoter('v.voter_identity')}
         ORDER BY v.created_at ASC, v.voter_identity ASC LIMIT 1 OFFSET 4
       ) WHERE t.opposition_reached_at IS NULL AND ${topicOpposeCount} >= 5`);
       db.exec("UPDATE discussion_topics SET accepted_at = COALESCE(accepted_at, updated_at) WHERE status IN ('accepted', 'applied') AND accepted_at IS NULL");
@@ -584,6 +589,7 @@ export class DiscussionStore {
           updated_at = CASE WHEN updated_at > ? THEN updated_at ELSE ? END WHERE ${where}`),
       };
     });
+    this.identities.initializeDiscussions();
     this.expireTopics();
   }
 
@@ -641,12 +647,20 @@ export class DiscussionStore {
   }
 
   #notifyRecipients(names, actor, event, { includeActor = false, recipientName: target = null } = {}) {
-    const sender = String(actor.name ?? '').trim().normalize('NFC');
+    const sender = actor.accountId || String(actor.name ?? '').trim().normalize('NFC');
     let count = 0;
-    for (const recipientName of new Set(names.map(name => String(name ?? '').trim().normalize('NFC')).filter(Boolean))) {
-      if (!includeActor && recipientName === sender) continue;
-      if (target !== null && recipientName !== target) continue;
-      this.onNotify({ ...event, recipientName, eventKey: `${event.eventKey}:${recipientName}` });
+    const recipients = new Map();
+    for (const value of names) {
+      const item = typeof value === 'object' && value ? value : { name: value };
+      const recipientName = String(item.name ?? '').trim().normalize('NFC');
+      if (!recipientName) continue;
+      const key = item.accountId || recipientName;
+      recipients.set(key, { recipientName, ...(item.accountId ? { recipientAccountId: item.accountId } : {}) });
+    }
+    for (const [key, recipient] of recipients) {
+      if (!includeActor && key === sender) continue;
+      if (target !== null && recipient.recipientName !== target) continue;
+      this.onNotify({ ...event, ...recipient, eventKey: `${event.eventKey}:${key}` });
       count++;
     }
     return count;
@@ -655,22 +669,23 @@ export class DiscussionStore {
   #notifyTopicAdoption(topic, actor, { recipientName = null, backfill = false } = {}) {
     const options = { includeActor: true, recipientName };
     const authorPrefix = `topic:${topic.id}:adopted:`;
-    let count = this.#notifyRecipients([topic.author_name], actor, {
+    let count = this.#notifyRecipients([this.identities.recipient('topic', topic.id, topic.author_name)], actor, {
       kind: 'system', title: '议题已被采纳',
       body: `你的议题「${topic.title}」已被采纳。`,
       url: `/discussions?topic=${encodeURIComponent(topic.id)}`,
       eventKey: `${authorPrefix}${topic.revision}`,
       ...(backfill ? { dedupePrefix: authorPrefix } : {}),
     }, options);
-    const topicAuthor = String(topic.author_name ?? '').trim().normalize('NFC');
+    const topicAuthor = this.identities.owner('topic', topic.id) ?? String(topic.author_name ?? '').trim().normalize('NFC');
     const participants = new Map();
     for (const comment of this.db.prepare('SELECT id, author_name FROM discussion_comments WHERE topic_id = ? ORDER BY created_at ASC, id ASC').all(topic.id)) {
       const name = String(comment.author_name ?? '').trim().normalize('NFC');
-      if (name && name !== topicAuthor && !participants.has(name)) participants.set(name, comment.id);
+      const identity = this.identities.owner('comment', comment.id) ?? name;
+      if (name && identity !== topicAuthor && !participants.has(identity)) participants.set(identity, { name, commentId: comment.id });
     }
     const participantPrefix = `topic:${topic.id}:participant-adopted:`;
-    for (const [name, commentId] of participants) {
-      count += this.#notifyRecipients([name], actor, {
+    for (const { name, commentId } of participants.values()) {
+      count += this.#notifyRecipients([this.identities.recipient('comment', commentId, name)], actor, {
         kind: 'system', title: '你参与留言的议题已被采纳',
         body: `你参与留言的议题「${topic.title}」已被采纳。`,
         url: `/discussions?topic=${encodeURIComponent(topic.id)}#comment-${commentId}`,
@@ -683,7 +698,7 @@ export class DiscussionStore {
 
   #notifyCommentAdoption(topic, comment, actor, { recipientName = null, backfill = false } = {}) {
     const prefix = `comment:${comment.id}:adopted:`;
-    return this.#notifyRecipients([comment.author_name], actor, {
+    return this.#notifyRecipients([this.identities.recipient('comment', comment.id, comment.author_name)], actor, {
       kind: 'system', title: '留言已被采纳',
       body: `你在「${topic.title}」中的留言已被议题作者采纳。`,
       url: `/discussions?topic=${encodeURIComponent(topic.id)}#comment-${comment.id}`,
@@ -699,9 +714,10 @@ export class DiscussionStore {
       (id, action_id, actor_name, object_type, object_id, topic_id, original_author, original_title, original_body, reason, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     for (const row of rows) {
-      insert.run(randomUUID(), actionId, String(actor.name ?? ''), row.objectType, row.id, topic.id, row.author_name, topic.title, row.body, reason, at);
+      insert.run(randomUUID(), actionId, String(actor.name ?? ''), row.objectType, row.id, topic.id,
+        this.identities.originalName(row.objectType, row.id, row.author_name), topic.title, row.body, reason, at);
     }
-    this.#notifyRecipients(rows.map(row => row.author_name), actor, {
+    this.#notifyRecipients(rows.map(row => this.identities.recipient(row.objectType, row.id, row.author_name)), actor, {
       kind: 'moderation',
       title: topicDeleted ? '议题已被管理人员删除' : boostDeleted ? `${oppositionDeleted ? '反对' : '支持'}理由已被管理人员删除` : '留言已被管理人员删除',
       body: `「${topic.title}」中的${topicDeleted ? '议题及相关留言' : boostDeleted ? `${oppositionDeleted ? '反对' : '支持'}理由及对应${oppositionDeleted ? '反对' : '支持'}` : '留言及相关回复'}已删除。理由：${reason}`,
@@ -741,24 +757,24 @@ export class DiscussionStore {
     const count = Number(row.comment_count ?? 0);
     const voted = identity ? Number(this.db.prepare('SELECT direction FROM discussion_votes WHERE topic_id = ? AND voter_identity = ?').get(row.id, identity)?.direction ?? 0) : 0;
     const reasons = this.db.prepare('SELECT id, body, author_name, created_at, direction FROM discussion_boosts WHERE topic_id = ? ORDER BY created_at ASC, id ASC').all(row.id);
-    const projectReason = boost => ({ id: boost.id, body: boost.body, author: { name: boost.author_name }, createdAt: boost.created_at, canModerate: canModerateDiscussions(actor) });
+    const projectReason = boost => ({ id: boost.id, body: boost.body, author: this.identities.project('boost', boost.id, 'author', boost.author_name), createdAt: boost.created_at, canModerate: canModerateDiscussions(actor) });
     const boosts = reasons.filter(boost => boost.direction === 1).map(projectReason);
     const oppositions = reasons.filter(boost => boost.direction === -1).map(boost => ({ ...projectReason(boost), direction: 'down' }));
-    return { ...mapTopic({ ...row, comment_count: count, voted_direction: voted }, actor, rows.map(comment => mapComment(comment, actor, row))), boosts, oppositions, commentsTruncated: count > MAX_COMMENTS, commentLimit: MAX_COMMENTS };
+    return { ...mapTopic({ ...row, comment_count: count, voted_direction: voted }, actor, rows.map(comment => mapComment(comment, actor, row, this.identities)), this.identities), boosts, oppositions, commentsTruncated: count > MAX_COMMENTS, commentLimit: MAX_COMMENTS };
   }
 
   #rewardSnapshot(kind, sourceId, topic) {
     const saved = this.db.prepare('SELECT recipients_json FROM discussion_adoption_reward_snapshots WHERE kind = ? AND source_id = ?').get(kind, sourceId);
-    if (saved) return { events: snapshotEvents(saved.recipients_json, topic.author_name), created: false };
+    if (saved) return { events: this.identities.rewardEvents(kind, sourceId, snapshotEvents(saved.recipients_json, topic.author_name)), created: false };
     const base = { sourceId, topicId: topic.id, title: topic.title };
     const events = kind === 'topic' ? [
-      { ...base, kind: 'topic_author', name: topic.author_name },
-      ...this.db.prepare(`SELECT voter_name AS name FROM discussion_votes WHERE topic_id = ? AND direction = 1
-        AND discussion_identity(voter_identity) <> discussion_identity(?) ORDER BY voter_identity`).all(sourceId, topic.author_name)
-        .map(({ name }) => ({ ...base, kind: 'topic_support', name })),
-    ] : [{ ...base, kind: 'comment_author', name: this.db.prepare('SELECT author_name FROM discussion_comments WHERE id = ? AND topic_id = ?').get(sourceId, topic.id).author_name }];
+      { ...base, kind: 'topic_author', name: topic.author_name, ...(this.identities.publicIdentity || this.identities.origin('topic', topic.id) ? { accountId: this.identities.origin('topic', topic.id) } : {}) },
+      ...this.db.prepare(`SELECT voter_name AS name, voter_identity FROM discussion_votes WHERE topic_id = ? AND direction = 1
+        AND discussion_identity(voter_identity) <> discussion_identity(?) AND discussion_identity(voter_identity) <> discussion_identity(?) ORDER BY voter_identity`).all(sourceId, this.identities.origin('topic', topic.id) ? `account:${this.identities.origin('topic', topic.id)}` : topic.author_name, this.identities.owner('topic', topic.id) ? `account:${this.identities.owner('topic', topic.id)}` : topic.author_name)
+        .map(({ name, voter_identity }) => ({ ...base, kind: 'topic_support', name, ...(voter_identity.startsWith('account:') ? { accountId: voter_identity.slice(8) } : this.identities.publicIdentity ? { accountId: null } : {}) })),
+    ] : [{ ...base, kind: 'comment_author', ...(this.identities.publicIdentity || this.identities.origin('comment', sourceId) ? { accountId: this.identities.origin('comment', sourceId) } : {}), name: this.db.prepare('SELECT author_name FROM discussion_comments WHERE id = ? AND topic_id = ?').get(sourceId, topic.id).author_name }];
     this.db.prepare('INSERT INTO discussion_adoption_reward_snapshots (kind, source_id, recipients_json, created_at) VALUES (?, ?, ?, ?)').run(kind, sourceId, JSON.stringify(events), this.#stamp());
-    return { events: snapshotEvents(JSON.stringify(events), topic.author_name), created: true };
+    return { events: this.identities.rewardEvents(kind, sourceId, snapshotEvents(JSON.stringify(events), topic.author_name)), created: true };
   }
 
   // Replay fixed first-adoption snapshots after legacy accounts are migrated.
@@ -771,11 +787,11 @@ export class DiscussionStore {
       for (const comment of this.db.prepare('SELECT c.id AS comment_id, t.* FROM discussion_comments c JOIN discussion_topics t ON t.id = c.topic_id WHERE c.accepted_at IS NOT NULL').all()) {
         this.#rewardSnapshot('comment', comment.comment_id, comment);
       }
-      const events = this.db.prepare(`SELECT s.recipients_json, t.author_name FROM discussion_adoption_reward_snapshots s
+      const events = this.db.prepare(`SELECT s.kind,s.source_id,s.recipients_json, t.author_name FROM discussion_adoption_reward_snapshots s
         LEFT JOIN discussion_comments c ON s.kind = 'comment' AND c.id = s.source_id
         LEFT JOIN discussion_topics t ON t.id = CASE WHEN s.kind = 'topic' THEN s.source_id ELSE c.topic_id END
         WHERE s.kind = 'topic' OR c.accepted_at IS NOT NULL`).all()
-        .flatMap(row => snapshotEvents(row.recipients_json, row.author_name ?? null));
+        .flatMap(row => this.identities.rewardEvents(row.kind, row.source_id, snapshotEvents(row.recipients_json, row.author_name ?? null)));
       this.onAdopt(events);
       return events.length;
     });
@@ -860,7 +876,7 @@ export class DiscussionStore {
       FROM discussion_topics t${filterClause ? `${filterClause} AND` : ' WHERE'} t.kind = 'new' ORDER BY voteCount DESC, t.updated_at DESC, t.id DESC`).all(...filterArgs)
       .map(item => ({ kind: 'new', topicId: item.topicId, name: item.name, topicCount: 1, voteCount: Number(item.voteCount) }));
     const animalFilters = [...changeFilters, ...newFilters];
-    const result = { items: rows.map(row => mapTopic(row, viewer)), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, animalFilters, animalCount: animalFilters.length };
+    const result = { items: rows.map(row => mapTopic(row, viewer, undefined, this.identities)), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, animalFilters, animalCount: animalFilters.length };
     if (recommendationMode !== undefined) {
       // Only IDs and effective support counts enter sampling. Full topic and
       // comment/vote projections still run for at most four recommendations.
@@ -870,7 +886,7 @@ export class DiscussionStore {
         : recommendationIds;
       const selected = selectedIds.length ? this.db.prepare(`${projection} WHERE t.status = 'pending'
         AND t.id IN (${selectedIds.map(() => '?').join(', ')})`).all(voterIdentity(viewer), ...selectedIds) : [];
-      const byId = new Map(selected.map(row => [row.id, mapTopic(row, viewer)]));
+      const byId = new Map(selected.map(row => [row.id, mapTopic(row, viewer, undefined, this.identities)]));
       result.recommendations = selectedIds.filter(id => byId.has(id)).map(id => byId.get(id));
     }
     return result;
@@ -894,6 +910,7 @@ export class DiscussionStore {
     this.db.exec('SAVEPOINT discussion_create_topic');
     try {
       this.db.prepare(`INSERT INTO discussion_topics (id, kind, request_type, title, animal_id, animal_name, skill_name, body, author_token, author_name, author_role, revision, created_at, updated_at, edited_at, published_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, ?, ?)`).run(id, input.kind, input.requestType, input.title, input.animalId, input.animalName, input.skillName, input.body, user.token, String(user.name ?? ''), String(user.role ?? ''), at, at, at, expiresAt);
+      this.identities.bind('topic', id, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
       this.#saveAnimalSections(id, input.animalSections);
       const result = this.get(id, user);
       this.db.exec('RELEASE discussion_create_topic');
@@ -941,7 +958,7 @@ export class DiscussionStore {
       const result = this.db.prepare(`UPDATE discussion_topics SET status = 'pending', revision = revision + 1, updated_at = ? WHERE id = ? AND status = 'accepted' AND revision = ?`).run(at, id, options.revision);
       if (!result.changes) fail('议题已被修改，请刷新后重试', 409);
       this.#syncOppositionState(id, at);
-      this.#notifyRecipients([existing.author_name], user, {
+      this.#notifyRecipients([this.identities.recipient('topic', existing.id, existing.author_name)], user, {
         kind: 'discussion_adoption_withdrawn', title: '议题采纳已撤回',
         body: `你的议题「${existing.title}」已撤回采纳，恢复议题讨论。`,
         url: `/discussions?topic=${encodeURIComponent(id)}`,
@@ -961,7 +978,7 @@ export class DiscussionStore {
       const existing = this.#topicRow(id);
       if (!existing) fail('主题不存在', 404);
       if (['accepted', 'applied', 'voided'].includes(existing.status)) fail('待应用、已应用或被作废议题不能编辑', 409);
-      if (!actorCanEdit(user, existing.author_token, existing.author_name)) fail('只有主题作者可以编辑', 403);
+      if (!actorCanEdit(user, existing.author_token, existing.author_name, this.identities.owner('topic', existing.id))) fail('只有主题作者可以编辑', 403);
       const republishing = existing.status === 'expired';
       if (republishing && input.kind === existing.kind && input.requestType === existing.request_type && input.title === existing.title
         && input.animalId === existing.animal_id && input.animalName === existing.animal_name && input.skillName === existing.skill_name
@@ -971,6 +988,7 @@ export class DiscussionStore {
       const expiresAt = republishing ? new Date(Date.parse(at) + TOPIC_DISPLAY_MS).toISOString() : existing.expires_at;
       const result = this.db.prepare(`UPDATE discussion_topics SET kind = ?, request_type = ?, title = ?, animal_id = ?, animal_name = ?, skill_name = ?, body = ?, revision = revision + 1, updated_at = ?, edited_at = ?, status = 'pending', published_at = ?, expires_at = ?, expired_at = NULL WHERE id = ? AND revision = ?`).run(input.kind, input.requestType, input.title, input.animalId, input.animalName, input.skillName, input.body, at, at, publishedAt, expiresAt, id, payload.revision);
       if (!result.changes) fail('主题已被修改，请刷新后重试', 409);
+      this.identities.bind('topic', id, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
       this.#saveAnimalSections(id, input.animalSections);
       return this.#detail(this.#topicRow(id), user);
     });
@@ -990,7 +1008,7 @@ export class DiscussionStore {
       if (!existing) fail('主题不存在', 404);
       if (!moderating) {
         if (['accepted', 'applied', 'voided'].includes(existing.status)) fail('待应用、已应用或已作废议题不能删除', 409);
-        if (!actorCanEdit(user, existing.author_token, existing.author_name)) fail('只有主题作者可以删除', 403);
+        if (!actorCanEdit(user, existing.author_token, existing.author_name, this.identities.owner('topic', existing.id))) fail('只有主题作者可以删除', 403);
         if (this.db.prepare('SELECT 1 FROM discussion_comments WHERE topic_id = ? AND accepted_at IS NOT NULL LIMIT 1').get(id)) fail('包含已采纳留言的议题不能删除', 409);
       }
       const removedComments = moderating ? this.db.prepare('SELECT * FROM discussion_comments WHERE topic_id = ?').all(id) : [];
@@ -1022,7 +1040,8 @@ export class DiscussionStore {
       const at = this.#stamp(topic.updated_at);
       this.db.prepare('INSERT INTO discussion_comments (id, topic_id, parent_id, body, author_token, author_name, author_role, revision, created_at, updated_at, edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL)').run(commentId, id, input.parentId, input.body, user.token, String(user.name ?? ''), String(user.role ?? ''), at, at);
       this.db.prepare('UPDATE discussion_topics SET updated_at = ? WHERE id = ?').run(at, id);
-      this.#notifyRecipients([topic.author_name, parent?.author_name], user, {
+      this.identities.bind('comment', commentId, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
+      this.#notifyRecipients([this.identities.recipient('topic', topic.id, topic.author_name), ...(parent ? [this.identities.recipient('comment', parent.id, parent.author_name)] : [])], user, {
         kind: parent ? 'discussion_reply' : 'discussion_comment',
         title: parent ? '议事厅有新回复' : '议题有新留言',
         body: notificationPreview(`${String(user.name ?? '')}在「${topic.title}」${parent ? '回复' : '留言'}：${input.body}`),
@@ -1051,7 +1070,7 @@ export class DiscussionStore {
     return this.#transaction(() => {
       const topic = this.#topicRow(topicId);
       if (!topic) fail('主题不存在', 404);
-      if (!actorCanEdit(user, topic.author_token, topic.author_name)) fail('只有议题发起者可以采纳留言', 403);
+      if (!actorCanEdit(user, topic.author_token, topic.author_name, this.identities.owner('topic', topic.id))) fail('只有议题发起者可以采纳留言', 403);
       const comment = this.db.prepare('SELECT * FROM discussion_comments WHERE id = ? AND topic_id = ?').get(commentId, topicId);
       if (!comment) fail('评论不存在', 404);
       if (comment.accepted_at) return this.#detail(topic, user);
@@ -1077,7 +1096,7 @@ export class DiscussionStore {
       const topic = this.#topicRow(topicId);
       if (!topic) fail('主题不存在', 404);
       if (['expired', 'voided'].includes(topic.status)) fail('已过期或被作废议题不能撤回留言采纳', 409);
-      if (!actorCanEdit(user, topic.author_token, topic.author_name)) fail('只有议题发起者可以撤回留言采纳', 403);
+      if (!actorCanEdit(user, topic.author_token, topic.author_name, this.identities.owner('topic', topic.id))) fail('只有议题发起者可以撤回留言采纳', 403);
       const comment = this.db.prepare('SELECT * FROM discussion_comments WHERE id = ? AND topic_id = ?').get(commentId, topicId);
       if (!comment) fail('评论不存在', 404);
       if (!comment.accepted_at) return this.#detail(topic, user);
@@ -1087,7 +1106,7 @@ export class DiscussionStore {
       if (!result.changes) fail('留言已被修改，请刷新后重试', 409);
       this.db.prepare('UPDATE discussion_topics SET updated_at = ? WHERE id = ?').run(this.#stamp(topic.updated_at), topicId);
       this.onAdopt([]);
-      this.#notifyRecipients([comment.author_name], user, {
+      this.#notifyRecipients([this.identities.recipient('comment', comment.id, comment.author_name)], user, {
         kind: 'system', title: '留言采纳已撤回',
         body: `你在「${topic.title}」中的留言已被议题作者撤回采纳。`,
         url: `/discussions?topic=${encodeURIComponent(topicId)}#comment-${commentId}`,
@@ -1117,7 +1136,7 @@ export class DiscussionStore {
         changes = this.db.prepare('DELETE FROM discussion_comment_votes WHERE comment_id = ? AND voter_identity = ?').run(commentId, identity).changes;
       } else if (Number(existing?.direction) !== desired) {
         changes = this.db.prepare(`INSERT INTO discussion_comment_votes (comment_id, voter_identity, voter_name, direction, created_at) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(comment_id, voter_identity) DO UPDATE SET direction = excluded.direction, voter_name = excluded.voter_name, created_at = excluded.created_at`).run(commentId, identity, identity, desired, this.#stamp()).changes;
+          ON CONFLICT(comment_id, voter_identity) DO UPDATE SET direction = excluded.direction, voter_name = excluded.voter_name, created_at = excluded.created_at`).run(commentId, identity, String(user.name ?? ''), desired, this.#stamp()).changes;
       }
       if (changes) this.db.prepare('UPDATE discussion_topics SET updated_at = ? WHERE id = ?').run(this.#stamp(topic.updated_at), topicId);
       const detail = this.#detail(this.#topicRow(topicId), user);
@@ -1151,6 +1170,7 @@ export class DiscussionStore {
       }
       const desired = direction === 'down' ? -1 : 1;
       const existing = this.db.prepare('SELECT direction FROM discussion_votes WHERE topic_id = ? AND voter_identity = ?').get(id, identity);
+      const previousBoost = this.db.prepare('SELECT id FROM discussion_boosts WHERE topic_id=? AND author_name=?').get(id, identity);
       const voted = requested === null ? existing?.direction !== desired : requested;
       let changes = 0;
       if (!voted && existing?.direction === desired) {
@@ -1160,13 +1180,16 @@ export class DiscussionStore {
         const explanation = supportReason(reason, direction);
         const at = this.#stamp(topic.updated_at);
         changes = this.db.prepare(`INSERT INTO discussion_votes (topic_id, voter_identity, voter_name, created_at, direction) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(topic_id, voter_identity) DO UPDATE SET direction=excluded.direction,voter_name=excluded.voter_name,created_at=excluded.created_at`).run(id, identity, identity, at, desired).changes;
+          ON CONFLICT(topic_id, voter_identity) DO UPDATE SET direction=excluded.direction,voter_name=excluded.voter_name,created_at=excluded.created_at`).run(id, identity, String(user.name ?? ''), at, desired).changes;
         // A vote and its public explanation are committed together. Explicit
         // retries encounter the existing vote and cannot duplicate boosts.
         this.db.prepare(`INSERT INTO discussion_boosts (id, topic_id, body, author_name, created_at, direction) VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT(topic_id, author_name) DO UPDATE SET id=excluded.id,body=excluded.body,created_at=excluded.created_at,direction=excluded.direction`).run(randomUUID(), id, explanation, identity, at, desired);
+        const boost = this.db.prepare('SELECT id FROM discussion_boosts WHERE topic_id=? AND author_name=?').get(id, identity);
+        this.identities.bind('boost', boost.id, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
       }
       if (changes) {
+        if (previousBoost) this.identities.forget('boost', previousBoost.id);
         const at = this.#stamp(topic.updated_at);
         const { supportCount: count, oppositionCount } = this.#syncOppositionState(id, at);
         const reached = this.db.prepare('SELECT support_reached_at FROM discussion_topics WHERE id = ?').get(id)?.support_reached_at;
@@ -1235,7 +1258,7 @@ export class DiscussionStore {
       const existing = this.db.prepare('SELECT * FROM discussion_comments WHERE id = ? AND topic_id = ?').get(commentId, topicId);
       if (!existing) fail('评论不存在', 404);
       if (existing.accepted_at) fail('已采纳留言不能编辑', 409);
-      if (!actorCanEdit(user, existing.author_token, existing.author_name)) fail('只有评论作者可以编辑', 403);
+      if (!actorCanEdit(user, existing.author_token, existing.author_name, this.identities.owner('comment', existing.id))) fail('只有评论作者可以编辑', 403);
       const at = this.#stamp(existing.updated_at);
       const result = this.db.prepare('UPDATE discussion_comments SET body = ?, revision = revision + 1, updated_at = ?, edited_at = ? WHERE id = ? AND topic_id = ? AND revision = ?').run(input.body, at, at, commentId, topicId, payload.revision);
       if (!result.changes) fail('评论已被修改，请刷新后重试', 409);
@@ -1260,7 +1283,7 @@ export class DiscussionStore {
       if (!moderating && topicParticipationIsClosed(topic)) fail('已应用、已过期或被作废议题不能删除留言', 409);
       const existing = this.db.prepare('SELECT * FROM discussion_comments WHERE id = ? AND topic_id = ?').get(commentId, topicId);
       if (!existing) fail('评论不存在', 404);
-      if (!moderating && !actorCanEdit(user, existing.author_token, existing.author_name)) fail('只有评论作者可以删除', 403);
+      if (!moderating && !actorCanEdit(user, existing.author_token, existing.author_name, this.identities.owner('comment', existing.id))) fail('只有评论作者可以删除', 403);
       const acceptedDescendant = this.db.prepare(`WITH RECURSIVE thread(id, accepted_at) AS (
         SELECT id, accepted_at FROM discussion_comments WHERE id = ? AND topic_id = ?
         UNION ALL SELECT c.id, c.accepted_at FROM discussion_comments c JOIN thread ON c.parent_id = thread.id

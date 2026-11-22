@@ -17,10 +17,15 @@ export function achievementNotification({ name, achievement, eventKey, dedupePre
   };
 }
 
-export function createAchievements({ accounts, db, accountHistory, refreshCoins, observe }) {
+// historyOwner(account) names whose games count for the account; the server passes name leases.
+export function createAchievements({ accounts, db, accountHistory, refreshCoins, observe, historyOwner = account => account.name }) {
   const reconcileGameplayAchievements = (name = null) => {
+    // A renamed account also earns from games recorded under its earlier names.
+    const owner = name === null ? null : historyOwner({ id: accounts.resolveHistoricalAccount?.(name), name });
+    const owns = typeof owner?.owns === 'function' ? candidate => owner.owns(candidate.name, candidate.earnedAt)
+      : candidate => candidate.name.normalize('NFC') === name.normalize('NFC');
     const candidates = Object.values(accountHistory().rooms).flatMap(room => gameplayAchievementEvents(observe(room)))
-      .filter(candidate => name === null || candidate.name.normalize('NFC') === name.normalize('NFC'))
+      .filter(candidate => name === null || owns(candidate))
       .sort((a, b) => Date.parse(a.earnedAt) - Date.parse(b.earnedAt));
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -59,14 +64,14 @@ export function createAchievements({ accounts, db, accountHistory, refreshCoins,
       JOIN account_tutorial_completions t ON t.account_id = a.id AND t.mode = 'judge'
       WHERE NOT EXISTS (SELECT 1 FROM account_achievements g WHERE g.account_id = a.id AND g.tier = 'judge_tutorial')`).all()) {
       history ??= accountHistory();
-      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, account.name));
+      accounts.reconcileJudgeCertification(account.id, accountPlayerRounds(history, historyOwner(account)));
     }
   }
 
   function graduateTutorial(accountId, mode) {
     const account = accounts.profile(accountId);
     if (mode === 'judge' && !account.hasJudgeCertification) {
-      const completedPlayerRounds = accountPlayerRounds(accountHistory(), account.name);
+      const completedPlayerRounds = accountPlayerRounds(accountHistory(), historyOwner(account));
       if (completedPlayerRounds < 3) {
         const completion = accounts.recordTutorialPass(accountId, mode);
         return { id: 'judge_tutorial', title: '裁判教程毕业认证', pending: true,

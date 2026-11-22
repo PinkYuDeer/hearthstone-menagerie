@@ -111,7 +111,7 @@
     script.addEventListener('load', consider, { once: true });
     document.head.append(script);
   }
-  const profilePage = location.pathname === '/profile' || location.pathname === '/profile.html' || location.pathname.startsWith('/p/');
+  const profilePage = location.pathname === '/profile' || location.pathname === '/profile.html' || location.pathname.startsWith('/p/') || location.pathname.startsWith('/u/');
   globalThis.ZooAccountReady = fetch('/api/auth/me' + (profilePage ? '?achievementView=summary' : ''), { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
     if (!enabled || !account) return null;
     globalThis.ZooAccount = { account };
@@ -131,7 +131,7 @@
     const coarsePointer = globalThis.matchMedia?.('(hover: none), (pointer: coarse)');
     const compactScreen = globalThis.matchMedia?.('(max-width: 760px)');
     const touchNavigation = () => !!(coarsePointer?.matches || compactScreen?.matches);
-    const profilePage = () => location.pathname.startsWith('/p/') || ['/profile', '/profile.html'].includes(location.pathname);
+    const profilePage = () => location.pathname.startsWith('/p/') || location.pathname.startsWith('/u/') || ['/profile', '/profile.html'].includes(location.pathname);
     const menuOnly = () => profilePage() || touchNavigation();
     function setOpen(open) {
       menuOpen = open;
@@ -139,9 +139,11 @@
       label.setAttribute('aria-expanded', String(open));
     }
     setOpen(false);
-    const ownProfileUrl = () => '/p/' + encodeURIComponent((globalThis.ZooAccount?.account || account).name);
+    const ownProfileUrl = () => { const owner = globalThis.ZooAccount?.account || account; return owner.id ? '/u/' + encodeURIComponent(owner.id) : '/p/' + encodeURIComponent(owner.name); };
     function ownProfilePage() {
       const activeAccount = globalThis.ZooAccount?.account || account;
+      if (location.pathname.startsWith('/u/')) { try { return Boolean(activeAccount.id) && decodeURIComponent(location.pathname.slice(3)).trim() === activeAccount.id; } catch { return false; } }
+      if (['/profile', '/profile.html'].includes(location.pathname) && new URLSearchParams(location.search).has('id')) return new URLSearchParams(location.search).get('id') === activeAccount.id;
       let profileName;
       if (location.pathname.startsWith('/p/')) {
         try { profileName = decodeURIComponent(location.pathname.slice(3)).trim(); } catch {}

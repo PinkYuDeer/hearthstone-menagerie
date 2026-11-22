@@ -12,7 +12,7 @@ const cookie = (request, name) => {
   try { return raw ? decodeURIComponent(raw.slice(name.length + 1)) : ''; } catch { return ''; }
 };
 
-export function createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, afterRegistration = () => {}, oracleGate }) {
+export function createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, afterRegistration = () => {}, afterLifecycle = () => {}, oracleGate }) {
   const attempts = new Map();
   const ipAttempts = new Map();
   const concurrent = new Map();
@@ -70,7 +70,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     // Ordinary assets/polls must not rescan every archived game. Only a saved
     // tutorial pass needs reconciliation outside the account progress response.
     const pending = !account.hasJudgeCertification && accounts.hasTutorialCompletion(account.id, 'judge');
-    const progress = !account.canJudge && (includeProgress || pending) ? judgeCertification?.(account.name) : null;
+    const progress = !account.canJudge && (includeProgress || pending) ? judgeCertification?.(account) : null;
     if (pending && progress && accounts.reconcileJudgeCertification(account.id, progress.completedPlayerRounds)) {
       account = accounts.profile(account.id);
     }
@@ -87,7 +87,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     const token = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization || '')?.[1] || request.roomToken || url.searchParams.get('token');
     if (token) {
       let actor; try { actor = engine.session(token); } catch { throw fail('赛事身份已失效，请重新登记身份', 403); }
-      if (actor.name.normalize('NFC') !== request.account.name.normalize('NFC')) throw fail('赛事身份与当前账户不符，请重新登记身份', 403);
+      if (actor.accountId ? actor.accountId !== request.account.id : actor.name.normalize('NFC') !== request.account.name.normalize('NFC')) throw fail('赛事身份与当前账户不符，请重新登记身份', 403);
       if (actor.role === 'judge' && !request.account.canJudge) throw fail('请先完成裁判教程，取得裁判教程毕业认证', 403, 'JUDGE_TUTORIAL_REQUIRED');
       request.actorToken = token;
     }
@@ -122,6 +122,11 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
       const account = url.searchParams.get('achievementView') === 'summary'
         ? accounts.achievementSummary(request.account) : request.account || null;
       json(response, 200, { account, enabled: true }); return true;
+    }
+    if (path === '/api/auth/registration-info') {
+      response.setHeader('Cache-Control', 'private, no-store');
+      if (request.method !== 'GET') throw fail('请求方法不支持', 405);
+      json(response, 200, accounts.registrationInfo(url.searchParams.get('name'))); return true;
     }
     if (/^\/api\/auth\/(login|register|recover)$/.test(path)) {
       if (request.method !== 'POST') throw fail('请求方法不支持', 405);
@@ -183,14 +188,14 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         response.setHeader('Allow', 'GET');
         throw fail('请求方法不支持', 405);
       }
-      const name = url.searchParams.get('name');
-      if (!name?.trim()) throw fail('请指定要查看的战网 ID', 400);
-      const profile = accounts.publicProfile(name);
+      const name = url.searchParams.get('name'), id = url.searchParams.get('id');
+      if (!id && !name?.trim()) throw fail('请指定要查看的战网 ID', 400);
+      const profile = id ? accounts.publicProfileById(id) : accounts.publicProfile(name);
       if (!profile) throw fail('该战网 ID 尚未建立个人主页', 404);
       if (path === '/api/profile/gameplay-achievements') {
         json(response, 200, accounts.gameplayAchievementPage(profile, { page: url.searchParams.get('page') ?? '1' }));
       } else if (path === '/api/profile/stats') json(response, 200, profile.privacy?.hideStats
-        ? { hidden: true } : (() => { const profileStats = stats(profile.name, { includeAnimals: false }); return { summary: profileStats.summary, ...(profileStats.roleSummaries ? { roleSummaries: profileStats.roleSummaries } : {}) }; })());
+        ? { hidden: true } : (() => { const profileStats = stats(profile, { includeAnimals: false }); return { summary: profileStats.summary, ...(profileStats.roleSummaries ? { roleSummaries: profileStats.roleSummaries } : {}) }; })());
       else json(response, 200, { account: url.searchParams.get('achievementView') === 'summary' ? accounts.achievementSummary(profile) : profile });
       return true;
     }
@@ -388,13 +393,28 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         const score = url.searchParams.get('score') ?? 'scored';
         const role = url.searchParams.get('role') ?? 'all';
         if (!['scored', 'all'].includes(score) || !['all', 'player', 'god'].includes(role)) throw fail('赛事筛选参数无效', 400);
-        json(response, 200, stats(account.name, { includeAnimals: false, page, pageSize, score, role })); return true;
+        json(response, 200, stats(account, { includeAnimals: false, page, pageSize, score, role })); return true;
       }
-      if (path === '/api/account/animals' && request.method === 'GET') { json(response, 200, animals(account.name)); return true; }
+      if (path === '/api/account/animals' && request.method === 'GET') { json(response, 200, animals(account)); return true; }
       if (request.method !== 'POST') throw fail('请求方法不支持', 405);
       checkOrigin(request);
       const payload = await bodyJson(request);
-      if (path === '/api/account/password') {
+      if (path === '/api/account/rename' || path === '/api/account/delete') {
+        const release = limit(request, account.id);
+        try {
+          if (path.endsWith('/rename')) {
+            const result = await accounts.renameAccount(account.id, payload);
+            await afterLifecycle({ type: 'rename', account, result });
+            setSession(request, response, result);
+            json(response, 200, { account: result.account });
+          } else {
+            const result = await accounts.deleteAccount(account.id, payload);
+            await afterLifecycle({ type: 'delete', account, result });
+            response.setHeader('Set-Cookie', [ACCOUNT_COOKIE, 'zoo_discussion_token', 'zoo_display_name', 'zoo_display_role'].map(name => `${name}=; Max-Age=0; Path=/; SameSite=Lax${name === ACCOUNT_COOKIE ? '; HttpOnly' : ''}`));
+            json(response, 200, { deleted: true });
+          }
+        } finally { release(); }
+      } else if (path === '/api/account/password') {
         const release = limit(request, account.name);
         try { const result = await accounts.changePassword(account.id, payload); setSession(request, response, result); json(response, 200, { account: result.account }); } finally { release(); }
       } else if (path === '/api/account/privacy') {
@@ -425,7 +445,7 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
     if (!request.actorToken) return true;
     try {
       const actor = engine.session(request.actorToken);
-      return actor.name.normalize('NFC') === account.name.normalize('NFC') && (actor.role !== 'judge' || account.canJudge);
+      return (!actor.accountId || actor.accountId === account.id) && actor.name.normalize('NFC') === account.name.normalize('NFC') && (actor.role !== 'judge' || account.canJudge);
     } catch { return false; }
   } };
 }

@@ -78,10 +78,12 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const attr = value => esc(value).replace(/`/g, '&#96;');
   const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }).format(new Date(value)) : '';
-  const profileNameMarkup = name => battleTag.isValid(name)
-    ? `<a class="discussion-profile-link" data-profile-link href="/p/${encodeURIComponent(name.trim())}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>`
-    : esc(name || '匿名');
-  const roleOf = author => `<span class="identity-chip"><strong>${profileNameMarkup(author?.name)}</strong></span>`;
+  const profileNameMarkup = (name, identity) => {
+    if (identity?.status === 'deleted' || identity?.hidden || identity?.profileUrl === null) return esc(name || '匿名');
+    const destination = identity?.profileUrl || (battleTag.isValid(name) ? '/p/' + encodeURIComponent(name.trim()) : '');
+    return /^\/(?:u|p)\//.test(destination) ? `<a class="discussion-profile-link" data-profile-link href="${attr(destination)}" target="_blank" rel="noopener" title="查看 ${attr(name)} 的个人主页（新窗口）">${esc(name)}</a>` : esc(name || '匿名');
+  };
+  const roleOf = author => `<span class="identity-chip"><strong>${profileNameMarkup(author?.name, author)}</strong></span>`;
   const animal = id => roles.find(item => Number(item.id) === Number(id));
   const animalName = id => animal(id)?.name || `动物 ${id}`;
   function renderOriginalMechanism(topic) {
@@ -489,7 +491,7 @@
   }
   function renderComment(comment, replies, { interactive = true, allowVotes = true, allowAdoption = true } = {}) {
     const children = replies.get(comment.id) || [];
-    const replyLabel = comment.parentAuthor ? `<p class="comment-reply-label">回复 ${profileNameMarkup(comment.parentAuthor.name)}：</p>` : '';
+    const replyLabel = comment.parentAuthor ? `<p class="comment-reply-label">回复 ${profileNameMarkup(comment.parentAuthor.name, comment.parentAuthor)}：</p>` : '';
     const direction = commentVoteDirection(comment);
     const support = commentSupportCount(comment);
     const oppose = commentOpposeCount(comment);
@@ -510,7 +512,7 @@
     if (topicStatus(topic.status) === 'expired') return '<div class="discussion-locked-note" role="note">议题已过期，暂不接受投票和新增留言。</div>';
     if (topicParticipationIsClosed(topic)) return '<div class="discussion-locked-note" role="note">议题投票和新增留言已结束，仍可支持或反对现有留言。</div>';
     const replyTarget = state.replyTarget;
-    const replyPrompt = replyTarget ? `<div class="reply-target"><span>回复 ${profileNameMarkup(replyTarget.author?.name || '留言')}</span><button class="topic-icon-button mini" type="button" data-cancel-reply aria-label="取消回复" title="取消回复">×</button></div>` : '';
+    const replyPrompt = replyTarget ? `<div class="reply-target"><span>回复 ${profileNameMarkup(replyTarget.author?.name || '留言', replyTarget.author)}</span><button class="topic-icon-button mini" type="button" data-cancel-reply aria-label="取消回复" title="取消回复">×</button></div>` : '';
     const adoptionNote = topicStatus(topic.status) === 'accepted' ? '<p class="field-help" role="note">采纳后的支持不计入邀请奖励。</p>' : '';
     return adoptionNote + (hasValidIdentity() ? `<form class="comment-form" data-comment-form><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<textarea name="body" maxlength="2000" required placeholder="${replyTarget ? '写下你的回复…' : '说说你的测试结果、平衡建议或疑问…'}"></textarea><div class="form-actions"><span class="field-help">将以 ${esc(state.session.name)} 发布</span><button class="button gold" type="submit">${replyTarget ? '发布回复' : '发布留言'}</button></div></form>` : `<div class="comment-form"><h3>${replyTarget ? '回复留言' : '留下你的意见'}</h3>${replyPrompt}<p class="field-help">${state.session ? '补全战网 ID 后即可留言、回复和编辑自己的内容。' : '使用战网 ID 登录后即可留言、回复和编辑自己的内容。'}</p><button class="button gold" type="button" data-action="identity">${state.session ? '补全战网 ID' : '选择身份'}</button></div>`);
   }

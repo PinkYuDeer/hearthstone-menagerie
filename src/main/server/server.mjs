@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { loadState, openRoomStore, persistRoomTransition, createRoomTransactions }
   from '#server/http/room-store.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
-import { RoomEngine } from "#server/engine/room/engine.mjs";
+import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
 import { createSessionHttp } from '#server/http/routes/sessions.mjs';
 import { createRoomView } from '#server/http/room-view.mjs';
@@ -28,6 +28,7 @@ import { NotificationStore } from "#server/community/notifications.mjs";
 import { SponsorshipStore } from "#server/community/sponsorships.mjs";
 import { ManagementApplicationStore } from "#server/accounts/management-applications.mjs";
 import { AnimalFeedbackStore } from "#server/community/animal-feedback.mjs";
+import { CommunityIdentityStore } from "#server/community/community-identities.mjs";
 import { AnimalCatalogStore, createAnimalCatalogSeed } from "#server/engine/animal-catalog.mjs";
 import { createAccountHttp } from "#server/accounts/account-http.mjs";
 import { createOracleGate } from "#server/http/oracle-gate.mjs";
@@ -139,30 +140,50 @@ export async function createServer(options = {}) {
   const storedRoom = id => engine.storedRoom(id);
   // Discussions, accounts and the other stores share the room database.
   const discussionDb = store.db;
-  const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed);
   const authEnabled = options.authEnabled !== false;
   let refreshCoins = null;
   const accounts = new AccountStore(discussionDb, {
     tutorialVersions: options.tutorialVersions,
-    onRegistration: accountId => refreshCoins?.initializeRegistration(accountId),
+    onRegistration: (accountId, name) => {
+      refreshCoins?.initializeRegistration(accountId);
+      communityIdentities?.inheritSignature(name, accountId);
+    },
+    // A rename or deletion waits until the account has no seat in an unfinished room.
+    beforeLifecycle: ({ account }) => {
+      const active = Object.values(engine.roomStates()).some(room => !['finished', 'disbanded'].includes(room.meta?.phase)
+        && [...(room.roster?.players ?? []), ...(room.roster?.judges ?? [])].some(person => person.membership !== 'left'
+          && accounts.resolveHistoricalAccount(person.name, { at: person.joinedAt ?? room.meta?.createdAt }) === account.id));
+      if (active) throw Object.assign(new RoomError('请先结束或退出进行中的赛事，再更改或注销账户', 409), { code: 'ACCOUNT_IN_ACTIVE_ROOM' });
+    },
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
     onAchievement: event => notifications.create(achievementNotification(event)),
   });
+  // Community authorship follows the account through renames; a deleted owner's choice to hide its signature persists.
+  const communityIdentities = new CommunityIdentityStore(discussionDb, {
+    resolveAccountId: (name, options) => accounts.resolveHistoricalAccount(name, options),
+    publicIdentity: (id, options) => accounts.publicIdentity(id, options),
+    deletedAccountIds: name => discussionDb.prepare("SELECT id FROM accounts WHERE status='deleted' AND public_name=?").all(name).map(row => row.id),
+  });
+  const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed, { identities: communityIdentities });
   const identityEffect = createIdentityEffects(name => accounts.publicProfile(name));
-  const notifications = new NotificationStore(discussionDb);
+  const notifications = new NotificationStore(discussionDb, { projectText: (text, row) => accounts.lifecycle.hideSignatures(text, { at: row.created_at }) });
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
     refreshCoins.restoreEmptyWallets();
     const playerBalance = discussionDb.prepare(`SELECT accounts.id,COALESCE(wallet.balance, 0) AS balance FROM accounts
       LEFT JOIN account_refresh_coin_wallets AS wallet ON wallet.account_id = accounts.id
-      WHERE accounts.name = ? AND accounts.redeemed_invite_id IS NOT NULL`);
+      WHERE accounts.id = ? AND accounts.redeemed_invite_id IS NOT NULL`);
+    const walletOwner = (player, room) => {
+      const owner = accounts.resolveHistoricalAccount(player.name, { at: player.joinedAt ?? room?.meta?.createdAt });
+      return owner && playerBalance.get(owner);
+    };
     refreshCoinBalances = {
-      balance: player => {
-        const account = playerBalance.get(player.name);
+      balance: (player, room) => {
+        const account = walletOwner(player, room);
         return account ? refreshCoins.availableBalance(account.id) : 0;
       },
       afterSpend: (player, room, cost) => {
-        const account = playerBalance.get(player.name);
+        const account = walletOwner(player, room);
         return account ? refreshCoins.balanceAfterConsumption(account.id, cost) : -cost;
       },
     };
@@ -176,8 +197,9 @@ export async function createServer(options = {}) {
   }
   const sponsorships = new SponsorshipStore(discussionDb, { notifications });
   const managementApplications = new ManagementApplicationStore(discussionDb, { notifications });
-  const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications });
+  const animalFeedback = new AnimalFeedbackStore(discussionDb, { notifications, identities: communityIdentities });
   const discussionStore = new DiscussionStore(discussionDb, {
+    identities: communityIdentities,
     onAdopt: rewards => accounts.recordDiscussionRewards(rewards),
     onNotify: event => notifications.create(event),
   });
@@ -193,7 +215,8 @@ export async function createServer(options = {}) {
     db: discussionDb, roomStates: () => engine.roomStates() });
   const { reconcileGameplayAchievements, reconcileCommemorativeAchievements, reconcileGodService,
     reconcileJudgeCertifications, graduateTutorial, grantRoomAchievements } = createAchievements({
-    accounts, db: discussionDb, accountHistory, refreshCoins, observe: room => engine.observedRoom(room) });
+    accounts, db: discussionDb, accountHistory, refreshCoins, observe: room => engine.observedRoom(room),
+    historyOwner: account => authEnabled ? accounts.historyOwner(account) : account.name });
   if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
@@ -202,6 +225,19 @@ export async function createServer(options = {}) {
     responseForRequest: request => oracleResponses.get(request) });
   const oracleHttp = createOracleHttp({ gate: oracleGate, config: oracleOptions, staticDirectory, sendStatic: staticHttp.send,
     json, bodyJson: readBodyJson, fetchImpl: oracleOptions.fetchImpl });
+  // Personal history: games recorded under any name the account held at the time.
+  const historyOwner = account => authEnabled ? accounts.historyOwner(account) : account.name;
+  let accountPurgeTimer = null;
+  function scheduleAccountPurge(delay = 0) {
+    if (accountPurgeTimer || stopping) return;
+    accountPurgeTimer = setTimeout(() => {
+      accountPurgeTimer = null;
+      if (stopping) return;
+      try { if (accounts.lifecycle.purgeBatch().pending) scheduleAccountPurge(10); }
+      catch (error) { console.error('账户数据清理失败，将重试：' + error.message); scheduleAccountPurge(30000); }
+    }, delay);
+    accountPurgeTimer.unref?.();
+  }
   const accountHttp = createAccountHttp({
     accounts, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
     afterRegistration: account => {
@@ -211,10 +247,17 @@ export async function createServer(options = {}) {
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
     },
-    stats: (name, options) => accountStats(accountHistory(), name, options),
-    animals: name => accountAnimals(accountHistory(), name),
+    stats: (account, options) => accountStats(accountHistory(), historyOwner(account), options),
+    animals: account => accountAnimals(accountHistory(), historyOwner(account)),
     godBureau: options => accounts.godBureau(options, accountHistory()),
-    judgeCertification: name => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), name) }),
+    judgeCertification: account => ({ requiredPlayerRounds: 3, completedPlayerRounds: accountPlayerRounds(accountHistory(), historyOwner(account)) }),
+    // Room sessions carry the old BattleTag; both a rename and a deletion sign them out.
+    afterLifecycle: async ({ account }) => {
+      await transaction(null, () => {
+        for (const [token, actor] of Object.entries(engine.sessionStates())) if (actor.name === account.name) engine.deleteSession(token);
+      }, () => {}, { scope: 'sessions' });
+      scheduleAccountPurge();
+    },
   });
   const communityHttp = createCommunityHttp({ discussionStore, discussionDb, engine,
     canPublish: accountId => notifications.canPublish(accountId), queueMutation, json, bodyJson, bearer, uuid: UUID,
@@ -249,7 +292,7 @@ export async function createServer(options = {}) {
     transaction, queueMutation, NO_MUTATION, publish, isStopping: () => stopping, presenceGraceMs });
   const { synchronizePresence } = roomPresence;
   const demoRooms = new DemoRooms({ ...options.demoOptions, onGraduate: authEnabled ? graduateTutorial : null });
-  const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: name => accountPlayerRounds(accountHistory(), name),
+  const demoHttp = createDemoHttp({ demoRooms, authEnabled, completedPlayerRounds: account => accountPlayerRounds(accountHistory(), historyOwner(account)),
     canPublish: accountId => notifications.canPublish(accountId), json, bodyJson, bearer, uuid: UUID });
 
   async function publishIngestPresenceEdges(roomIds) {
@@ -330,6 +373,7 @@ export async function createServer(options = {}) {
     grantRoomAchievements, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile });
   const staticRoutes = createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
     refreshCoinsEnabled, getPort: () => server.address()?.port ?? options.port ?? 4173,
+    publicProfileById: id => authEnabled ? accounts.publicProfileById(id) : null,
     publicOrigin: options.publicOrigin, networkInterfaces: () => (options.networkInterfaces ?? networkInterfaces)() });
   const server = httpCreateServer(async (request, response) => {
     oracleResponses.set(request, response);
@@ -379,12 +423,14 @@ export async function createServer(options = {}) {
   server.ingest = ingest;
   server.settleIngest = () => ingestRuntime.settle();
   ingestRuntime.start();
+  if (authEnabled) scheduleAccountPurge();
   const discussionExpiry = startDiscussionExpiry({ discussionStore, queueMutation, isStopping: () => stopping });
   const testBotRuntime = createTestBotRuntime({ enabled: testRoomsEnabled, engine, transaction, NO_MUTATION, publish,
     isStopping: () => stopping, ingest });
   server.closeEventStreams = () => {
     stopping = true;
     testBotRuntime.close();
+    if (accountPurgeTimer) clearTimeout(accountPurgeTimer);
     discussionExpiry.close();
     ingestRuntime.close();
     ingest?.close();
