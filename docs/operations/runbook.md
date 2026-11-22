@@ -64,12 +64,12 @@
 - 列出主站 `data/` 的文件，对照下面第 3 步，多出来的文件逐个判断去向。
 
 切换（演练 2026-11-21：停旧服到新服应答 96 秒，其中启动约 90 秒；按停机 5 分钟预估）：
-1. 备份：`Start-ScheduledTask -TaskName Zoo-Daily-Backup`，等日志写成功；不直接调用备份脚本。
+1. 备份：`Start-ScheduledTask -TaskName Zoo-Daily-Backup`，若当天已有成功快照，保留当天快照，停服后另做独立一致快照；否则等计划任务成功。
 2. 停主站：`node scripts/maintenance/supervise-site.mjs --config <主站监督配置> --stop`，等 4173 不再监听。
 3. 复制数据（原库不改，回滚靠它）：`data/rooms.json.sqlite` 用 `VACUUM INTO` 复制为 `data/live/website.sqlite`；`data/attachments/` 复制为 `data/live/attachments/`；`data/private-management-login.json` 复制到 `data/live/`。
-4. 转换：`node scripts/maintenance/convert-rooms-latest.mjs --db data/live/website.sqlite --dry-run`，改动行数、保存分数与演练对照（演练：67 行，5331.75 共 1107 条）；一致才 `--apply`，输出“再跑 0 改动”。不一致：停下，按回滚恢复旧服，报告。
+4. 转换：`node scripts/maintenance/convert-rooms-latest.mjs --db data/live/website.sqlite --dry-run`，以切换当天的独立副本为基准，比较改动行数与逐局保存分数（11 月 14 日副本为 67 行，1107 条共 5331.75 分）；一致才 `--apply`，输出“再跑 0 改动”。不一致：停下，按回滚恢复旧服，报告。
 5. 改监督配置：`args` 换成 `scripts/server/run.mjs --site main --auth-enabled --data-directory <主站目录>/data/live`，`ports` 为 `[4173]`；然后 `Start-ScheduledTask -TaskName Zoo-Main-Site`。
-6. 备份配置：beta 目录的 `config/local/backup.json` 里，`unifiedEntry` 改为 beta 目录的 `scripts/maintenance/backup.mjs`（主站目录已没有 `tools/maintenance/backup.mjs`），`main` 来源改为主站的 `data/live/website.sqlite` 与 `data/live/attachments`；改完先 `--dry-run` 检查来源，再等下一次计划任务的成功日志。
+6. 备份配置：beta 目录的 `config/local/backup.json` 里，`unifiedEntry` 改为 beta 目录的 `scripts/maintenance/backup.mjs`（主站目录已没有 `tools/maintenance/backup.mjs`），`main` 来源改为主站的 `data/live/website.sqlite` 与 `data/live/attachments`；添加 `main-ingest` 来源，指向主站新建的 `data/live/ingest.sqlite`，附件设为 `null`。改完先 `--dry-run` 检查来源，再等下一次计划任务的成功日志。
 7. 验证：`http://127.0.0.1:4173/api/info` 应答 401，`/ingest/v2/health` 200；公网首页 `https://web.pinkyudeer.asia/` 200 或 303；用一个真实账号登录，看历史对局和个人主页；新版伴侣登录后能连上。
 
 回滚（演练 2026-11-21：停新服到旧服应答 4 秒；10 分钟以内）：

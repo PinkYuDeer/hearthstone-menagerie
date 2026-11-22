@@ -14,7 +14,7 @@ export const REPOSITORY = repositoryRoot;
 export const MAIN_REPOSITORY = join(dirname(REPOSITORY), '动物园里有什么');
 export const FORMAL_REPOSITORY = join(dirname(REPOSITORY), '动物园里有什么-正式内测');
 const PROTECTED_ROOTS = [codeRoot, REPOSITORY, MAIN_REPOSITORY, FORMAL_REPOSITORY];
-// Both sites keep their live data in <folder>/data/live (website, attachments; beta also ingest).
+// Both sites keep their live data in <folder>/data/live (website, attachments and ingest).
 const MAIN_LIVE = join(MAIN_REPOSITORY, 'data/live');
 const FORMAL_LIVE = join(FORMAL_REPOSITORY, 'data/live');
 const OWNER = 'zoo-online-backup-v1';
@@ -59,6 +59,7 @@ export function defaultConfig() {
     // The beta's old PostgreSQL chain is retired and not backed up.
     sources: [
       { name: 'main', sqlite: join(MAIN_LIVE, 'website.sqlite'), attachments: join(MAIN_LIVE, 'attachments') },
+      { name: 'main-ingest', sqlite: join(MAIN_LIVE, 'ingest.sqlite'), attachments: null },
       { name: 'formal-beta', sqlite: join(FORMAL_LIVE, 'website.sqlite'), attachments: join(FORMAL_LIVE, 'attachments') },
       { name: 'formal-beta-ingest', sqlite: join(FORMAL_LIVE, 'ingest.sqlite'), attachments: null },
     ],

@@ -81,6 +81,7 @@ test('defaults back up both sites from their data/live folders, without the reti
   assert.equal(config.destination, sharedBackupsRoot);
   assert.deepEqual(config.sources.map(source => [source.name, resolve(source.sqlite), source.attachments && resolve(source.attachments)]), [
     ['main', resolve(mainLive, 'website.sqlite'), resolve(mainLive, 'attachments')],
+    ['main-ingest', resolve(mainLive, 'ingest.sqlite'), null],
     ['formal-beta', resolve(betaLive, 'website.sqlite'), resolve(betaLive, 'attachments')],
     ['formal-beta-ingest', resolve(betaLive, 'ingest.sqlite'), null],
   ]);
