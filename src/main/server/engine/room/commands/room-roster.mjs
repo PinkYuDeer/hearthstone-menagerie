@@ -240,6 +240,7 @@ function rejoin(room, payload, ctx) {
   if (!plan) return;
   const { named, departure, seat } = plan;
   if (!departure) {
+    if (!named) throw new Error('回座记录缺少选手');
     Object.assign(named, { sessionToken: actor.token, connected: true, pendingSeatRelease: false });
     delete named.autoDepartedAt;
     clearOfflineDeparture(room, named, ctx.at);
@@ -473,8 +474,8 @@ export const ROOM_ROSTER_COMMANDS = [
     if (room.roster?.hostName && room.roster.hostName === previousPlayerName) room.roster.hostName = name;
     const departure = room.roster?.offlineDepartures?.[player.id];
     if (departure) { departure.name = name; departure.playerSnapshot.name = name; }
-    const session = ctx.sessions[player.sessionToken];
-    return { sessionPatches: session ? { [player.sessionToken]: { ...session, name } } : {} };
+    const token = player.sessionToken;
+    return { sessionPatches: token && ctx.sessions[token] ? { [token]: { ...ctx.sessions[token], name } } : {} };
   }),
   command('refresh_animal', ['player'], (room, payload, ctx) => {
     const player = ownedPlayer(room, ctx);
@@ -513,6 +514,7 @@ export const ROOM_ROSTER_COMMANDS = [
       sessionPatches[token] = session;
       join(room, { seat }, { ...ctx, session });
       const player = room.roster.players.find(item => item.sessionToken === token);
+      if (!player) throw new Error('未找到刚入座的测试选手');
       player.testBot = true;
       player.betaPlaceholderName = `人机${number}`;
       player.name = player.betaPlaceholderName;

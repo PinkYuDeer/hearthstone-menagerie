@@ -18,7 +18,7 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
     : metadata(check).pending ? 'pending' : 'waiting';
   const acknowledgements = open.filter(row => row.kind === 'acknowledge' && row.blocks.includes('pregame->playing'));
   const godMissing = !!room.roster?.god && room.current?.records?.draft?.godAnimalKey == null;
-  const participants = [...(room.roster.players ?? []), room.roster?.god].filter(Boolean).map(person => {
+  const participants = [...(room.roster.players ?? []), room.roster?.god].filter(person => person != null).map(person => {
     const kind = person.id === room.roster?.god?.id ? 'god' : 'player';
     const declarations = declarationWork.filter(row => row.content.ownerId === person.id);
     const ownChecks = checks.filter(row => row.visibility.includes(person.id));

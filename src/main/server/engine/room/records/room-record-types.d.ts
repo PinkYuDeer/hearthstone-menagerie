@@ -73,14 +73,13 @@ export interface RosterSeatHistory {
   replacedByPlayerId?: PlayerId; replacedAt?: string; inheritedBy?: string;
 }
 export interface OfflineDeparture {
-  playerId: PlayerId; name: string; seat: number; departedAt: string; playerSnapshot: RosterPlayerSnapshot; total: number;
+  playerId: PlayerId; name: string; seat?: number | null; departedAt: string; playerSnapshot: RosterPlayerSnapshot; total: number;
 }
 export interface RosterMembershipChange { type: MembershipChangeKind; playerId: PlayerId; name: string; at: string }
 export interface RosterJudge { id: string; name?: string; joinedAt?: string }
 export interface RosterGod { id: string; name?: string | null; automatic?: boolean }
 export interface RoomRoster {
-  /** Seated players; entries are still read as loose objects (precise typing waits for the stage 04 public room). */
-  players: any[];
+  players: RosterPlayerSnapshot[];
   god?: RosterGod | null;
   creator?: RoomCreator; hostName?: string; formerPlayers?: RosterPlayerSnapshot[]; seatHistory?: Record<string, RosterSeatHistory>;
   offlineDepartures?: Record<PlayerId, OfflineDeparture>; lastMembershipChange?: RosterMembershipChange; judges?: RosterJudge[];
@@ -96,17 +95,17 @@ export interface DraftRoom {
     god: { boundPlayerId?: string | null; boundAtGameRound?: number | null;
       alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; bindingSource?: string; judgeName?: string | null; automatic?: boolean };
     obligations?: RAMProjectedObligations;
-    animalRefreshOpensAt?: any;
+    animalRefreshOpensAt?: string | null;
     ruleProjection?: any;
-    postgameSkipped?: any;
+    postgameSkipped?: boolean;
     /** Judge/observation residue only; human event inputs live in records.facts. */
     combatCoverageRequirements?: any;
     earlyGameEndConfirmation?: { gameRound: number; evidenceDigest: string;
       scope?: import('./fact-record-types.js').FactScope };
-    banOrder?: any;
-    pickOrder?: any;
-    lockedPickIds?: any;
-    draftTurnId?: any;
+    banOrder?: PlayerId[];
+    pickOrder?: PlayerId[];
+    lockedPickIds?: PlayerId[];
+    draftTurnId?: PlayerId | null;
   };
   [roomField: string]: any;
 }

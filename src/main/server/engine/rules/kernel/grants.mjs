@@ -82,6 +82,7 @@ export function deriveGrants(room, { params = KERNEL_PARAMS, animals } = {}) {
     instances.set(instanceId, { instanceId, animalKey, selectedAnimalKey, owner, subject, origin,
       priority: GRANT_PRIORITY[origin], grantWindow, state, sourceUseId });
   }
+  /** @type {{ owner: string, subject: string | null, animalKey: ReturnType<typeof animalKeyOf>, origin: string, window: ReturnType<typeof whole> }[]} */
   const choices = (room.roster.players ?? []).filter(player => draftPick(room, player.id) != null)
     .map(player => ({ owner: player.id, subject: player.id,
       animalKey: animalKeyOf(draftPick(room, player.id), { animals }), origin: 'native', window: whole() }));

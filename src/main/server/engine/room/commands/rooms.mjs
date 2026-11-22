@@ -148,7 +148,7 @@ const expirePlayer = {
   write(state, { id, playerId, expectedToken }, ctx) {
     const existing = privateRoom(state, id), player = existing.roster.players.find(item => item.id === playerId && activePlayer(item));
     if (!player || !player.connected || typeof expectedToken !== 'string' || player.sessionToken !== expectedToken) return { result: () => null };
-    const room = clone(existing), departing = room.roster.players.find(item => item.id === playerId);
+    const room = clone(existing), departing = room.roster.players[existing.roster.players.indexOf(player)];
     if (rosterLocked(room)) {
       departing.connected = false; departing.pendingSeatRelease = false; departing.autoDepartedAt ??= ctx.at;
       clearOfflineDeparture(room, departing, ctx.at);
@@ -167,7 +167,7 @@ const resumePlayer = {
   write(state, { id, playerId, expectedToken }) {
     const existing = privateRoom(state, id), player = existing.roster.players.find(item => item.id === playerId && activePlayer(item));
     if (!player || player.connected || typeof expectedToken !== 'string' || player.sessionToken !== expectedToken) return { result: () => null };
-    const room = clone(existing), resumed = room.roster.players.find(item => item.id === playerId);
+    const room = clone(existing), resumed = room.roster.players[existing.roster.players.indexOf(player)];
     resumed.connected = true; resumed.pendingSeatRelease = false; delete resumed.autoDepartedAt;
     return { roomPatches: { [id]: onePatch(existing, room) }, result: roomResult(id) };
   },

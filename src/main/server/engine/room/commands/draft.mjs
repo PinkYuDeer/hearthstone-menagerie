@@ -190,7 +190,7 @@ function stageDraft(room, payload, ctx) {
   checkDraftBasis(room, playerId, payload);
   if (payload.confirmed !== undefined && typeof payload.confirmed !== 'boolean') fail('选禁确认须为布尔值');
   const animalKey = payload.animalKey == null ? null : selectedAnimal(room, payload.animalKey);
-  const expected = room.current.banOrder.indexOf(playerId) + 1;
+  const expected = (room.current.banOrder ?? []).indexOf(playerId) + 1;
   if (!Array.isArray(payload.roles) || payload.roles.length > expected) fail(`本次最多禁用 ${expected} 个角色`);
   const roles = payload.roles.map(role => selectedAnimal(room, role));
   if (new Set(roles).size !== roles.length) fail('禁用角色不能重复');
@@ -272,7 +272,7 @@ export const DRAFT_COMMANDS = [
     const { playerId, animalKey, roles } = stageDraft(room, payload, ctx);
     if (animalKey == null) delete room.current.records.draft.picks[playerId]; else room.current.records.draft.picks[playerId] = animalKey;
     room.current.records.draft.bans[playerId] = roles; room.current.records.draft.banConfirmations[playerId] = payload.confirmed === true;
-  }, room => room.current.banOrder.every(id => room.current.records.draft.banConfirmations[id]) ? 'pick' : null),
+  }, room => room.current.banOrder?.every(id => room.current.records.draft.banConfirmations[id]) ? 'pick' : null),
   command('pick', ['player', 'judge'], pick, (room, payload, ctx) => {
     const { playerId, animalKey, holderId } = pick(room, payload, ctx);
     room.current.records.draft.pickConfirmations ??= {};
