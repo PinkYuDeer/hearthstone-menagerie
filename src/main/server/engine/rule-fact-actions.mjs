@@ -40,7 +40,7 @@ export function replayRuleFactAction(room, payload, context, fail) {
   return replay(room, payload, identity(payload, context, fail), fail);
 }
 
-/** This ledger feeds the new fact facade only. Legacy scoring records stay separate. */
+/** This ledger feeds the fact facade only. Scoring records stay separate. */
 /** @param {DraftRoom} room */
 export function applyRuleFactAction(room, payload, context, fail, { now = () => new Date().toISOString(), id = randomUUID } = {}) {
   const operation = identity(payload, context, fail), previous = replay(room, payload, operation, fail);

@@ -1,6 +1,6 @@
 /** 火烈鸟：赛前秘密指定另一人，按目标真实击杀加分，已证明零击杀才扣分。
  * 目标击杀发动者时平分本项全部击杀加分；发动者死亡不关闭目标的观察窗口。
- * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
+ * 依据：原图鉴；最后确认：2026-11-11（只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until, isEmpty } from '#server/engine/rules/shared/windows.mjs';

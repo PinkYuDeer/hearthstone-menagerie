@@ -1,4 +1,4 @@
-/** Window algebra. Source: architecture §4.4, 1013/v2, confirmed 2026-11-03. */
+/** Window algebra. Source: architecture §4.4, confirmed 2026-11-03. */
 import { GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 
 function round(value) {

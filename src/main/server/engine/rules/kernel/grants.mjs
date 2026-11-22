@@ -3,7 +3,7 @@
 /** @typedef {import('../shared/declaration-records.mjs').DeclarationReadRoom} DeclarationReadRoom */
 /** @typedef {{params?: typeof KERNEL_PARAMS, animals?: readonly import('../declaration-types.js').AnimalDefinition[]}} GrantOptions */
 /** Grants are projections of choices and accepted copies, never synthetic uses.
- * Source: architecture §5.1 / D2, 1013/v2, confirmed 2026-11-03. */
+ * Source: architecture §5.1 / D2, confirmed 2026-11-03. */
 import { animalKeyOf, GRANT_PRIORITY, KERNEL_PARAMS } from '#server/engine/rules/ruleset.mjs';
 import { from, whole } from '#server/engine/rules/shared/windows.mjs';
 import { animalDefinitionFor, isGrantProvider } from '#server/engine/rules/shared/animal-identity.mjs';

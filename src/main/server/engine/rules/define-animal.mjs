@@ -1,5 +1,5 @@
 /** Pure animal-definition validation and detached immutable presets.
- * Source: architecture §§5,15 / checklist 2.5a, 1013/v2, 2026-11-03. */
+ * Source: architecture §§5,15 / checklist 2.5a, 2026-11-03. */
 import { ANIMAL_ARCHETYPES } from '#server/engine/rules/archetypes.mjs';
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 import { constraintDefinitionErrors } from '#server/engine/rules/constraints/define.mjs';

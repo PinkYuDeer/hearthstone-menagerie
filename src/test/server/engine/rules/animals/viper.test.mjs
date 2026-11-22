@@ -202,7 +202,7 @@ test('viper 毒液: copied use and God-parrot use → recipient and source follo
   assert.equal(copied.source.origin, 'symbiosis'); assert.equal(copied.source.grantUseId, 'god-grant');
 });
 
-test('viper 毒液: v2 declaration contains two hits or an invalid round → reject obsolete or invalid inputs', () => {
+test('viper 毒液: an old declaration with two hits or an invalid round → reject obsolete or invalid inputs', () => {
   for (const payload of [{ hits: [{ gameRound: 10, targetRank: 3 }, { gameRound: 11, targetRank: 4 }] },
     { gameRound: 0, targetRank: 3 }])
     assert.throws(() => base().request('A', payload, { id: 'invalid', stage: 'pre' }), { status: 400 });

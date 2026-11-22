@@ -1,4 +1,4 @@
-/** One-way legacy trace projection. Source: checklist 2.5, 1013/v2, 2026-11-03. */
+/** One-way trace projection. Source: checklist 2.5, 2026-11-03. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const externalFields = ['immune', 'attemptedDelta', 'turtleAdjusted', 'reflected', 'originalDelta',
@@ -13,7 +13,7 @@ function labelFor(effect, definition) {
   return `${effect.source.origin === 'symbiosis' ? '上帝共生 · ' : ''}${definition?.catalog?.name ?? effect.source.animalKey}·${text}`;
 }
 
-export function legacyTrace(effects, { definitions, untimedRound, defaultRound = untimedRound }) {
+export function projectTrace(effects, { definitions, untimedRound, defaultRound = untimedRound }) {
   return immutable(effects.filter(effect => effect.kind === 'score' || effect.kind === 'note').map(effect => {
     const { source } = effect;
     const entry = { playerId: effect.recipient, sourceId: source.subjectId,

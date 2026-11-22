@@ -1,5 +1,5 @@
 /** A whole-game effect may stay untimed. Delayed grants require a real endpoint.
- * Source: architecture §4.3/§6 and stage-2 score contract, 1013/v2. */
+ * Source: architecture §4.3/§6 and stage-2 score contract. */
 import { need } from '#server/engine/rules/kernel/effects.mjs';
 import { whole } from '#server/engine/rules/shared/windows.mjs';
 

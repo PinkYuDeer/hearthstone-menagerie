@@ -1,7 +1,7 @@
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 刺猬：单回合受到达标伤害时，使每名真实攻击者在本能力下最多扣一次分。
  * 只读取已登记的伤害与有效窗口；缺失伤害、回合或完整范围时等待补证。
- * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
+ * 依据：原图鉴；最后确认：2026-11-11（只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until } from '#server/engine/rules/shared/windows.mjs';

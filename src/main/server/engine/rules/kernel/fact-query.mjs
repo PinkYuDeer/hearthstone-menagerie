@@ -106,9 +106,9 @@ function factFacade(snapshot, registry, allowed, scope = {}, projection = {}) {
     if (projected) return remember(identity, referenced(projected, fact, key));
     const manual = readManualFact(snapshot, fact, query);
     if (manual) return remember(identity, referenced(manual, fact, key));
-    const legacy = fact.read(snapshot, physicalQuery(fact, key), sourceContext(fact, window, key, mode));
-    const automatic = legacy.source === 'human' ? null : readIngestFact(snapshot, fact, query);
-    const outcome = automatic && fact.automatic.merge ? fact.automatic.merge(legacy, automatic) : automatic ?? legacy;
+    const recorded = fact.read(snapshot, physicalQuery(fact, key), sourceContext(fact, window, key, mode));
+    const automatic = recorded.source === 'human' ? null : readIngestFact(snapshot, fact, query);
+    const outcome = automatic && fact.automatic.merge ? fact.automatic.merge(recorded, automatic) : automatic ?? recorded;
     return remember(identity, referenced(outcome, fact, key));
   };
   const coverage = (kind, window = whole(), key = {}) => {

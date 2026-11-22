@@ -2,7 +2,7 @@ import { active } from '#server/engine/rules/facts/support/common.mjs';
 import { factRecordRows, factInput, factReviewState } from '#server/engine/rules/shared/fact-records.mjs';
 /** 狗：战斗开始时可被击杀而真实存活，每回合最多获得一次苟活分。
  * 资格、回合与覆盖须有实际观察，尸体或冰箱不能用最终名次替代核实。
- * 依据：图鉴「苟活加分」、现行 v2 事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
+ * 依据：图鉴「苟活加分」、现行事实规则；最后确认：2026-11-11（仅整理，不改分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { score, note, need } from '#server/engine/rules/kernel/effects.mjs';
 import { intersect, until, isEmpty } from '#server/engine/rules/shared/windows.mjs';
@@ -96,7 +96,7 @@ export default defineAnimal({
         continue;
       }
       const value = item.value;
-      // Preserve the existing v2 rule: corpse battles remain auditable facts,
+      // Preserve the existing rule: corpse battles remain auditable facts,
       // but do not qualify for 苟活加分.
       if (value.corpse === true) continue;
       let triggered;

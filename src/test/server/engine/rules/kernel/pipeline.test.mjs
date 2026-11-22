@@ -81,7 +81,7 @@ test('elephant catalog 庇护: native rank eight with unknown death → promotio
   assert.equal(result.needs.length, 0);
   assert.equal(result.effects[0].round, null);
   assert.equal(result.effects[0].source.useId, null);
-  assert.equal(row.trace[0].effectRound, rules.SETTLEMENT_PARAMS.untimedLegacyRound);
+  assert.equal(row.trace[0].effectRound, rules.SETTLEMENT_PARAMS.untimedRound);
   assert.equal(row.trace[0].requestId, `instance:${result.effects[0].source.instanceId}`);
   assert.deepEqual(input, before);
 });
@@ -234,7 +234,7 @@ test('pipeline refs/trace contract: FactRefs and external trace fields → retai
   assert.equal(effect.source.useId, null); assert.equal(effect.source.anchorUseId, passive.id);
   assert.equal(trace.requestId, passive.id); assert.equal(trace.animalKey, animal.key);
   assert.equal(Object.hasOwn(trace, 'roleId'), false); assert.equal(trace.sourceId, 'A'); assert.equal(trace.playerId, 'A');
-  assert.equal(effect.round, 9); assert.equal(trace.effectRound, rules.SETTLEMENT_PARAMS.untimedLegacyRound);
+  assert.equal(effect.round, 9); assert.equal(trace.effectRound, rules.SETTLEMENT_PARAMS.untimedRound);
   assert.equal(Object.hasOwn(trace, 'displayRound'), false);
   for (const [key, value] of Object.entries(external)) assert.deepEqual(trace[key], value);
   assert.deepEqual(Object.keys(person(result)).sort(), ['playerId', 'rank', 'baseScore', 'skillScore', 'skillDelta',
@@ -254,7 +254,7 @@ test('pipeline window evidence: judge-approved untimed hit belongs to this reque
   const before = structuredClone(input), result = pipeline(input, [animal(ref)]);
   assert.equal(result.settlement.state, 'ready'); assert.deepEqual(result.needs, []);
   assert.equal(person(result, 'C').skillScore, -1); assert.equal(result.effects[0].round, null);
-  assert.equal(person(result, 'C').trace[0].effectRound, rules.SETTLEMENT_PARAMS.untimedLegacyRound);
+  assert.equal(person(result, 'C').trace[0].effectRound, rules.SETTLEMENT_PARAMS.untimedRound);
   assert.deepEqual(input, before);
   for (const proof of [{ ...ref, identity: { requestId: 'another-use' } },
     { ...ref, qualification: { ...ref.qualification, judgeApproved: false } },

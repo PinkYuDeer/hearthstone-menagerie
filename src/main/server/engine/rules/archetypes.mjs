@@ -1,5 +1,5 @@
 /** Lifecycle presets, not interaction policies.
- * Source: architecture §§5.3,15.4 / checklist 2.4, 1013/v2, 2026-11-03. */
+ * Source: architecture §§5.3,15.4 / checklist 2.4, 2026-11-03. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 const preset = (implemented, required, optional = [], declare = null) => ({

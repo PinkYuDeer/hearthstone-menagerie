@@ -1,7 +1,7 @@
 /**
  * 取证约束：
  * 战果保留 Core 的严格攻击/双空场平局证明；尸体身份取同源同区间、早于结果的开场，检查完整序列。打尸体的战果保留为原始
- * 事实，猫头鹰沿用现行 v2 资格排除计分。
+ * 事实，猫头鹰沿用现行资格排除计分。
  *
  * 战果保留严格观察到的致死状态和打尸体的胜负；致死表示本场输家死亡。人工未登记致死状态时保持未知，平局不能致死；打尸体的战果不生
  * 成真人伤害、勇或击杀。
@@ -99,7 +99,7 @@ function automaticResults(room, snapshot) {
   return [...completed, ...openingPartials];
 }
 
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Source: rule-engine architecture §15.2, confirmed 2026-11-03. */
 
 export default defineFact({
   automatic: { extract: automaticResults },

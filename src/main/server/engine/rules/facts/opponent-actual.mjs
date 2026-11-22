@@ -70,7 +70,7 @@ function opponent(room, key) {
   } : null, 'ingestOpeningRegistrations');
 }
 
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Source: rule-engine architecture §15.2, confirmed 2026-11-03. */
 
 export default defineFact({
   automatic: { extract: (room, snapshot) => [

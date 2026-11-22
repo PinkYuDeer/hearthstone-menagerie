@@ -1,7 +1,7 @@
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
 /** 猫头鹰：赛前指定昼夜分界，白昼落败与黑夜获胜分别给双方计分。
  * 黄昏、平局和不触发的胜负保留事实但不计分；打尸体的战斗不触发梦呓。
- * 依据：原图鉴与已提交 1013/v2 规则；最后确认：2026-11-11（只整理，不改计分）。 */
+ * 依据：原图鉴；最后确认：2026-11-11（只整理，不改计分）。 */
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 import { score, need } from '#server/engine/rules/kernel/effects.mjs';

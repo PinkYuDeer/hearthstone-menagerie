@@ -1,5 +1,5 @@
 /** Pure effects and missing-evidence requests.
- * Source: architecture §§6.1–6.5 / checklist 2.2, 1013/v2, 2026-11-03. */
+ * Source: architecture §§6.1–6.5 / checklist 2.2, 2026-11-03. */
 import { EFFECT_KINDS, EFFECT_TAGS, GRANT_ORIGINS, GAME_ROUND_MIN, GAME_ROUND_MAX } from '#server/engine/rules/contracts.mjs';
 import { canonical, immutable } from '#server/engine/rules/shared/immutable.mjs';
 

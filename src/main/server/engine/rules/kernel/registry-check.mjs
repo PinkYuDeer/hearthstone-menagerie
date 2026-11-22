@@ -1,5 +1,5 @@
 /** Registration checks grow with the implemented facets.
- * Source: architecture §15.7 / checklist 1.9, 1013/v2, 2026-11-03. */
+ * Source: architecture §15.7 / checklist 1.9, 2026-11-03. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { sourceErrors } from '#server/engine/rules/source-catalog.mjs';
 import { animalDefinitionErrors } from '#server/engine/rules/define-animal.mjs';
@@ -24,7 +24,7 @@ export function registryErrors(ruleSet, { site = 'beta', requireFacts = true, so
     if (!['public', 'judge', 'owner_private'].includes(fact?.visibility)) errors.push(`Fact ${fact?.kind} has invalid visibility`);
     errors.push(...sourceErrors(sourceCatalog, fact, site));
   }
-  // During migration, legacy catalog stubs have no archetype. An authored
+  // Catalog stubs without an archetype are skipped. An authored
   // archetype opts into the entire definition contract, without partial defaults.
   for (const animal of ruleSet.animals) if (Object.hasOwn(animal ?? {}, 'archetype')) {
     errors.push(...animalDefinitionErrors(animal).map(error => `Animal ${String(animal.key)}: ${error}`));

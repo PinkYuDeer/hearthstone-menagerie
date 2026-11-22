@@ -2,7 +2,7 @@
  * 取证约束：
  * `survival.killable` 在战果时点关联同源、本地主体、回合和区间的开场→保护→严格战果，全跨度连续；原始星级优先，空板潜力为
  * 零，免疫与伤害上限计入可击杀条件，冰箱单独保留。缺字段只作部分反证，独立来源不能拼完整链；倒序或战果后的保护不能当开场
- * 证据。生还范围按逐回合战果闭合，尸体原始事实保留，狗沿用现行v2资格不计分。
+ * 证据。生还范围按逐回合战果闭合，尸体原始事实保留，狗沿用现行资格不计分。
  */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';

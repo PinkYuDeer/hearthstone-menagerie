@@ -1,4 +1,4 @@
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Source: rule-engine architecture §15.2, confirmed 2026-11-03. */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 
 export default defineFact({

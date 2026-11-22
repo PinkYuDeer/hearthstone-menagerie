@@ -1,4 +1,4 @@
-/** Rule engine contracts. Source: architecture §§4–7, 1013/v2, confirmed 2026-11-03. */
+/** Rule engine contracts. Source: architecture §§4–7, confirmed 2026-11-03. */
 
 export const FACT_STATES = Object.freeze(['known', 'unknown', 'conflict']);
 export const GRANT_ORIGINS = Object.freeze(['native', 'copy', 'symbiosis']);

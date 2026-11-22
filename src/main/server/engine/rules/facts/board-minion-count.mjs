@@ -43,7 +43,7 @@ function automaticCount(record, gameRound) {
     value: complete ? { count: board.length, cannotPlay: false } : null, reason: 'complete_own_combat_board_missing' };
 }
 
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Source: rule-engine architecture §15.2, confirmed 2026-11-03. */
 
 export default defineFact({
   automatic: { extract: (room, snapshot) => provenObservations(room, snapshot, 'combatOpenings', automaticCount) },

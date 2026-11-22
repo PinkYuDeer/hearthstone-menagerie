@@ -22,7 +22,7 @@ import { describeAnimal, ANIMAL_CONTRACTS } from '#test/server/engine/rules/kit/
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
 // Authored facts test the adapter/kernel boundary (§N.1.3), not product reachability.
-// Rule source: peacock 开屏, architecture §15.6, user D6 (1013/v2).
+// Rule source: peacock 开屏, architecture §15.6, user D6 .
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const ruleSet = scoringRuleSet(peacock);
 const rulesFor = (opponents = []) => scoringRuleSet(peacock, { opponents, facts: ruleSet.facts });

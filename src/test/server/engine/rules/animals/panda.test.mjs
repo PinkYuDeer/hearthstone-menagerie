@@ -58,7 +58,7 @@ describeAnimal(panda, { ruleSet, baseline: native,
     god9: { status: 'enabled', baseline: () => borrowed(9), expected: result => {
       assert.equal(delta(result, 'E'), panda.params.reward);
       assert.equal(result.effects.find(row => row.recipient === 'B').round, 9);
-      assert.equal(result.settlement.trace.find(row => row.playerId === 'B').effectRound, SETTLEMENT_PARAMS.untimedLegacyRound);
+      assert.equal(result.settlement.trace.find(row => row.playerId === 'B').effectRound, SETTLEMENT_PARAMS.untimedRound);
     } },
     godLater: { status: 'enabled', baseline: () => borrowed(3, 2), expected: result => assert.equal(delta(result, 'E'), panda.params.reward) },
   },

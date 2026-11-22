@@ -18,7 +18,7 @@ import { describeAnimal, ANIMAL_CONTRACTS, INTERACTION_CASES } from '#test/serve
 import { scoringRuleSet, scoringInteractionMatrix } from '#test/server/engine/rules/kit/scoring-interactions.mjs';
 
 // Pure authored snapshot/adapter boundary (§N.1.3); no product lifecycle or HTTP claim.
-// Rule source: elephant catalog 庇护, architecture §§5,10,15.6, 1013/v2.
+// Rule source: elephant catalog 庇护, architecture §§5,10,15.6 .
 // Public create/join/draw/copy/bind/finish/restart coverage remains in integration tests.
 const roster = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const orderFor = (rank, subject = 'A') => {

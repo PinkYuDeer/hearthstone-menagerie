@@ -3,7 +3,7 @@
 import { at, contains, intersect, whole, isEmpty } from '#server/engine/rules/shared/windows.mjs';
 import { need, note, score, sourceOf, uniqueEffects, validateEffect } from '#server/engine/rules/kernel/effects.mjs';
 import { immutable, canonical } from '#server/engine/rules/shared/immutable.mjs';
-import { legacyTrace } from '#server/engine/rules/compat/trace.mjs';
+import { projectTrace } from '#server/engine/rules/compat/trace.mjs';
 import { batchHooks, prepareAnimalRuntime } from '#server/engine/rules/kernel/activation-runtime.mjs';
 import { deriveExecutionObligations, completedReflectionRewards } from '#server/engine/rules/kernel/execution-obligations.mjs';
 import { reconcileObligations } from '#server/engine/rules/kernel/obligations.mjs';
@@ -16,7 +16,7 @@ import { compileSuppression } from '#server/engine/rules/kernel/suppression.mjs'
 export const PIPELINE_STAGES = Object.freeze(['placement', 'emit', 'intercept', 'derive', 'adjust', 'finalize', 'penalty', 'total']);
 export const SCORE_PIPELINE_STAGES = PIPELINE_STAGES;
 // These are configuration for the present beta contract, not animal branches.
-export const SETTLEMENT_PARAMS = immutable({ untimedLegacyRound: 100, penalty: CONSTRAINT_DEFINITIONS[0].penalty.delta,
+export const SETTLEMENT_PARAMS = immutable({ untimedRound: 100, penalty: CONSTRAINT_DEFINITIONS[0].penalty.delta,
   penaltyRequirements: EXECUTION_PENALTY_REQUIREMENTS });
 
 function adjustmentKeys(records) {
@@ -308,9 +308,9 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
     processed.push(note(layer.activation, 'interceptor.no-trigger', { refs: layer.refs, label: { key: 'noTrigger' } }));
   }
   const ordered = uniqueEffects(processed), params = ruleSet.settlementParams ?? SETTLEMENT_PARAMS;
-  const trace = legacyTrace(ordered, { definitions: ruleSet.animals,
-    defaultRound: terminal.state === 'known' ? terminal.value : params.untimedLegacyRound,
-    untimedRound: params.untimedLegacyRound });
+  const trace = projectTrace(ordered, { definitions: ruleSet.animals,
+    defaultRound: terminal.state === 'known' ? terminal.value : params.untimedRound,
+    untimedRound: params.untimedRound });
   const penalties = deriveExecutionPenalties(execution.groups, execution.obligationState,
     ruleSet.constraints ?? [], observations.penalties, game.scope, records.decisions.executionPenaltyReviews);
   const preview = totals().map(row => {

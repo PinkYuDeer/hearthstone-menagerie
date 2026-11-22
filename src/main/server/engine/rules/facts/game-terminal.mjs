@@ -30,7 +30,7 @@ export function terminal(room, key = {}) {
 
 const terminalKeys = () => ['rules', 'clock'].map(kind => ({ kind }));
 
-/** Source: rule-engine architecture §15.2, rules 1013/v2, confirmed 2026-11-03. */
+/** Source: rule-engine architecture §15.2, confirmed 2026-11-03. */
 
 const terminalFact = defineFact({
   manual: manualInput({ title: '本局实际终局回合', key: { kind: field('enum', '终局判定', {
