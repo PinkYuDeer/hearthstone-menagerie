@@ -106,6 +106,31 @@ test('fox declares the next round during play, privately requests target knowled
   assert.ok(g.room.rounds[0].skills.find(item => item.id === id).collaboration.completedAt);
 });
 
+test('an accepted fox with no recorded pairing preserves scores and settles after restart', () => {
+  const g = fixture();
+  g.action(g.judge, 'start_game');
+  const id = g.request(10, { effectiveRound: 9 });
+  g.action(g.judge, 'revise_skill', { requestId: id, payload: { effectiveRound: 10 } });
+  assert.equal(g.skill(id).status, 'approved');
+  g.rankings();
+  g.action(g.judge, 'finish_game');
+  g.action(g.judge, 'prepare_settlement');
+  const preview = g.room.current.skillResults;
+  const restored = new TournamentEngine(g.engine.serialize());
+  const room = restored.action(g.room.id, g.judge.token, { type: 'confirm_settlement', revision: g.room.revision });
+  assert.equal(room.phase, 'finished');
+  const round = room.rounds[0];
+  const saved = round.skills.find(skill => skill.id === id);
+  assert.deepEqual(saved.payload, { effectiveRound: 10 });
+  assert.deepEqual(saved.targetIds, []);
+  assert.equal(saved.collaboration, undefined);
+  for (const line of preview) {
+    const result = round.results.find(entry => entry.playerId === line.playerId);
+    assert.equal(result.rank, line.rank);
+    assert.equal(result.skillScore, line.skillScore);
+  }
+});
+
 test('only room judges can register a deferred fox opponent and target, timing and use limits stay validated', () => {
   // The judge-reviewed path; a targetless fox otherwise takes effect at once.
   const g = fixture({ engine: new TournamentEngine({}, { godWorkflowVersion: 1, draftWorkflowVersion: 2, autoConfirmScoreSkills: false }), roles: [10, 11, 4, 6, 21, 22, 17, 18] });
