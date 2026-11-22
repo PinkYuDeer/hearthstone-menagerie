@@ -68,6 +68,7 @@ for (const reduce of [false, true]) test(`playing: a changed loadout cross-fades
   assert.equal(loadout.querySelector('.seat-loadout-current .seat-loadout-hero strong').textContent, '换了英雄');
   const previous = loadout.querySelector('.seat-loadout-previous');
   assert.equal(Boolean(previous), !reduce);
+  assert.equal(seatOf(dom, 'A').querySelector('.seat-notice')?.textContent ?? null, reduce ? null : '第 3 次三连');
   if (reduce) return;
   assert.equal(previous.getAttribute('aria-hidden'), 'true');
   assert.equal(previous.querySelector('.seat-loadout-hero strong').textContent, '艾德温·范克里夫');

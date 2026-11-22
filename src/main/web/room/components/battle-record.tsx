@@ -1,5 +1,6 @@
 import type { PageDisplay } from '../types';
 import { bandOpacity, nextBattle, playerBattles, winStreak, type BattleRow } from '../state/battle-record';
+import { SeatNotices } from './seat-notices';
 import '../styles/battle-record.css';
 
 type Live = NonNullable<PageDisplay['playing']>;
@@ -38,16 +39,19 @@ function Row({ battle, self, name, index, count }: { battle: BattleRow; self: st
 
 /** The old in-game leaderboard card: tavern tier, win streak and every battle the room knows, newest first. */
 export function BattleRecord({ live, playerId, name }: { live?: Live; playerId: string; name: NameFor }) {
-  if (!live?.battles.length) return null;
+  if (!live) return null;
   const fallen = new Map(live.seats.filter(seat => seat.eliminationRound !== null).map(seat => [seat.playerId, seat.eliminationRound!]));
   const list = playerBattles(live.battles, playerId, fallen);
   const next = nextBattle(live.battles, playerId, list, fallen, live.clock?.gameRound ?? null);
-  if (!list.length && !next) return null;
+
   const rows = [...list, ...(next ? [next] : [])];
   const streak = winStreak(list);
-  const tier = live.seats.find(seat => seat.playerId === playerId)?.tavernTier ?? null;
+  const seat = live.seats.find(seat => seat.playerId === playerId);
+  const tier = seat?.tavernTier ?? null;
   const self = name(playerId);
-  return <details class="playing-disclosure battle-record" data-streak={streak}>
+  return <>
+    <SeatNotices tier={tier} triples={seat?.triples ?? null} streak={streak} />
+    {rows.length > 0 && <details class="playing-disclosure battle-record" data-streak={streak}>
     <summary>战斗记录 · {list.length} 场{streak > 0 && ` · 连胜 ${streak}`}</summary>
     <div class="battle-record-sheet">
       <div class="battle-record-counters">
@@ -64,5 +68,5 @@ export function BattleRecord({ live, playerId, name }: { live?: Live; playerId: 
       <ol class="battle-record-list">{rows.map((battle, index) => <Row key={`${battle.round}:${battle.result}`} battle={battle}
         self={self} name={name} index={index} count={rows.length} />)}</ol>
     </div>
-  </details>;
+  </details>}</>;
 }
