@@ -59,7 +59,7 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
     if (account) {
       request.accountToken = cookie(request, ACCOUNT_COOKIE);
       const includeProgress = request.method === 'GET' && /^\/api\/(?:auth\/me|account)(?:\?|$)/.test(request.url);
-      const coinReport = request.method === 'GET' && /^\/api\/account\/(?:analytics|refresh-coins\/(?:statistics|distributions))(?:\?|$)/.test(request.url);
+      const coinReport = request.method === 'GET' && /^\/api\/account\/(?:analytics(?:\/(?:animals|members))?|refresh-coins\/(?:statistics|distributions))(?:\?|$)/.test(request.url);
       return request.account = refreshCertification(account, includeProgress, !coinReport);
     }
     return null;
@@ -235,14 +235,27 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
         checkOrigin(request);
         json(response, 200, skins.select(account.id, await bodyJson(request))); return true;
       }
-      if (path === '/api/account/analytics') {
+      if (path === '/api/account/visit') {
+        response.setHeader('Cache-Control', 'private, no-store');
+        if (request.method !== 'POST') throw fail('请求方法不支持', 405);
+        checkOrigin(request);
+        const payload = await bodyJson(request);
+        if (payload?.expectedAccountId !== undefined && payload.expectedAccountId !== account.id) throw fail('登录账户已变更', 409, 'ACCOUNT_CHANGED');
+        accounts.recordPageVisit(account.id, payload?.page);
+        json(response, 200, { ok: true }); return true;
+      }
+      if (['/api/account/analytics', '/api/account/analytics/animals', '/api/account/analytics/members'].includes(path)) {
         response.setHeader('Cache-Control', 'private, no-store');
         if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); throw fail('请求方法不支持', 405); }
         if (url.searchParams.has('expectedAccountId') && url.searchParams.get('expectedAccountId') !== account.id) {
           throw fail('登录账户已变更，请返回自己的个人主页后查看', 409, 'ACCOUNT_CHANGED');
         }
         if (!gardenAnalytics) throw fail('全园大数据尚未开放', 404, 'GARDEN_ANALYTICS_DISABLED');
-        json(response, 200, gardenAnalytics.statistics(account, { days: url.searchParams.get('days') ?? '7' })); return true;
+        const options = Object.fromEntries(['page', 'pageSize', 'filter', 'identity', 'sort', 'direction', 'q'].filter(key => url.searchParams.has(key)).map(key => [key, url.searchParams.get(key)]));
+        const data = path.endsWith('/members') ? gardenAnalytics.members(account, options)
+          : path.endsWith('/animals') ? gardenAnalytics.animals(account, { days: url.searchParams.get('days') ?? '7' })
+            : gardenAnalytics.statistics(account, { days: url.searchParams.get('days') ?? '7' });
+        json(response, 200, data); return true;
       }
       if (path === '/api/account/rewards/redeem') {
         response.setHeader('Cache-Control', 'private, no-store');
@@ -254,7 +267,9 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
         }
         const reward = parseRewardCode(payload?.code);
         if (reward.kind === 'invite') {
-          json(response, 200, { kind: reward.kind, account: accountCapabilities(await accounts.redeemInvite(account.id, reward.code)) });
+          const redeemed = await accounts.redeemInvite(account.id, reward.code);
+          gardenAnalytics?.reconcileHistory?.();
+          json(response, 200, { kind: reward.kind, account: accountCapabilities(redeemed) });
         } else if (reward.kind === 'skin') {
           if (!skinCodes) throw fail('皮肤兑换功能尚未开放', 404);
           const result = skinCodes.redeemCode(account.id, { code: reward.code });
@@ -295,7 +310,7 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
           if (url.searchParams.has('expectedAccountId') && url.searchParams.get('expectedAccountId') !== account.id) {
             throw fail('登录账户已变更，请返回自己的个人主页后发放', 409, 'ACCOUNT_CHANGED');
           }
-          json(response, 200, refreshCoins.statistics(account)); return true;
+          json(response, 200, refreshCoins.statistics(account, { days: url.searchParams.get('days') ?? undefined })); return true;
         }
         if (path === '/api/account/refresh-coins/check-in') {
           if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); throw fail('请求方法不支持', 405); }
@@ -471,7 +486,11 @@ export function createAccountHttp({ accounts, skins = null, skinCodes = null, en
       } else if (path === '/api/account/privacy') {
         response.setHeader('Cache-Control', 'private, no-store');
         json(response, 200, { account: accountCapabilities(accounts.updatePrivacy(account.id, payload)) });
-      } else if (path === '/api/account/redeem') { json(response, 200, { account: accountCapabilities(await accounts.redeemInvite(account.id, payload.inviteCode)) }); }
+      } else if (path === '/api/account/redeem') {
+        const redeemed = await accounts.redeemInvite(account.id, payload.inviteCode);
+        gardenAnalytics?.reconcileHistory?.();
+        json(response, 200, { account: accountCapabilities(redeemed) });
+      }
       else if (path === '/api/account/invites') { json(response, 201, { invite: accounts.createInvite(account.id, payload) }); }
       else {
         const revoke = /^\/api\/account\/invites\/([^/]+)\/revoke$/.exec(path);

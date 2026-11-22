@@ -1,3 +1,5 @@
+import { ZOO_CHAIR_ACHIEVEMENTS, grantZooChairAchievements } from '#server/achievements/zoo-chair-achievements.mjs';
+import { footprintPage } from './page-footprints.mjs';
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { cleanBattleTag } from "./battletag.mjs";
@@ -212,6 +214,8 @@ function migrateGodServiceLedger(db) {
 /** Invitation accounts share the application's SQLite connection. Password work
  * stays outside transactions; each mutation rechecks its inputs under a write lock. */
 export class AccountStore {
+  #visitDayCache = new Map();
+  #pageVisitCache = new Map();
   constructor(db, { now = () => Date.now(), onAchievement = () => {}, onRegistration = () => {}, beforeLifecycle = () => {}, managementPasswordHash = async () => null,
     divineLicenseRandom = randomBytes, tutorialVersions = TUTORIAL_VERSIONS } = {}) {
     this.db = db;
@@ -335,6 +339,22 @@ export class AccountStore {
         account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         last_seen_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS account_website_visit_days (
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        business_day TEXT NOT NULL,
+        PRIMARY KEY(account_id,business_day)
+      );
+      CREATE TABLE IF NOT EXISTS account_website_page_days (
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        page_key TEXT NOT NULL, business_day TEXT NOT NULL,
+        first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL,
+        PRIMARY KEY(account_id,page_key,business_day)
+      );
+      CREATE TABLE IF NOT EXISTS account_garden_origins (
+        account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        first_seen_at TEXT NOT NULL,
+        source TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS account_divine_offices (
         account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
         license TEXT NOT NULL UNIQUE,
@@ -455,6 +475,14 @@ export class AccountStore {
 
   #recordWebsiteActivity(account) {
     const time = this.#time();
+    const day = new Date(time + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (this.#visitDayCache.get(account.id) !== day) {
+      this.db.prepare('INSERT OR IGNORE INTO account_website_visit_days(account_id,business_day) VALUES(?,?)').run(account.id, day);
+      // One receipt per account/day; keep the hot-path cache bounded. No old
+      // creation/session backfill is treated as a confirmed daily visit.
+      if (this.#visitDayCache.size >= 10000) this.#visitDayCache.clear();
+      this.#visitDayCache.set(account.id, day);
+    }
     const previous = this.db.prepare('SELECT last_seen_at FROM account_website_activity WHERE account_id = ?').get(account.id);
     if (previous && time - businessTimestamp(previous.last_seen_at) < WEBSITE_ACTIVITY_INTERVAL) return false;
     const stamp = new Date(time).toISOString();
@@ -470,6 +498,24 @@ export class AccountStore {
     const account = this.#row(accountId);
     if (!account.redeemed_invite_id) fail('请先通过邀请码验证账户', 403, 'INVITE_REQUIRED');
     return this.#recordWebsiteActivity(account);
+  }
+
+  recordPageVisit(accountId, value) {
+    const page = footprintPage(value);
+    if (!page) fail('页面地址无效', 400, 'PAGE_INVALID');
+    const account = this.#row(accountId);
+    if (!account.redeemed_invite_id) fail('请先通过邀请码验证账户', 403, 'INVITE_REQUIRED');
+    this.#recordWebsiteActivity(account);
+    const time = this.#time(), stamp = new Date(time).toISOString();
+    const day = new Date(time + 8 * 60 * 60 * 1000).toISOString().slice(0,10);
+    const key = JSON.stringify([accountId,page.key,day]);
+    if (time - (this.#pageVisitCache.get(key) ?? -Infinity) < WEBSITE_ACTIVITY_INTERVAL) return false;
+    const result = this.db.prepare(`INSERT INTO account_website_page_days(account_id,page_key,business_day,first_seen_at,last_seen_at) VALUES(?,?,?,?,?)
+      ON CONFLICT(account_id,page_key,business_day) DO UPDATE SET last_seen_at=excluded.last_seen_at
+      WHERE account_website_page_days.last_seen_at <= ?`).run(accountId,page.key,day,stamp,stamp,new Date(time-WEBSITE_ACTIVITY_INTERVAL).toISOString());
+    if (this.#pageVisitCache.size >= 10000) this.#pageVisitCache.clear();
+    this.#pageVisitCache.set(key,time);
+    return Boolean(result.changes);
   }
 
   updateDivineOffice(accountId, settings) {
@@ -556,7 +602,7 @@ export class AccountStore {
     const remaining = limit === null ? null : Math.max(0, limit - issued);
     const achievements = earned.filter(item => !Object.hasOwn(INVITE_TIERS, item.tier) || identities.has(item.tier))
       .map(item => ({ id: item.tier, title: Object.values(TUTORIAL_ACHIEVEMENTS).find(achievement => achievement.id === item.tier)?.title
-        ?? GAMEPLAY_ACHIEVEMENTS[item.tier]?.title ?? COMMEMORATIVE_ACHIEVEMENTS[item.tier]?.title
+        ?? GAMEPLAY_ACHIEVEMENTS[item.tier]?.title ?? COMMEMORATIVE_ACHIEVEMENTS[item.tier]?.title ?? ZOO_CHAIR_ACHIEVEMENTS[item.tier]?.title
         ?? GOD_SERVICE_ACHIEVEMENTS[item.tier]?.title ?? INVITE_TIERS[item.tier]?.achievement ?? item.tier, earnedAt: item.earned_at,
         ...commemorativeAchievementDetails(item.tier, row.name),
         ...(Object.hasOwn(GAMEPLAY_ACHIEVEMENTS, item.tier) ? { count: Math.max(1, gameplayCounts.get(item.tier) ?? 0) } : {}) }));
@@ -835,7 +881,7 @@ export class AccountStore {
    * profile. Gameplay cards are fetched separately; medals remain bounded. */
   achievementSummary(account) {
     if (!account) return null;
-    const identityOrder = ['founder', 'tavern_founder', 'developer', 'management', 'zoo_promoter', 'sponsor', 'co_creator', 'beta',
+    const identityOrder = ['founder', 'tavern_founder', 'developer', 'management', 'zoo_promoter', ...Object.keys(ZOO_CHAIR_ACHIEVEMENTS), 'sponsor', 'co_creator', 'beta',
       ...Object.keys(GOD_SERVICE_ACHIEVEMENTS).reverse(), ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS)];
     const rank = id => id === 'player_tutorial' ? identityOrder.length + 1
       : id === 'judge_tutorial' ? identityOrder.length + 2
@@ -1150,6 +1196,12 @@ export class AccountStore {
 
   /** Trusted settled attendance only. The caller owns the transaction, including
    * notifications. Supply the complete history on the first startup call. */
+  grantZooChairs(name = null) {
+    return grantZooChairAchievements(this.db, { name, now: this.now,
+      onAchievement: ({ accountId, name: recipient, achievement, eventKey, dedupePrefix }) =>
+        this.#notifyAchievement({ id: accountId, name: recipient }, achievement, eventKey, dedupePrefix) });
+  }
+
   grantGodService(candidates) {
     if (!Array.isArray(candidates)) fail('上帝履历结算记录无效');
     const insert = this.db.prepare(`INSERT INTO account_god_service(room_id,round_number,name,earned_at,role,account_id)
@@ -1234,7 +1286,7 @@ export class AccountStore {
   achievementStats() {
     const identityIds = Object.entries(INVITE_TIERS).filter(([, tier]) => tier.achievement).map(([id]) => id);
     const ids = [...Object.keys(GAMEPLAY_ACHIEVEMENTS), ...Object.values(TUTORIAL_ACHIEVEMENTS).map(item => item.id),
-      ...identityIds, 'co_creator', ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS)];
+      ...identityIds, 'co_creator', ...Object.keys(ZOO_CHAIR_ACHIEVEMENTS), ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS), ...Object.keys(GOD_SERVICE_ACHIEVEMENTS)];
     const totalPlayers = this.db.prepare('SELECT COUNT(*) AS count FROM accounts WHERE redeemed_invite_id IS NOT NULL').get().count;
     // Match profile identity visibility: any live invitation grant keeps the
     // identity, while identities predating the grant ledger remain valid.

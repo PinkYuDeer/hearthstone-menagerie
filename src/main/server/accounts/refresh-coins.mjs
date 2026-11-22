@@ -1,3 +1,4 @@
+import { canViewGardenAnalytics } from './garden-analytics.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -505,25 +506,40 @@ export class RefreshCoinStore {
       eligibleAccountCount, asOf, timeZone: REFRESH_COIN_TIME_ZONE };
   }
 
-  statistics(actor) {
-    this.#developer(actor);
+  statistics(actor, { days, asOf: capturedTime } = {}) {
+    const account = this.#account(actor?.id);
+    if (!canViewGardenAnalytics(this.db, account)) fail('仅小酒馆管理、网站开发者和动物园议长可查看刷新币统计', 403, 'REFRESH_COINS_STATISTICS_FORBIDDEN');
+    if (days !== undefined && ![7, 30, 90, '7', '30', '90'].includes(days)) {
+      fail('统计天数须为 7、30 或 90', 400, 'REFRESH_COINS_STATISTICS_DAYS_INVALID');
+    }
+    if (days !== undefined) days = Number(days);
     // This is deliberately a raw read of committed receipts and wallets.
     // wallet() and restoreBankruptcyProtection() may create a daily credit.
-    const time = this.#time(), asOf = new Date(time).toISOString();
+    const time = capturedTime === undefined ? this.#time() : capturedTime;
+    if (!Number.isFinite(time) || !Number.isFinite(new Date(time).getTime())) throw new TypeError('刷新币统计时钟无效');
+    const asOf = new Date(time).toISOString();
     const dayStart = Math.floor((time + BEIJING_OFFSET) / DAY) * DAY - BEIJING_OFFSET;
     const businessDay = new Date(dayStart + BEIJING_OFFSET).toISOString().slice(0, 10);
+    const trendDays = days ?? 7, firstDay = dayStart - (trendDays - 1) * DAY;
+    const window = days === undefined ? null : { days,
+      startDay: new Date(firstDay + BEIJING_OFFSET).toISOString().slice(0, 10), endDay: businessDay,
+      startAt: new Date(firstDay).toISOString(), endAt: asOf };
+    // ISO timestamps may carry an offset or omit fractional seconds. Compare
+    // instants rather than their text, including the start and captured now.
+    const rangeFilter = column => window ? ` AND julianday(${column}) >= julianday(?) AND julianday(${column}) <= julianday(?)` : '';
+    const rangeParameters = window ? [window.startAt, window.endAt] : [];
     const totals = this.db.prepare(`SELECT
       COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS credited,
       COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END),0) AS spent,
       COUNT(DISTINCT CASE WHEN amount < 0 THEN account_id END) AS spenders
-      FROM account_refresh_coin_ledger`).get();
+      FROM account_refresh_coin_ledger WHERE 1=1${rangeFilter('created_at')}`).get(...rangeParameters);
     const wallets = this.db.prepare(`SELECT COALESCE(SUM(balance),0) AS balance,COUNT(*) AS wallets,
       COALESCE(SUM(CASE WHEN balance > 0 THEN 1 ELSE 0 END),0) AS holders FROM account_refresh_coin_wallets`).get();
     const registered = this.db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE redeemed_invite_id IS NOT NULL').get().n;
     const incomeKinds = ['registration', 'tutorial_reward', 'check_in', 'bankruptcy_protection', 'developer_grant', 'code_redemption'];
     const sourceRows = new Map(this.db.prepare(`SELECT kind,SUM(amount) AS amount,COUNT(*) AS entry_count,
-      COUNT(DISTINCT account_id) AS account_count FROM account_refresh_coin_ledger WHERE amount > 0 GROUP BY kind`)
-      .all().map(row => [row.kind, row]));
+      COUNT(DISTINCT account_id) AS account_count FROM account_refresh_coin_ledger WHERE amount > 0${rangeFilter('created_at')} GROUP BY kind`)
+      .all(...rangeParameters).map(row => [row.kind, row]));
     const sourceKinds = [...incomeKinds, ...[...sourceRows.keys()].filter(kind => !incomeKinds.includes(kind))];
     const sources = sourceKinds.map(kind => ({ kind, amount: sourceRows.get(kind)?.amount ?? 0,
       entryCount: sourceRows.get(kind)?.entry_count ?? 0, accountCount: sourceRows.get(kind)?.account_count ?? 0 }));
@@ -531,31 +547,37 @@ export class RefreshCoinStore {
     // Other future consumption remains in totalSpent without inflating usage.
     const usage = this.db.prepare(`WITH rerolls AS (
       SELECT account_id,amount,CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json,'$.roomId') END AS room_id
-      FROM account_refresh_coin_ledger WHERE kind = 'consume' AND amount < 0
+      FROM account_refresh_coin_ledger WHERE kind = 'consume' AND amount < 0${rangeFilter('created_at')}
     ) SELECT COUNT(*) AS reroll_count,COALESCE(SUM(-amount),0) AS reroll_spent,
       COUNT(DISTINCT room_id) AS rooms,COUNT(DISTINCT account_id) AS users
-      FROM rerolls WHERE typeof(room_id) = 'text' AND length(trim(room_id)) > 0`).get();
-    const firstDay = dayStart - 6 * DAY, nextDay = dayStart + DAY;
+      FROM rerolls WHERE typeof(room_id) = 'text' AND length(trim(room_id)) > 0`).get(...rangeParameters);
+    const trendFilter = window ? `1=1${rangeFilter('created_at')}` : 'created_at >= ? AND created_at < ?';
+    const trendParameters = window ? rangeParameters : [new Date(firstDay).toISOString(), new Date(dayStart + DAY).toISOString()];
     const dayRows = new Map(this.db.prepare(`SELECT date(created_at,'+8 hours') AS day,
       COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END),0) AS income,
       COALESCE(SUM(CASE WHEN amount < 0 THEN -amount ELSE 0 END),0) AS expense
-      FROM account_refresh_coin_ledger WHERE created_at >= ? AND created_at < ? GROUP BY day`)
-      .all(new Date(firstDay).toISOString(), new Date(nextDay).toISOString()).map(row => [row.day, row]));
-    const recentDays = Array.from({ length: 7 }, (_, index) => {
+      FROM account_refresh_coin_ledger WHERE ${trendFilter} GROUP BY day`)
+      .all(...trendParameters).map(row => [row.day, row]));
+    const recentDays = Array.from({ length: trendDays }, (_, index) => {
       const day = new Date(firstDay + index * DAY + BEIJING_OFFSET).toISOString().slice(0, 10);
       const row = dayRows.get(day), income = row?.income ?? 0, expense = row?.expense ?? 0;
       return { day, income, expense, net: income - expense };
     });
+    const activeCode = column => window ? `julianday(${column}) > julianday(?)` : `${column} > ?`;
     const codes = this.db.prepare(`SELECT COUNT(*) AS count,
-      COALESCE(SUM(CASE WHEN expires_at > ? THEN 1 ELSE 0 END),0) AS active,
-      COALESCE(SUM(amount),0) AS face_value FROM account_refresh_coin_codes`).get(asOf);
-    const directGrantCount = this.db.prepare('SELECT COUNT(*) AS n FROM account_refresh_coin_grants').get().n;
-    const redemptionCount = this.db.prepare('SELECT COUNT(*) AS n FROM account_refresh_coin_redemptions').get().n;
+      COALESCE(SUM(CASE WHEN ${activeCode('expires_at')} THEN 1 ELSE 0 END),0) AS active,
+      COALESCE(SUM(amount),0) AS face_value FROM account_refresh_coin_codes WHERE 1=1${rangeFilter('created_at')}`)
+      .get(asOf, ...rangeParameters);
+    const directGrantCount = this.db.prepare(`SELECT COUNT(*) AS n FROM account_refresh_coin_grants WHERE 1=1${rangeFilter('created_at')}`)
+      .get(...rangeParameters).n;
+    const redemptionCount = this.db.prepare(`SELECT COUNT(*) AS n FROM account_refresh_coin_redemptions WHERE 1=1${rangeFilter('created_at')}`)
+      .get(...rangeParameters).n;
     const unclaimed = this.db.prepare(`SELECT COALESCE(SUM(c.amount * (? - (
       SELECT COUNT(*) FROM account_refresh_coin_redemptions r JOIN accounts a ON a.id = r.account_id
-      WHERE r.code_id = c.id AND a.redeemed_invite_id IS NOT NULL))),0) AS amount
-      FROM account_refresh_coin_codes c WHERE c.expires_at > ?`).get(registered, asOf).amount;
-    return { asOf, timeZone: REFRESH_COIN_TIME_ZONE, businessDay,
+      WHERE r.code_id = c.id AND a.redeemed_invite_id IS NOT NULL${window ? ' AND julianday(r.created_at) <= julianday(?)' : ''}))),0) AS amount
+      FROM account_refresh_coin_codes c WHERE ${activeCode('c.expires_at')}${rangeFilter('c.created_at')}`)
+      .get(registered, ...(window ? [asOf] : []), asOf, ...rangeParameters).amount;
+    return { asOf, timeZone: REFRESH_COIN_TIME_ZONE, businessDay, ...(window ? { window } : {}),
       supply: { outstandingBalance: wallets.balance, totalCredited: totals.credited, totalSpent: totals.spent,
         netIssued: totals.credited - totals.spent },
       accounts: { registered, holders: wallets.holders, spenders: totals.spenders, wallets: wallets.wallets,
@@ -566,8 +588,9 @@ export class RefreshCoinStore {
       distribution: { directGrantCount, directCredited: sourceRows.get('developer_grant')?.amount ?? 0,
         codeCount: codes.count, activeCodeCount: codes.active, redemptionCount,
         codeCredited: sourceRows.get('code_redemption')?.amount ?? 0,
-        // Face value counts each reusable code once; potential counts only
-        // current registered accounts that have not redeemed active codes.
+        // Code counts/face value use creation time; redemptions/credits use
+        // receipt time. Active potential uses current registered accounts and
+        // unexpired codes created in the window, when a window was requested.
         codeFaceValue: codes.face_value, activeCodePotential: unclaimed } };
   }
 

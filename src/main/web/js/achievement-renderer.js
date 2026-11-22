@@ -11,7 +11,7 @@
   const tutorials = definitions.filter(item => item.category === 'tutorial');
   const godServiceIds = ['god_service_apprentice','god_service_junior','god_service_senior','god_service_master'];
   const godServiceById = new Map(godServiceIds.map(id => [id, definitionById.get(id)]));
-  const identityOrder = ['founder','tavern_founder','developer','management','zoo_promoter','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
+  const identityOrder = ['founder','tavern_founder','developer','management','zoo_promoter','zoo_chair','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
   const identityOpportunities = definitions.filter(item => item.category === 'identity' && item.hint)
     .map(item => ({ ...item, title:item.opportunityTitle || item.title }));
   const tutorialIcons = {
@@ -24,6 +24,7 @@
     developer:'<path d="m8 6-5 6 5 6m8-12 5 6-5 6m-3-15-2 18"/>',
     management:'<path d="M12 2 3 6v6c0 5 5 8 9 10 4-2 9-5 9-10V6l-9-4Z"/><path d="m8 12 3 3 5-6"/>',
     sponsor:'<path d="m3 8 4-5h10l4 5-9 13L3 8Zm0 0h18M7 3l5 18 5-18M7 3l5 5 5-5"/>',
+    zoo_chair:'<path d="M7 18H5l-3 3V6a3 3 0 0 1 3-3h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-2"/><path d="M9 12c-1.5 1-2 3 0 3.5 1 .3 2-.5 3-.5s2 1 3 .5c2-.5 1.5-2.5 0-3.5-1-.8-1.5-2-3-2s-2 1.2-3 2Z"/><path d="m6.5 9 .5 1m3-4 .5 1m3-1-.5 1m4 2-.5 1"/>',
     co_creator:'<path d="m14 4 6 6M3 21l5-1L21 7a2.1 2.1 0 0 0-4-4L4 16l-1 5Zm1-5 4 4M3 3h5M3 7h3M14 21h7"/>',
     beta:'<path d="M12 21v-9M12 13C5 14 3 9 3 4c6 0 10 3 9 9Zm0 3c0-5 3-8 9-8 0 6-3 9-9 8Z"/>',
   };
@@ -50,7 +51,7 @@
     return `<span class="account-prestige-effect account-commemorative-surface" data-commemorative-material="astral-alloy" aria-hidden="true"><span class="account-commemorative-grain"></span><span class="account-commemorative-foil"></span>${motif}<span class="account-commemorative-reflection"></span><span class="account-commemorative-reflection account-commemorative-reflection-fine"></span><span class="account-commemorative-dust"><i></i><i></i><i></i></span></span>`;
   }
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_promoter:'messenger', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'virtue', faux_five_virtues_rooster:'virtue', divine_five_virtues_rooster:'divine' };
+  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_chair:'chair', zoo_promoter:'messenger', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'virtue', faux_five_virtues_rooster:'virtue', divine_five_virtues_rooster:'divine' };
   const achievementStyle = id => godServiceById.get(id)?.godService ? ' account-prestige-god-service account-prestige-god-service-' + godServiceById.get(id).godService.tier : commemorativeStyles[id] ? ' account-prestige-commemorative account-prestige-beta-cup-' + commemorativeStyles[id] : prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => definitionById.get(id)?.category === 'gameplay';
   const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || definitionById.get(item.id)?.title || item.id;
@@ -95,6 +96,7 @@
     }).join('')}</span>`;
     if (id === 'founder' || id === 'tavern_founder') return `<span class="account-prestige-effect account-material-surface account-plush-surface" aria-hidden="true"><span class="account-plush-fallback"></span><canvas class="account-material-canvas" data-material="${id === 'founder' ? 'plush-iridescent' : 'plush-champagne'}"></canvas></span>`;
     if (id === 'management') return '<span class="account-prestige-effect account-gold-sweep account-material-surface account-rigid-surface" aria-hidden="true"><b class="account-metal-highlight"></b><canvas class="account-material-canvas" data-material="brushed-gold"></canvas></span>';
+    if (id === 'zoo_chair') return '<span class="account-prestige-effect account-chair-surface" aria-hidden="true"><svg class="account-chair-assembly" viewBox="0 0 360 112" preserveAspectRatio="xMaxYMid slice"><g class="account-chair-orbit"><circle cx="291" cy="56" r="42"/><circle cx="291" cy="56" r="51" stroke-dasharray="1 7"/><path d="M291 14v9m0 66v9m-42-42h9m66 0h9"/></g><g class="account-chair-voices"><path d="m263 28 28 28 28-28m-56 56 28-28 28 28M249 56h84"/><circle cx="263" cy="28" r="2.2"/><circle cx="319" cy="28" r="2.2"/><circle cx="263" cy="84" r="2.2"/><circle cx="319" cy="84" r="2.2"/><circle cx="249" cy="56" r="2.2"/><circle cx="333" cy="56" r="2.2"/></g><path class="account-chair-seal" d="m291 44 3.5 8.5L303 56l-8.5 3.5L291 68l-3.5-8.5L279 56l8.5-3.5Z"/></svg><span class="account-chair-reflection"></span></span>';
     if (id === 'co_creator') return starChainDecoration('co_creator');
     if (id === 'sponsor') return '<span class="account-prestige-effect account-liquid-surface account-material-surface" aria-hidden="true"><span></span><span></span><canvas class="account-material-canvas" data-material="liquid-gold"></canvas></span>';
     if (id === 'beta') return starChainDecoration('beta');
@@ -282,6 +284,10 @@
       const tooltipId = id.replace('co-creator', 'zoo-promoter');
       return { attributes:` tabindex="0" aria-describedby="${escape(tooltipId)}"`, tooltip:`<span class="account-quota-tooltip" id="${escape(tooltipId)}" role="tooltip">${escape(achievementDescription(definition))}</span>` };
     }
+    if (item.id === 'zoo_chair') {
+      const chairId = id.replace('co-creator', 'zoo-chair');
+      return { attributes:` tabindex="0" aria-describedby="${escape(chairId)}"`, tooltip:`<span class="account-quota-tooltip account-chair-tooltip" id="${escape(chairId)}" role="tooltip"><strong>动物园议长</strong><span>${escape(achievementDescription(definition))}</span></span>` };
+    }
     if (item.id !== 'co_creator') return { attributes:'', tooltip:'' };
     const stats = account?.collaborationStats || {};
     const summary = `议题被采纳：${score(item.topicAdoptionCount ?? stats.topicAdoptionCount ?? 0)} 次\n评论被采纳：${score(item.commentAdoptionCount ?? stats.commentAdoptionCount ?? 0)} 次`;
@@ -374,7 +380,7 @@
     const { mode, account, publicProfile } = context;
     const hidden = item.visibilityHidden === true;
     const itemId = escape(item.id), prefix = mode === 'catalog' ? 'catalog' : 'account';
-    const creator = item.id === 'co_creator' && localAction(item.actionHref);
+    const creator = ['co_creator','zoo_chair'].includes(item.id) && localAction(item.actionHref);
     const creatorClass = creator ? ' account-identity-with-link' : '';
     const creatorLink = creator ? `<a class="account-identity-link" href="${escape(item.actionHref)}" aria-label="${escape(achievementTitle(item))}，${escape(item.actionLabel)}">动物议事厅 <span aria-hidden="true">↗</span></a>` : '';
     if (item.locked) {

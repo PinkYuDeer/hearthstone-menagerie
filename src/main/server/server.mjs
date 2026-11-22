@@ -1,3 +1,4 @@
+import { GardenAnalyticsStore } from '#server/accounts/garden-analytics.mjs';
 import * as layout from '#server/paths.mjs';
 import "#server/http/server-timezone.mjs";
 import { createIngestPairingHttp } from "#server/ingest/integration/ingest-pairing-http.mjs";
@@ -226,7 +227,7 @@ export async function createServer(options = {}) {
     reconcileJudgeCertifications, graduateTutorial, grantRoomAchievements } = createAchievements({
     accounts, db: discussionDb, accountHistory, refreshCoins, observe: room => engine.observedRoom(room),
     historyOwner: account => authEnabled ? accounts.historyOwner(account) : account.name });
-  if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); reconcileGodService(); }
+  if (authEnabled) { reconcileGameplayAchievements(); reconcileCommemorativeAchievements(); accounts.grantZooChairs(); reconcileGodService(); }
   if (authEnabled) { reconcileJudgeCertifications(); accounts.reconcileAchievementNotifications(); }
   const oracleGate = createOracleGate({ ...oracleOptions, db: discussionDb });
   const oracleResponses = new WeakMap();
@@ -247,11 +248,16 @@ export async function createServer(options = {}) {
     }, delay);
     accountPurgeTimer.unref?.();
   }
+  const gardenAnalytics = new GardenAnalyticsStore(discussionDb, { engine, refreshCoins });
+  if (authEnabled) gardenAnalytics.reconcileHistory();
   const accountHttp = createAccountHttp({
+    gardenAnalytics,
     accounts, skins, skinCodes, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
     afterRegistration: account => {
+      gardenAnalytics.reconcileHistory();
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
+      accounts.grantZooChairs(account.name);
       discussionStore.reconcileQuotaRewards();
       discussionStore.reconcileAdoptionNotifications(account.name);
       accounts.reconcileAchievementNotifications(account.id);
@@ -379,8 +385,11 @@ export async function createServer(options = {}) {
   const roomHttp = createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uuid: UUID, transaction,
     hasAccountName: name => accounts.findByName(name), refreshCoins, prepareCardCatalogs, loadRuleEvidence,
     viewerFor, actorForToken, synchronizePresence, publish, publishDeletion, openEvents: roomStreams.open,
-    grantRoomAchievements, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile });
-  const staticRoutes = createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
+    grantRoomAchievements: room => {
+      grantRoomAchievements(room);
+      gardenAnalytics.reconcileHistory({ room });
+    }, archiveRoom, uploadContext, storeAttachment, getAttachment, attachmentFile });
+  const staticRoutes = createStaticRoutesHttp({ recordPageVisit: (id, page) => accounts.recordPageVisit(id, page), staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
     refreshCoinsEnabled, getPort: () => server.address()?.port ?? options.port ?? 4173,
     publicProfileById: id => authEnabled ? accounts.publicProfileById(id) : null,
     publicOrigin: options.publicOrigin, networkInterfaces: () => (options.networkInterfaces ?? networkInterfaces)() });

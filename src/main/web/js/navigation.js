@@ -182,6 +182,22 @@
       menu.querySelector('[data-account-switch]').href = `/auth?switch=1&returnTo=${encodeURIComponent(destination)}`;
       loadDivineOffice(activeAccount);
     }
+    // No polling or resource tracking. Record navigation and restored visible
+    // pages; the server canonicalizes keys and deduplicates hourly per page/day.
+    let lastFootprint = '', lastFootprintAt = 0;
+    function recordFootprint() {
+      const activeAccount = globalThis.ZooAccount?.account || account;
+      if (document.hidden || !activeAccount?.id) return;
+      const page = location.pathname + location.search + location.hash;
+      const key = activeAccount.id + ':' + page, now = Date.now();
+      if (key === lastFootprint && now - lastFootprintAt < 300000) return;
+      lastFootprint = key; lastFootprintAt = now;
+      void fetch('/api/account/visit', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({page,expectedAccountId:activeAccount.id}) }).catch(() => {});
+    }
+    addEventListener('hashchange', recordFootprint);
+    addEventListener('pageshow', recordFootprint);
+    document.addEventListener('visibilitychange', recordFootprint);
+    recordFootprint();
     globalThis.ZooAccountNavigation = { refresh };
     refresh();
     label.addEventListener('click', event => {

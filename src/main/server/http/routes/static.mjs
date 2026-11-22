@@ -1,3 +1,4 @@
+import { footprintPage } from '#server/accounts/page-footprints.mjs';
 import { realpath } from 'node:fs/promises';
 import { extname, relative } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -43,7 +44,7 @@ const compiledPages = {
 const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHistory, engine, json, joinOrigin,
-  refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces, publicProfileById = () => null }) {
+  recordPageVisit, refreshCoinsEnabled, getPort, publicOrigin, networkInterfaces: readNetworkInterfaces = networkInterfaces, publicProfileById = () => null }) {
   async function pre(request, response, url) {
     const path = url.pathname;
     // Rule JSON follows the same login requirement as its animal page.
@@ -68,6 +69,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
         throw new RoomError('请求方法不支持', 405);
       }
       if (!PROFILE_ID.test(path.slice(3)) || !publicProfileById(path.slice(3))) throw new RoomError('个人主页不存在', 404);
+      if (request.method === 'GET' && request.account) recordPageVisit?.(request.account.id, path);
       await staticHttp.send(request, response, '/profile.html', { headers: { 'Referrer-Policy': 'no-referrer' } });
       return true;
     }
@@ -93,6 +95,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
       }
       name = cleanBattleTag(name);
       if (profilePath) {
+        if (request.method === 'GET' && request.account) recordPageVisit?.(request.account.id, path);
         await staticHttp.send(request, response, '/profile.html', { headers: { 'Referrer-Policy': 'no-referrer' } });
         return true;
       }
@@ -161,7 +164,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
         ? (url.searchParams.has('r') || url.searchParams.has('room') ? '/room-next/index.html' : '/room-next/home.html')
         : path === '/arena' ? '/room-next/index.html' : compiledPages[path]
         ?? (path === '/discussions' ? '/discussions.html' : path === '/profile' ? '/profile.html'
-        : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
+        : path === '/garden-data' ? '/garden-data.html' : path === '/matches' ? '/matches.html' : path === '/god-bureau' ? '/god-bureau.html' : path === '/refresh-coins' ? '/refresh-coins.html' : path));
     } catch { throw new RoomError('路径无效'); }
     if (isOracleBackingPath(pathname.replace(/^\/+/, ''))) {
       json(response, 404, { error: '文件不存在' });
@@ -175,6 +178,9 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     }
     const document = extname(asset.file).toLowerCase() === '.html';
     if (!document && !hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
+    if (document && request.method === 'GET' && request.account && footprintPage(request.url)) {
+      recordPageVisit?.(request.account.id, request.url);
+    }
     await staticHttp.send(request, response, pathname, {
       headers: document ? {} : { 'Cross-Origin-Resource-Policy': 'same-origin' },
     });

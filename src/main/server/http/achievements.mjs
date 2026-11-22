@@ -1,3 +1,4 @@
+import { ZOO_CHAIR_ACHIEVEMENTS } from '#server/achievements/zoo-chair-achievements.mjs';
 import { accountPlayerRounds } from '#server/accounts/account-stats.mjs';
 import { GAMEPLAY_ACHIEVEMENTS, gameplayAchievementEvents } from '#server/achievements/gameplay-achievements.mjs';
 import { COMMEMORATIVE_ACHIEVEMENTS, commemorativeAchievementEvents } from '#server/achievements/commemorative-achievements.mjs';
@@ -10,6 +11,7 @@ export function achievementNotification({ name, achievement, eventKey, dedupePre
       : achievement.id === 'player_tutorial' ? '你已完成选手教程，毕业认证已保存。'
       : GAMEPLAY_ACHIEVEMENTS[achievement.id] ? GAMEPLAY_ACHIEVEMENTS[achievement.id].description
       : COMMEMORATIVE_ACHIEVEMENTS[achievement.id] ? COMMEMORATIVE_ACHIEVEMENTS[achievement.id].description
+      : ZOO_CHAIR_ACHIEVEMENTS[achievement.id] ? ZOO_CHAIR_ACHIEVEMENTS[achievement.id].description
       : GOD_SERVICE_ACHIEVEMENTS[achievement.id] ? GOD_SERVICE_ACHIEVEMENTS[achievement.id].description
       : achievement.id === 'co_creator' ? '你发起的议题首次被采纳，已获得「共同创作者」成就。'
       : `你已获得「${achievement.title}」身份，成就与邀请分发权限已更新。`,
