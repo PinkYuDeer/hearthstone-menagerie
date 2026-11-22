@@ -1,7 +1,7 @@
 ## 调查结论
 
 - 2026-11-21 本机 macOS 26.7.3（25G342），x86_64。已安装官方 gh 2.105.0 并核对 SHA-256；原有 nvm Node 26.13.1，npm ci 成功。
-- 已找到 /Applications/Hearthstone/Hearthstone.app/Contents/MacOS/Hearthstone；/Applications 无 HSTracker。初查时安装目录无 Logs，用户偏好目录无 log.config；后者现已由伴侣启用。
+- 已找到 /Applications/Hearthstone/Hearthstone.app/Contents/MacOS/Hearthstone；初查时 /Applications 无 HSTracker。初查时安装目录无 Logs，用户偏好目录无 log.config；后者现已由伴侣启用。
 - Arena Tracker 文档给出的默认配置为 ~/Library/Preferences/Blizzard/Hearthstone/log.config，日志为安装目录 Logs 下每次启动一个会话目录。本机真实样本已证实会话目录结构，Power.log 为 UTF-8、无 BOM、LF 换行，行首时间戳有七位秒小数。[上游说明](https://triodo.gitbook.io/arena-tracker-documentation)
 - Agent、Contracts、Core、Replay、Desktop、平台接口及 Windows 平台程序集目标都是 net10.0。Collector/Windows 是 net10.0-windows，IdentityBridge 是 net472 且需私有依赖。测试项目、ReplayIdentityBridge、SakuraControl 也是 net10.0。Mac 可直接选 Agent、Desktop、Replay 或测试项目构建，EnableWindowsTargeting 不能提供第三方 DLL。
 - HSTracker 历史代码使用独立 HearthMirror.framework，上游报告游戏更新后出现附加成功但读不到数据。当前上游默认分支 9d20d5ee 只有说明和 .github，无法从当前发布树确认 framework 重分发权或稳定的组队接口。旧版应用的 MIT 许可不能证明独立二进制许可。[上游](https://github.com/HearthSim/HSTracker) · [兼容性记录](https://github.com/HearthSim/HSTracker/issues/1419)
@@ -49,10 +49,12 @@
 - 实际 4190 站点核验：已配对，采集记录未绑定房间，0 帧、0 条观察、ACK 0。复查时应用未运行，重新打开后为 waiting_room，日志路径已自动识别。没有证据确定应用何时退出。
 - 隔离测试房间中，将该真实样本原样作为新日志交给打包版 Agent。读满 6,071,526 字节、待发观察清零；隔离服务器落库 12 帧、24 种、753 条观察，序号 1–753，ACK 753。未向玩家房间补传。
 
+- 已将官方 HSTracker 3.7.4 单独安装在 /Applications。核对发行包摘要、应用及嵌套签名、开发者团队与 HearthMirror 二进制摘要。实机检查时炉石未运行，身份桥返回 not_running；上一局回放标记为 local_identity_from_battlegrounds_log。
+
 ## 等用户的事
 
 - 已配对；请在本地网页房间入座，保持房间页和 Zoo 运行，确认伴侣已进入房间后打一局至结算。随后复核 4190 实时上传、ACK 与结束事件。线上 beta 验证已按本次指示搁置。
-- 如要核验本人身份，把 HSTracker 3.7.4 放在 /Applications，按上游提示授权并进入游戏；随后核验读到的本人账号及 BattleTag，只记录是否匹配。
+- 启动炉石并在自己的酒馆对局中（选英雄或招募阶段）通知我；随后用 Zoo 身份桥核对真实内存与日志中的本人座位和账号，只记录是否匹配。
 - 如需对外分发，准备 Developer ID 证书和公证授权，随后签名、提交公证并验证下载后的首次启动。
 
 ## 没解决的问题
