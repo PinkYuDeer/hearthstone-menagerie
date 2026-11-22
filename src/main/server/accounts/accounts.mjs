@@ -17,7 +17,7 @@ const SCRYPT_OPTIONS = Object.freeze({ N: 16384, r: 8, p: 1, maxmem: 64 * 1024 *
 const DUMMY_HASH = `scrypt$${'00'.repeat(16)}$${'00'.repeat(32)}`;
 const LOGIN_ERROR = '战网 ID 或密码不正确';
 const RECOVERY_ERROR = '战网 ID 或对应邀请码不正确';
-const TIER_RANK = Object.freeze({ ordinary: 0, beta: 1, sponsor: 2, management: 3, tavern_founder: 4, founder: 5, developer: 6 });
+const TIER_RANK = Object.freeze({ ordinary: 0, beta: 1, sponsor: 2, management: 3, tavern_founder: 4, zoo_promoter: 5, founder: 6, developer: 7 });
 const FRIENDSHIP_QUOTA = 5;
 const DISCUSSION_REWARDS = Object.freeze({
   topic_author: Object.freeze({ amount: 1, label: '发起的议题获采纳' }),
@@ -70,6 +70,7 @@ function divineOfficeSettings(input) {
 export const INVITE_TIERS = Object.freeze({
   management: Object.freeze({ label: '小酒馆管理', limit: 8, achievement: '小酒馆管理' }),
   sponsor: Object.freeze({ label: '赞助', limit: 5, achievement: '赞助者' }),
+  zoo_promoter: Object.freeze({ label: '动物园宣发', limit: 100, achievement: '动物园信使', repeatable: true }),
   beta: Object.freeze({ label: '初创园长', limit: 2, achievement: '初创园长' }),
   ordinary: Object.freeze({ label: '内测园长', limit: 0, achievement: null }),
   tavern_founder: Object.freeze({ label: '萌友小酒馆创始人', limit: 99, achievement: '萌友小酒馆创始人' }),
@@ -233,7 +234,7 @@ export class AccountStore {
         password_hash TEXT NOT NULL,
         management_password_hash TEXT NOT NULL,
         password_setup_required INTEGER NOT NULL DEFAULT 0 CHECK(password_setup_required IN (0,1)),
-        invite_tier TEXT NOT NULL DEFAULT 'ordinary' CHECK(invite_tier IN ('management','sponsor','beta','ordinary','tavern_founder','founder','developer')),
+        invite_tier TEXT NOT NULL DEFAULT 'ordinary' CHECK(invite_tier IN ('management','sponsor','beta','ordinary','tavern_founder','zoo_promoter','founder','developer')),
         issued_count INTEGER NOT NULL DEFAULT 0 CHECK(issued_count >= 0),
         redeemed_invite_id TEXT UNIQUE,
         is_legacy INTEGER NOT NULL DEFAULT 0 CHECK(is_legacy IN (0,1)),
@@ -247,7 +248,7 @@ export class AccountStore {
         id TEXT PRIMARY KEY,
         code TEXT NOT NULL UNIQUE,
         code_digest TEXT NOT NULL UNIQUE,
-        tier TEXT NOT NULL CHECK(tier IN ('management','sponsor','beta','ordinary','tavern_founder','founder','developer')),
+        tier TEXT NOT NULL CHECK(tier IN ('management','sponsor','beta','ordinary','tavern_founder','zoo_promoter','founder','developer')),
         issuer_id TEXT REFERENCES accounts(id),
         expires_at TEXT,
         created_at TEXT NOT NULL,
@@ -368,6 +369,20 @@ export class AccountStore {
       db.exec("ALTER TABLE account_invites ADD COLUMN grant_tier TEXT CHECK(grant_tier IS NULL OR grant_tier = 'friendship')");
     }
     db.exec('CREATE INDEX IF NOT EXISTS account_invites_grants_idx ON account_invites(redeemed_by,grant_tier)');
+    // Promoter grants predate their achievement. An overlapping grant keeps
+    // the original unlock date, while a gap starts a new ownership period.
+    db.exec(`WITH grants AS (
+      SELECT i.redeemed_by,i.redeemed_at,i.revoked_at,
+        MAX(COALESCE(i.revoked_at,'9999-12-31T23:59:59.999Z')) OVER (
+          PARTITION BY i.redeemed_by ORDER BY i.redeemed_at,i.rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
+        ) AS previous_end
+      FROM account_invites i JOIN accounts a ON a.id = i.redeemed_by
+      WHERE i.tier = 'zoo_promoter' AND i.grant_tier IS NULL AND i.redeemed_at IS NOT NULL
+        AND a.status = 'active' AND a.redeemed_invite_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM account_achievements earned WHERE earned.account_id = a.id AND earned.tier = 'zoo_promoter')
+    ) INSERT OR IGNORE INTO account_achievements(account_id,tier,earned_at)
+      SELECT redeemed_by,'zoo_promoter',MAX(CASE WHEN previous_end IS NULL OR previous_end < redeemed_at THEN redeemed_at END)
+      FROM grants GROUP BY redeemed_by HAVING COUNT(*) > COUNT(revoked_at)`);
     // Version 2 awards one invitation per authored topic. Participant rows
     // remain individual milestones; support and comments have separate thresholds.
     db.prepare("UPDATE account_invite_rewards SET amount = 1 WHERE kind = 'topic_author' AND amount <> 1").run();
@@ -483,7 +498,12 @@ export class AccountStore {
     const friendshipCount = grants.find(item => item.grant_tier === 'friendship')?.active ?? 0;
     const sources = [...identities].filter(identity => INVITE_TIERS[identity].limit !== 0)
       .sort((a, b) => TIER_RANK[b] - TIER_RANK[a])
-      .map(identity => ({ id: identity, label: INVITE_TIERS[identity].label, amount: INVITE_TIERS[identity].limit }));
+      .map(id => {
+        const { label, limit, repeatable } = INVITE_TIERS[id];
+        if (!repeatable) return { id, label, amount: limit };
+        const count = grants.find(grant => grant.tier === id && !grant.grant_tier)?.active ?? 0;
+        return { id, label, count, amount: count * limit };
+      });
     if (friendshipCount) sources.push({ id: 'friendship', label: '小鹿友谊邀请码', count: friendshipCount, amount: friendshipCount * FRIENDSHIP_QUOTA });
     // Older adoption snapshots may contain the author's own support. Keep
     // that audit record, but count it only as authorship, never as support.
@@ -815,7 +835,7 @@ export class AccountStore {
    * profile. Gameplay cards are fetched separately; medals remain bounded. */
   achievementSummary(account) {
     if (!account) return null;
-    const identityOrder = ['founder', 'tavern_founder', 'developer', 'management', 'sponsor', 'co_creator', 'beta',
+    const identityOrder = ['founder', 'tavern_founder', 'developer', 'management', 'zoo_promoter', 'sponsor', 'co_creator', 'beta',
       ...Object.keys(GOD_SERVICE_ACHIEVEMENTS).reverse(), ...Object.keys(COMMEMORATIVE_ACHIEVEMENTS)];
     const rank = id => id === 'player_tutorial' ? identityOrder.length + 1
       : id === 'judge_tutorial' ? identityOrder.length + 2
@@ -1398,7 +1418,7 @@ export class AccountStore {
       if (!row.revoked_at) {
         const stamp = new Date(this.#time()).toISOString();
         this.db.prepare('UPDATE account_invites SET revoked_at = ? WHERE id = ?').run(stamp, id);
-        if (row.redeemed_by && !row.grant_tier && INVITE_TIERS[row.tier].achievement) {
+        if (row.redeemed_by && !row.grant_tier && row.tier !== 'ordinary') {
           const active = this.db.prepare('SELECT 1 FROM account_invites WHERE redeemed_by = ? AND tier = ? AND grant_tier IS NULL AND revoked_at IS NULL')
             .get(row.redeemed_by, row.tier);
           if (!active) this.db.prepare('DELETE FROM account_achievements WHERE account_id = ? AND tier = ?').run(row.redeemed_by, row.tier);
@@ -1436,8 +1456,9 @@ export class AccountStore {
       const account = this.#row(accountId);
       const invitation = this.#availableInvite(inviteCode(suppliedCode));
       const initialLegacy = account.is_legacy && !account.redeemed_invite_id;
-      const newGrant = invitation.grant_tier === 'friendship' ? true
-        : INVITE_TIERS[invitation.tier].achievement && !this.#quota(account).identities.has(invitation.tier);
+      const tier = INVITE_TIERS[invitation.tier];
+      const newGrant = invitation.grant_tier === 'friendship' || tier.repeatable
+        || (tier.achievement && !this.#quota(account).identities.has(invitation.tier));
       if (!initialLegacy && !newGrant) fail('已拥有该身份，或该邀请码不能提升分发权限', 409, 'INVITE_NOT_UPGRADE');
       return this.#redeem(account, invitation);
     });

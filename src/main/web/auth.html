@@ -150,8 +150,9 @@
         if (!response.ok) throw new Error(data.error || data.message || '验证失败，请稍后再试。');
         $('auth-password').value = ''; $('auth-confirm').value = ''; $('auth-invite').value = '';
         if (mode === 'register' || data.welcome) {
-          const tierLabels = {management:'小酒馆管理', sponsor:'赞助伙伴', beta:'初创园长', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者'};
-          const title = tierLabels[data.account?.inviteTier]; $('auth-welcome').textContent = title ? '欢迎加入，' + title + '。专属成就已收录在你的个人主页。' : '身份认证完成，欢迎加入动物园。'; $('auth-welcome').hidden = false;
+          const tierLabels = {management:'小酒馆管理', sponsor:'赞助伙伴', zoo_promoter:'动物园宣发', beta:'初创园长', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者'};
+          const title = tierLabels[data.account?.inviteTier];
+          $('auth-welcome').textContent = data.account?.inviteTier === 'zoo_promoter' ? '欢迎加入动物园宣发。你可以分发 100 枚普通邀请码。' : title ? '欢迎加入，' + title + '。专属成就已收录在你的个人主页。' : '身份认证完成，欢迎加入动物园。'; $('auth-welcome').hidden = false;
           message('身份认证完成。', 'success'); $('auth-form').hidden = true; document.querySelector('.auth-tabs').hidden = true;
           $('auth-continue').href = returnTo; $('auth-continue').hidden = false; $('auth-continue').focus();
         } else { location.replace(returnTo); }
