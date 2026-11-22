@@ -34,8 +34,6 @@ export { convertRoomRecordsCopy } from '#scripts/maintenance/room-record-convers
 const USAGE = 'node scripts/maintenance/convert-rooms-latest.mjs --db <website.sqlite> [--dry-run | --apply]\n'
   + '诊断副本：--db <原始独立副本> --records-copy-to <新副本> --report <报告.json>（不关闭房间，attempt 延至任务 6）';
 const TABLES = Object.freeze([{ name: 'rooms', id: 'id' }, { name: 'account_match_history', id: 'room_id' }]);
-// The old God seat carried the catalog number after the last animal.
-const GOD_CATALOG_ID = ANIMAL_KEYS.length + 1;
 const RENAMED = Object.freeze({ roleId: 'animalKey', borrowedRoleId: 'borrowedAnimalKey', copiedRoleId: 'copiedAnimalKey',
   effectiveRoleId: 'effectiveAnimalKey', expectedRoleId: 'expectedAnimalKey', notificationRoleId: 'notificationAnimalKey',
   targetRoleId: 'targetAnimalKey', fromRoleId: 'fromAnimalKey', toRoleId: 'toAnimalKey' });
@@ -113,11 +111,13 @@ function rewrite(node, path, changes, skip) {
   if (Array.isArray(node)) return node.map((item, index) => rewrite(item, `${path}[${index}]`, changes, skip));
   if (!plain(node)) return node;
   const entries = [];
-  const godRow = /(?:^room\.god|\.godResult)$/.test(path);
+  // A God row's roleId is the God seat itself, numbered after the last animal of its rules version (21 in 0930, 35 now);
+  // the animal the God used is borrowedRoleId.
+  const godRow = /\.(?:god|godResult)$/.test(path);
   for (const [key, value] of Object.entries(node)) {
     const at = `${path}.${key}`;
     if (VERSION_FIELDS.has(key)) { changes.add(`version.${key}`); continue; }
-    if (key === 'roleId' && godRow && value === GOD_CATALOG_ID) { changes.add('identity.godCatalogId'); continue; }
+    if (key === 'roleId' && godRow) { changes.add('identity.godCatalogId'); continue; }
     if (Object.hasOwn(RENAMED, key)) {
       entries.push([RENAMED[key], animalKey(value, at), key]); changes.add(`identity.${key}`); continue;
     }

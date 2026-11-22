@@ -20,7 +20,10 @@ const jSkillFields = ['id', 'status', 'resolvedAt', 'approvedAt', 'reviewAuthori
 const jReportFields = ['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote', 'withdrawnAt', 'withdrawnBy',
   'revokedAt', 'revokedBy', 'manualHistory', 'eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot',
   'armorContext', 'reportRevision', 'manualRevisionHistory', 'revisions', 'invalidatedAt', 'invalidatedReason', 'review', 'history',
-  'ingestCombat', 'sourceEligibility'];
+  'ingestCombat', 'sourceEligibility',
+  // Main-site rows: the report a combat event came from, a historical repair tag, and old battle-report
+  // measurements today's form does not have. All kept with the review as saved; nothing reads them.
+  'reportId', 'historicalCorrection', 'healthArmor', 'cause', 'lostThreshold'];
 const combatTriggerAudits = ['ingestPufferfishManualTrigger', 'ingestPufferfishTrigger', 'ingestPufferfish'];
 const reports = { combatEvents: 'combatEvents', combatReports: 'combatClaims', battleReports: 'battleClaims',
   damageReports: 'damageClaims', achievementReports: 'achievementClaims', postgameCombatChecks: 'coverageClaims',
@@ -51,7 +54,7 @@ function validateReviewProofs(review, context) {
   }
 }
 
-function originalReviewDefinition(section, review, { room, roomRound }, context) {
+function originalReviewDefinition(section, review, { room, roomRound, sectionKind }, context) {
   const uses = section.records.declarations?.uses ?? [];
   const matches = uses.filter(use => use.id === review.id);
   if (!matches.length && !review.abilityRef) return null;
@@ -59,7 +62,10 @@ function originalReviewDefinition(section, review, { room, roomRound }, context)
   const phase = own(room, 'phase') ? room.phase : room?.meta?.phase;
   const view = { ...room, current: section, meta: { ...room?.meta, gameNumber: roomRound, phase } };
   const resolved = matches.length ? resolveDeclarationIdentity(view, matches[0]) : resolveAbilityReferenceIdentity(view, review);
-  assert.ok(resolved.identity && !resolved.identity.relationState && resolved.identity.animalKey != null,
+  const unresolved = !resolved.identity || resolved.identity.relationState || resolved.identity.animalKey == null;
+  // A frozen archive keeps a review whose actor no longer resolves (old copy chains) as a generic review.
+  if (unresolved && sectionKind === 'archive') return null;
+  assert.ok(!unresolved,
     `${context}: unresolved original ability reference for review ${review.id}`);
   return animalDefinitionFor(resolved.identity.animalKey);
 }
@@ -107,7 +113,9 @@ function scoringPlayers(section, room, sectionKind, context) {
     // Sections convert before the root move, so the roster is still at the old root on a first run.
     const roster = Object.hasOwn(room ?? {}, 'players') ? room.players : room?.roster?.players;
     assert.ok(Array.isArray(roster), `${context}: invalid current players`);
-    return validate(roster.map(player => player?.id), 'current');
+    // The God seat is scored too, so a judge adjustment may name it.
+    const god = Object.hasOwn(room ?? {}, 'god') ? room.god : room?.roster?.god;
+    return validate([...roster.map(player => player?.id), ...(typeof god?.id === 'string' ? [god.id] : [])], 'current');
   }
   const sources = [];
   for (const field of ['results', 'rankings']) {
@@ -175,7 +183,7 @@ function convertDecisionsWork(section, { label, room, roomRound, sectionKind, di
     const upgraded = { ...decisions, ...leaves };
     if (own(decisions, 'declarationReviews') && decisions.declarationReviews !== null) {
       array('records.decisions.declarationReviews', decisions.declarationReviews);
-      upgraded.declarationReviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context, section, { room, roomRound }));
+      upgraded.declarationReviews = decisions.declarationReviews.map(raw => normalizeReview(raw, context, section, { room, roomRound, sectionKind }));
     }
     if (isDeepStrictEqual(upgraded, decisions)) return false;
     for (const entry of audit) discard(entry.path, entry.value, entry.reason);
@@ -187,7 +195,7 @@ function convertDecisionsWork(section, { label, room, roomRound, sectionKind, di
   }
   // Preflight every original review and score before moving leaves or appending discarded evidence.
   if (own(section, 'skills') && section.skills !== null) array('skills', section.skills);
-  const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context, section, { room, roomRound })) : [];
+  const normalizedSkills = own(section, 'skills') ? (section.skills ?? []).map(raw => normalizeReview(raw, context, section, { room, roomRound, sectionKind })) : [];
   const { leaves, audit } = normalizeScores(section, section, { room, sectionKind }, context, false);
   const decisions = { ...leaves };
   for (const entry of audit) discard(entry.path, entry.value, entry.reason);
@@ -212,7 +220,7 @@ function convertDecisionsWork(section, { label, room, roomRound, sectionKind, di
     section.skills = [];
     for (const [index, raw] of skills.entries()) {
       const review = pick(normalizedSkills[index], jSkillFields);
-      const animal = own(raw, 'payload') ? originalReviewDefinition(section, raw, { room, roomRound }, context)?.key : null;
+      const animal = own(raw, 'payload') ? originalReviewDefinition(section, raw, { room, roomRound, sectionKind }, context)?.key : null;
       if (own(raw, 'payload') && (animal === hitReviewAnimal.key || animal === targetReviewAnimal.key)) {
         const keys = animal === hitReviewAnimal.key ? ['overrides', 'simultaneousPlayerIds'] : ['targetId'];
         review.payload = raw.payload === null ? null : pick(raw.payload, keys);

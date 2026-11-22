@@ -45,8 +45,10 @@ function sourceLink(section, row, label) {
     assert.equal(matches.filter(candidate => candidate.id === row.sourceUseId).length, 1, label + ' invalid saved copy FK');
     return row.sourceUseId;
   }
-  assert.equal(matches.length, 1, label + (matches.length ? ' ambiguous_copy_source' : ' missing_copy_source'));
-  return matches[0].id;
+  // A rejected copy grants nothing: when the same copy was declared again and approved, the use comes from that one.
+  const granting = matches.length > 1 ? matches.filter(candidate => candidate.status !== 'rejected') : matches;
+  assert.equal(granting.length, 1, label + (matches.length ? ' ambiguous_copy_source' : ' missing_copy_source'));
+  return granting[0].id;
 }
 function convertUse(section, row, label) {
   assert.ok(object(row), label + ' must be an object');
@@ -130,7 +132,9 @@ export function convertDeclarationsSection(section, { label = 'section' } = {}) 
   assert.ok(object(section) && object(section.records?.draft), label + ' needs draft records first');
   if (own(section.records, 'declarations')) { validateExisting(section, label); return false; }
   const version = section.records.draft.rulesVersion;
-  assert.ok(version == null || version === RULES_VERSION, label + ' unsupported declaration rules version: ' + version);
+  // Games of older rules versions are frozen archives: the split is lossless (fields today's schema does not name stay
+  // in the review carrier) and the version label is kept, so nothing is re-read under the wrong rules.
+  assert.ok(version == null || version === RULES_VERSION || /^\d{4}$/.test(version), label + ' unsupported declaration rules version: ' + version);
   const hasSkills = own(section, 'skills'), hasLocks = own(section, 'locks');
   assert.ok(!hasSkills || section.skills === null || Array.isArray(section.skills), label + ' invalid legacy skills');
   assert.ok(!hasLocks || object(section.locks), label + ' cannot represent non-object locks');

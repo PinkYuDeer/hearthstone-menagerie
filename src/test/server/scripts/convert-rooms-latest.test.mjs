@@ -129,6 +129,8 @@ test('convert-rooms-latest: the stage-10 step rewrites old animal numbers, versi
   assert.deepEqual(saved.current.picks, { p1: 'skunk', p2: 'mouse' }); assert.deepEqual(saved.rounds[0].bans, { p1: ['turtle'] });
   assert.equal(saved.rounds[0].skills[0].animalKey, 'skunk'); assert.equal(saved.rounds[0].skills[0].payload.copiedAnimalKey, 'rabbit');
   assert.equal(saved.rounds[0].god.borrowedAnimalKey, 'deer'); assert.equal(Object.hasOwn(saved.god, 'roleId'), false);
+  // The God seat number moved as animals were added (29 in 1013, lark's number today): it is dropped, never read as an animal.
+  assert.equal(Object.hasOwn(saved.rounds[0].godResult, 'roleId'), false); assert.equal(Object.hasOwn(saved.rounds[0].godResult, 'animalKey'), false);
   assert.equal(Object.hasOwn(saved, 'workflowVersion'), false); assert.equal(Object.hasOwn(saved.current, 'autoWinnerId'), false);
   assert.deepEqual(scoreSummary(saved), scoreSummary(finishedRoom('finished-room')));
   const closed = convertRoom({ ...finishedRoom('live-room'), phase: 'playing', rounds: [], totals: {} }, { now }).room;

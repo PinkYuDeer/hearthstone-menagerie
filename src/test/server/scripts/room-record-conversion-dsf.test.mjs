@@ -117,6 +117,9 @@ test('declarations: ambiguous, missing and invalid copy links reject without gue
   const copied = use('copied-use', 'parrot', { gameRound: 10, copiedAnimalKey: 'lion' });
   unchangedAfterError(convertDeclarationsSection, sSection({ skills: [copy('c1'), copy('c2'), copied] }), /ambiguous_copy_source/);
   unchangedAfterError(convertDeclarationsSection, sSection({ skills: [copied] }), /missing_copy_source/);
+  const again = sSection({ skills: [{ ...copy('c1'), status: 'rejected' }, copy('c2'), copied] });
+  convertDeclarationsSection(again, ctx);
+  assert.equal(again.records.declarations.uses.find(row => row.id === 'copied-use').sourceUseId, 'c2', 'a rejected copy grants nothing');
   unchangedAfterError(convertDeclarationsSection, sSection({ skills: [copy('c1'), { ...copied, sourceUseId: 'foreign' }] }), /invalid saved copy FK/);
 });
 
@@ -154,6 +157,9 @@ test('declarations: unrepresentable nulls, orphan locks, unknown versions and hy
   unchangedAfterError(convertDeclarationsSection, sSection({ skills: [use('u1', 'lion', null)] }), /non-object payload/);
   const unsupported = sSection({ skills: [] }); unsupported.records.draft.rulesVersion = 'future';
   unchangedAfterError(convertDeclarationsSection, unsupported, /unsupported declaration rules version/);
+  const frozen = sSection({ skills: [use('u1', 'lion', { gameRound: 10, oldField: 1 })] }); frozen.records.draft.rulesVersion = '0930';
+  convertDeclarationsSection(frozen, ctx);
+  assert.equal(frozen.records.draft.rulesVersion, '0930', 'an older rules version converts losslessly and keeps its label');
   const hybrid = sSection({ skills: [use('u1', 'lion', {})] }); hybrid.records.declarations = { uses: [], diceRolls: [] };
   unchangedAfterError(convertDeclarationsSection, hybrid, /both declarations and legacy/);
 });
@@ -251,10 +257,23 @@ test('facts: all four authentic ability/battle/damage/settlement forms preserve 
 test('facts: malformed histories, unknown ownership and unproved armor fail atomically', () => {
   unchangedAfterError(convertFactsSection, fSection({ combatReports: [{ id: 'r1', manualHistory: null }] }), /non-array manualHistory/);
   unchangedAfterError(convertFactsSection, fSection({ ingestSettlementLedger: { ownership: { placements: { a: { authority: 'unknown', value: 1 } } } } }), /unspecified original ownership/);
-  unchangedAfterError(convertFactsSection, fSection({ skills: [{ id: 'hawk', payload: { initialArmorByPlayer: { a: 3 } } }] }), /never promotion/);
   unchangedAfterError(convertFactsSection, fSection({ postgameCombatChecks: [], postgameCombatCheckHistory: [{ id: 'old', skillRequestId: 'missing' }] }), /no unique current input/);
   const hybrid = fSection({ ruleFacts: [] }); hybrid.records.facts = {};
   unchangedAfterError(convertFactsSection, hybrid, /both facts and legacy input/);
+});
+
+test('facts: a declarer-entered armor table stays with the declaration and is named in the report, never promoted', () => {
+  const section = fSection({ skills: [{ id: 'hawk', payload: { initialArmorByPlayer: { a: 3 } } }] }), discarded = [];
+  convertFactsSection(section, { ...ctx, discarded });
+  assert.deepEqual(section.skills[0].payload, { initialArmorByPlayer: { a: 3 } });
+  assert.equal(Object.hasOwn(section.records.facts, 'armorInitial'), false);
+  assert.deepEqual(discarded.map(row => row.path), [['skills', 0, 'payload', 'initialArmorByPlayer']]);
+});
+
+test('facts: an old damage entry without a round keeps the empty round', () => {
+  const section = fSection({ damageReports: [{ id: 'd1', playerId: 'a', noTrigger: false, entries: [{ gameRound: null, outcome: 'loss' }] }] });
+  convertFactsSection(section, ctx);
+  assert.equal(section.records.facts.damageClaims[0].entries[0].gameRound, null);
 });
 
 test('existing records: malformed class leaves reject without defaults or rewriting', () => {

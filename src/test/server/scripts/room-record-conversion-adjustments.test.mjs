@@ -162,6 +162,9 @@ test('current J membership is the original unique string roster, including inact
       refuses(inputFor({ scoreAdjustments: { A: 1 } }, existing), { ...current, room: { players } }, /invalid current players/);
     }
     refuses(inputFor({ scoreNotes: { stranger: 'not member' } }, existing), current, /unknown adjustment player stranger/);
+    const god = inputFor({ scoreAdjustments: { 'god-room': 1 } }, existing);
+    assert.equal(convertDecisionsSection(god, { ...current, room: { ...current.room, god: { id: 'god-room' } } }), !existing);
+    assert.equal(god.records.decisions.scoreAdjustments['god-room'], 1, 'the God seat is scored, so it may be adjusted');
   }
 });
 

@@ -206,7 +206,6 @@ function splitFactsSection(section, { label = 'section' } = {}) {
     assert.ok(work[from] === null || Array.isArray(work[from]), label + ' invalid direct fact input: ' + from);
     facts[to] = clone(work[from]); delete work[from];
   }
-  for (const row of section.skills ?? []) assert.ok(!own(row.payload ?? {}, 'initialArmorByPlayer'), label + ' unproved J armor requires diagnosis, never promotion');
   work.records.facts = facts;
   for (const key of Object.keys(section)) delete section[key];
   Object.assign(section, work);
@@ -321,8 +320,11 @@ function normalizeFacts(section, label, audit) {
       }
       if (own(row, 'skillRequestId')) assert.ok(row.skillRequestId === null || typeof row.skillRequestId === 'string' && row.skillRequestId,
         label + ' invalid skillRequestId');
-      if (collection === 'damageClaims') for (const [entry, value] of (row.entries ?? []).entries())
-        times(value, [...path, 'entries', entry], ['gameRound']);
+      // An old damage entry may have no round (the record shape allows it); it is kept as saved, never guessed.
+      if (collection === 'damageClaims') for (const [entry, value] of (row.entries ?? []).entries()) {
+        assert.ok(object(value), label + ' invalid current fact input');
+        coordinate(value, 'gameRound', [...path, 'entries', entry], { nullable: true });
+      }
       if (collection === 'settlementClaims') {
         coordinate(row, 'roundNumber', path);
         if (row.fact != null) times(row.fact, [...path, 'fact'], ['gameRound']);
@@ -343,6 +345,11 @@ function normalizeFacts(section, label, audit) {
 export function convertFactsSection(section, { label = 'section', discarded } = {}) {
   const work = clone(section), audit = [];
   const split = splitFactsSection(work, { label });
+  // Old goshawk/elephant declarations carried the declarer's own table of everyone's initial armor. It is not a
+  // verified fact, so it is never promoted: it stays with the declaration review, and the report names it.
+  for (const [index, row] of (section.skills ?? []).entries()) if (own(row?.payload ?? {}, 'initialArmorByPlayer'))
+    audit.push({ label, path: ['skills', index, 'payload', 'initialArmorByPlayer'], value: clone(row.payload.initialArmorByPlayer),
+      reason: 'Declarer-entered initial armor table; kept in the declaration review, not promoted to facts' });
   normalizeFacts(work, label, audit);
   if (!split && isDeepStrictEqual(work, section)) return false;
   for (const key of Object.keys(section)) delete section[key];

@@ -135,6 +135,10 @@ for (const existing of [false, true]) for (const failure of ['missing', 'duplica
     const before = clone(section), discarded = [{ value: 'previous evidence' }];
     assert.throws(() => convertDecisionsSection(section, { ...conversionOptions, discarded }), /unresolved original ability reference/);
     assert.deepEqual(section, before); assert.deepEqual(discarded, [{ value: 'previous evidence' }]);
+    // A frozen archive keeps the review as a generic one instead; it still never picks a current copy.
+    const archived = clone(before);
+    convertDecisionsSection(archived, { ...conversionOptions, sectionKind: 'archive', discarded: [] });
+    assert.ok(archived.records.decisions.declarationReviews.some(row => row.id === 'animal-ruling'));
   });
 }
 
