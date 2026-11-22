@@ -26,7 +26,7 @@ export function oracleAction(request, payload = {}) {
   if (['/api/account/rewards/redeem', '/api/account/redeem', '/api/account/refresh-coins/redeem'].includes(path)) return 'reward.redeem';
   if (path === '/api/account/password' || path === '/api/account/invites'
     || /^\/api\/account\/invites\/[^/]+\/revoke$/.test(path)
-    || ['/api/account/refresh-coins/grants', '/api/account/refresh-coins/codes'].includes(path)) return 'account.sensitive';
+    || ['/api/account/skins/codes', '/api/account/refresh-coins/grants', '/api/account/refresh-coins/codes'].includes(path)) return 'account.sensitive';
   return null;
 }
 

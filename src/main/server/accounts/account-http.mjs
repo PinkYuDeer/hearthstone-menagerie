@@ -12,7 +12,7 @@ const cookie = (request, name) => {
   try { return raw ? decodeURIComponent(raw.slice(name.length + 1)) : ''; } catch { return ''; }
 };
 
-export function createAccountHttp({ accounts, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, gardenAnalytics = null, afterRegistration = () => {}, afterLifecycle = () => {}, oracleGate }) {
+export function createAccountHttp({ accounts, skins = null, skinCodes = null, engine, json, bodyJson, staticDirectory, sendStatic, enabled = true, stats, animals, godBureau, notifications, sponsorships, managementApplications, animalFeedback, judgeCertification, refreshCoins, gardenAnalytics = null, afterRegistration = () => {}, afterLifecycle = () => {}, oracleGate }) {
   const attempts = new Map();
   const ipAttempts = new Map();
   const concurrent = new Map();
@@ -203,9 +203,38 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
       else json(response, 200, { account: url.searchParams.get('achievementView') === 'summary' ? accounts.achievementSummary(profile) : profile });
       return true;
     }
+    if (path === '/api/skins/appearances' && skins) {
+      required(request);
+      response.setHeader('Cache-Control', 'private, no-store');
+      if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); throw fail('请求方法不支持', 405); }
+      json(response, 200, skins.appearances(url.searchParams.getAll('name'), url.searchParams.getAll('accountId'))); return true;
+    }
     if (path === '/api/account' || path.startsWith('/api/account/')) {
       if (path === '/api/account/gameplay-achievements') response.setHeader('Cache-Control', 'private, no-store');
       const account = required(request);
+      if (['/api/account/skins/codes', '/api/account/skins/distributions'].includes(path) && skinCodes) {
+        response.setHeader('Cache-Control', 'private, no-store');
+        if (path.endsWith('/distributions')) {
+          if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); throw fail('请求方法不支持', 405); }
+          if (url.searchParams.has('expectedAccountId') && url.searchParams.get('expectedAccountId') !== account.id) throw fail('登录账户已变更，请返回自己的个人主页后发放', 409, 'ACCOUNT_CHANGED');
+          const options = Object.fromEntries(['page', 'pageSize', 'search', 'skinId', 'status', 'sort', 'order']
+            .filter(key => url.searchParams.has(key)).map(key => [key, url.searchParams.get(key)]));
+          json(response, 200, skinCodes.distributions(account, options)); return true;
+        }
+        if (request.method !== 'POST') { response.setHeader('Allow', 'POST'); throw fail('请求方法不支持', 405); }
+        checkOrigin(request);
+        const payload = await bodyJson(request);
+        if (payload?.expectedAccountId !== undefined && payload.expectedAccountId !== account.id) throw fail('登录账户已变更，请返回自己的个人主页后发放', 409, 'ACCOUNT_CHANGED');
+        const result = skinCodes.createCode(account, payload);
+        json(response, result.replayed ? 200 : 201, result); return true;
+      }
+      if (path === '/api/account/skins' && skins) {
+        response.setHeader('Cache-Control', 'private, no-store');
+        if (request.method === 'GET') { json(response, 200, skins.snapshot(account.id)); return true; }
+        if (request.method !== 'PUT') { response.setHeader('Allow', 'GET, PUT'); throw fail('请求方法不支持', 405); }
+        checkOrigin(request);
+        json(response, 200, skins.select(account.id, await bodyJson(request))); return true;
+      }
       if (path === '/api/account/analytics') {
         response.setHeader('Cache-Control', 'private, no-store');
         if (request.method !== 'GET') { response.setHeader('Allow', 'GET'); throw fail('请求方法不支持', 405); }
@@ -226,6 +255,10 @@ export function createAccountHttp({ accounts, engine, json, bodyJson, staticDire
         const reward = parseRewardCode(payload?.code);
         if (reward.kind === 'invite') {
           json(response, 200, { kind: reward.kind, account: accountCapabilities(await accounts.redeemInvite(account.id, reward.code)) });
+        } else if (reward.kind === 'skin') {
+          if (!skinCodes) throw fail('皮肤兑换功能尚未开放', 404);
+          const result = skinCodes.redeemCode(account.id, { code: reward.code });
+          json(response, 200, { kind: reward.kind, ...result });
         } else {
           if (!refreshCoins) throw fail('刷新币功能尚未开放', 404, 'REFRESH_COINS_DISABLED');
           const result = refreshCoins.redeemCode(account.id, { code: reward.code });

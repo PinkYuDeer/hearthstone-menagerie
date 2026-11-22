@@ -22,6 +22,8 @@ import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
 import { createIdentityEffects } from "#server/accounts/identity-effects.mjs";
+import { SkinCodeStore } from "#server/accounts/skin-codes.mjs";
+import { AccountSkinStore } from "#server/accounts/account-skins.mjs";
 import { RefreshCoinStore } from "#server/accounts/refresh-coins.mjs";
 import { readManagementPasswordHash } from "#server/accounts/management-login.mjs";
 import { NotificationStore } from "#server/community/notifications.mjs";
@@ -142,6 +144,7 @@ export async function createServer(options = {}) {
   const discussionDb = store.db;
   const authEnabled = options.authEnabled !== false;
   let refreshCoins = null;
+  let skins = null;
   const accounts = new AccountStore(discussionDb, {
     tutorialVersions: options.tutorialVersions,
     onRegistration: (accountId, name) => {
@@ -156,7 +159,11 @@ export async function createServer(options = {}) {
       if (active) throw Object.assign(new RoomError('请先结束或退出进行中的赛事，再更改或注销账户', 409), { code: 'ACCOUNT_IN_ACTIVE_ROOM' });
     },
     managementPasswordHash: () => readManagementPasswordHash(options.managementLoginFile === null ? null : resolve(options.managementLoginFile ?? resolve(dirname(dataFile), 'private-management-login.json'))),
-    onAchievement: event => notifications.create(achievementNotification(event)),
+    onAchievement: event => {
+      // A sponsor identity unlocks the starry skin; startup reconciliation below catches any missed unlock.
+      if (event.achievement.id === 'sponsor') skins?.grant(event.accountId, 'sponsor', event.achievement.earnedAt);
+      return notifications.create(achievementNotification(event));
+    },
   });
   // Community authorship follows the account through renames; a deleted owner's choice to hide its signature persists.
   const communityIdentities = new CommunityIdentityStore(discussionDb, {
@@ -165,7 +172,9 @@ export async function createServer(options = {}) {
     deletedAccountIds: name => discussionDb.prepare("SELECT id FROM accounts WHERE status='deleted' AND public_name=?").all(name).map(row => row.id),
   });
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed, { identities: communityIdentities });
-  const identityEffect = createIdentityEffects(name => accounts.publicProfile(name));
+  const identityEffect = createIdentityEffects(name => skins.equipped(name));
+  skins = new AccountSkinStore(discussionDb, { onChange: () => identityEffect.clear() });
+  const skinCodes = new SkinCodeStore(discussionDb, { skins });
   const notifications = new NotificationStore(discussionDb, { projectText: (text, row) => accounts.lifecycle.hideSignatures(text, { at: row.created_at }) });
   if (refreshCoinsEnabled) {
     refreshCoins = new RefreshCoinStore(discussionDb, { ...options.refreshCoinOptions, notifications });
@@ -239,7 +248,7 @@ export async function createServer(options = {}) {
     accountPurgeTimer.unref?.();
   }
   const accountHttp = createAccountHttp({
-    accounts, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
+    accounts, skins, skinCodes, engine, json, bodyJson, staticDirectory, sendStatic: staticHttp.send, enabled: authEnabled, notifications, sponsorships, managementApplications, animalFeedback, refreshCoins, oracleGate,
     afterRegistration: account => {
       reconcileGameplayAchievements(account.name);
       reconcileCommemorativeAchievements(account.name);
@@ -414,6 +423,7 @@ export async function createServer(options = {}) {
 
   server.tournamentEngine = engine;
   server.accounts = accounts;
+  server.skins = skins;
   server.expireIngestCompanionPresence = expireIngestPresence;
   server.oracleGate = oracleGate;
   server.refreshCoins = refreshCoins;
