@@ -8,6 +8,7 @@ import { businessTimestamp } from "#server/engine/business-time.mjs";
 import { applyAchievementNamingCredits } from "#server/migrations/achievement-naming-credits.mjs";
 import { TUTORIAL_VERSIONS, normalizeTutorialVersions, tutorialCertificateStatus } from "#server/tournament/tutorial-versions.mjs";
 import { AccountLifecycle } from "#server/accounts/account-lifecycle.mjs";
+import { recordedSeatOwners } from "#server/accounts/history-participants.mjs";
 
 const derive = promisify(scrypt);
 const DAY = 86400000;
@@ -767,7 +768,8 @@ export class AccountStore {
    * and a later holder of a released name starts with none of them. */
   historyOwner(account) {
     const owned = new Map();
-    return { id: account.id, name: account.name, owns: (name, at) => {
+    // Seats the main site recorded keep the owner it recorded (account_history_participants).
+    return { id: account.id, name: account.name, recorded: recordedSeatOwners(this.db), owns: (name, at) => {
       const key = JSON.stringify([name, at ?? null]);
       if (!owned.has(key)) owned.set(key, this.resolveHistoricalAccount(name, { at }) === account.id);
       return owned.get(key);

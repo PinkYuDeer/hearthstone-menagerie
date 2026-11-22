@@ -12,6 +12,7 @@ import { catalogAnimalId, CATALOG_ANIMAL_COUNT as ANIMAL_ROLE_COUNT } from '#ser
 import { scenario } from '#test/server/engine/rules/kit/scenario.mjs';
 import { buildRoom, stored } from '#test/server/support/room-builder.mjs';
 import { gameStatistics } from '#server/engine/room/records/game-statistics.mjs';
+import { historyIdentityKey, recordedSeatOwners } from '#server/accounts/history-participants.mjs';
 
 const ids = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 const at = '2026-11-06T12:00:00.000Z';
@@ -21,7 +22,7 @@ const playerName = id => `Player${id}#1234`;
 
 // Public read-only consumers receive synthetic confirmed archive DTOs. Scenario
 // authors choices/copy grants; saved score/trace inputs are not recomputed here.
-function history(origin = 'copy') {
+function history(origin = 'copy', roster = {}) {
   const choices = origin === 'native' ? ['turtle', 'hedgehog', 'parrot', 'cat', 'rabbit', 'fox', 'peacock', 'goshawk']
     : origin === 'symbiosis' ? ['cat', 'hedgehog', 'parrot', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
       : origin === 'god-copy' ? ['cat', 'hedgehog', 'turtle', 'rabbit', 'fox', 'peacock', 'goshawk', 'weasel']
@@ -40,7 +41,7 @@ function history(origin = 'copy') {
       referees: [{ name: 'God#1234', role: 'god' }, { name: 'Auxiliary#1234', role: 'auxiliary' }] } },
     ...(god ? { godResult: { kind: 'god', playerId: 'god-seat', borrowedAnimalKey: stored(authored).draft.godAnimalKey,
       boundPlayerId: 'A', judgeName: 'God#1234', rank: 1, baseScore: 9, skillScore: 0, adjustment: 0, finalScore: 9, trace: copy(trace) } } : {}) };
-  const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', createdAt: at, game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round] });
+  const room = buildRoom({ id: authored.id, phase: 'settlement', title: 'synthetic history', createdAt: at, game: 2, players: ids.map(id => ({ id, name: playerName(id) })), god: { id: 'god-seat', name: 'God#1234' }, games: [round], ...roster });
   freeze(room);
   return { rooms: { [room.id]: room }, results() { throw new Error('Confirmed archive must not read live result projection'); } };
 }
@@ -165,4 +166,52 @@ test('account stats with a name-lease owner → a game counts only when its reco
   const released = { owns: () => false };
   assert.equal(accountStats(engine, released).summary.tournaments, 0);
   assert.equal(accountPlayerRounds(engine, released), 0);
+});
+
+// The main site's own table, as the main site's account-history-identities module creates it.
+function mainSeatRecord(rows) {
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE account_history_participants (room_id TEXT NOT NULL, identity_key TEXT NOT NULL, account_id TEXT,
+    role TEXT NOT NULL CHECK(role IN ('player','god','judge')), participant_id TEXT, round_number INTEGER NOT NULL CHECK(round_number >= 0),
+    recorded_name TEXT NOT NULL, recorded_at TEXT, PRIMARY KEY(room_id,identity_key))`);
+  const insert = db.prepare('INSERT INTO account_history_participants VALUES(?,?,?,?,?,?,?,?)');
+  for (const row of rows) insert.run(row.roomId, historyIdentityKey(row), row.accountId, row.role, row.participantId ?? null, row.round ?? 0, row.name, at);
+  return db;
+}
+
+test('a room the main site recorded → its seat owners decide; unrecorded seats and unrecorded rooms keep the name rule', () => {
+  const departed = { playerId: 'Z', name: 'Departed#1234', seat: 3, playerSnapshot: { id: 'Z', name: 'Departed#1234', membership: 'left' } };
+  const engine = history('native', { offlineDepartures: { Z: departed } }), roomId = archivedRoom(engine).id;
+  const db = mainSeatRecord([
+    // Seat A was recorded for account "renamed" even though its recorded name is PlayerA#1234; seat B is an unclaimed seat.
+    { roomId, role: 'player', participantId: 'A', name: playerName('A'), accountId: 'renamed' },
+    { roomId, role: 'player', participantId: 'B', name: playerName('B'), accountId: null },
+    { roomId, role: 'player', participantId: 'Z', name: 'Departed#1234', accountId: 'departed' },
+  ]);
+  const owner = (id, name) => ({ id, recorded: recordedSeatOwners(db), owns: candidate => candidate === name });
+  const cases = [
+    // [account, its current name, rooms, rounds, role]
+    [owner('renamed', 'Renamed#1234'), 1, 1, 'player'],
+    [owner('nameholder', playerName('A')), 0, 0, null],
+    [owner('claimant', playerName('B')), 0, 0, null],
+    [owner('departed', 'Departed#1234'), 1, 0, 'player'],
+    [owner('unrecorded', playerName('C')), 1, 1, 'player'],
+  ];
+  assert.deepEqual(cases.map(([account]) => { const stats = accountStats(engine, account);
+    return [stats.summary.tournaments, stats.summary.rounds, stats.matches[0]?.role ?? null]; }), cases.map(row => row.slice(1)));
+  assert.equal(accountPlayerRounds(engine, owner('renamed', 'Renamed#1234')), 1);
+  const plain = mainSeatRecord([]);
+  assert.equal(accountStats(engine, { id: 'nameholder', recorded: recordedSeatOwners(plain), owns: name => name === playerName('A') }).summary.rounds, 1,
+    'a room without recorded seats keeps the name rule');
+  db.close(); plain.close();
+});
+
+test('recorded God seat per round → the round goes to the recorded owner, not to whoever holds the God name now', () => {
+  const engine = history('symbiosis'), roomId = archivedRoom(engine).id;
+  const db = mainSeatRecord([{ roomId, role: 'god', participantId: 'god-seat', name: 'God#1234', round: 1, accountId: 'first-god' },
+    { roomId, role: 'god', participantId: 'god-seat', name: 'God#1234', round: 0, accountId: 'first-god' }]);
+  const owner = (id, name) => ({ id, recorded: recordedSeatOwners(db), owns: candidate => candidate === name });
+  assert.deepEqual([accountStats(engine, owner('first-god', 'Elsewhere#1')).roleSummaries.god.rounds,
+    accountStats(engine, owner('current-holder', 'God#1234')).roleSummaries.god.rounds], [1, 0]);
+  db.close();
 });

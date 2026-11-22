@@ -2,6 +2,7 @@ import { isAnimalKey } from "#server/engine/rules/ruleset.mjs";
 import { loadAllAnimals } from '#server/engine/rules/animal-registry.mjs';
 const ANIMAL_NAMES = Object.freeze(Object.fromEntries(loadAllAnimals().map(animal => [animal.key, animal.catalog.name])));
 import { compareStanding } from "#server/engine/standings.mjs";
+import { historyIdentityKey } from "#server/accounts/history-participants.mjs";
 
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -22,9 +23,14 @@ const emptySkillImpact = () => ({
 const score = value => finite(value) ? value : 0;
 const average = (total, count) => count ? Math.round(total / count * 100) / 100 : 0;
 const normalizedName = value => typeof value === 'string' ? value.trim().normalize('NFC') : '';
-const allRoomPlayers = room => {
+// A room the main site recorded also credits the seats it recorded there: a replaced or departed player.
+const allRoomPlayers = (room, recorded = false) => {
   const players = new Map();
-  for (const player of [...(room?.roster?.players ?? []), ...(room?.roster?.formerPlayers ?? [])]) {
+  const roster = room?.roster ?? {};
+  for (const player of [...(roster.players ?? []), ...(roster.formerPlayers ?? []), ...(recorded ? [
+    ...Object.values(roster.offlineDepartures ?? {}).map(departure => departure?.playerSnapshot),
+    ...Object.values(roster.seatHistory ?? {}).map(seat => seat && { ...seat, id: seat.playerId }),
+  ] : [])]) {
     if (player?.id && !players.has(player.id)) players.set(player.id, player);
   }
   return [...players.values()];
@@ -44,6 +50,16 @@ function ownership(account) {
   if (typeof account?.owns === 'function') return (name, at) => Boolean(normalizedName(name)) && account.owns(normalizedName(name), at ?? null);
   const accountName = normalizedName(account);
   return accountName ? name => normalizedName(name) === accountName : null;
+}
+/** Seat ownership in one room. Where the main site recorded a seat (`account.recorded(roomId)`), its
+ * owner decides, exactly as the main site read it; any other seat falls back to the name rule. */
+function seatOwnership(account, room, owns) {
+  const recorded = typeof account?.recorded === 'function' ? account.recorded(room.id) : null;
+  if (!recorded) return { recorded: false, seat: (role, actor, at) => owns(actor?.name, at) };
+  return { recorded: true, seat: (role, actor, at, round = 0) => {
+    const key = historyIdentityKey({ role, participantId: actor?.id ?? null, name: actor?.name, round });
+    return recorded.has(key) ? recorded.get(key) === account.id : owns(actor?.name, at);
+  } };
 }
 const animalOrder = key => { const index = ANIMAL_ORDER.indexOf(key); return index < 0 ? Infinity : index; };
 
@@ -108,13 +124,17 @@ function accountMatches(engine, account) {
   for (const room of rooms) {
     if (room.meta?.testRoom?.enabled) continue;
     const createdAt = room.meta?.createdAt ?? null;
-    const players = allRoomPlayers(room).filter(player => owns(player.name, player.joinedAt ?? createdAt));
+    const { recorded, seat } = seatOwnership(account, room, owns);
+    const players = allRoomPlayers(room, recorded).filter(player => seat('player', player, player.joinedAt ?? createdAt));
     const playerIds = new Set(players.map(player => player.id));
     const rounds = settledRounds(room);
-    const ownedGodRounds = rounds.filter(round => round.godResult && owns(round.godResult.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name, round.confirmedAt));
-    const isGod = owns(room.roster?.god?.name, createdAt) || ownedGodRounds.length > 0;
-    const isJudge = (room.roster?.judges ?? []).some(judge => owns(judge.name, judge.joinedAt ?? createdAt)) || owns(room.roster?.creator?.name, createdAt)
-      || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => owns(referee.name, round.confirmedAt)));
+    const godOf = round => ({ id: round.godResult.playerId ?? room.roster?.god?.id,
+      name: round.godResult.judgeName ?? room.roster?.god?.name ?? room.roster?.creator?.name });
+    const ownedGodRounds = rounds.filter(round => round.godResult && seat('god', godOf(round), round.confirmedAt, round.number));
+    const isGod = Boolean(room.roster?.god) && seat('god', room.roster.god, createdAt) || ownedGodRounds.length > 0;
+    const isJudge = (room.roster?.judges ?? []).some(judge => seat('judge', judge, judge.joinedAt ?? createdAt))
+      || seat('judge', { name: room.roster?.creator?.name }, createdAt)
+      || rounds.some(round => (round.records?.decisions?.referees ?? []).some(referee => seat('judge', referee, round.confirmedAt, round.number)));
     if (!players.length && !isGod && !isJudge) continue;
     const details = [];
     const roleDetails = { player: [], god: [] };
@@ -333,8 +353,9 @@ export function accountPlayerRounds(engine, account) {
   let count = 0;
   for (const room of Object.values(roomStates(engine))) {
     if (room.meta?.testMode?.demo || room.meta?.testRoom?.enabled) continue;
-    const playerIds = new Set(allRoomPlayers(room)
-      .filter(player => owns(player.name, player.joinedAt ?? room.meta?.createdAt))
+    const { recorded, seat } = seatOwnership(account, room, owns);
+    const playerIds = new Set(allRoomPlayers(room, recorded)
+      .filter(player => seat('player', player, player.joinedAt ?? room.meta?.createdAt))
       .map(player => player.id));
     if (!playerIds.size) continue;
     const countedRounds = new Set();
