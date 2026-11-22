@@ -118,9 +118,12 @@ export function crowdPickReady(room, playerId) {
   const ready = room.current.records.draft.pickConfirmations?.[playerId];
   return !!ready && ready.roundNumber === room.meta?.gameNumber && ready.animalKey === room.current.records.draft.picks[playerId];
 }
+/** @typedef {{advance: {skipPickReadyPlayerIds?: string[]}, choose_god_role: {animalKey: string}}} AdmittedDraftFields */
 /**
+ * @template {string} T
+ * @param {T} type
  * @param {import('../records/room-record-types.js').DraftCommandCallback} validate
- * @param {import('../records/room-record-types.js').DraftCommandCallback} [write]
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<unknown, import('../records/room-record-types.js').RoomCommandInput & (T extends keyof AdmittedDraftFields ? AdmittedDraftFields[T] : object)>} [write]
  * @param {import('../records/room-record-types.js').DraftCommandCallback} [advance]
  */
 function command(type, authority, validate, write, advance) {
@@ -286,7 +289,7 @@ export const DRAFT_COMMANDS = [
     room.current.records.draft.drawConfirmations ??= {};
     if (payload.ready === false) delete room.current.records.draft.drawConfirmations[player.id];
     else room.current.records.draft.drawConfirmations[player.id] ??= { confirmedAt: new Date(drawClock(ctx.options, ctx.at)).toISOString(),
-      confirmedBy: ctx.actor.role === 'judge' ? 'judge' : 'player', name: ctx.session.name };
+      confirmedBy: ctx.actor.role === 'judge' ? 'judge' : 'player', name: ctx.session?.name ?? ctx.actor.name };
   }),
   command('confirm_pick_animal', ['player'], (room, payload, ctx) => {
     phase(room, 'pick'); const own = ownPlayer(room, ctx);
@@ -323,7 +326,7 @@ export const DRAFT_COMMANDS = [
   }, (room, payload, ctx) => {
     if (room.meta?.phase === 'draw' && drawReadinessRequired(room, ctx.options)) room.current.records.draft.drawConfirmations = automaticDrawConfirmations(room, ctx);
     if (room.meta?.phase === 'pick' && payload.skipPickReadyPlayerIds?.length) room.current.records.decisions.pickReadinessOverride = {
-      playerIds: [...payload.skipPickReadyPlayerIds], forcedAt: ctx.at, judgeName: ctx.session.name };
+      playerIds: [...payload.skipPickReadyPlayerIds], forcedAt: ctx.at, judgeName: ctx.session?.name ?? ctx.actor.id };
   }, () => 'pregame'),
   command('choose_god_role', ['judge'], (room, payload) => {
     const { refusal } = godRoleChoices(room);

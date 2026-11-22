@@ -30,6 +30,8 @@
       "#server/protocol/events.js": ["./src/main/server/protocol/events.d.ts"],
       "#server/engine/room/page/*": ["./src/main/server/engine/room/page/*"],
       "#server/engine/room/commands/*": ["./src/main/server/engine/room/commands/*"],
+      "#server/engine/room/projection.mjs": ["./src/main/server/engine/room/projection.mjs"],
+      "#server/engine/room/projections/*": ["./src/main/server/engine/room/projections/*"],
       "#server/engine/room/command.mjs": [
         "./src/main/server/engine/room/command.mjs"
       ],
@@ -54,6 +56,7 @@
       "#server/engine/rules/shared/observation-inputs.mjs": [
         "./src/main/server/engine/rules/shared/observation-inputs.mjs"
       ],
+      "#server/engine/rules/shared/observation-forms.mjs": ["./src/main/server/engine/rules/shared/observation-forms.mjs"],
       "#server/engine/rules/shared/ingest-fact-readers.mjs": [
         "./src/main/server/engine/rules/shared/ingest-fact-readers.mjs"
       ]
@@ -109,6 +112,10 @@
     "src/main/server/engine/rules/kernel/execution-obligations.mjs",
     "src/main/server/engine/rules/kernel/recorded-obligations.mjs",
     "src/main/server/engine/room/projections/collaboration-projection.mjs",
+    "src/main/server/engine/room/projection.mjs",
+    "src/main/server/engine/room/projections/coverage-requests.mjs",
+    "src/main/server/engine/room/projections/execution-state-projection.mjs",
+    "src/main/server/engine/room/projections/ingest-state-projection.mjs",
     "src/main/server/engine/rules/kernel/execution-confirmation.mjs",
     "src/main/server/engine/rules/shared/receipt-records.mjs",
     "src/main/server/ingest/integration/observation-repository.mjs",
@@ -120,6 +127,7 @@
     "src/main/server/engine/room/records/observation-resolution.mjs",
     "src/main/server/engine/room/records/observation-input-types.d.ts",
     "src/main/server/engine/rules/shared/observation-inputs.mjs",
+    "src/main/server/engine/rules/shared/observation-forms.mjs",
     "src/main/server/ingest/integration/ingest-command-records.mjs",
     "src/main/server/ingest/integration/ingest-companion-observation.mjs",
     "src/main/server/ingest/integration/ingest-snapshot-clock.mjs",

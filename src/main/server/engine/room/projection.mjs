@@ -141,7 +141,7 @@ function postgameChecks(room, derivation) {
       { source: { subjectId: instance.subject }, content: work.content }) ?? {};
     const target = targetId == null ? null : derivation.facts.get('eliminationRound', { playerId: targetId });
     const scope = reviewScope(work.content), observed = work.content.review?.triggerEvents ?? [];
-    return { useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,
+    return /** @satisfies {import('./records/rule-projection-types.js').PostgameCheck} */ ({ useId, instanceId: instance.instanceId, ownerId: instance.owner, subjectId: instance.subject,
       animalKey: instance.animalKey, actorType: instance.origin === 'symbiosis' ? 'god' : 'player', scope: coverageScope(room),
       fromRound: scope.fromRound, throughRound: scope.throughRound,
       fingerprint: coverageFingerprint(room, postgameReviewDependencies(useId)), hasTrigger: !scope.noTrigger,
@@ -150,7 +150,7 @@ function postgameChecks(room, derivation) {
         : work.content.observations?.some(row => row.state !== 'known') ? 'unknown' : 'known',
       terminalState: terminal.state, targetState: target?.state ?? null, triggerEvents: observed,
       refs: [...terminal.refs, ...(target?.refs ?? [])], obligationKey: work.key, digest: work.digest,
-      generation: derivation.obligationState[work.key]?.generation ?? 1 };
+      generation: derivation.obligationState[work.key]?.generation ?? 1 });
   });
 }
 export function projectRoom(room, derivation) {
@@ -204,7 +204,7 @@ export function projectRoom(room, derivation) {
     'current.god.boundPlayerId': binding?.boundPlayerId ?? null,
     'current.god.effectStartRound': derivation.instances.find(row => row.origin === 'symbiosis')?.grantWindow.from
       ?? symbiosisWindow(room).from,
-    'current.ruleProjection': { terminal: plainOutcome(derivation.terminal), gates, executionStates, ...ingestStates,
+    'current.ruleProjection': /** @satisfies {import('./records/rule-projection-types.js').RuleProjection} */ ({ terminal: plainOutcome(derivation.terminal), gates, executionStates, ...ingestStates,
       settlementState: derivation.settlement.state,
       suppression: derivation.suppression ?? { scope: null, windows: [], interruptions: [], needs: [] },
       lifecycle: { placements: derivation.placements, terminal: derivation.terminal, needs: derivation.needs,
@@ -224,5 +224,5 @@ export function projectRoom(room, derivation) {
         rankingsAtBinding: binding?.rankingsAtBinding ?? null, pendingEvidence: roomStates.god.pendingEvidence },
       physicalEliminations: physicalReadings('eliminationRound'), physicalPlacements: physicalReadings('placement.final'),
       refreshRestrictions: refreshRestrictions(room, derivation, notices),
-      obligations: derivation.obligationState } };
+      obligations: derivation.obligationState }) };
 }

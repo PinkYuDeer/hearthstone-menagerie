@@ -54,8 +54,13 @@ function audit(room, payload, ctx, previous, next) {
     actor: { role: ctx.actor.role, id: ctx.actor.id, name: ctx.actor.name ?? null },
     ...(payload.operationId ? { operationId: payload.operationId } : {}), previous, next }];
 }
-/** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
- * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write */
+/** @typedef {{rank: {rank: number, playerId: string | null}, record_elimination: {playerId: string},
+ * undo_elimination: {playerId: string}, move_elimination: {playerId: string, rank: number},
+ * set_elimination_round: {playerId: string, gameRound: number | null}}} PlacementInputs */
+/** @template {keyof PlacementInputs} T
+ * @param {T} type
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<unknown, PlacementInputs[T]>} validate
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult, PlacementInputs[T]>} write */
 function command(type, authority, validate, write, recordPaths) {
   return { type, authority, phases, recordPaths, validate, write };
 }

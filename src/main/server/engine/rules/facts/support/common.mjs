@@ -12,7 +12,8 @@ export const known = (value, source, extra = {}) => ({ state: 'known', value, so
 export const unknown = (reason, source = null) => ({ state: 'unknown', value: null, source, reason });
 /** @param {string} reason @param {string|null} [source] */
 export const conflict = (reason, source = null) => ({ state: 'conflict', value: null, source, reason });
-export const integer = (value, min = 1, max = 100) => Number.isSafeInteger(value) && value >= min && value <= max;
+/** @param {unknown} value @returns {value is number} */
+export const integer = (value, min = 1, max = 100) => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 export const roundNumber = value => value;
 export const requestedBounds = window => {
   const selected = window.rounds?.filter(value => value >= window.from && value <= window.until);

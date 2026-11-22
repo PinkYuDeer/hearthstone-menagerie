@@ -10,7 +10,7 @@ export const playerParticipants = ({ players }) => players.map(({ id }) => ({ ki
 // Opposite upgrade constraints use the same real resource observation and coordinates.
 const resourceLabels = { upgradeCost: '升级花费', availableCoins: '可用金币', boardMinionCount: '场上随从数',
   handMinionCount: '手牌随从数', coinSpellCount: '铸币法术数', bloodCoinSpellCount: '鲜血铸币数', corruptedCoinSpellCount: '腐化铸币数' };
-export const resourceFields = Object.keys(resourceLabels);
+export const resourceFields = /** @type {(keyof typeof resourceLabels)[]} */ (Object.keys(resourceLabels));
 const resources = Object.fromEntries(Object.entries(resourceLabels).map(([key, label]) => [key, integerField(label, 0, 1000)]));
 export const upgradeObservation = {
   participants: playerParticipants,

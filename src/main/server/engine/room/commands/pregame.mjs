@@ -181,7 +181,7 @@ function owns(room, use, ctx, allowJudge = false) {
 }
 /** Shared by mutation validators and their offered forms. actor is already authenticated for this room.
  * @param {DeclarationRoom} room
- * @param {boolean} [approved] */
+ * @param {unknown} [approved] */
 export function requireDeclarationChange(room, use, ctx, type, approved = undefined) {
   if (type === 'withdraw_skill') requirePhase(room, ['pregame']);
   owns(room, use, ctx, type !== 'withdraw_skill');
@@ -238,8 +238,8 @@ function startGate(room, derivation, payload) {
   if (!gate.ok) throw new PhaseBlocked(gateMessages(gate, '当前仍有未完成的赛前义务'));
 }
 /** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
- * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult>} write
- * @param {import('../records/room-record-types.js').DraftCommandCallback} [advance] */
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<import('../records/room-record-types.js').DraftCommandResult, import('../records/room-record-types.js').RoomCommandInput & {skipPregamePlayerIds?: string[], payload?: import('../records/declaration-record-types.js').DeclarationPayload}>} write
+ * @param {import('../records/room-record-types.js').DraftCommandCallback<unknown, import('../records/room-record-types.js').RoomCommandInput, import('../records/room-record-types.js').RoomCommandContext & {derivation: import('../records/rule-projection-types.js').RuleProjection['lifecycle'] & {obligationState: import('../records/receipt-record-types.js').RAMProjectedObligations}}>} [advance] */
 function command(type, authority, validate, write, advance, allowedPhases = phases) {
   return { type, authority, phases: allowedPhases, recordPaths: ['current.records.receipts.declarationReceipts', 'current.records.decisions.declarationReviews',
      'current.records.decisions.declarationWaivers', 'current.records.declarations.uses', 'current.records.declarations.diceRolls'],
@@ -352,6 +352,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
   }, (room, payload, ctx) => {
     if (payload.skipPregamePlayerIds === undefined) return { patch: {} };
     const scope = missingDeclarations(room).map(({ key, digest, generation }) => ({ key, digest, generation, active: true }));
+    /** @type {import('../records/decision-record-types.js').DeclarationWaiver} */
     const audit = { id: ctx.id(), at: ctx.at, actorRole: server(ctx, 'setup') ? 'system' : 'judge',
       actorId: ctx.actor.id, edge: 'pregame->playing', playerIds: [...payload.skipPregamePlayerIds].sort(), scope };
     return { patch: /** @satisfies {DraftRecordPatch} */ (

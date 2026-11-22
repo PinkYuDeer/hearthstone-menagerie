@@ -83,33 +83,43 @@ function penalty(room, payload, ctx) {
   if (typeof payload.active !== 'boolean') fail('请明确保留或撤回罚分');
   return { ...result, note: note(payload.note, true) };
 }
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const bindingObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** @param {unknown} value
+ * @returns {value is Pick<import('../records/decision-record-types.js').PenaltyReviewedSource, 'key' | 'digest' | 'generation' | 'source'>} */
+function isPenaltyBinding(value) {
+  return bindingObject(value) && typeof value.key === 'string' && typeof value.digest === 'string'
+    && Number.isSafeInteger(value.generation) && bindingObject(value.source) && typeof value.source.useId === 'string'
+    && typeof value.source.instanceId === 'string' && typeof value.source.originalRecipient === 'string';
+}
 /** @param {DraftRoom} room */
 export function penaltyCandidate(room, payload, ctx) {
   const stored = room.observationInputs?.penalties?.find(row => row.id === payload.penaltyId);
-  const record = stored ?? room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
-  const sourceScope = stored ? room.observationInputs?.scope : record?.scope;
-  if (!record || !sameScope(sourceScope, ctx.scope) || !record.obligationBindings?.length) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
+  const projected = stored ? undefined : room.current.ruleProjection?.executionPenalties?.find(row => row.id === payload.penaltyId && row.source === 'rules');
+  const record = stored ?? projected, bindings = record?.obligationBindings;
+  const sourceScope = stored ? room.observationInputs?.scope : projected?.scope;
+  if (!record || !sameScope(sourceScope, ctx.scope) || !bindings?.length || !bindings.every(isPenaltyBinding)) fail('罚分来源或范围已变化，不能补造义务绑定', 409);
   const previousReview = room.current.records.decisions.executionPenaltyReviews.find(row => row.id === record.id);
-  if (payload.version !== undefined && payload.version !== (previousReview?.version ?? record.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
+  if (payload.version !== undefined && payload.version !== (previousReview?.version ?? projected?.version ?? 1)) fail('罚分决定已变化，请刷新后复核', 409);
   const definition = productionRuleSet().constraints.find(row => row.penalty.requirement === record.requirement && row.penalty.delta === record.delta);
   if (!definition) fail('罚分种类不受当前规则支持');
   // Current bindings must identify the original source exactly. A retired source
   // can be reviewed explicitly; the kernel binds that review to its full state.
   const obligations = ctx.obligations ?? {};
-  for (const binding of record.obligationBindings) {
+  for (const binding of bindings) {
     const row = obligations[binding.key];
     if (!row || row.kind !== 'confirmExecution' || row.useId !== binding.source?.useId
       || row.instanceId !== binding.source?.instanceId || row.content.originalRecipient !== binding.source?.originalRecipient
       || !record.sourceRequestIds?.includes(row.useId) || !row.content.instructions?.some(instruction => instruction.playerId === record.playerId
         && instruction.gameRound === record.gameRound && instruction.rule === definition.rule)) fail('罚分原始义务来源缺失', 409);
   }
-  const current = record.obligationBindings.some(binding => {
+  const current = bindings.some(binding => {
     const row = obligations[binding.key]; return ['open', 'completed'].includes(row.state)
       && row.digest === binding.digest && row.generation === binding.generation;
   });
   if (current) {
     const expected = bindExecutionPenalty(record, obligations, productionRuleSet().constraints);
-    if (expected.obligationBindings.some(binding => !record.obligationBindings.some(original => original.key === binding.key
+    if (expected.obligationBindings.some(binding => !bindings.some(original => original.key === binding.key
       && original.digest === binding.digest && original.generation === binding.generation))) fail('罚分义务来源已变化，请明确复核旧代', 409);
   }
   return { record, previousReview, rule: definition, obligations };

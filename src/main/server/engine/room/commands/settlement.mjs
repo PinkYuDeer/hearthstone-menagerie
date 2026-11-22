@@ -46,7 +46,7 @@ function settlementArchive(room) {
   if (lifecycle.settlement?.state !== 'ready' || !Array.isArray(results) || results.length !== 8
     || players.length !== 8 || new Set(results.map(row => row.playerId)).size !== 8
     || results.some(row => !players.includes(row.playerId) || !Number.isFinite(row.finalScore)
-      || !Number.isInteger(row.rank) || row.rank < 1 || row.rank > 8)
+      || row.rank == null || !Number.isInteger(row.rank) || row.rank < 1 || row.rank > 8)
     || new Set(results.map(row => row.rank)).size !== 8) reject('结算结果不完整，不能归档空结果', 409);
   if (room.roster?.god && (!snapshot.godResult || snapshot.godResult.playerId !== room.roster?.god?.id
     || !Number.isFinite(snapshot.godResult.finalScore))) reject('上帝结算结果尚未完整', 409);

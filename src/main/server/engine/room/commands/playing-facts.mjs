@@ -14,6 +14,12 @@ import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
 import { resourceFields } from '#server/engine/rules/shared/observation-forms.mjs';
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const inputObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+/** @param {Record<string, unknown>} value
+ * @returns {value is Record<string, unknown> & Record<typeof resourceFields[number], number>} */
+const hasResources = value => resourceFields.every(name => integer(value[name], 0, 1000));
+
 const clone = structuredClone;
 const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'];
 
@@ -166,7 +172,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     fields(payload, ['requestId', 'payload', 'note']);
     const use = request(room, payload, ctx), playerId = subject(room, use);
     if (ctx.actor.role !== 'judge' && !observationOwner(use, playerId, ctx.actor)) fail('只能登记自己的鹰眼初始护甲', 403);
-    if (!payload.payload || Object.keys(payload.payload).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
+    if (!inputObject(payload.payload) || Object.keys(payload.payload).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
     const value = { initialArmorByPlayer: payload.payload.initialArmorByPlayer };
     const result = ctx.actor.role === 'judge' ? factOperation(room, payload, ctx, { kind: 'armor.initial', key: {}, value })
       : pendingArmor(room, payload, ctx, value);
@@ -178,7 +184,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     if (payload.digest !== undefined && (typeof payload.digest !== 'string' || !/^[a-f0-9]{64}$/.test(payload.digest))
       || !integer(payload.fromRound) || !integer(payload.throughRound)
       || payload.fromRound > payload.throughRound || !integer(payload.used, 0, 10000) || typeof payload.windowClosed !== 'boolean'
-      || !['none', 'player_eliminated', 'game_ended'].includes(payload.terminalKind)) fail('请填写实际完整窗口及主动使用次数');
+      || typeof payload.terminalKind !== 'string' || !['none', 'player_eliminated', 'game_ended'].includes(payload.terminalKind)) fail('请填写实际完整窗口及主动使用次数');
     if (payload.used > 2 && !integer(payload.thirdChoiceRound, payload.fromRound, payload.throughRound)
       || payload.used <= 2 && payload.thirdChoiceRound != null) fail('第三次主动选择回合与实际次数不符');
     checkObservedRound(room, payload.throughRound);
@@ -196,8 +202,8 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     if (payload.gameRound !== effectRound(use)) fail('资源观察须对应声明生效回合', 409);
     checkObservedRound(room, payload.gameRound);
     const value = payload.assessment;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) fail('请填写真实资源观测');
-    const resources = resourceFields.every(name => integer(value[name], 0, 1000));
+    if (!inputObject(value)) fail('请填写真实资源观测');
+    const resources = hasResources(value);
     const maximum = value.atMaximumTier === true && integer(value.tavernTier, 1, 7) && integer(value.maximumTavernTier, 1, 7)
       && value.tavernTier >= value.maximumTavernTier;
     if (!resources && !maximum && payload.acceptedCannotUpgrade !== true) fail('缺少完整资源原值或明确人工不能升本决定');

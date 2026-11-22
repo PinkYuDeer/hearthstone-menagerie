@@ -29,6 +29,7 @@ function endpoint(room, facts, request) {
     || complete && finish.state === 'known' && actual(finish.value) && finish.value <= request.window.until;
 }
 
+/** @returns {import('../records/room-record-types.js').CombatCoverageCandidate[]} */
 export function projectCombatCoverageCandidates(room, derivation) {
   if (!coverageActive(room)) return immutable([]);
   return immutable((derivation.coverageInputs ?? []).flatMap(({ request, instance, source }) => {
@@ -44,6 +45,6 @@ export function projectCombatCoverageCandidates(room, derivation) {
       fromRound: request.window.from, throughRound: request.window.until, noTrigger: request.noTrigger,
       canConfirm, reason: canConfirm ? null : 'coverage_requires_complete_current_finite_facts',
       scope: coverageScope(room), fingerprint: coverageFingerprint(room, dependencies), dependencies };
-    return [{ ...candidate, digest: coverageHash(candidate) }];
+    return [/** @satisfies {import('../records/room-record-types.js').CombatCoverageCandidate} */ ({ ...candidate, digest: coverageHash(candidate) })];
   }));
 }

@@ -46,12 +46,15 @@ function statusFor({ use, review, declared, instance, effects, needs, work, grou
 }
 
 /** One row per canonical use/root. Callers may pass notices already projected from
- * this same derivation to avoid repeating even the shared clock query. */
-export function projectExecutionStates(room, derivation, { notices } = {}) {
-  notices ??= projectSkillNotices(room, derivation, { isJudge: true, includeClosed: true });
+ * this same derivation to avoid repeating even the shared clock query.
+ * @param {{ notices?: import('../records/rule-projection-types.js').SkillNotice[] }} [options]
+ * @returns {Record<string, import('../records/rule-projection-types.js').ExecutionState>} */
+export function projectExecutionStates(room, derivation, options = {}) {
+  const projectedNotices = options.notices ?? projectSkillNotices(room, derivation, { isJudge: true, includeClosed: true });
   const result = {}, obligations = Object.values(derivation.obligationState ?? {});
   for (const { use, review, declared, instance, identity, effects } of projectionUses(derivation)) {
-    const notice = notices.find(row => row.requestId === use.id);
+    /** @type {import('../records/rule-projection-types.js').SkillNotice | undefined} */
+    const notice = projectedNotices.find(row => row.requestId === use.id);
     const needs = needsForUse(derivation, use, instance);
     const work = obligations.filter(row => row.useId === use.id && row.instanceId === instance.instanceId && active(row)
       && row.slot.startsWith('execution:'));
@@ -68,6 +71,7 @@ export function projectExecutionStates(room, derivation, { notices } = {}) {
     const targetIds = notice?.targetIds ?? unique(effects.filter(row => row.kind !== 'note' && !row.immune).map(row => row.recipient));
     const executionStatus = statusFor({ use, review, declared, instance, effects, needs, work, groups, notice, god, ineffective, immune, awaitingTarget, awaitingArmor });
     const acknowledgements = work.filter(row => row.kind === 'acknowledge');
+    /** @type {import('../records/rule-projection-types.js').ExecutionState} */
     const state = { ...(notice ?? {}), requestId: use.id, useId: use.id, instanceId: instance.instanceId,
       ownerId: instance.owner, origin: instance.origin, subjectId: instance.subject, animalKey: instance.animalKey,
       effectiveAnimalKey: instance.animalKey, targetIds, executionStatus,

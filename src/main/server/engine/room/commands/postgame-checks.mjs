@@ -95,7 +95,7 @@ export function checkPostgameAction(work, payload, ctx) {
     if (typeof payload.noTrigger !== 'boolean' || payload.noTrigger !== !row.hasTrigger) fail('请明确核对实际触发情况', 409);
     const previous = factRecordRows(work, 'coverageClaims').find(record => factInput(record).skillRequestId === row.useId);
     if (currentCombatCheck(previous, row) && ['pending', 'approved'].includes(factReviewState(previous))) fail('本项局后核对已提交', 409);
-    return { row, previous };
+    return { action: /** @type {const} */ ('submit'), row, previous };
   } else if (payload.type === 'resolve_postgame_combat_check') {
     fields(payload, ['skillRequestId', 'approved', 'note']);
     if (ctx.actor.role !== 'judge') fail('只有裁判可以审核赛后核对', 403);
@@ -106,7 +106,7 @@ export function checkPostgameAction(work, payload, ctx) {
     if (typeof payload.approved !== 'boolean') fail('请明确确认或退回');
     const row = payload.approved ? candidate(work, payload.skillRequestId) : null;
     if (payload.approved && !currentCombatCheck(record, row)) fail('击杀事实或目标已更新，请重新核对', 409);
-    return { row, record };
+    return { action: /** @type {const} */ ('resolve'), row, record };
   } else {
     fields(payload, ['requestId', 'slot', 'digest', 'decision', 'confirmedComplete', 'noTrigger', 'note']);
     if (ctx.actor.role !== 'judge') fail('只有裁判可以核对完整范围', 403);
@@ -117,14 +117,14 @@ export function checkPostgameAction(work, payload, ctx) {
     if (coverageHash(row.scope) !== coverageHash(coverageScope(work))) fail('核对属于其他对局', 409);
     if (payload.decision === 'confirm' && (!row.canConfirm || payload.confirmedComplete !== true
       || typeof payload.noTrigger !== 'boolean' || payload.noTrigger !== row.noTrigger)) fail('请先补齐有限范围并明确确认触发情况', 409);
-    return { row };
+    return { action: /** @type {const} */ ('coverage'), row };
   }
 }
 /** @param {DraftRoom} work */
 function mutate(work, payload, ctx) {
   const checked = checkPostgameAction(work, payload, ctx);
-  const { row } = checked;
-  if (payload.type === 'submit_postgame_combat_check') {
+  const { action, row } = checked;
+  if (action === 'submit') {
     owns(work, row, ctx);
     const { previous } = checked;
     const claims = work.current.records.facts.coverageClaims;
@@ -153,7 +153,7 @@ function mutate(work, payload, ctx) {
       } else claims.push(check);
     } else { claims.push(check); checks.push(decision); }
     if (ctx.actor.role === 'judge') approveCoverage(work, row, check, decision, ctx);
-  } else if (payload.type === 'resolve_postgame_combat_check') {
+  } else if (action === 'resolve') {
     const check = checked.record.claim, decision = checked.record.review;
     Object.assign(decision, { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at,
       resolvedBy: by(ctx), judgeNote: note(payload) });

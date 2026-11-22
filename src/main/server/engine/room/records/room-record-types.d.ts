@@ -1,13 +1,16 @@
 import type { ObservationInputs } from './observation-input-types.js';
 import type { ObservationRecords, InitializedObservationRecords, ObservationLeafPatch } from './observation-record-types.js';
 import type { ReceiptRecords, InitializedReceiptRecords, ReceiptLeafPatch, RAMProjectedObligations } from './receipt-record-types.js';
-import type { DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch, DecisionPhase } from './decision-record-types.js';
+import type { CoverageDecision, DecisionRecords, InitializedDecisionRecords, DecisionLeafPatch, DecisionPhase } from './decision-record-types.js';
 import type { FactRecords, FactLeafPatch } from './fact-record-types.js';
 import type { DeclarationRecords } from './declaration-record-types.js';
 import type { FactActor, FactScope, JsonValue } from './fact-record-types.js';
 
 export type AnimalKey = string;
 export type PlayerId = string;
+export type CombatCoverageCandidate = Required<Pick<CoverageDecision,
+  'requestId' | 'slot' | 'metric' | 'animalKey' | 'ownerId' | 'actorType' | 'subjectId' | 'fromRound' | 'throughRound'
+  | 'noTrigger' | 'canConfirm' | 'reason' | 'scope' | 'fingerprint' | 'dependencies' | 'digest'>>;
 export interface PickConfirmation { roundNumber: number; animalKey: AnimalKey; confirmedAt: string }
 export interface DrawConfirmation {
   confirmedAt: string; confirmedBy: 'player' | 'judge' | 'automatic'; name?: string;
@@ -108,10 +111,10 @@ export interface DraftRoom {
       alivePlayerIds?: string[]; rankingsAtBinding?: string[]; effectStartRound?: number; bindingSource?: string; judgeName?: string | null; automatic?: boolean };
     obligations?: RAMProjectedObligations;
     animalRefreshOpensAt?: string | null;
-    ruleProjection?: any;
+    ruleProjection?: import('./rule-projection-types.js').RuleProjection;
     postgameSkipped?: boolean;
     /** Judge/observation residue only; human event inputs live in records.facts. */
-    combatCoverageRequirements?: any;
+    combatCoverageRequirements?: (CombatCoverageCandidate & { confirmed: boolean })[];
     earlyGameEndConfirmation?: { gameRound: number; evidenceDigest: string;
       scope?: import('./fact-record-types.js').FactScope };
     banOrder?: PlayerId[];
@@ -119,11 +122,32 @@ export interface DraftRoom {
     lockedPickIds?: PlayerId[];
     draftTurnId?: PlayerId | null;
   };
-  [roomField: string]: any;
+  totals?: Record<PlayerId, number>;
+  winnerIds?: PlayerId[];
 }
 
-/** Command bodies receive the typed committed record shape. Other command payload classes migrate separately. */
-export type DraftCommandCallback<Result = unknown> = (room: DraftRoom, payload: any, context: any) => Result;
+/** Command validators receive the wire fields before their command-specific admission checks. */
+export interface RoomCommandInput { type: string; operationId?: string; [field: string]: unknown }
+export interface RoomCommandSession { token: string; name: string; role: 'player' | 'judge'; id?: string }
+export interface RoomCommandOptions {
+  now?: () => string; refreshAnimalEnabled?: boolean; demoAnimalRefreshEnabled?: boolean;
+  demoAnimalRefreshNow?: () => number; demoAnimalRefreshClockOffset?: number; testRoomsEnabled?: boolean;
+  chooseAnimalRefreshIndex?: (room: DraftRoom, player: RosterPlayerSnapshot, candidates: AnimalKey[]) => number;
+  assignFirstRoundDraw?: (room: DraftRoom, context: RoomCommandContext) => void;
+  refreshCoinBalance?: (player: RosterPlayerSnapshot, room: DraftRoom) => number;
+}
+export interface RoomCommandContext {
+  actor: { role: 'companion' | 'judge' | 'player' | 'observer'; id: string; capability?: string; playerId?: string; name?: string };
+  at: string; id: () => string; token: () => string; randomInt: (max: number) => number;
+  observationSources: import('../../../ingest/integration/observation-repository-types.js').ObservationSourceTransaction;
+  session: RoomCommandSession | null; sessions: Record<string, RoomCommandSession>; options: RoomCommandOptions;
+  scope: FactScope; projection?: DraftRoom['current']['ruleProjection']; obligations?: RAMProjectedObligations;
+  ruleSet: { animals: readonly import('../../rules/declaration-types.js').AnimalDefinition[];
+    facts: readonly import('../../rules/declaration-types.js').FactDefinition[];
+    constraints: readonly import('../../rules/declaration-types.js').ConstraintDefinition[]; params: {symbiosisFirstRound: number} };
+}
+export type DraftCommandCallback<Result = unknown, Input = RoomCommandInput, Context = RoomCommandContext> =
+  (room: DraftRoom, payload: Input, context: Context) => Result;
 export interface DraftMutationResult { removeRoom?: boolean; sessionPatches?: object }
 export type DraftLeafPatch = {
   [K in keyof DraftRecords as `current.records.draft.${K}`]?: DraftRecords[K];

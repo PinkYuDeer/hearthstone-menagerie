@@ -1,3 +1,4 @@
+/** @import { IngestProjection, IngestReviewCandidate } from '../records/rule-projection-types.js' */
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { decisionRecords } from '#server/engine/rules/shared/decision-records.mjs';
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
@@ -18,9 +19,9 @@ function coinCapStates(room) {
     const outcome = readIngestFact(room, coinCapFact, { playerId: player.id });
     if (!outcome) return [];
     const value = outcome.state === 'known' ? outcome.value : null;
-    return [{ playerId: player.id, coinCap: value?.coinCap ?? null, gameRound: value?.gameRound ?? null, final: value?.final === true,
+    return [/** @satisfies {NonNullable<IngestProjection['coinCaps']>[number]} */ ({ playerId: player.id, coinCap: value?.coinCap ?? null, gameRound: value?.gameRound ?? null, final: value?.final === true,
       state: value ? value.final ? 'final' : 'observed' : outcome.reason === 'coin_cap_conflict' ? 'conflict' : 'pending_evidence',
-      source: 'automatic' }];
+      source: 'automatic' })];
   });
 }
 
@@ -42,6 +43,7 @@ const categoryFor = kind => ['kill', 'damage'].includes(kind) ? 'combat'
 function reviewCandidates(room, scope) {
   const pool = automaticFactPool(room);
   if (!sameScope(pool?.scope, scope)) return [];
+  /** @type {IngestReviewCandidate[]} */
   const result = [];
   for (const automatic of pool.facts) {
     const fact = FACT_DEFINITIONS.find(row => row.kind === automatic.kind && row.automatic && row.manual);
@@ -82,9 +84,12 @@ function reviewCandidates(room, scope) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/** @returns {IngestProjection} */
 export function projectIngestStates(room, derivation) {
-  const scope = roomScope(room), viperTargetConflicts = [];
-  if (!sameScope(derivation.game.scope, scope)) return immutable({ viperTargetConflicts, ingestReviews: [] });
+  const scope = roomScope(room);
+  /** @type {IngestProjection['viperTargetConflicts']} */
+  const viperTargetConflicts = [];
+  if (!sameScope(derivation.game.scope, scope)) return immutable(/** @satisfies {IngestProjection} */ ({ viperTargetConflicts, ingestReviews: [] }));
   for (const { source, resolution: outcome } of derivation.resolvedActivations) {
     const activation = derivation.activations.find(row => row.instance.instanceId === source.instanceId && row.use?.id === source.useId);
     if (!activation?.instance.definition.registrations?.some(row => row.command === 'confirm_viper_target') || outcome.state !== 'bound') continue;
@@ -102,5 +107,5 @@ export function projectIngestStates(room, derivation) {
       snapshotDigest: automaticFactPool(room)?.snapshotDigest,
       refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
   }
-  return immutable({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: coinCapStates(room) });
+  return immutable(/** @satisfies {IngestProjection} */ ({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: coinCapStates(room) }));
 }

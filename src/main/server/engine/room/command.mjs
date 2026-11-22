@@ -603,7 +603,9 @@ function executeCommand(engine, roomId, supplied, payload = {}, capability = nul
   const refusal = phaseRefusal(command, before.meta?.phase);
   if (refusal) reject(refusal, 409);
   const previous = readonly(observationRoom(rt, before)), work = copyRoom(before), frozenPayload = readonly(copy(payload));
-  const at = rt.now(), ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
+  const at = rt.now();
+  /** @satisfies {import('./records/room-record-types.js').RoomCommandContext} */
+  const ctx = Object.freeze({ actor, at, id: rt.id, token: rt.token, randomInt: rt.randomInt,
     observationSources: rt.observationTransaction,
     session: suppliedToken == null ? null : readonly(copy(lookup(rt.state.sessions, suppliedToken))),
     sessions: readonly(copy(rt.state.sessions)), options: rt.admissionOptions ? Object.freeze({ ...rt.options, ...rt.admissionOptions }) : rt.options,

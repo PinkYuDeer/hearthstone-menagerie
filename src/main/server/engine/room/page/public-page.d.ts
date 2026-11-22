@@ -13,10 +13,8 @@ export interface PageScore {
   details: { label: string; delta: number; sourceId?: string; animalKey?: string }[]; note: string;
   correctionNote?: string; penalties?: { label: string; gameRound: number | null; delta: number }[];
 }
-interface PlacementMeasurement { playerId: string; rank: number | null; gameRound: number }
-export type ResultConflict = { code: 'winner_eliminated'; playerId: string; rank: number; gameRound: number }
-  | ({ code: 'elimination_after_terminal'; terminalRound: number } & PlacementMeasurement)
-  | { code: 'elimination_order_disagrees'; earlier: PlacementMeasurement; later: PlacementMeasurement };
+export type { ResultConflict } from '../records/rule-projection-types.js';
+import type { ResultConflict } from '../records/rule-projection-types.js';
 /** A catalog card the page can show; `cardId` is null when the catalog lacks the observed card. */
 export interface PageCard { cardId: string | null; name: string; text: string; imageId: string | null }
 export interface PlayingDisplay {

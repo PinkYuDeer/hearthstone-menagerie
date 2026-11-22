@@ -60,8 +60,9 @@ function rememberVacantSeat(room, player, reason, at) {
   const seat = validSeat(player?.seat) ? player.seat : validSeat(player?.lastSeat) ? player.lastSeat : null;
   if (!seat || !player?.name) return null;
   const result = room.games?.at(-1)?.results?.find(item => item.playerId === player.id);
+  const total = room.totals?.[player.id] ?? 0;
   const record = { seat, playerId: player.id, name: player.name,
-    total: Number.isFinite(room.totals?.[player.id]) ? room.totals[player.id] : 0,
+    total: Number.isFinite(total) ? total : 0,
     lastRoundScore: result && Number.isFinite(result.finalScore) ? result.finalScore : null,
     roundsPlayed: room.games?.filter(round => (round.results ?? []).some(item => item.playerId === player.id)).length ?? 0,
     departedAt: at, reason };
@@ -398,10 +399,11 @@ const entrants = ['observer', 'player', 'judge'];
 export const ROOM_ROSTER_COMMANDS = [
   command('join', entrants, join), command('rejoin', entrants, rejoin),
   command('join_judge', entrants, (room, payload, ctx) => {
-    if (ctx.session?.role !== 'judge') fail('请选择裁判身份后加入', 403);
+    const session = ctx.session;
+    if (session?.role !== 'judge') fail('请选择裁判身份后加入', 403);
     const judges = room.roster.judges ??= [];
-    if (!judges.some(judge => judge.name === ctx.session.name))
-      judges.push({ id: ctx.id(), name: ctx.session.name, joinedAt: ctx.at });
+    if (!judges.some(judge => judge.name === session.name))
+      judges.push({ id: ctx.id(), name: session.name, joinedAt: ctx.at });
   }),
   command('transfer_god', ['judge'], (room, payload) => {
     const name = cleanName(payload.judgeName);

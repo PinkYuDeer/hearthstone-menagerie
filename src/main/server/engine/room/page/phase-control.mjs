@@ -28,7 +28,8 @@ const forward = {
  * @param {DraftRoom} room
  * @param {PageViewer} viewer Already authenticated for this room, not a client-supplied role.
  * @param {ReadOptions | undefined} options
- * @param {(type: string) => { validate?: import('../records/room-record-types.js').DraftCommandCallback } | undefined} lookupCommand
+ * @param {(type: string) => { validate?: (room: DraftRoom, input: { type: string },
+ * context: {actor: PageViewer, options: ReadOptions, at?: string}) => unknown } | undefined} lookupCommand
  * @returns {PhaseControl} */
 export function pagePhaseControl(room, viewer, options = {}, lookupCommand) {
   const step = forward[room.meta.phase];

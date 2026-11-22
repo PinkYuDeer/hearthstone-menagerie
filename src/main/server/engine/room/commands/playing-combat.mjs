@@ -413,7 +413,8 @@ function combatPatch(room) {
     ['current.records.decisions.reportReviews', room.current.records.decisions.reportReviews],
   ])) };
 }
-/** @param {import('../records/room-record-types.js').DraftCommandCallback} validate
+/** @typedef {Pick<import('../records/room-record-types.js').RoomCommandContext, 'actor' | 'ruleSet' | 'projection'>} CombatValidationContext */
+/** @param {import('../records/room-record-types.js').DraftCommandCallback<unknown, import('../records/room-record-types.js').RoomCommandInput, CombatValidationContext>} validate
  * @param {import('../records/room-record-types.js').DraftCommandCallback} write */
 function command(type, authority, validate, write) {
   return { type, authority, phases, recordPaths: ['current.records.decisions.reportReviews',
@@ -537,7 +538,7 @@ export const PLAYING_COMBAT_COMMANDS = [
     const selected = damageSource(room, payload, ctx), noTrigger = bool(payload.noTrigger ?? false, '无触发确认');
     damageEntries(room, selected, payload.entries ?? (noTrigger ? [] : undefined), noTrigger);
   }, (room, payload, ctx) => {
-    const selected = damageSource(room, payload, ctx), noTrigger = payload.noTrigger ?? false, judge = ctx.actor.role === 'judge';
+    const selected = damageSource(room, payload, ctx), noTrigger = payload.noTrigger === true, judge = ctx.actor.role === 'judge';
     const input = { id: ctx.id(), skillRequestId: selected.use?.id ?? null, playerId: selected.playerId,
       actorType: selected.actorType, ownerId: selected.ownerId, noTrigger,
       entries: damageEntries(room, selected, payload.entries ?? [], noTrigger), eventIds: [], submittedBy: actor(ctx), createdAt: ctx.at };
