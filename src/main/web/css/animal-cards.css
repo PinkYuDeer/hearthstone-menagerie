@@ -134,3 +134,9 @@
   .role-card .role-back-heading,.role-card .role-back-timing,.role-card .role-back-bottom,.role-card .role-toggle,.hero-actions,.timing-role-preview{display:none!important}
 }
 #role-28,[data-animal="28"]{--animal-bg:#dff3f0;--animal-shadow:#8ecac0;--animal-accent:#257d76}
+#role-29,[data-animal="29"]{--animal-bg:#e2eefa;--animal-shadow:#a2c4e8;--animal-accent:#3f76b4}
+#role-30,[data-animal="30"]{--animal-bg:#e6e7f3;--animal-shadow:#adb1d4;--animal-accent:#555f9f}
+#role-31,[data-animal="31"]{--animal-bg:#eee8f7;--animal-shadow:#c6b5e2;--animal-accent:#7b60b2}
+#role-32,[data-animal="32"]{--animal-bg:#f9e4cc;--animal-shadow:#e4ad78;--animal-accent:#b4601f}
+#role-33,[data-animal="33"]{--animal-bg:#fbf3c4;--animal-shadow:#e8cf5c;--animal-accent:#9a7f00}
+#role-34,[data-animal="34"]{--animal-bg:#ecf5d6;--animal-shadow:#bcd987;--animal-accent:#5c8a14}

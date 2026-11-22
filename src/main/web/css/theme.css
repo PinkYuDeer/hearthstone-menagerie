@@ -251,6 +251,12 @@
   html[data-theme="dark"] #role-25, html[data-theme="dark"] [data-animal="25"] { --night-animal-pigment: #754667; }
   html[data-theme="dark"] #role-26, html[data-theme="dark"] [data-animal="26"] { --night-animal-pigment: #326764; }
   html[data-theme="dark"] #role-27, html[data-theme="dark"] [data-animal="27"] { --night-animal-pigment: #795331; }
+  html[data-theme="dark"] #role-29, html[data-theme="dark"] [data-animal="29"] { --night-animal-pigment: #2f5f8f; }
+  html[data-theme="dark"] #role-30, html[data-theme="dark"] [data-animal="30"] { --night-animal-pigment: #454e86; }
+  html[data-theme="dark"] #role-31, html[data-theme="dark"] [data-animal="31"] { --night-animal-pigment: #5f4a8e; }
+  html[data-theme="dark"] #role-32, html[data-theme="dark"] [data-animal="32"] { --night-animal-pigment: #8a4a1c; }
+  html[data-theme="dark"] #role-33, html[data-theme="dark"] [data-animal="33"] { --night-animal-pigment: #7a6510; }
+  html[data-theme="dark"] #role-34, html[data-theme="dark"] [data-animal="34"] { --night-animal-pigment: #4a7016; }
   html[data-theme="dark"] .sky-god-card { --night-animal-pigment: #796236; }
   /* State priority remains higher than animal identity after elimination/BAN. */
   html[data-theme="dark"] body.arena-body .animal-platform:is(.is-lineup-eliminated, .is-draft-banned, .is-postgame-lineup:not(.is-lineup-winner)) {

@@ -17,7 +17,7 @@ const catalog = {
   name: '雄鸡',
   emoji: '🐓',
   title: '五德雄鸡',
-  status: '新角色',
+  status: '',
   skill: '五德',
   effect: '夺冠带甲，勇战首杀；失冠按名次扣分',
   brief: '夺冠、护甲、勇战、首杀可加分；未夺冠按名次扣分。',
