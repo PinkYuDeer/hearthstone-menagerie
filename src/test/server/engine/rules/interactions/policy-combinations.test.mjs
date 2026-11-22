@@ -47,7 +47,7 @@ const RESTRICTIONS = [
   { animalKey: 'pangolin', affected: 'C', reflected: { rule: 'minion.mustPlay', recipient: 'C' }, use: s => s },
   { animalKey: 'fox', affected: 'C', reflected: { rule: 'board.maxMinions', recipient: 'A' },
     use: s => s.request('A', { effectiveRound: 4, gameRound: 3 }, { id: 'use', stage: 'during' })
-      .record('opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'C', ghost: false }) },
+      .record('opponent.actual', { playerId: 'A', gameRound: 4 }, { opponentId: 'C', corpse: false }) },
   { animalKey: 'goshawk', affected: 'C', reflected: { rule: 'darkGift.maxUses', recipient: 'A' },
     use: s => s.request('A', {}, { id: 'use', stage: 'pre' }).record('game.terminal', { kind: 'rules' }, { gameRound: 20 })
       .record('armor.initial', {}, { initialArmorByPlayer: Object.fromEntries(ids.map(id => [id, id === 'A' ? 0 : 10])) }) },
