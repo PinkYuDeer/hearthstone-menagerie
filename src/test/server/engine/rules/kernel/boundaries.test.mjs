@@ -394,7 +394,6 @@ test('animal literal scan discovers names without evaluating definitions and cov
   await put(root, 'src/main/web/room/card.tsx', 'export const Card = () => <p data-key="x">{"newcomer"}</p>;');
   await put(root, 'src/main/web/room/pointer.ts', 'export const mouse = (e: PointerEvent) => e.pointerType === "newcomer";');
   await put(root, 'src/main/web/assets/catalog.js', 'export const key="newcomer";');
-  await put(root, 'src/main/web/js/roles.js', 'window.key="newcomer";');
   const report = await checkRulesBoundaries({ root });
   assert.deepEqual([...new Set(report.findings.map(row => row.rule))], ['animal-key-location']);
   assert.deepEqual(report.findings.map(row => row.file).sort(), [

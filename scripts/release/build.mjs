@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
-import { HASHABLE, TEXT, isDynamicRoles, isProtectedStatic, rewriteText } from "./references.mjs";
+import { HASHABLE, TEXT, isProtectedStatic, rewriteText } from "./references.mjs";
 
 export const digest = (buffer) => createHash('sha256').update(buffer).digest('hex');
 
@@ -27,7 +27,7 @@ export function buildRelease(source, { id, commit, entries, createdAt = new Date
     if (!/\.html$/i.test(entry) || !source.has(entry)) throw new Error(`Missing release entry: ${entry}`);
   }
   const warnings = new Set(), assets = {}, output = new Map(), visiting = new Set();
-  const hashable = (name) => HASHABLE.test(name) && !isDynamicRoles(name) && !isProtectedStatic(name);
+  const hashable = (name) => HASHABLE.test(name) && !isProtectedStatic(name);
   const dependencies = new Map();
   const inspect = (name, text, visit) => rewriteText(name, text, (target, context) => {
     if (!source.has(target)) throw new Error(`Missing static reference ${JSON.stringify(context.value)} in ${name} (${target})`);

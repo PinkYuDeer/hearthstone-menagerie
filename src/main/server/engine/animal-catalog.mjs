@@ -92,14 +92,4 @@ export class AnimalCatalogStore {
     const animal = JSON.parse(row.animal_json);
     return { version: row.version, animal: this.identities?.projectCatalogHistory({ [id]: animal })[id] ?? animal };
   }
-
-  browserScript() {
-    const animals = this.all.all().map(row => JSON.parse(row.animal_json));
-    const projected = this.identities?.projectCatalogHistory(Object.fromEntries(animals.map(animal => [animal.id, animal])));
-    const globals = {
-      ZOO_ROLES: projected ? animals.map(animal => projected[animal.id]) : animals,
-      ...JSON.parse(this.release.get().globals_json),
-    };
-    return Object.entries(globals).map(([key, value]) => `window.${key}=${JSON.stringify(value)};`).join('\n');
-  }
 }

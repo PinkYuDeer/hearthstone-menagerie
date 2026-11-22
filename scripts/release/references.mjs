@@ -3,7 +3,6 @@ import path from 'node:path';
 export const HASHABLE = /\.(?:m?js|css|png|jpe?g|gif|webp|avif|ico|svg)$/i;
 export const TEXT = /\.(?:html?|m?js|css|json|svg|txt|xml)$/i;
 const STATIC = /\.(?:m?js|css|png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|wasm|json|pdf|mp[34]|ogg|wav)$/i;
-export const isDynamicRoles = (name) => name === 'js/roles.js';
 // These assets are served by dedicated same-site/access-controlled handlers.
 // Their public URLs are part of the Oracle handshake and CSP contract.
 export const isProtectedStatic = (name) => ['js/oracle-gate.js', 'css/oracle-gate.css', 'js/oracle-cap-runner.js'].includes(name) || name.startsWith('vendor/cap/');
@@ -111,7 +110,7 @@ function javascript(text, replace, warn) {
 export function rewriteText(owner, text, visit, warn = () => {}) {
   const replace = (value, kind) => {
     const reference = localReference(value, owner, kind);
-    if (!reference || isDynamicRoles(reference.target)) return value;
+    if (!reference) return value;
     const target = sourceForReference(reference.target);
     const mapped = visit(target, { owner, value, kind, serverAlias: target !== reference.target });
     if (target !== reference.target) return value;

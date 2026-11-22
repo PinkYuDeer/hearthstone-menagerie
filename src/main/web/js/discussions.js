@@ -8,7 +8,7 @@
   const deleteDialog = document.getElementById('delete-dialog');
   const voteReasonDialog = document.getElementById('vote-reason-dialog');
   const animalBalanceDialog = document.getElementById('animal-balance-dialog');
-  const roles = Array.isArray(window.ZOO_ROLES) ? window.ZOO_ROLES : [];
+  let roles = [];
   const battleTag = window.ZooBattleTag || {
     isValid: value => {
       if (typeof value !== 'string') return false;
@@ -1133,7 +1133,14 @@
     await loadTopics({ recordSelectedView });
   }
   async function bootstrap() {
-    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+    const [catalog] = await Promise.all([
+      fetch('/assets/animal-catalog.json').then(response => {
+        if (!response.ok) throw new Error('动物图鉴加载失败，请刷新重试。');
+        return response.json();
+      }),
+      globalThis.ZooAccountReady,
+    ]);
+    roles = catalog.roles;
     readLocationState();
     let remembered = readIdentity();
     remembered=accountIdentity(remembered);
@@ -1143,5 +1150,5 @@
     }
     identityLabel(); renderShell(); await loadTopics({ recordSelectedView: !!state.selectedId });
   }
-  bootstrap();
+  bootstrap().catch(error => { status.textContent = error.message || '讨论区加载失败，请刷新重试。'; });
 })();

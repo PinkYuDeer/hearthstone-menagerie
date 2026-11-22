@@ -497,9 +497,8 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
   return findings;
 }
 
-/** Page data and vendor bundles are not page source; the catalog script is generated from the animal files. */
+/** Page data and vendor bundles are not page source. */
 const WEB_DATA = new Set(['src/main/web/assets', 'src/main/web/data', 'src/main/web/vendor']);
-const WEB_CATALOG = 'src/main/web/js/roles.js';
 /** `event.pointerType === 'mouse'` names a DOM input device, not an animal. */
 const pointerKind = (node, parent) => parent?.type === 'BinaryExpression' && ['===', '!=='].includes(parent.operator)
   && [parent.left, parent.right].some(side => side !== node && (side.type === 'Identifier' ? side.name : key(side)) === 'pointerType');
@@ -517,7 +516,7 @@ export async function checkRulesBoundaries({ root = defaultRoot } = {}) {
       const file = `${directory}/${entry.name}`;
       if (entry.isSymbolicLink()) findings.push({ file, rule: 'unsafe-source', message: 'Checked sources must be regular files and directories.' });
       else if (entry.isDirectory() && !['node_modules', 'bin', 'obj'].includes(entry.name) && !WEB_DATA.has(file)) await visit(file);
-      else if (entry.isFile() && /\.(?:[cm]?js|cs|d\.(?:ts|mts))$/.test(file) && file !== WEB_CATALOG) files.push(file);
+      else if (entry.isFile() && /\.(?:[cm]?js|cs|d\.(?:ts|mts))$/.test(file)) files.push(file);
       else if (entry.isFile() && file.startsWith('src/main/web/') && /\.tsx?$/.test(file)) files.push(file);
     }
   }

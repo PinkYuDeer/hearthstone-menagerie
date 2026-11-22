@@ -4,8 +4,6 @@
 /logs/
 /run/
 /src/main/web/assets/animal-catalog.json
-/src/main/web/js/roles.js
-/src/main/web/js/animal-photos.js
 /config/local/
 /data/*
 !/data/reference/

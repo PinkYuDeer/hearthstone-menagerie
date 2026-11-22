@@ -7,7 +7,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { repositoryRoot, temporaryRoot } from '#server/paths.mjs';
 
-const artifacts = ['assets/animal-catalog.json', 'js/roles.js', 'js/animal-photos.js'];
+const artifacts = ['assets/animal-catalog.json'];
 const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 const hash = value => createHash('sha256').update(value).digest('hex');
 

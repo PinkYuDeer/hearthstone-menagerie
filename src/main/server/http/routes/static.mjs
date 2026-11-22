@@ -6,7 +6,6 @@ import { cleanBattleTag } from '#server/accounts/battletag.mjs';
 import { catalogAnimalKey, catalogAnimalName } from '#server/engine/animal-catalog.mjs';
 import { animalStats } from '#server/engine/animal-stats.mjs';
 import { declarationForms } from '#server/engine/room/page/declaration-forms.mjs';
-import { sendContent } from '#server/http/http-content.mjs';
 import { hasSameSiteRequestSource } from '#server/http/request-source.mjs';
 import { isOracleBackingPath } from '#server/http/oracle-http.mjs';
 
@@ -153,14 +152,6 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     }
     if (!['GET', 'HEAD'].includes(request.method)) {
       json(response, 405, { error: '请求方法不支持' });
-      return true;
-    }
-    // The discussion page still reads the catalog through these synchronous globals.
-    if (path === '/js/roles.js') {
-      if (!hasSameSiteRequestSource(request)) throw new RoomError('请从本站加载资源', 403);
-      const script = animalCatalog.browserScript();
-      sendContent(request, response, script, { type: 'text/javascript; charset=utf-8', etag: !request.zooPreview,
-        cache: request.zooPreview ? 'no-store' : 'private, no-cache', headers: { 'Cross-Origin-Resource-Policy': 'same-origin' } });
       return true;
     }
     let pathname;

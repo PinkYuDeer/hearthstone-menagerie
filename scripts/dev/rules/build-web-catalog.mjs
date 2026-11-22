@@ -10,19 +10,9 @@ import { webRoot as defaultWebRoot } from '#server/paths.mjs';
 export async function buildWebCatalog({ webRoot = defaultWebRoot, write = true } = {}) {
   const data = publicCatalog();
   if (!write) return data;
-  const roles = { ZOO_ROLES: data.roles, ...data.globals };
-  const files = [
-    ['assets/animal-catalog.json', JSON.stringify(data, null, 2) + '\n'],
-    ['js/roles.js', '// Generated from the public rule catalog.\n'
-      + Object.entries(roles).map(([key, value]) => `window.${key}=${JSON.stringify(value)};`).join('\n') + '\n'],
-    ['js/animal-photos.js', '// Generated from the public rule catalog.\n'
-      + `window.ZOO_PHOTOS=${JSON.stringify(data.photos)};\n`],
-  ];
-  for (const [name, content] of files) {
-    const path = join(resolve(webRoot), name);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, content, 'utf8');
-  }
+  const path = join(resolve(webRoot), 'assets/animal-catalog.json');
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(data, null, 2) + '\n', 'utf8');
   return data;
 }
 

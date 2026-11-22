@@ -14,7 +14,6 @@ import { declarationForms } from '#server/engine/room/page/declaration-forms.mjs
 const animalKey = 'lion';
 const animalId = catalogAnimalId(animalKey);
 const detail = { id: animalId, key: animalKey, name: 'isolated catalog response' };
-const browserScript = 'globalThis.fixtureCatalog = { source: "isolated-catalog" };\n';
 const pageNames = ['room-next/home', 'room-next/manual', 'room-next/index', 'room-next/animal', 'room-next/catalog',
   'discussions', 'profile', 'matches', 'god-bureau', 'refresh-coins', 'profile-link'];
 
@@ -30,20 +29,18 @@ async function fixture(t, options = {}) {
   const web = join(directory, 'web');
   const pages = Object.fromEntries(pageNames.map(name => [`/${name}.html`, Buffer.from(`<main data-page="${name}"></main>`)]));
   const assetBytes = Buffer.from('globalThis.fixtureAsset = true;\n');
-  for (const [pathname, bytes] of Object.entries({ ...pages, '/js/app.js': assetBytes,
-    '/js/roles.js': Buffer.from('this on-disk roles file must not be used') })) {
+  for (const [pathname, bytes] of Object.entries({ ...pages, '/js/app.js': assetBytes })) {
     const file = join(web, pathname.slice(1));
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, bytes);
   }
-  const reads = { catalog: [], history: 0, script: 0, dispatch: [], network: 0, port: 0 };
+  const reads = { catalog: [], history: 0, dispatch: [], network: 0, port: 0 };
   let server;
   let configuredPort;
   const handlers = createStaticRoutesHttp({
     staticHttp: createStaticHttp({ staticDirectory: web, releaseRoot: null }),
     animalCatalog: {
       get(id) { reads.catalog.push(id); return id === animalId ? detail : null; },
-      browserScript() { reads.script++; return browserScript; },
     },
     accountHistory() { reads.history++; return { rooms: {} }; },
     engine: { results() { throw new Error('Empty history must not ask for room results'); } },
@@ -110,14 +107,13 @@ async function fixture(t, options = {}) {
 
 test('静态路由位置：账号门禁先拒绝，pre与info让出中间领域，fallback最后处理未知API及方法', async t => {
   const h = await fixture(t);
-  for (const path of [`/api/animals/${animalId}`, '/n?Visitor', '/api/info', '/js/roles.js', '/']) {
+  for (const path of [`/api/animals/${animalId}`, '/n?Visitor', '/api/info', '/js/app.js', '/']) {
     const result = await h.request(path, { signedIn: false });
     assert.equal(result.status, 401);
     assert.equal(result.data.code, 'ACCOUNT_REQUIRED');
   }
   assert.deepEqual(h.reads.catalog, []);
   assert.equal(h.reads.port, 0);
-  assert.equal(h.reads.script, 0);
   const onlyPre = await h.request(`/api/animals/${animalId}`);
   assert.equal(onlyPre.status, 200);
   assert.deepEqual(h.reads.dispatch, []);
@@ -287,33 +283,29 @@ test('静态文档HTTP：页面别名与房间查询保持映射，GET/HEAD及�
   assert.equal((await h.request('/%E0%A4%A')).status, 400);
 });
 
-test('动态roles与非文档HTTP：拒绝显式跨站，保留CORP及GET/HEAD、ETag与preview边界', async t => {
+test('非文档HTTP：拒绝显式跨站，保留CORP及GET/HEAD、ETag与preview边界', async t => {
   const h = await fixture(t);
-  for (const path of ['/js/roles.js', '/js/app.js']) {
-    const get = await h.request(path, { headers: { Origin: h.origin } });
-    assert.equal(get.status, 200);
-    assert.deepEqual(get.bytes, path === '/js/roles.js' ? Buffer.from(browserScript) : h.assetBytes);
-    assert.equal(get.headers.get('cross-origin-resource-policy'), 'same-origin');
-    assert.equal(get.headers.get('cache-control'), 'private, no-cache');
-    assert.ok(get.headers.get('etag'));
-    const head = await h.request(path, { method: 'HEAD' });
-    assert.equal(head.status, 200);
-    assert.equal(head.bytes.length, 0);
-    assert.equal(head.headers.get('content-length'), get.headers.get('content-length'));
-    const cached = await h.request(path, { headers: { 'If-None-Match': get.headers.get('etag') } });
-    assert.equal(cached.status, 304);
-    const preview = await h.request(path, { preview: true, headers: { 'If-None-Match': get.headers.get('etag') } });
-    assert.equal(preview.status, 200);
-    assert.equal(preview.headers.get('cache-control'), 'no-store');
-    assert.equal(preview.headers.get('etag'), null);
-    assert.equal((await h.request(path, { method: 'POST' })).status, 405);
-    for (const headers of [{ Origin: 'https://outside.example' }, { 'sec-fetch-site': 'cross-site' }, { Origin: 'invalid' }]) {
-      assert.equal((await h.request(path, { headers })).status, 403);
-    }
+  const path = '/js/app.js';
+  const get = await h.request(path, { headers: { Origin: h.origin } });
+  assert.equal(get.status, 200);
+  assert.deepEqual(get.bytes, h.assetBytes);
+  assert.equal(get.headers.get('cross-origin-resource-policy'), 'same-origin');
+  assert.equal(get.headers.get('cache-control'), 'private, no-cache');
+  assert.ok(get.headers.get('etag'));
+  const head = await h.request(path, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.bytes.length, 0);
+  assert.equal(head.headers.get('content-length'), get.headers.get('content-length'));
+  const cached = await h.request(path, { headers: { 'If-None-Match': get.headers.get('etag') } });
+  assert.equal(cached.status, 304);
+  const preview = await h.request(path, { preview: true, headers: { 'If-None-Match': get.headers.get('etag') } });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get('cache-control'), 'no-store');
+  assert.equal(preview.headers.get('etag'), null);
+  assert.equal((await h.request(path, { method: 'POST' })).status, 405);
+  for (const headers of [{ Origin: 'https://outside.example' }, { 'sec-fetch-site': 'cross-site' }, { Origin: 'invalid' }]) {
+    assert.equal((await h.request(path, { headers })).status, 403);
   }
-  const before = h.reads.script;
-  assert.equal((await h.request('/js/roles.js', { headers: { Origin: 'https://outside.example' } })).status, 403);
-  assert.equal(h.reads.script, before, 'source denial precedes dynamic catalog serialization');
 });
 
 test('静态安全边界：Oracle直接/编码/别名真实路径均404，越界路径及目录链接403且不泄露文件', async t => {

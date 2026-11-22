@@ -7,9 +7,7 @@ import { plainPath, readDeployment } from '#scripts/server/deployment.mjs';
 
 const owner = 'zoo-beta-server-v1', root = runPath('server');
 const git = args => execFileSync('git', args, { cwd: repositoryRoot, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-const generatedCatalog = new Set(['src/main/web/assets/animal-catalog.json', 'src/main/web/js/roles.js',
-  'src/main/web/js/animal-photos.js']);
-const selected = name => !generatedCatalog.has(name) && !name.startsWith('src/main/web/room-next/') && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
+const selected = name => name !== 'src/main/web/assets/animal-catalog.json' && !name.startsWith('src/main/web/room-next/') && (/^(src\/main\/(server|web)\/|config\/(?!local\/))/.test(name)
   || name === 'scripts/release/room-web.mjs' || name === 'scripts/dev/rules/build-web-catalog.mjs' || name === 'scripts/maintenance/work-root.mjs'
   || /^src\/main\/companion\/Collector\/Core\/Data\/CardMetadata\.\d+\.json$/.test(name)
   || ['package.json', 'package-lock.json'].includes(name));
