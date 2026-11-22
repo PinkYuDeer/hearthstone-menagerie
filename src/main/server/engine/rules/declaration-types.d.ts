@@ -28,6 +28,8 @@ export interface Schema {
   uniqueItems?: boolean;
   minLength?: number;
   maxLength?: number;
+  /** Page labels for `enum` values, keyed by the value's string form. */
+  optionLabels?: Record<string, string>;
 }
 export interface Interactions {
   targeting: 'bearBlocks' | 'notDirected';

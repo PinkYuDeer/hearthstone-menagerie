@@ -134,6 +134,7 @@ const invalidSchemas = [
   { required: ['value', 'value'] }, { properties: [] }, { properties: { value: true } },
   { additionalProperties: 1 }, { enum: [] }, { enum: [1, 1] }, { enum: [undefined] },
   { minimum: '0' }, { maximum: Infinity }, { minimum: 2, maximum: 1 }, { items: [] }, { default: 1 },
+  { optionLabels: { a: 'A' } }, { enum: ['a'], optionLabels: { b: 'B' } }, { enum: ['a'], optionLabels: { a: '' } },
 ];
 for (const [index, schema] of invalidSchemas.entries())
   test(`elephant definition architecture §15.5: malformed schema variant ${index} → schema validation rejects`, () =>
@@ -171,6 +172,13 @@ for (const archetype of IMPLEMENTED_ARCHETYPES)
       assert.equal(Object.hasOwn(source, 'declare'), false);
     }
   });
+
+test('declaration schema enum with option labels → labels are kept for the page form', () => {
+  const schema = { type: 'object', properties: { side: { type: 'string', enum: ['up', 'down'], optionLabels: { up: '上', down: '下' } } } };
+  const source = definition({ archetype: 'declaredScore', declare: { stages: ['pre'], charges: 1, schema },
+    present: { catalogKey: 'elephant', formKey: 'elephant-form', texts: {} } });
+  assert.deepEqual(defineAnimal(source).declare.schema, schema);
+});
 
 test('elephant definition architecture §5.3: explicit declaration options → author stages charges and targets are retained', () => {
   const source = definition({ archetype: 'declaredScore', declare: { stages: ['pre'], charges: 2,

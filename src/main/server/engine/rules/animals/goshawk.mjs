@@ -1,7 +1,7 @@
 import { factRecords } from '#server/engine/rules/shared/fact-records.mjs';
 import { declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-/** 苍鹰：赛前发动，以完整八人初始护甲筛选受限者，真实黑暗之赐累计次数供上限核对。
- * 依据：原图鉴、已提交规则 1013；最后确认：2026-11-05（本次只整理，不改计分）。 */
+/** 苍鹰：赛前发动并选定方向，以完整八人初始护甲筛选高于或低于自己的受限者，真实黑暗之赐累计次数供上限核对。
+ * 依据：图鉴、主站规则 1107（议题 1014，赛前选择高于或低于）；最后确认：2026-11-21。 */
 import { objectFields, integerField, observationNote } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
 import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
@@ -15,15 +15,16 @@ const catalog = {
   "status": "已调整",
   "skill": "鹰眼",
   "effect": "鹰眼锁甲，黑赐不能多开",
-  "brief": "护甲高于你的玩家，整局最多使用 2 次黑暗之赐。",
+  "brief": "赛前选定护甲高于或低于你的玩家，整局最多使用 2 次黑暗之赐。",
   "when": "赛前申报",
-  "rules": "赛前申报「鹰眼」。全员选完英雄后的第一回合招募开始，以完整八人开局血量护甲为统一基准。初始护甲严格高于你的玩家，本局最多使用两次黑暗之赐；初甲相同或更低者不受限制。局内获得或失去护甲不改变作用人。",
-  "note": "系统自动登记全员开局护甲并通知作用人；黑暗之赐按真实选择去重计数，违规自动登记并供裁判复核。",
+  "rules": "赛前申报「鹰眼」并选择限制方向（高于或低于你），局中不可更改。全员选完英雄后的第一回合招募开始，以完整八人开局血量护甲为统一基准。"
+    + "英雄初始护甲严格高于（或低于）你的玩家，本局至多使用两次黑暗之赐；相同者及另一方向的玩家不受限制。按开局英雄初始护甲判断，局中护甲增减不改变名单。",
+  "note": "不指定单独目标。系统自动登记全员开局护甲并通知实际受限者；黑暗之赐按真实选择去重计数，违规自动登记并供裁判复核。",
   "position": "凭甲辨敌，我赌你开不出第三枪。",
   "interactions": [
-    "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准；共生借用时以共生者为基准，反弹不改变初始护甲筛选条件。"
+    "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准并自选方向；共生借用时以共生者为基准并自选方向，反弹不改变限制方向与初始护甲筛选条件。"
   ],
-  "changedVersion": "1012",
+  "changedVersion": "1107",
   "photo": {
     "id": 16,
     "src": "assets/animal-photos/goshawk.webp",
@@ -41,11 +42,16 @@ const params = {};
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['paramsSchema']} */
 const paramsSchema = { type: 'object', additionalProperties: false };
 
-// 声明：沿用原发动阶段、次数、目标与校验函数。
+// 声明：赛前选择限制方向，局中不可更改；不填按“高于”（主站 1107 的默认，旧声明没有这一项）。
+const DIRECTIONS = { higher: '英雄初始护甲高于我的玩家', lower: '英雄初始护甲低于我的玩家' };
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['declare']} */
 const declare = { stages: ['pre'], charges: 1, acceptance: 'auto', crossGame: { noRepeatTarget: false },
     targets: { count: 0, allowSelf: false, directed: false, deferred: true },
-    schema: { type: 'object', properties: {}, additionalProperties: false } };
+    schema: { type: 'object', additionalProperties: false, properties: {
+      armorDirection: { type: 'string', enum: Object.keys(DIRECTIONS), optionLabels: DIRECTIONS, title: '限制对象',
+        description: '赛前选定，局中不可更改；初始护甲与你相同的玩家不受限制。' } } },
+    validate: payload => ({ ...payload, armorDirection: payload.armorDirection ?? 'higher' }) };
+const restricted = (direction, armor, own) => direction === 'lower' ? armor < own : armor > own;
 
 // 事实：每项只声明本能力读取的真实观察与执行依据。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['uses']} */
@@ -198,8 +204,9 @@ export default defineAnimal({
     const armor = observed.value;
     if (ctx.players.some(player => !Number.isSafeInteger(armor[player.id]) || armor[player.id] < 0))
       return waiting(activation, 'goshawk.armor', key);
+    const direction = activation.use.payload?.armorDirection ?? 'higher', own = armor[activation.instance.subject];
     return { state: 'bound', value: {
-      targets: ctx.players.filter(player => armor[player.id] > armor[activation.instance.subject]).map(player => player.id),
+      targets: ctx.players.filter(player => restricted(direction, armor[player.id], own)).map(player => player.id),
       refs: observed.refs,
     } };
   },

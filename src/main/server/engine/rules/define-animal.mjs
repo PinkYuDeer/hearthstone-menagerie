@@ -21,7 +21,7 @@ const RECORD_READERS = ['payloadInput', 'decisionPayload', 'decisions', 'resolut
   'reviewInputs', 'executionState', 'pendingState', 'registrationInput', 'reviewProof', 'recordFields', 'proofMetadata', 'signaturePath'];
 const TYPES = ['null', 'boolean', 'object', 'array', 'number', 'integer', 'string'];
 const SCHEMA_KEYS = ['type', 'required', 'properties', 'additionalProperties', 'enum', 'minimum', 'maximum', 'items',
-  'title', 'description', 'placeholder', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'maxLength'];
+  'title', 'description', 'placeholder', 'minItems', 'maxItems', 'uniqueItems', 'minLength', 'maxLength', 'optionLabels'];
 const own = (value, key) => Object.hasOwn(value, key);
 const record = value => value !== null && typeof value === 'object'
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -87,6 +87,10 @@ function schemaErrors(schema, path, errors, ancestors = new Set()) {
         errors.push(`${path}.enum cannot contain duplicate values`);
     }
   }
+  // Display labels for enum values; only listed options can be labelled.
+  if (own(schema, 'optionLabels') && (!record(schema.optionLabels) || !Array.isArray(schema.enum)
+    || Object.entries(schema.optionLabels).some(([key, label]) => !text(label)
+      || !schema.enum.some(value => String(value) === key)))) errors.push(`${path}.optionLabels must label enum options with text`);
   ancestors.delete(schema);
 }
 

@@ -774,6 +774,78 @@
     }
   },
   {
+    "id": 16,
+    "name": "苍鹰",
+    "title": "天空霸主",
+    "status": "已调整",
+    "skill": "鹰眼",
+    "effect": "鹰眼锁甲，黑赐不能多开",
+    "brief": "赛前选定护甲高于或低于你的玩家，整局最多使用 2 次黑暗之赐。",
+    "when": "赛前申报",
+    "rules": "赛前申报「鹰眼」并选择限制方向（高于或低于你），局中不可更改。全员选完英雄后的第一回合招募开始，以完整八人开局血量护甲为统一基准。英雄初始护甲严格高于（或低于）你的玩家，本局至多使用两次黑暗之赐；相同者及另一方向的玩家不受限制。按开局英雄初始护甲判断，局中护甲增减不改变名单。",
+    "note": "不指定单独目标。系统自动登记全员开局护甲并通知实际受限者；黑暗之赐按真实选择去重计数，违规自动登记并供裁判复核。",
+    "position": "凭甲辨敌，我赌你开不出第三枪。",
+    "interactions": [
+      "本能力不以熊「巨型」为由拒绝记录声明目标；实际作用人的技能效果另按免疫策略处理。",
+      "按每名实际作用人分别判断熊「巨型」：受保护者不受本项技能效果影响；不改写原始对局事实。",
+      "臭鼬「反弹」按每名实际作用人分别处理场内限制，其他作用人的限制不随之改变；具体反弹结果按本能力声明的约束处理。",
+      "“本局最多使用 2 次黑暗之赐”遇臭鼬「反弹」奇数层反弹时改由发动者承担，偶数层恢复原作用人。",
+      "本项技能效果不经护甲调整。",
+      "鹦鹉「复制」可以复制本能力；获授后仍按本能力的时机、限次、目标限制与登记要求生效。",
+      "本能力可以共生；首局默认从第 9 回合起、后续局默认从第 1 回合起，实际以共生授予的有效窗口为准，不追溯窗口前事件；本能力自身的时机与限制仍须满足。",
+      "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准并自选方向；共生借用时以共生者为基准并自选方向，反弹不改变限制方向与初始护甲筛选条件。"
+    ],
+    "changedVersion": "1107",
+    "key": "goshawk",
+    "interactionPolicies": {
+      "targeting": "notDirected",
+      "immunity": "perRecipient",
+      "reflection": "constraint",
+      "armor": "none",
+      "copy": "allowed",
+      "symbiosis": "window"
+    },
+    "interactionTags": {
+      "immunity": true,
+      "reflection": true,
+      "copy": true,
+      "armor": false,
+      "reflector": false
+    },
+    "interactionDisplay": {
+      "policies": [
+        {
+          "policy": "immunity",
+          "value": "perRecipient",
+          "label": "逐人免疫",
+          "mechanismId": "interaction-mechanism-immunity-perRecipient"
+        },
+        {
+          "policy": "reflection",
+          "value": "constraint",
+          "label": "场内反弹",
+          "mechanismId": "interaction-mechanism-reflection-constraint"
+        },
+        {
+          "policy": "copy",
+          "value": "allowed",
+          "label": "可复制",
+          "mechanismId": "interaction-mechanism-copy-allowed"
+        },
+        {
+          "policy": "symbiosis",
+          "value": "window",
+          "label": "可共生",
+          "mechanismId": "interaction-mechanism-symbiosis-window"
+        }
+      ],
+      "texts": [
+        "“本局最多使用 2 次黑暗之赐”遇臭鼬「反弹」奇数层反弹时改由发动者承担，偶数层恢复原作用人。",
+        "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准并自选方向；共生借用时以共生者为基准并自选方向，反弹不改变限制方向与初始护甲筛选条件。"
+      ]
+    }
+  },
+  {
     "id": 3,
     "name": "鼠鼠",
     "title": "投机取巧",
@@ -1014,78 +1086,6 @@
       "texts": [
         "复制取得连锁时以复制者为绑定主体，共生借用时以共生者为主体；相连绑定作为一组，按所有成员其他技能与裁判修正后的最终得分一次平分，不按绑定顺序逐对结算。",
         "其他动物技能、反弹及其收益先结算，苦命鸳鸯奖励也先计入；先平分连通组，再反弹第一次差值并计入派生收益，最后再平分一次。给他人反弹者按本层反转后的实际变化取一半，给自己无额外收益，派生分不递归反弹；第二次平分不反弹、不再产生收益，全组同分（受护甲调整时除外）。"
-      ]
-    }
-  },
-  {
-    "id": 16,
-    "name": "苍鹰",
-    "title": "天空霸主",
-    "status": "已调整",
-    "skill": "鹰眼",
-    "effect": "鹰眼锁甲，黑赐不能多开",
-    "brief": "护甲高于你的玩家，整局最多使用 2 次黑暗之赐。",
-    "when": "赛前申报",
-    "rules": "赛前申报「鹰眼」。全员选完英雄后的第一回合招募开始，以完整八人开局血量护甲为统一基准。初始护甲严格高于你的玩家，本局最多使用两次黑暗之赐；初甲相同或更低者不受限制。局内获得或失去护甲不改变作用人。",
-    "note": "系统自动登记全员开局护甲并通知作用人；黑暗之赐按真实选择去重计数，违规自动登记并供裁判复核。",
-    "position": "凭甲辨敌，我赌你开不出第三枪。",
-    "interactions": [
-      "本能力不以熊「巨型」为由拒绝记录声明目标；实际作用人的技能效果另按免疫策略处理。",
-      "按每名实际作用人分别判断熊「巨型」：受保护者不受本项技能效果影响；不改写原始对局事实。",
-      "臭鼬「反弹」按每名实际作用人分别处理场内限制，其他作用人的限制不随之改变；具体反弹结果按本能力声明的约束处理。",
-      "“本局最多使用 2 次黑暗之赐”遇臭鼬「反弹」奇数层反弹时改由发动者承担，偶数层恢复原作用人。",
-      "本项技能效果不经护甲调整。",
-      "鹦鹉「复制」可以复制本能力；获授后仍按本能力的时机、限次、目标限制与登记要求生效。",
-      "本能力可以共生；首局默认从第 9 回合起、后续局默认从第 1 回合起，实际以共生授予的有效窗口为准，不追溯窗口前事件；本能力自身的时机与限制仍须满足。",
-      "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准；共生借用时以共生者为基准，反弹不改变初始护甲筛选条件。"
-    ],
-    "changedVersion": "1012",
-    "key": "goshawk",
-    "interactionPolicies": {
-      "targeting": "notDirected",
-      "immunity": "perRecipient",
-      "reflection": "constraint",
-      "armor": "none",
-      "copy": "allowed",
-      "symbiosis": "window"
-    },
-    "interactionTags": {
-      "immunity": true,
-      "reflection": true,
-      "copy": true,
-      "armor": false,
-      "reflector": false
-    },
-    "interactionDisplay": {
-      "policies": [
-        {
-          "policy": "immunity",
-          "value": "perRecipient",
-          "label": "逐人免疫",
-          "mechanismId": "interaction-mechanism-immunity-perRecipient"
-        },
-        {
-          "policy": "reflection",
-          "value": "constraint",
-          "label": "场内反弹",
-          "mechanismId": "interaction-mechanism-reflection-constraint"
-        },
-        {
-          "policy": "copy",
-          "value": "allowed",
-          "label": "可复制",
-          "mechanismId": "interaction-mechanism-copy-allowed"
-        },
-        {
-          "policy": "symbiosis",
-          "value": "window",
-          "label": "可共生",
-          "mechanismId": "interaction-mechanism-symbiosis-window"
-        }
-      ],
-      "texts": [
-        "“本局最多使用 2 次黑暗之赐”遇臭鼬「反弹」奇数层反弹时改由发动者承担，偶数层恢复原作用人。",
-        "复制取得鹰眼时，以复制者的英雄初始护甲为比较基准；共生借用时以共生者为基准，反弹不改变初始护甲筛选条件。"
       ]
     }
   },

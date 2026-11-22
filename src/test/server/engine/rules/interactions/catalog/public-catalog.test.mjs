@@ -45,14 +45,14 @@ test('a new authored identity automatically joins role, photo, timing and ordere
   const sample = animals.find(animal => animal.declare.stages.includes('pre'));
   const id = Math.max(...animals.map(animal => animal.catalog.id)) + 1;
   const appended = { ...sample, key: 'catalog-probe', catalog: { ...sample.catalog, id, name: 'Catalog probe',
-    changedVersion: '1107', status: '新角色', photo: { ...sample.catalog.photo, id,
+    changedVersion: '1201', status: '新角色', photo: { ...sample.catalog.photo, id,
       src: 'assets/animal-photos/catalog-probe.webp' } } };
   const data = publicCatalog({ animals: [...animals, appended] });
   assert.equal(data.roles.length, baseline.roles.length + 1);
   assert.equal(data.photos.length, baseline.photos.length + 1);
   assert.equal(data.roles.find(role => role.id === id).status, '新角色');
   assert.equal(data.photos.find(photo => photo.id === id).src, appended.catalog.photo.src);
-  assert.deepEqual(data.globals.ZOO_RELEASES, [...original.globals.ZOO_RELEASES, '1107']);
+  assert.deepEqual(data.globals.ZOO_RELEASES, [...original.globals.ZOO_RELEASES, '1201']);
   assert.equal(data.globals.ZOO_VERSION, original.globals.ZOO_VERSION);
   for (const timing of baseline.globals.ZOO_TIMINGS) {
     const current = data.globals.ZOO_TIMINGS.find(row => row.title === timing.title);

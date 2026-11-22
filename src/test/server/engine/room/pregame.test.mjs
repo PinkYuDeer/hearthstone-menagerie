@@ -233,16 +233,16 @@ test('automatic pregame advance is bounded and requires private exact real readi
   assert.equal(f.derives(), count); assert.deepEqual(f.engine.serialize(), before);
 });
 
-test('empty-schema declaration: only the empty payload is accepted; activate and extra fields are rejected atomically', () => {
+test('goshawk declaration: no direction → stored as higher; activate, unknown direction and extra fields are rejected atomically', () => {
   const f = setup('goshawk');
-  for (const payload of [{ activate: true }, { activate: false }, { activate: 'true' }, { extra: 1 }]) {
+  for (const payload of [{ activate: true }, { activate: false }, { activate: 'true' }, { extra: 1 }, { armorDirection: 'equal' }]) {
     const before = f.engine.serialize(), count = f.derives();
     assert.throws(() => f.act(f.players[0], 'request_skill', { payload }), { status: 400 });
     assert.deepEqual(f.engine.serialize(), before); assert.equal(f.derives(), count);
   }
   f.act(f.players[0], 'request_skill', { payload: {} });
   assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).status, 'approved');
-  assert.deepEqual(declarationUses(f.raw())[0].payload, {});
+  assert.deepEqual(declarationUses(f.raw())[0].payload, { armorDirection: 'higher' });
   const deer = setup('deer'), before = deer.engine.serialize();
   assert.throws(() => deer.act(deer.players[0], 'request_skill', { payload: { activate: true, targetId: ids(deer)[1] } }), { status: 400 });
   assert.deepEqual(deer.engine.serialize(), before);
