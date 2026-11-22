@@ -80,6 +80,21 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     // the canEdit/votedByMe projections); every mutation requires a valid
     // identity session and is serialized with the room mutation queue.
     if (path !== '/api/discussions' && !path.startsWith('/api/discussions/')) return false;
+    // A visit counts once per viewer and topic per hour; reads never count one.
+    const viewRoute = /^\/api\/discussions\/([^/]+)\/views$/.exec(path);
+    if (viewRoute) {
+      const [, topicId] = viewRoute;
+      if (!DISCUSSION_ID.test(topicId)) throw new RoomError('讨论编号无效', 404);
+      if (request.method !== 'POST') {
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const actor = discussionActor(request);
+      await bodyJson(request);
+      const identity = request.account ? `account:${request.account.id}` : `name:${actor.name.trim().normalize('NFC')}`;
+      json(response, 200, await queueMutation(() => discussionStore.recordView(topicId, identity), 'discussions'));
+      return true;
+    }
     const boostRoute = /^\/api\/discussions\/([^/]+)\/boosts\/([^/]+)$/.exec(path);
     if (boostRoute) {
       const [, topicId, boostId] = boostRoute;
@@ -173,6 +188,8 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     if (!topicId) {
       if (request.method === 'GET') {
         const actor = discussionActor(request, { required: false });
+        const mine = url.searchParams.get('mine');
+        if (mine !== null && mine !== 'true' && mine !== 'false') throw new RoomError('mine须为 true 或 false');
         const numberParam = (name) => {
           const raw = url.searchParams.get(name);
           if (raw === null || raw === '') return undefined;
@@ -181,6 +198,7 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
           return value;
         };
         const result = discussionStore.list({
+          mine: mine === 'true',
           kind: url.searchParams.get('kind') ?? undefined,
           requestType: url.searchParams.get('requestType') ?? undefined,
           status: url.searchParams.get('status') ?? undefined,

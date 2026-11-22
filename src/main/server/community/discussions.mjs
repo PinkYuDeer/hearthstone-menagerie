@@ -13,6 +13,7 @@ const MAX_RECOMMENDATIONS = 4;
 const DISCUSSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_COMMENTS = 200;
 const TOPIC_DISPLAY_MS = 14 * 24 * 60 * 60 * 1000;
+const VIEW_INTERVAL_MS = 60 * 60 * 1000;
 
 const normalizedIdentity = value => String(value ?? '').trim().normalize('NFC');
 const authorIdentity = (alias, original = false) => `COALESCE((SELECT 'account:' || r.${original ? 'origin_account_id' : 'owner_account_id'} FROM community_identity_references r WHERE r.scope='topic' AND r.source_id=${alias}.id AND r.slot='author'), discussion_identity(${alias}.author_name))`;
@@ -351,6 +352,7 @@ function mapTopic(row, actor, comments = undefined, identities) {
       appliedAt: row.applied_at ?? null,
     },
     commentCount: Number(row.comment_count ?? 0),
+    viewCount: Number(row.view_count ?? 0),
     voteCount,
     votedByMe: votedValue > 0,
     opposedByMe: votedValue < 0,
@@ -380,6 +382,9 @@ export class DiscussionStore {
     // current session or tournament role. Keep their own vote as a reversible
     // record, but normalize the stable identities consistently in SQL reads.
     db.function('discussion_identity', { deterministic: true }, normalizedIdentity);
+    // Ownership follows actorCanEdit's NFC comparison; vote identities also
+    // trim display text, which would otherwise broaden authorship here.
+    db.function('discussion_owner_name', { deterministic: true }, value => value.normalize('NFC'));
     db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
     db.exec(`${topicTableSchema('discussion_topics', { ifNotExists: true })};
       CREATE INDEX IF NOT EXISTS discussion_topics_updated_idx ON discussion_topics(updated_at DESC);
@@ -518,6 +523,16 @@ export class DiscussionStore {
     }
     db.exec('CREATE INDEX IF NOT EXISTS discussion_topics_status_updated_idx ON discussion_topics(status, updated_at DESC)');
     migrateTopicConstraints(db);
+    db.exec(`CREATE TABLE IF NOT EXISTS discussion_topic_view_totals (
+      topic_id TEXT PRIMARY KEY REFERENCES discussion_topics(id) ON DELETE CASCADE,
+      view_count INTEGER NOT NULL CHECK (view_count >= 0)
+    );
+    CREATE TABLE IF NOT EXISTS discussion_topic_viewers (
+      topic_id TEXT NOT NULL REFERENCES discussion_topics(id) ON DELETE CASCADE,
+      viewer_identity TEXT NOT NULL,
+      last_counted_at INTEGER NOT NULL,
+      PRIMARY KEY (topic_id, viewer_identity)
+    ) WITHOUT ROWID`);
     db.exec(`CREATE TABLE IF NOT EXISTS discussion_animal_sections (
       topic_id TEXT PRIMARY KEY REFERENCES discussion_topics(id) ON DELETE CASCADE,
       positive_body TEXT NOT NULL,
@@ -730,6 +745,7 @@ export class DiscussionStore {
     this.expireTopics(id);
     return this.db.prepare(`SELECT t.*, s.positive_body, s.negative_body,
       (SELECT COUNT(*) FROM discussion_comments c WHERE c.topic_id = t.id) AS comment_count,
+      (SELECT view_count FROM discussion_topic_view_totals views WHERE views.topic_id = t.id) AS view_count,
       ${topicSupportCount} AS vote_count, ${topicOpposeCount} AS oppose_count
       FROM discussion_topics t LEFT JOIN discussion_animal_sections s ON s.topic_id = t.id WHERE t.id = ?`).get(id);
   }
@@ -819,6 +835,8 @@ export class DiscussionStore {
 
   list(options = {}, viewer = null) {
     if (!options || typeof options !== 'object') fail('筛选参数无效');
+    if (options.mine !== undefined && typeof options.mine !== 'boolean') fail('我的议题筛选必须是布尔值');
+    const mine = options.mine === true;
     const kind = options.kind === undefined ? null : options.kind;
     if (kind !== null && !['new', 'change', 'mechanism', 'website', 'achievement'].includes(kind)) fail('议题类型必须是 new、change、mechanism、website 或 achievement');
     const requestType = options.requestType === undefined || options.requestType === null || options.requestType === '' ? null : options.requestType;
@@ -840,10 +858,27 @@ export class DiscussionStore {
     const limit = options.limit === undefined ? 12 : int(options.limit, '每页数量', 1, MAX_PAGE);
     if (page - 1 > Math.floor(Number.MAX_SAFE_INTEGER / limit)) fail('页码过大');
     this.expireTopics();
+    // Only the authenticated viewer supplies authorship. In particular, a
+    // client-provided author name cannot turn this into another user's list.
+    const ownerArgs = [];
+    let ownerClause = '0 = 1';
+    if (viewer?.accountId) {
+      // A signed-in author's topics follow the account through renames.
+      ownerClause = `EXISTS (SELECT 1 FROM community_identity_references r WHERE r.scope='topic' AND r.source_id=t.id AND r.slot='author' AND r.owner_account_id=?)`;
+      ownerArgs.push(viewer.accountId);
+    } else if (typeof viewer?.token === 'string' && viewer.token) {
+      ownerClause = 't.author_token = ?';
+      ownerArgs.push(viewer.token);
+      if (viewer.allowNameOwnership && typeof viewer.name === 'string' && viewer.name) {
+        ownerClause = `(${ownerClause} OR discussion_owner_name(t.author_name) = ?)`;
+        ownerArgs.push(viewer.name.normalize('NFC'));
+      }
+    }
     const where = ['1 = 1'];
     const args = [];
     if (status) { where.push('t.status = ?'); args.push(status); }
-    else where.push("t.status NOT IN ('expired', 'voided')");
+    else if (!mine) where.push("t.status NOT IN ('expired', 'voided')");
+    if (mine) { where.push(ownerClause); args.push(...ownerArgs); }
     if (kind) { where.push('t.kind = ?'); args.push(kind); }
     if (requestType) { where.push('t.kind = ? AND t.request_type = ?'); args.push(kind || 'website', requestType); }
     if (animalId !== null) { where.push('t.animal_id = ?'); args.push(animalId); }
@@ -855,17 +890,23 @@ export class DiscussionStore {
     for (const row of this.db.prepare('SELECT status, COUNT(*) AS n FROM discussion_topics GROUP BY status').all()) {
       if (Object.hasOwn(statusCounts, row.status)) statusCounts[row.status] = Number(row.n);
     }
+    const mineCount = Number(this.db.prepare(`SELECT COUNT(*) AS n FROM discussion_topics t WHERE ${ownerClause}`).get(...ownerArgs).n);
     const offset = (page - 1) * limit;
     const projection = `SELECT t.*, s.positive_body, s.negative_body,
       (SELECT COUNT(*) FROM discussion_comments c WHERE c.topic_id = t.id) AS comment_count,
+      (SELECT view_count FROM discussion_topic_view_totals views WHERE views.topic_id = t.id) AS view_count,
       ${topicSupportCount} AS vote_count, ${topicOpposeCount} AS oppose_count,
       (SELECT v2.direction FROM discussion_votes v2 WHERE v2.topic_id = t.id AND v2.voter_identity = ?) AS voted_direction
       FROM discussion_topics t LEFT JOIN discussion_animal_sections s ON s.topic_id = t.id`;
     const rows = this.db.prepare(`${projection} WHERE ${clause}
       ORDER BY CASE t.status WHEN 'accepted' THEN 0 WHEN 'pending' THEN 1 WHEN 'applied' THEN 2 ELSE 3 END,
         vote_count DESC, t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?`).all(voterIdentity(viewer), ...args, limit, offset);
-    const filterClause = status ? ' WHERE t.status = ?' : " WHERE t.status NOT IN ('expired', 'voided')";
-    const filterArgs = status ? [status] : [];
+    const filterWhere = [];
+    const filterArgs = [];
+    if (status) { filterWhere.push('t.status = ?'); filterArgs.push(status); }
+    else if (!mine) filterWhere.push("t.status NOT IN ('expired', 'voided')");
+    if (mine) { filterWhere.push(ownerClause); filterArgs.push(...ownerArgs); }
+    const filterClause = filterWhere.length ? ` WHERE ${filterWhere.join(' AND ')}` : '';
     const changeFilters = this.db.prepare(`SELECT t.animal_id AS animalId,
       COALESCE(MAX(NULLIF(t.animal_name, '')), '动物 ' || t.animal_id) AS name,
       COUNT(*) AS topicCount, COALESCE(SUM(${topicSupportCount}), 0) AS voteCount
@@ -875,8 +916,9 @@ export class DiscussionStore {
       ${topicSupportCount} AS voteCount
       FROM discussion_topics t${filterClause ? `${filterClause} AND` : ' WHERE'} t.kind = 'new' ORDER BY voteCount DESC, t.updated_at DESC, t.id DESC`).all(...filterArgs)
       .map(item => ({ kind: 'new', topicId: item.topicId, name: item.name, topicCount: 1, voteCount: Number(item.voteCount) }));
-    const animalFilters = [...changeFilters, ...newFilters];
-    const result = { items: rows.map(row => mapTopic(row, viewer, undefined, this.identities)), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, animalFilters, animalCount: animalFilters.length };
+    // Stable sorting keeps the existing animal-number/new-topic tie order.
+    const animalFilters = [...changeFilters, ...newFilters].sort((a, b) => b.voteCount - a.voteCount);
+    const result = { items: rows.map(row => mapTopic(row, viewer, undefined, this.identities)), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, mineCount, animalFilters, animalCount: animalFilters.length };
     if (recommendationMode !== undefined) {
       // Only IDs and effective support counts enter sampling. Full topic and
       // comment/vote projections still run for at most four recommendations.
@@ -897,6 +939,30 @@ export class DiscussionStore {
     const row = this.#topicRow(id);
     if (!row) fail('主题不存在', 404);
     return this.#detail(row, viewer);
+  }
+
+  // The controller supplies a stable account ID; legacy local sessions use
+  // their normalized BattleTag. Reads and edits never record a visit.
+  recordView(id, viewerIdentity) {
+    if (typeof id !== 'string' || !id) fail('主题不存在', 404);
+    if (typeof viewerIdentity !== 'string' || !viewerIdentity.trim()) fail('请先登录', 403);
+    const now = this.now();
+    const previous = this.db.prepare(`SELECT t.id, v.last_counted_at, COALESCE(n.view_count, 0) AS view_count
+      FROM discussion_topics t LEFT JOIN discussion_topic_viewers v ON v.topic_id = t.id AND v.viewer_identity = ?
+      LEFT JOIN discussion_topic_view_totals n ON n.topic_id = t.id WHERE t.id = ?`).get(viewerIdentity, id);
+    if (!previous) fail('主题不存在', 404);
+    // Frequent refreshes do not acquire a write lock or extend the cooldown.
+    if (previous.last_counted_at !== null && now - previous.last_counted_at < VIEW_INTERVAL_MS) {
+      return { viewCount: Number(previous.view_count) };
+    }
+    return this.#transaction(() => {
+      const { changes } = this.db.prepare(`INSERT INTO discussion_topic_viewers (topic_id, viewer_identity, last_counted_at)
+        VALUES (?, ?, ?) ON CONFLICT(topic_id, viewer_identity) DO UPDATE SET last_counted_at = excluded.last_counted_at
+        WHERE last_counted_at <= excluded.last_counted_at - ?`).run(id, viewerIdentity, now, VIEW_INTERVAL_MS);
+      if (changes) this.db.prepare(`INSERT INTO discussion_topic_view_totals (topic_id, view_count) VALUES (?, 1)
+        ON CONFLICT(topic_id) DO UPDATE SET view_count = view_count + 1`).run(id);
+      return { viewCount: Number(this.db.prepare('SELECT view_count FROM discussion_topic_view_totals WHERE topic_id = ?').get(id)?.view_count ?? 0) };
+    });
   }
 
   create(actor, payload) {

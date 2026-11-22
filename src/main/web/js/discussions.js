@@ -38,6 +38,7 @@
     limit: 12,
     topicStatus: 'all',
     statusCounts: { pending: 0, accepted: 0, applied: 0, expired: 0, voided: 0 },
+    mineCount: 0,
     kind: '',
     requestType: '',
     animalId: null,
@@ -62,6 +63,8 @@
   const topicSaves = new WeakSet();
   let recommendationCooldownTimer = null;
   let navigationVersion = 0, listReadVersion = 0, detailReadVersion = 0;
+  let pendingTopicView = null;
+  let cardView = null;
   let listReturnPoint = null;
   const listContextKeys = ['page', 'topicStatus', 'kind', 'requestType', 'animalId', 'newTopicId', 'query'];
   const readIdentityKey = () => `${state.session?.name || ''}:${state.session?.role || ''}:${state.session?.token || ''}:${currentAccount()?.id || ''}`;
@@ -78,6 +81,9 @@
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const attr = value => esc(value).replace(/`/g, '&#96;');
   const date = value => value ? new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Shanghai' }).format(new Date(value)) : '';
+  const topicViewCount = topic => Number.isSafeInteger(topic?.viewCount) && topic.viewCount >= 0 ? topic.viewCount : 0;
+  const renderTopicViews = topic => `<span class="topic-view-count" data-topic-views="${attr(topic.id)}" role="img" aria-label="${topicViewCount(topic)} 次浏览" title="浏览数；打开详情或悬浮阅读背面至少 3 秒计入，同一账号每个议题在 1 小时内只计一次"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span data-topic-view-value>${topicViewCount(topic)}</span></span>`;
+  const renderTopicComments = topic => `<span class="topic-comment-count" role="img" aria-label="${topic.commentCount || 0} 条留言" title="留言数"><svg class="topic-stat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg><span>${topic.commentCount || 0}</span></span>`;
   const profileNameMarkup = (name, identity) => {
     if (identity?.status === 'deleted' || identity?.hidden || identity?.profileUrl === null) return esc(name || '匿名');
     const destination = identity?.profileUrl || (battleTag.isValid(name) ? '/p/' + encodeURIComponent(name.trim()) : '');
@@ -96,13 +102,13 @@
     return `<section class="topic-original-mechanism" data-original-mechanism aria-label="${attr(`${role.name}原机制`)}"><a class="original-mechanism-link" href="/animal.html?id=${Number(role.id)}" target="_blank" rel="noopener" title="${attr(`${description}（点击查看图鉴）`)}" aria-label="${attr(`查看${role.name}角色图鉴（新窗口）`)}"><span class="original-mechanism-label">原机制</span><strong>${esc(role.name)}${role.skill ? ` · ${esc(role.skill)}` : ''}</strong><span class="original-mechanism-arrow" aria-hidden="true">↗</span></a>${role.when ? `<p class="original-mechanism-timing"><span>发动时机</span>${esc(role.when)}</p>` : ''}${role.effect ? `<p class="original-mechanism-effect">${esc(role.effect)}</p>` : ''}${role.brief && role.brief !== role.effect ? `<p class="original-mechanism-brief">${esc(role.brief)}</p>` : ''}${role.rules ? `<p class="original-mechanism-rules">${esc(role.rules)}</p>` : ''}${role.note ? `<p class="original-mechanism-note">${esc(role.note)}</p>` : ''}</section>`;
   }
   const topicStatusLabels = { accepted: '待应用议题', pending: '待采纳议题', applied: '已应用', expired: '已过期', voided: '已作废' };
-  const topicStatusNote = { all: '查看当前议题', pending: '等待社区讨论', accepted: '等待代码调整', applied: '已应用到规则', expired: '14 天内未达到 5 人支持，作者可编辑后重新发布', voided: '反对达到 5 人且多于支持，议题已作废' };
+  const topicStatusNote = { all: '查看当前议题', mine: '查看你发起的议题', pending: '等待社区讨论', accepted: '等待代码调整', applied: '已应用到规则', expired: '14 天内未达到 5 人支持，作者可编辑后重新发布', voided: '反对达到 5 人且多于支持，议题已作废' };
   const topicStatus = value => Object.hasOwn(topicStatusLabels, value) ? value : 'pending';
   const topicIsFrozen = topic => ['accepted', 'applied', 'expired', 'voided'].includes(topicStatus(topic?.status));
   const topicParticipationIsClosed = topic => ['applied', 'expired', 'voided'].includes(topicStatus(topic?.status));
   const topicCanBeEdited = topic => ['pending', 'expired'].includes(topicStatus(topic?.status)) && topic.canEdit === true;
-  const topicStatusLabel = value => value === 'all' ? '全部议题' : topicStatusLabels[topicStatus(value)];
-  const topicFilterStatus = value => value === 'all' || Object.hasOwn(topicStatusLabels, value) ? value : 'all';
+  const topicStatusLabel = value => value === 'mine' ? '我的议题' : value === 'all' ? '全部议题' : topicStatusLabels[topicStatus(value)];
+  const topicFilterStatus = value => ['all', 'mine'].includes(value) || Object.hasOwn(topicStatusLabels, value) ? value : 'all';
   const topicExpiryDeadline = topic => topic?.canEdit === true && topicStatus(topic.status) === 'pending' && topic.expiresAt ? Date.parse(topic.expiresAt) : NaN;
   function expiryRemaining(deadline) {
     let seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
@@ -151,6 +157,7 @@
     tick();
   }
   function renderSelectedTopic(anchorCommentId = null) {
+    stopCardView();
     const editor = state.editingComment;
     const comment = state.selected?.comments?.find(item => item.id === editor?.id);
     if (editor && (editor.topicId !== state.selectedId || editor.name !== state.session?.name || topicParticipationIsClosed(state.selected) || comment?.canEdit !== true || comment.acceptedAt)) state.editingComment = null;
@@ -236,7 +243,7 @@
     target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, { silent = false } = {}) {
     const headers = { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(state.session?.token && !(currentAccount()&&path==='/api/session'&&options.method==='POST') ? { Authorization: `Bearer ${state.session.token}` } : {}) };
     const response = await fetch(path, { ...options, headers, body: options.body ? JSON.stringify(options.body) : undefined });
     let data = {};
@@ -244,6 +251,7 @@
     if (!response.ok) {
       const error = new Error(data.error || '操作没有完成，请稍后再试');
       error.status = response.status; error.code = data.code;
+      if (silent) throw error;
       if(data.code==='JUDGE_TUTORIAL_REQUIRED'){if(currentAccount())currentAccount().canJudge=false;state.session=null;openIdentity();}
       if(data.code==='ACCOUNT_REQUIRED')location.assign('/auth?returnTo='+encodeURIComponent(location.pathname+location.search+location.hash));
       if (response.status === 428 && data.code === 'BATTLETAG_REQUIRED') {
@@ -255,6 +263,54 @@
     return data;
   }
   const discussion = data => data?.discussion || data;
+  async function recordTopicView(id, navigation, identity) {
+    const matchingTopics = () => [state.selected, ...state.topics, ...(state.recommendations || [])].filter(topic => topic?.id === id);
+    const stillCurrent = () => navigation === navigationVersion && identity === readIdentityKey()
+      && (state.selectedId ? state.selectedId === id : matchingTopics().length > 0);
+    if (!state.session?.token || !stillCurrent()) return;
+    try {
+      const data = await request(`/api/discussions/${encodeURIComponent(id)}/views`, { method: 'POST', body: {} }, { silent: true });
+      if (!stillCurrent() || !Number.isSafeInteger(data.viewCount) || data.viewCount < 0) return;
+      const topics = matchingTopics();
+      const count = Math.max(data.viewCount, ...topics.map(topicViewCount));
+      for (const topic of topics) topic.viewCount = count;
+      // Update counters in place so late recording responses preserve readers' drafts.
+      for (const counter of app.querySelectorAll('[data-topic-views]')) {
+        if (counter.dataset.topicViews === id) {
+          counter.querySelector('[data-topic-view-value]').textContent = String(count);
+          counter.setAttribute('aria-label', `${count} 次浏览`);
+        }
+      }
+    } catch { /* A failed view record must never interrupt reading or open identity prompts. */ }
+  }
+  function stopCardView() {
+    if (cardView) window.clearTimeout(cardView.timer);
+    cardView = null;
+  }
+  function startCardView(event) {
+    if (event.pointerType !== 'mouse') return;
+    const card = event.target.closest('.topic-card[data-topic-open]');
+    if (!card || cardView?.card === card) return;
+    stopCardView();
+    const back = card.querySelector('.topic-card-back');
+    if (state.selectedId || !state.session?.token || document.hidden || !back
+      || window.getComputedStyle(back).pointerEvents !== 'auto') return;
+    const inner = window.getComputedStyle(card.querySelector('.topic-card-inner'));
+    const milliseconds = value => (parseFloat(value) || 0) * (value.trim().endsWith('ms') ? 1 : 1000);
+    const durations = inner.transitionDuration.split(',').map(milliseconds);
+    const delays = inner.transitionDelay.split(',').map(milliseconds);
+    const flipDuration = Math.max(0, ...durations.map((duration, index) => duration + delays[index % delays.length]));
+    const pending = { card, navigation: navigationVersion, identity: readIdentityKey(), timer: null };
+    cardView = pending;
+    // Start the three seconds after the flip has finished, including reduced motion.
+    pending.timer = window.setTimeout(() => {
+      if (cardView !== pending || !card.isConnected || !card.matches(':hover') || document.hidden
+        || state.selectedId || pending.navigation !== navigationVersion || pending.identity !== readIdentityKey()
+        || window.getComputedStyle(back).pointerEvents !== 'auto') return stopCardView();
+      pending.timer = null;
+      void recordTopicView(card.dataset.topicOpen, pending.navigation, pending.identity);
+    }, 3000 + flipDuration);
+  }
   function flash(message, isError = false) {
     status.textContent = message || '';
     status.classList.toggle('error', !!isError);
@@ -313,7 +369,7 @@
   }
 
   function renderStatusNav() {
-    return `<section class="filter-group discussion-status-nav"><h3 class="filter-heading">议题分类</h3><div class="discussion-filters" role="group" aria-label="议题分类">${Object.entries({ all: '全部议题', ...topicStatusLabels }).map(([value, label]) => `<button class="filter-button ${state.topicStatus === value ? 'is-active' : ''}" type="button" data-status-filter="${value}" aria-pressed="${state.topicStatus === value}"><span>${label}</span><small>${value === 'all' ? ['pending', 'accepted', 'applied'].reduce((sum, key) => sum + Number(state.statusCounts[key] || 0), 0) : Number(state.statusCounts?.[value] || 0)}</small></button>`).join('')}</div></section>`;
+    return `<section class="filter-group discussion-status-nav"><h3 class="filter-heading">议题分类</h3><div class="discussion-filters" role="group" aria-label="议题分类">${Object.entries({ all: '全部议题', mine: '我的议题', ...topicStatusLabels }).map(([value, label]) => `<button class="filter-button ${state.topicStatus === value ? 'is-active' : ''}" type="button" data-status-filter="${value}" aria-pressed="${state.topicStatus === value}"><span>${label}</span><small>${value === 'all' ? ['pending', 'accepted', 'applied'].reduce((sum, key) => sum + Number(state.statusCounts[key] || 0), 0) : value === 'mine' ? state.mineCount : Number(state.statusCounts?.[value] || 0)}</small></button>`).join('')}</div></section>`;
   }
 
   const topicKindLabels = { new: '新动物', change: '调整', achievement: '成就', mechanism: '机制', website: '网站' };
@@ -366,6 +422,7 @@
     return `<section class="topic-recommendations" aria-labelledby="recommendations-heading"><header class="section-heading"><div><h2 id="recommendations-heading">随机推荐</h2><p>看看这些待采纳议题</p></div><button class="button subtle small" type="button" data-action="shuffle-recommendations"${state.shufflingRecommendations || recommendationCooldownSeconds() > 0 ? ' disabled' : ''}>${recommendationShuffleLabel()}</button></header><div class="topic-list topic-recommendation-list">${state.recommendations.map(renderTopic).join('')}</div></section>`;
   }
   function renderShell() {
+    stopCardView();
     if (!state.selectedId) state.editingComment = null;
     stopExpiryCountdown();
     const emptyDescription = state.topicStatus === 'voided' ? '反对达到 5 人且多于支持的议题会保留在这里。' : state.topicStatus === 'accepted' ? '待应用议题会在这里等待代码调整。' : state.topicStatus === 'applied' ? '完成代码调整的议题会出现在这里。' : state.topicStatus === 'expired' ? '过期的议题会保留在这里，作者可修改内容后重新发布。' : '从动物、成就、游戏机制或网站功能的想法开始吧。';
@@ -395,12 +452,12 @@
     const cardTitle = `<h3${cardName !== name ? ` title="${attr(name)}"` : ''}>${esc(cardName)}</h3>`;
     const intro = kind === 'change' ? (topic.title || '修改建议') : (topic.animalName || '暂未填写一句话介绍');
     const voted = topic.votedByMe ? ' voted' : '';
-    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time><span class="topic-comment-count">${topic.commentCount || 0} 条留言</span></div>`;
+    const meta = `<div class="topic-meta"><div class="topic-card-author" title="${attr(topic.author?.name || '匿名')}">${roleOf(topic.author)}${topic.canEdit ? '<span class="topic-owner">我的议题</span>' : ''}</div><time datetime="${attr(topic.updatedAt || topic.createdAt)}">${date(topic.updatedAt || topic.createdAt)}</time>${renderTopicComments(topic)}${renderTopicViews(topic)}</div>`;
     const voteButton = renderTopicVote(topic);
     const kindLabel = topicKindLabel(topic);
     const statusBadge = `<span class="topic-status ${currentStatus}" title="${attr(topicStatusNote[currentStatus])}">${topicStatusLabel(currentStatus)}</span>`;
     const footer = `<div class="topic-card-footer">${meta}${statusBadge}</div>`;
-    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题 · ${topic.commentCount || 0} 条留言</span>${footer}</div></div></article>`;
+    return `<article class="topic-card" data-topic-id="${attr(topic.id)}" data-topic-open="${attr(topic.id)}" tabindex="0" role="button" aria-label="查看 ${attr(name)} 议题详情"><div class="topic-card-inner"><div class="topic-card-face topic-card-front"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-preview">${esc(topic.body)}</p>${footer}</div><div class="topic-card-face topic-card-back" aria-hidden="true"><div class="topic-card-title-row">${cardTitle}<span class="topic-kind ${kind}">${kindLabel}</span>${voteButton}</div><p class="topic-intro">${esc(intro)}</p><p class="topic-back-body">${esc(topic.body)}</p><span class="topic-back-hint">点击查看议题</span>${footer}</div></div></article>`;
   }
   function renderTopicVote(topic) {
     const voted = topic.votedByMe ? ' voted' : '';
@@ -452,7 +509,7 @@
     }
     for (const children of replies.values()) children.sort(compareComments);
     const rootComments = comments.filter(comment => !comment.parentId || !commentIds.has(comment.parentId));
-    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
+    return `<article class="topic-detail"><div class="topic-detail-toolbar"><button class="topic-icon-button" type="button" data-close-topic aria-label="返回列表" title="返回列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 5-7 7 7 7M5 12h14"/></svg></button><div class="topic-actions">${renderTopicVote(topic)}${renderTopicOpposition(topic)}${buttons}</div></div><div class="topic-heading"><span class="topic-kind ${kind}">${topicKindLabel(topic)}</span><span class="topic-status detail-status ${currentStatus}">${topicStatusLabel(currentStatus)}</span></div><div class="topic-title-line"><h1>${esc(topic.title)}</h1>${statusAction}</div>${ref}<div class="topic-meta">${roleOf(topic.author)}<time datetime="${attr(topic.createdAt)}">发布于 ${date(topic.createdAt)}</time>${topic.editedAt ? `<span>编辑于 ${date(topic.editedAt)}</span>` : ''}${renderTopicViews(topic)}</div>${renderTopicExpiry(topic)}${renderTopicTimeline(topic)}${renderOriginalMechanism(topic)}<div class="topic-body">${renderTopicBody(topic)}</div>${renderBoosts(topic.boosts)}${renderBoosts(topic.oppositions, 'down')}<section class="comments-section" aria-labelledby="comments-heading">${renderCommentForm(topic)}<div class="comments-board"><div class="section-heading"><h2 id="comments-heading">留言 · ${topic.commentCount || 0}</h2><p>${topic.commentsTruncated ? `仅显示前 ${topic.commentLimit} 条` : '按支持数排序 · 欢迎补充具体例子和测试结果'}</p></div>${rootComments.length ? `<ol class="comment-list">${rootComments.map(comment => renderComment(comment, replies, { interactive: !frozen, allowVotes: !['expired', 'voided'].includes(currentStatus), allowAdoption: currentStatus === 'pending' })).join('')}</ol>` : '<p class="comments-empty">还没有留言，欢迎留下第一条。</p>'}</div></section></article>`;
   }
   function renderTopicTimeline(topic) {
     const source = topic.timeline || {};
@@ -615,8 +672,9 @@
     if (moderating) deleteDialog.querySelector('[name="reason"]')?.focus();
   }
 
-  async function loadTopics({ reloadSelected = true, reshuffleRecommendations = false } = {}) {
+  async function loadTopics({ reloadSelected = true, reshuffleRecommendations = false, recordSelectedView = false } = {}) {
     const version = ++listReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    if (recordSelectedView && state.selectedId) pendingTopicView = { id: state.selectedId, navigation, identity };
     const stillCurrent = () => version === listReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     const recommendationMode = reshuffleRecommendations || state.shufflingRecommendations || state.recommendations === null ? 'random' : 'selected';
     state.busy = true;
@@ -624,7 +682,8 @@
       const params = new URLSearchParams({ page: String(state.page), limit: String(state.limit) });
       params.set('recommendations', recommendationMode);
       if (recommendationMode === 'selected') for (const topic of state.recommendations || []) params.append('recommendationId', topic.id);
-      if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
+      if (state.topicStatus === 'mine') params.set('mine', 'true');
+      else if (state.topicStatus !== 'all') params.set('status', state.topicStatus);
       if (state.kind) params.set('kind', state.kind);
       if (hasRequestType(state.kind) && state.requestType) params.set('requestType', state.requestType);
       if (state.animalId) params.set('animalId', String(state.animalId));
@@ -642,6 +701,7 @@
       state.animalFilters = data.animalFilters || [];
       state.animalCount = Number(data.animalCount || 0);
       state.statusCounts = { pending: 0, accepted: 0, applied: 0, expired: 0, voided: 0, ...(data.statusCounts || {}) };
+      state.mineCount = Number(data.mineCount || 0);
       state.total = Number(data.total || 0);
       state.page = Number(data.page || 1);
       state.pageCount = Math.max(1, Number(data.pageCount || 1));
@@ -658,6 +718,7 @@
   }
   async function loadTopic(id, push = true, card = null) {
     const revealDetail = push && state.selectedId !== id;
+    const carryPendingView = push && pendingTopicView?.id === id && pendingTopicView.navigation === navigationVersion && pendingTopicView.identity === readIdentityKey();
     if (state.selectedId !== id) state.editingComment = null;
     if (push) {
       if (!state.selectedId) rememberListPosition(id, card);
@@ -670,6 +731,7 @@
       }
     }
     const version = ++detailReadVersion, navigation = navigationVersion, identity = readIdentityKey();
+    if (revealDetail || carryPendingView) pendingTopicView = { id, navigation, identity };
     const stillCurrent = () => version === detailReadVersion && navigation === navigationVersion && identity === readIdentityKey();
     try {
       const data = await request(`/api/discussions/${encodeURIComponent(id)}`);
@@ -680,6 +742,10 @@
       if (revealDetail) app.querySelector('.discussion-content')?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       if (push) syncUrl();
       focusLinkedComment();
+      if (pendingTopicView?.id === id && pendingTopicView.navigation === navigation && pendingTopicView.identity === identity) {
+        pendingTopicView = null;
+        void recordTopicView(id, navigation, identity);
+      }
     } catch (error) { if (stillCurrent()) { stopExpiryCountdown(); state.editingComment = null; await closeTopic(); flash(error.message, true); } }
   }
   async function refreshSelected() { if (state.selectedId) await loadTopic(state.selectedId, false); else await loadTopics(); }
@@ -737,7 +803,7 @@
     if (submit) submit.disabled = true;
     try {
       const data = state.editingTopic ? await request(`/api/discussions/${encodeURIComponent(state.editingTopic.id)}`, { method: 'PATCH', body: { ...payload, revision: state.editingTopic.revision } }) : await request('/api/discussions', { method: 'POST', body: payload });
-      const item = discussion(data); topicDialog.close(); if (state.topicStatus !== 'all') state.topicStatus = editing ? topicStatus(item.status) : 'pending'; state.selectedId = item.id; state.selected = item; await loadTopics(); await loadTopic(item.id, true); flash(republishing ? '议题已重新发布' : editing ? '议题已更新' : '议题已发布');
+      const item = discussion(data); topicDialog.close(); if (!['all', 'mine'].includes(state.topicStatus)) state.topicStatus = editing ? topicStatus(item.status) : 'pending'; state.selectedId = item.id; state.selected = item; await loadTopics(); await loadTopic(item.id, true); flash(republishing ? '议题已重新发布' : editing ? '议题已更新' : '议题已发布');
     } catch (error) { const target = form.querySelector('[data-form-error]'); target.hidden = false; target.textContent = error.message; }
     finally { topicSaves.delete(form); if (submit) submit.disabled = false; }
   }
@@ -869,7 +935,7 @@
     try {
       const data = await request(`/api/discussions/${encodeURIComponent(id)}/${withdraw ? 'withdraw-adoption' : 'adopt'}`, { method: 'POST', body: { revision: state.selected.revision } });
       state.selected = discussion(data);
-      if (state.topicStatus !== 'all') state.topicStatus = topicStatus(state.selected.status);
+      if (!['all', 'mine'].includes(state.topicStatus)) state.topicStatus = topicStatus(state.selected.status);
       state.kind = '';
       state.animalId = null;
       state.newTopicId = null;
@@ -948,6 +1014,10 @@
     } finally { voteRequests.delete(key); if (button) button.disabled = false; }
   }
 
+  app.addEventListener('pointerover', startCardView);
+  app.addEventListener('pointerout', event => {
+    if (cardView && !cardView.card.contains(event.relatedTarget)) stopCardView();
+  });
   app.addEventListener('click', event => {
     const card = event.target.closest('.topic-card[data-topic-open]');
     const target = event.target.closest('button, a');
@@ -958,7 +1028,7 @@
     if (target.matches('[data-action="identity"]')) return openIdentity();
     if (target.matches('[data-action="refresh"]')) return void loadTopics();
     if (target.matches('[data-action="shuffle-recommendations"]')) return void shuffleRecommendations();
-    if (target.matches('[data-status-filter]')) { navigationVersion++; state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.kind = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
+    if (target.matches('[data-status-filter]')) { navigationVersion++; state.topicStatus = topicFilterStatus(target.dataset.statusFilter); state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-request-type-filter]')) { navigationVersion++; state.requestType = target.dataset.requestTypeFilter; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-kind-filter]')) { navigationVersion++; state.kind = target.dataset.kindFilter; state.requestType = ''; state.animalId = null; state.newTopicId = null; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
     if (target.matches('[data-animal-filter]')) { navigationVersion++; state.animalId = target.dataset.animalFilter ? Number(target.dataset.animalFilter) : null; state.newTopicId = null; state.kind = ''; state.replyTarget = null; state.page = 1; state.selectedId = null; state.selected = null; syncUrl(); return void loadTopics(); }
@@ -1034,12 +1104,14 @@
   });
   document.getElementById('session-identity-label')?.addEventListener('click', openIdentity);
   window.addEventListener?.('hashchange', focusLinkedComment);
-  window.addEventListener?.('pagehide', stopExpiryCountdown);
+  window.addEventListener?.('popstate', () => { void restoreTopicLocation(); });
+  window.addEventListener?.('pagehide', () => { stopExpiryCountdown(); stopCardView(); });
+  window.addEventListener?.('blur', stopCardView);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopCardView(); });
   window.addEventListener?.('pageshow', syncExpiryCountdown);
 
   globalThis.ZooChooseIdentity=()=>{if(currentAccount())location.assign('/arena?identity=choose');else openIdentity();};
-  async function bootstrap() {
-    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+  function readLocationState() {
     const params = new URLSearchParams(location.search);
     state.topicStatus = topicFilterStatus(params.get('status'));
     state.kind = Object.hasOwn(topicKindLabels, params.get('kind')) ? params.get('kind') : '';
@@ -1048,13 +1120,28 @@
     state.newTopicId = params.get('newTopic') || null;
     state.query = params.get('q') || '';
     state.selectedId = params.get('topic') || null;
+  }
+  async function restoreTopicLocation() {
+    const previousId = state.selectedId;
+    navigationVersion++;
+    listReturnPoint = null;
+    readLocationState();
+    const recordSelectedView = !!state.selectedId && state.selectedId !== previousId;
+    if (state.selected?.id !== state.selectedId) state.selected = null;
+    state.replyTarget = null; state.editingComment = null;
+    renderShell();
+    await loadTopics({ recordSelectedView });
+  }
+  async function bootstrap() {
+    const account=globalThis.ZooAccountReady?await globalThis.ZooAccountReady:null;
+    readLocationState();
     let remembered = readIdentity();
     remembered=accountIdentity(remembered);
     if (remembered) {
       try { await restoreIdentity(remembered); }
       catch { state.session = null; }
     }
-    identityLabel(); renderShell(); await loadTopics();
+    identityLabel(); renderShell(); await loadTopics({ recordSelectedView: !!state.selectedId });
   }
   bootstrap();
 })();
