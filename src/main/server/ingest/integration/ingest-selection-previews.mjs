@@ -1,4 +1,4 @@
-import { catalogCardType, FORMAL_SELECTION_CATEGORIES, projectFormalSelectionPreviews } from "#server/ingest/integration/selection-previews-projection.mjs";
+import { catalogCardType, SELECTION_CATEGORIES, projectSelectionPreviews } from "#server/ingest/integration/selection-previews-projection.mjs";
 
 // The current game's choice events reported by a seated player's companion on
 // its status heartbeat (display only, kept in companion presence memory). The
@@ -8,7 +8,7 @@ const KINDS = new Set(['selection_snapshot', 'selection_picked']);
 const text = (value, maximum = 128) => typeof value === 'string' && value.length > 0 && value.length <= maximum;
 const integer = (value, minimum, maximum) => Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
-const CATEGORIES = new Set([...FORMAL_SELECTION_CATEGORIES, 'discover']);
+const CATEGORIES = new Set([...SELECTION_CATEGORIES, 'discover']);
 const card = value => {
   const id = typeof value === 'string' ? value : object(value) ? value.cardId : null;
   return text(id) && /^[A-Za-z0-9_]+$/.test(id)
@@ -67,5 +67,5 @@ export function projectRoomSelections(room, reports, viewer, now = Date.now()) {
       _journal: selections.events.filter(event => event.sessionId === latest.sessionId && event.data.playerId === localGamePlayerId)
         .map(event => ({ factId: event.eventId, kind: event.kind, payload: event })) };
   });
-  return projectFormalSelectionPreviews(room, [], { viewer: { ...viewer, authenticated: true }, ownObservations, now });
+  return projectSelectionPreviews(room, [], { viewer: { ...viewer, authenticated: true }, ownObservations, now });
 }

@@ -54,7 +54,7 @@ function assertStored(f, expectedAck, expectedEvents) {
   return current;
 }
 
-test('ingest-v2 upload authentication: invalid/revoked session → no acknowledgement, cursor or raw evidence is changed', async t => {
+test('ingest upload authentication: invalid/revoked session → no acknowledgement, cursor or raw evidence is changed', async t => {
   const f = await fixture(t), before = f.current();
   const rejected = await f.upload(frame(1), 'synthetic-invalid-session-token');
   assert.equal(rejected.status, 401); assert.equal(rejected.body.error, 'invalid_session');
@@ -68,7 +68,7 @@ test('ingest-v2 upload authentication: invalid/revoked session → no acknowledg
   assert.deepEqual(f.current().raw, stored.raw); assert.equal(f.current().source.throughSeq, 1);
 });
 
-test('ingest-v2 duplicate upload: exact retry → same acknowledgement and one persisted event, no reducer replay', async t => {
+test('ingest duplicate upload: exact retry → same acknowledgement and one persisted event, no reducer replay', async t => {
   const f = await fixture(t), original = frame(1, 'one-physical-observation');
   const first = await f.upload(original); assert.equal(first.status, 200);
   assert.deepEqual(ack(first), { ack: 1, expectedSeq: 2, appended: 1 });
@@ -80,7 +80,7 @@ test('ingest-v2 duplicate upload: exact retry → same acknowledgement and one p
   assert.equal(after.raw[0].evidence.eventId, original.events[0].evidence.eventId);
 });
 
-test('ingest-v2 out-of-order arrival: gap is not acknowledged → contiguous resend advances latest cursor without losing raw order', async t => {
+test('ingest out-of-order arrival: gap is not acknowledged → contiguous resend advances latest cursor without losing raw order', async t => {
   const f = await fixture(t);
   const future = await f.upload(frame(2, 'second')); assert.equal(future.status, 200);
   assert.deepEqual(ack(future), { ack: 0, expectedSeq: 1, appended: 0 });
@@ -95,7 +95,7 @@ test('ingest-v2 out-of-order arrival: gap is not acknowledged → contiguous res
   assert.deepEqual(after.raw.map(event => event.seq), [1, 2]); assert.equal(after.source.buildState.build, 'second');
 });
 
-test('ingest-v2 invalid payload: bad frame/event/prototype keys or an older protocol → rejected atomically; later valid observation still commits', async t => {
+test('ingest invalid payload: bad frame/event/prototype keys or an older protocol → rejected atomically; later valid observation still commits', async t => {
   const f = await fixture(t), before = f.current();
   const variants = [frame(1), frame(1), frame(1), frame(1)];
   variants[0].captureId = 'another-capture';

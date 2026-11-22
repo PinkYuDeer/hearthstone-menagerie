@@ -7,7 +7,7 @@ const text = value => typeof value === 'string' && value.length > 0 && value.len
 /** Apply the aggregator's single public game.clock fact. Call with the parsed
  * fact, inside the website room-event transaction before skill evaluation.
  * A complete phase closes timing only; it proves no placement or final score. */
-export function ingestGameClock(formal, fact) {
+export function ingestGameClock(state, fact) {
   if (fact?.kind !== 'game.clock') return false;
   const value = fact.value, revision = fact.event?.roomRev;
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -19,12 +19,12 @@ export function ingestGameClock(formal, fact) {
         || value.phase !== null && !phases.has(value.phase)
         || (value.gameRound === null) !== (value.phase === null)
         || value.evidenceFactId !== null && !text(value.evidenceFactId))) throw new Error('invalid_ingest_game_clock');
-  if (formal?.version !== 2 || formal.roomRound !== fact.roomRound || formal.gameUuid !== fact.gameUuid) return false;
-  if (revision <= (formal.gameClockRevision ?? 0)) return false;
-  formal.gameClock = fact.type === 'review' || !value.available ? null
+  if (state?.version !== 2 || state.roomRound !== fact.roomRound || state.gameUuid !== fact.gameUuid) return false;
+  if (revision <= (state.gameClockRevision ?? 0)) return false;
+  state.gameClock = fact.type === 'review' || !value.available ? null
     : { gameRound: value.gameRound, phase: value.phase, evidenceFactId: value.evidenceFactId };
-  formal.gameClockBinding = { roomRound: fact.roomRound, gameUuid: fact.gameUuid };
-  formal.gameClockRevision = revision;
+  state.gameClockBinding = { roomRound: fact.roomRound, gameUuid: fact.gameUuid };
+  state.gameClockRevision = revision;
   return true;
 }
 

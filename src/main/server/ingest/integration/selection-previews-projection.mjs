@@ -1,7 +1,7 @@
 import * as layout from '#server/paths.mjs';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { formalPlayerEvidenceStreams } from "./selection-evidence.mjs";
+import { playerEvidenceStreams } from "./selection-evidence.mjs";
 
 // Share the pinned JSON identities with the browser without executing client
 // code or trusting names/descriptions supplied by a capture.
@@ -24,7 +24,7 @@ const stage = fact => Number.isSafeInteger(fact.payload.gameRound) && fact.paylo
 
 // hero_power: Finley-style hero power discovers; quest_reward: quest reward
 // discovers; quest: a quest choice (Denathrius), shown with its progress.
-export const FORMAL_SELECTION_CATEGORIES = Object.freeze(['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
+export const SELECTION_CATEGORIES = Object.freeze(['hero_selection', 'trinket', 'dark_gift_discover', 'hero_power', 'quest_reward', 'quest']);
 /** Catalog card type, or null when the card is not in the shared catalog. */
 export const catalogCardType = cardId => faces[cardId]?.type ?? null;
 /** A shared catalog card by CardID or dbfId, of the given type when one is named; null when the catalog lacks it. */
@@ -83,7 +83,7 @@ function currentSelections(stream, sharedStage, timestamp) {
     if (['coverage_gap', 'session_interrupted'].includes(fact.kind)) { selections.clear(); continue; }
     const category = data.category, current = selections.get(category);
     if (!['selection_snapshot', 'selection_picked'].includes(fact.kind)
-        || !FORMAL_SELECTION_CATEGORIES.includes(category)
+        || !SELECTION_CATEGORIES.includes(category)
         || category === 'hero_selection' && (event.gameRound !== 0 || event.phase !== 'hero_selection')
         || category !== 'hero_selection' && !(category === 'hero_power' && event.gameRound === 0 && event.phase === 'hero_selection')
           && (!Number.isSafeInteger(event.gameRound) || event.gameRound < 1 || event.gameRound > 100
@@ -147,7 +147,7 @@ function mergeSelectionLocks(latest) {
  * UUID-less ownObservations additionally require viewer.authenticated === true;
  * pass only the authority's fresh ownRosterObservations, never a request body.
  */
-export function projectFormalSelectionPreviews(room, projections = [], { viewer = {}, ownObservations = [], now = Date.now } = {}) {
+export function projectSelectionPreviews(room, projections = [], { viewer = {}, ownObservations = [], now = Date.now } = {}) {
   const result = { roomId: room?.id ?? null, roundNumber: room?.meta?.gameNumber ?? null, players: [] };
   if (!room || !['pregame', 'playing'].includes(room.meta?.phase) || !Array.isArray(room.roster.players)) return result;
   const players = room.roster.players.filter(active), ids = new Set(players.map(player => player.id));
@@ -155,10 +155,10 @@ export function projectFormalSelectionPreviews(room, projections = [], { viewer 
   const instant = typeof now === 'function' ? now() : now, timestamp = typeof instant === 'string' ? Date.parse(instant) : instant;
   if (!Number.isFinite(timestamp)) return result;
   const scoped = projection => projection?.roomId === room.id && projection?.roundNumber === room.meta?.gameNumber;
-  // Shared captures require the game UUID pinned by the formal authority. A
+  // Shared captures require the game UUID pinned by the room authority. A
   // UUID-less capture cannot enter this route merely because the IDs coincide.
   const expectedUuid = room.current?.records?.observations?.scope?.gameUuid;
-  const shared = expectedUuid ? formalPlayerEvidenceStreams(room,
+  const shared = expectedUuid ? playerEvidenceStreams(room,
     projections.filter(projection => scoped(projection) && projection.gameUuid === expectedUuid), { allowObservationGaps: true }) : [];
   const sharedStage = Math.max(-1, ...shared.flatMap(stream => stream.journal.map(stage)));
   const streams = shared.filter(stream => viewer.isJudge === true || stream.projection.ownerPlayerId === viewer.playerId);
@@ -167,14 +167,14 @@ export function projectFormalSelectionPreviews(room, projections = [], { viewer 
       if (!scoped(projection) || projection.gameUuid || !ids.has(projection.ownerPlayerId)
           || viewer.isJudge !== true && projection.ownerPlayerId !== viewer.playerId
           || Object.keys(projection.bindings ?? {}).length !== 1) continue;
-      for (const stream of formalPlayerEvidenceStreams(room, [projection], { allowObservationGaps: true, expectedGameUuid: null }))
+      for (const stream of playerEvidenceStreams(room, [projection], { allowObservationGaps: true, expectedGameUuid: null }))
         if (!stream.gameUuid) streams.push(stream);
     }
   }
   for (const player of players) {
     const selections = streams.filter(stream => stream.projection.ownerPlayerId === player.id)
       .flatMap(stream => currentSelections(stream, sharedStage, timestamp));
-    for (const category of FORMAL_SELECTION_CATEGORIES) {
+    for (const category of SELECTION_CATEGORIES) {
       const valuesForCategory = selections.filter(selection => selection.category === category);
       if (!valuesForCategory.length) continue;
       const latestAt = Math.max(...valuesForCategory.map(selection => selection.at));
@@ -189,7 +189,7 @@ export function projectFormalSelectionPreviews(room, projections = [], { viewer 
   return result;
 }
 
-export function projectFormalHeroSelection(room, projections = [], options = {}) {
-  const result = projectFormalSelectionPreviews(room, projections, options);
+export function projectHeroSelection(room, projections = [], options = {}) {
+  const result = projectSelectionPreviews(room, projections, options);
   return { ...result, players: result.players.filter(player => player.category === 'hero_selection') };
 }

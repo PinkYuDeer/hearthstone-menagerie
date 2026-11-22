@@ -8,11 +8,11 @@ const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 const stage = event => event.gameRound * 4 + ({ hero_selection: 0, recruit: 1, combat: 2, complete: 3 }[event.phase] ?? 0);
 const attackEvidence = new Set(['matched_hero_attack', 'matched_persistent_hero_attack_settlement']);
 
-/** Inputs must be the authority's formal projections, whose bindings were rebuilt
+/** Inputs must be the authority's projections, whose bindings were rebuilt
  * from full BattleTags. The optional participant check also prevents accidentally
  * passing a live-test projection with arbitrary placeholder seats into this path.
  */
-export function formalPlayerEvidenceStreams(room, projections, { allowObservationGaps = false, expectedGameUuid = room.current?.records?.observations?.scope?.gameUuid } = {}) {
+export function playerEvidenceStreams(room, projections, { allowObservationGaps = false, expectedGameUuid = room.current?.records?.observations?.scope?.gameUuid } = {}) {
   const players = new Map(room.roster.players.map(player => [player.id, player]));
   const expectedUuid = expectedGameUuid;
   const streams = [];
@@ -371,8 +371,8 @@ export function sharedPlayerEvidenceForStreams(room, streams) {
   return { version: 1, acceptedProjectionCount: streams.length, players, conflicts, opening, complete: false };
 }
 
-export function projectFormalSharedPlayerEvidence({ room, projections = [], projection } = {}) {
+export function projectSharedPlayerEvidence({ room, projections = [], projection } = {}) {
   if (!object(room) || !Array.isArray(room.roster.players) || !object(room.current) || !Array.isArray(projections))
-    throw new TypeError('Invalid formal shared player evidence options');
-  return sharedPlayerEvidenceForStreams(room, formalPlayerEvidenceStreams(room, [...projections, ...(projection ? [projection] : [])]));
+    throw new TypeError('Invalid shared player evidence options');
+  return sharedPlayerEvidenceForStreams(room, playerEvidenceStreams(room, [...projections, ...(projection ? [projection] : [])]));
 }
