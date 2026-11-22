@@ -33,7 +33,8 @@ const animalTests = key => testsIn(partition('animals')).filter(file => {
 // The catalog tests notice changed wording, not changed scoring; behaviour must be caught elsewhere.
 const behaviour = name => testsIn(partition(name)).filter(file => !file.includes('/catalog/'));
 // Scoring treats both reflection modes alike; the archived skill summary (history, achievements) tells them apart.
-const ARCHIVE_READERS = ['src/test/server/engine/room/room-history.test.mjs', 'src/test/server/engine/room/record-readers.test.mjs'];
+const ARCHIVE_READERS = ['src/test/server/engine/room/room-history.test.mjs', 'src/test/server/engine/room/record-readers.test.mjs',
+  'src/test/server/engine/room/archived-reflection-summary.test.mjs'];
 
 /** Numeric leaves of a params object as paths. */
 const numbers = (value, path = []) => typeof value === 'number' ? [path]
