@@ -96,7 +96,7 @@ export function createStaticRoutesHttp({ staticHttp, animalCatalog, accountHisto
     if (path === '/api/info' && request.method === 'GET') {
       if (url.searchParams.get('view') === 'hall') {
         const creationMode = engine.options?.fullCompanionTestOnly ? 'companion-test'
-          : typeof engine.options?.formalSettlementGuard === 'function' ? 'automatic' : 'judge';
+          : typeof engine.options?.settlementGuard === 'function' ? 'automatic' : 'judge';
         json(response, 200, { creationMode });
         return true;
       }

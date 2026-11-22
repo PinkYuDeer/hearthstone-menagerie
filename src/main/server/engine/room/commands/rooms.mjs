@@ -53,12 +53,12 @@ const createRoom = {
    * @param {{ token: string, payload?: any }} request */
   write(state, { token, payload = {} }, ctx) {
     const actor = ctx.session(token), options = ctx.options;
-    const automaticReferee = typeof options.formalSettlementGuard === 'function';
+    const automaticReferee = typeof options.settlementGuard === 'function';
     if (options.fullCompanionTestOnly) {
-      if (!automaticReferee || !options.betaTestRoomsEnabled || actor.role !== 'judge') reject('本次内测仅允许裁判创建八人伴侣测试房', 403);
+      if (!automaticReferee || !options.testRoomsEnabled || actor.role !== 'judge') reject('本次内测仅允许裁判创建八人伴侣测试房', 403);
       payload = { ...payload, settings: { ...payload.settings, betaTest: true } };
     }
-    if (payload.settings?.betaTest === true && (!options.betaTestRoomsEnabled || !automaticReferee || !['player', 'judge'].includes(actor.role))) reject('测试房仅供内测站创建', 403);
+    if (payload.settings?.betaTest === true && (!options.testRoomsEnabled || !automaticReferee || !['player', 'judge'].includes(actor.role))) reject('测试房仅供内测站创建', 403);
     if (actor.role !== 'judge' && !(automaticReferee && actor.role === 'player')) reject('只有裁判可以创建房间', 403);
     const title = cleanTitle(payload.title);
     const plannedGames = integer(payload.plannedRounds ?? 3, 1, 99, '计划局数');

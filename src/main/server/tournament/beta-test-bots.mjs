@@ -2,12 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { battleTagValue } from '#server/accounts/battletag.mjs';
 import { DemoController } from './demo.mjs';
 import { resetBetaTestIdentities } from './beta-test-identities.mjs';
-import { betaTestRoomsEnabled } from './demo-rules.mjs';
+import { testRoomsEnabled } from './demo-rules.mjs';
 
 const controllers = new WeakMap();
 const active = player => !player.managed && (player.membership ?? 'active') === 'active'
   && Number.isInteger(player.seat) && player.seat >= 1 && player.seat <= 8;
-const enabled = (engine, room) => betaTestRoomsEnabled(engine) && room.meta?.testRoom?.enabled === true && room.meta?.testRoom?.started === true;
+const enabled = (engine, room) => testRoomsEnabled(engine) && room.meta?.testRoom?.enabled === true && room.meta?.testRoom?.started === true;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 /** Room records are written through the engine's public state interface so the
@@ -48,7 +48,7 @@ function controllerFor(engine, room) {
 }
 
 export function fillBetaTestSeats(engine, room, actor) {
-  if (!betaTestRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
+  if (!testRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
   if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
   const humans = room.roster.players.filter(player => active(player) && !player.testBot);

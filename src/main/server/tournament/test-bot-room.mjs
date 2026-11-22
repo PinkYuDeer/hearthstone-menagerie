@@ -2,7 +2,7 @@ import { requireTestBotStart } from '#server/engine/room/commands/room-roster.mj
 import { battleTagValue } from '#server/accounts/battletag.mjs';
 import { fillBetaTestSeats, tickBetaTestBots, editRoom } from './beta-test-bots.mjs';
 import { resetBetaTestIdentities } from './beta-test-identities.mjs';
-import { betaTestRoomsEnabled } from './demo-rules.mjs';
+import { testRoomsEnabled } from './demo-rules.mjs';
 
 // Judge-driven test-bot rooms for the ingest-v2 beta site. The bots only make
 // the website's own player choices; every game fact still comes from real
@@ -14,7 +14,7 @@ const active = player => (player.membership ?? 'active') === 'active' && player.
 export function startJudgeTestBots(engine, roomId, actor) {
   const room = engine.storedRoom(roomId);
   const session = engine.findSession(actor?.token);
-  requireTestBotStart(room, betaTestRoomsEnabled(engine), session?.role === 'judge' && engine.isJudge(room, session));
+  requireTestBotStart(room, testRoomsEnabled(engine), session?.role === 'judge' && engine.isJudge(room, session));
   if (!room.meta?.testRoom) {
     // The judge's explicit request opens the test room; a room that was created
     // as another kind of beta room must never be converted here.
@@ -28,7 +28,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
 }
 
 export function testBotRoomsActive(engine) {
-  return betaTestRoomsEnabled(engine)
+  return testRoomsEnabled(engine)
     ? Object.values(engine.roomStates()).filter(room => room.meta?.testRoom?.started === true
       && room.meta?.phase !== 'finished' && room.roster.players?.some(player => player.testBot && active(player))) : [];
 }

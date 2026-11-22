@@ -24,7 +24,7 @@ export function gateMessages(outcome, fallback) {
 }
 
 export function finishTarget(derivation, options) {
-  return typeof options.formalSettlementGuard === 'function' || hasPostgameObligations(derivation) ? 'postgame' : 'settlement';
+  return typeof options.settlementGuard === 'function' || hasPostgameObligations(derivation) ? 'postgame' : 'settlement';
 }
 
 export function afterArchive(archivedCount, plannedGames) {

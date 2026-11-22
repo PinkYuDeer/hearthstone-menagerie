@@ -1,5 +1,5 @@
 /** Judge notice DTOs project accepted effects and unresolved work. They never
- * call legacy targeting, immunity or reflection. Source: checklist 4.6 / D1. */
+ * recompute targeting, immunity or reflection. Source: checklist 4.6 / D1. */
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 /** Root identities agree with kernel/execution-obligations, including passive grants. */
 export const executionRoot = source => source.useId ?? source.anchorUseId ?? source.instanceId;

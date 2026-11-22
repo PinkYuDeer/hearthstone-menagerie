@@ -83,7 +83,7 @@ export function rosterRegistrations(room, viewer, offer, options = {}) {
       add('set_seat', `代 ${seat} 号位登记选手`, { seat, expectedPlayerId: null }, { suffix: String(seat), subject: { seat }, form: named('name') });
     }
     if (free.length && permitted(() => {
-      requireTestBotStart(room, options.betaTestRoomsEnabled, judge && sessionRole === 'judge');
+      requireTestBotStart(room, options.testRoomsEnabled, judge && sessionRole === 'judge');
       return true;
     })) add('start_beta_test', '用测试人机补齐空位', {}, { target: 'companion', confirmation: `将由测试人机补齐剩余 ${free.length} 席，确认开始？` });
   }

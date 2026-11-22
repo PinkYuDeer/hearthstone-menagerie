@@ -7,7 +7,7 @@ import { contractRoom, publicRoomSample } from '#test/server/support/public-room
 function fixture() {
   let id = 0, token = 0;
   const engine = new RoomEngine({}, { id: () => `seat-${++id}`, token: () => `private-session-${++token}`,
-    joinCodeRandomInt: () => 0, now: () => '2026-11-17T12:00:00Z', betaTestRoomsEnabled: true,
+    joinCodeRandomInt: () => 0, now: () => '2026-11-17T12:00:00Z', testRoomsEnabled: true,
     pageAccountNameProtected: name => name === '本人#1' });
   const session = (role, name) => engine.createSession({ role, name });
   const judge = session('judge', '裁判#1'), helper = session('judge', '辅助#2');

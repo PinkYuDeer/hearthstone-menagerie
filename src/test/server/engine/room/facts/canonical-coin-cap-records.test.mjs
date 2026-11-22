@@ -148,7 +148,7 @@ test('actual restart_beta_game starts an empty observation attempt that remains 
   setStored(input, 'testRoom', { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 });
   let id = 0;
   const engine = new RoomEngine({ rooms: { [input.id]: input }, sessions: sessions() }, {
-    betaTestRoomsEnabled: true, now: () => secondAt, id: () => `restart-empty-coin-${++id}` });
+    testRoomsEnabled: true, now: () => secondAt, id: () => `restart-empty-coin-${++id}` });
   engine.action(input.id, 'judge', { type: 'restart_beta_game', revision: stored(input).revision });
   const after = engine.getPrivateRoom(input.id), records = stored(after).observations;
   assert.equal(stored(after).phase, 'pregame'); assert.equal(typeof records.attempt.id, 'string');

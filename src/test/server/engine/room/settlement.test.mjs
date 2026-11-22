@@ -16,7 +16,7 @@ function game({ plannedRounds = 1, guard = false, beta = false } = {}) {
   const options = { now: () => at, id: () => `settlement-test-${++counter}`, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
     // The engine requires a fifteen-animal pool; the two unused tail animals never reach the identity draw.
     allowedAnimalKeys: [...draws, 'elephant', 'turtle'].map(key => key),
-    ...(guard ? { formalSettlementGuard() {} } : {}), betaTestRoomsEnabled: beta,
+    ...(guard ? { settlementGuard() {} } : {}), testRoomsEnabled: beta,
     derive(set, input) { calls++; return deriveImpl(set, input); } };
   const engine = new RoomEngine({}, options), judge = engine.createSession({ name: 'SettlementJudge#1', role: 'judge' });
   const roomId = engine.createRoom(judge.token, { title: 'Synthetic public settlement flow', plannedRounds }).id;

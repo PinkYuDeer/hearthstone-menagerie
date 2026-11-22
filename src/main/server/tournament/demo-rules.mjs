@@ -111,4 +111,4 @@ export function declarationAllowed(room, definition) {
 /** Construction options are the only public way to read engine flags. */
 export const demoRefreshEnabled = engine => engine?.options?.demoAnimalRefreshEnabled === true;
 export const refreshAnimalEnabled = engine => engine?.options?.refreshAnimalEnabled === true;
-export const betaTestRoomsEnabled = engine => engine?.options?.betaTestRoomsEnabled === true;
+export const testRoomsEnabled = engine => engine?.options?.testRoomsEnabled === true;

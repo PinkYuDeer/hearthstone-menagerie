@@ -369,7 +369,7 @@ async function replayGame(game, options, root) {
     game = { ...game, text: bytes.toString('utf8') };
     let counter = 0;
     website = await createServer({ dataFile: join(work, 'rooms.json'), mengConfig: null, authEnabled: false,
-      betaTestRooms: true, presenceGraceMs: 0, ingestDatabase: join(work, 'ingest.sqlite'), feederToken: token,
+      testRooms: true, presenceGraceMs: 0, ingestDatabase: join(work, 'ingest.sqlite'), feederToken: token,
       ingestCatalogRefreshMs: 0,
       pagesFromDist: true, ingestCompanionPollMs: 0,
       engineOptions: { randomInt: n => n - 1, allowedAnimalKeys: orderedAnimals,

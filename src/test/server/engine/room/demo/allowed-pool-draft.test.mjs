@@ -19,7 +19,7 @@ const inPool = roles => roles.every(role => POOL.includes(role));
 function botRoomAtRoundTwoDraft() {
   const random = seeded(41);
   let clock = Date.parse('2026-01-01T08:00:00.000Z'); // before real time: the bot tick reads the real clock
-  const engine = new RoomEngine({}, { allowedAnimalKeys: POOL, betaTestRoomsEnabled: true, formalSettlementGuard: () => {},
+  const engine = new RoomEngine({}, { allowedAnimalKeys: POOL, testRoomsEnabled: true, settlementGuard: () => {},
     randomInt: maximum => Math.floor(random() * maximum), now: () => new Date(clock += 1000).toISOString() });
   const judge = engine.createSession({ role: 'judge', name: 'PoolJudge#1111' });
   const room = engine.createRoom(judge.token, { title: 'allowed pool draft', plannedRounds: 3 });
@@ -97,8 +97,8 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
   const pool = ['goshawk', 'fox', 'dog', 'hedgehog', 'spider', 'wolf', 'peacock', 'turtle',
     ...POOL.filter(key => !['goshawk', 'fox', 'dog', 'hedgehog', 'spider', 'wolf', 'peacock', 'turtle'].includes(key))];
   let clock = Date.parse('2026-01-01T08:00:00.000Z');
-  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, betaTestRoomsEnabled: true,
-    formalSettlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
+  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, testRoomsEnabled: true,
+    settlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
     now: () => new Date(clock).toISOString() });
   const judge = engine.createSession({ role: 'judge', name: 'SafetyJudge#1001' });
   const created = engine.createRoom(judge.token, { title: 'Real beta choices, no simulated facts', plannedRounds: 1 });
@@ -133,8 +133,8 @@ test('真实beta机器人只做声明和本人回执，不运行动物模拟战�
 test('真实beta机器人提出选择形态但等待裁判确认，不替裁判登记事实', () => {
   const pool = ['chameleon', ...POOL];
   let clock = Date.parse('2026-01-01T08:00:00.000Z');
-  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, betaTestRoomsEnabled: true,
-    formalSettlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
+  const engine = new RoomEngine({}, { allowedAnimalKeys: pool, testRoomsEnabled: true,
+    settlementGuard: () => {}, randomInt: max => max - 1, joinCodeRandomInt: max => max - 1,
     now: () => new Date(clock).toISOString() });
   const judge = engine.createSession({ role: 'judge', name: 'SelectionJudge#1001' });
   const created = engine.createRoom(judge.token, { title: 'Real beta selection ownership', plannedRounds: 1 });

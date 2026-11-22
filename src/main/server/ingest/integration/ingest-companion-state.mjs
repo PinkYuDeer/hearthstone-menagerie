@@ -1,5 +1,5 @@
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { formalNativeContext, formalNativeRoundEnded } from "#server/engine/room/companion-context.mjs";
+import { nativeContext, nativeRoundEnded } from "#server/engine/room/companion-context.mjs";
 import { ownsIngestSeat } from "./ingest-authority.mjs";
 import { deriveGrants } from '#server/engine/rules/kernel/grants.mjs';
 import { isPassiveAnimal } from '#server/engine/rules/kernel/declarations.mjs';
@@ -34,7 +34,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const room = rooms[resolution.webState.roomId];
   const player = room?.roster?.players?.find(person => person.id === resolution.webState.playerId);
   if (!room || room.meta?.phase === 'finished' || !owns(player, account)) return null;
-  const ended = formalNativeRoundEnded(room.meta?.phase);
+  const ended = nativeRoundEnded(room.meta?.phase);
   const pick = room.current?.records.draft.picks?.[player.id];
   const assigned = ended ? null : animal(room, pick, catalog);
   const copy = declarationUses(room).find(request => request.playerId === player.id
@@ -52,7 +52,7 @@ export function projectIngestCompanionContext({ rooms, account, resolution, cata
   const currentResults = room.meta?.phase === 'settlement' ? resultsForRoom(room) : [];
   return { accountId: account.id, roomId: room.id, playerId: player.id,
     roundNumber: room.meta?.gameNumber ?? 0, phase: room.meta?.phase, rulesVersion: rulesVersion(room),
-    ...formalNativeContext({ room, playerId: player.id, currentResults }),
+    ...nativeContext({ room, playerId: player.id, currentResults }),
     animalKey: assigned?.key ?? null, animalName: assigned?.name ?? null,
     effectiveAnimalKey: effective?.key ?? null, effectiveAnimalName: effective?.name ?? null,
     skillName: effective?.skill ?? null, skillDescription: effective?.rules ?? null,

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoomFacts, buildRoomTimeline } from '#server/engine/rules/kernel/fact-query.mjs';
 import { effectiveEvents, effectiveFactEvents } from '#server/engine/rules/facts/support/common.mjs';
-import { formalOwnEliminated, formalNativeContext } from '#server/engine/room/companion-context.mjs';
+import { ownEliminated, nativeContext } from '#server/engine/room/companion-context.mjs';
 import { terminal } from '#server/engine/rules/facts/game-terminal.mjs';
 import initialArmor from '#server/engine/rules/facts/armor-initial.mjs';
 import terminalArmor from '#server/engine/rules/facts/armor-terminal.mjs';
@@ -137,8 +137,8 @@ test('companion lifecycle consumes known physical death only, never approved ele
     else stored(input).facts.eliminationRounds.B = value;
     const before = structuredClone(input);
     assert.equal(createRoomFacts(input).get('eliminationRound', { playerId: 'B' }).state, state);
-    assert.equal(formalOwnEliminated(input, 'B'), state === 'known', state);
-    assert.equal(formalNativeContext({ room: input, playerId: 'B' }).lifecycleState,
+    assert.equal(ownEliminated(input, 'B'), state === 'known', state);
+    assert.equal(nativeContext({ room: input, playerId: 'B' }).lifecycleState,
       state === 'known' ? 'waiting_players' : 'playing', state);
     assert.deepEqual(input, before);
   }

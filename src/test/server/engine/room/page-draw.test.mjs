@@ -5,7 +5,7 @@ import { contractRoom, publicRoomSample } from '#test/server/support/public-room
 function fixture(balance = 9, testRoom = false) {
   let time = Date.parse('2026-11-17T12:00:00Z');
   const s = contractRoom(testRoom ? { betaTest: true } : {}, { refreshAnimalEnabled: true,
-    betaTestRoomsEnabled: testRoom, ...(testRoom && { formalSettlementGuard() {} }),
+    testRoomsEnabled: testRoom, ...(testRoom && { settlementGuard() {} }),
     now: () => new Date(time).toISOString(), refreshCoinBalance: () => balance, randomInt: max => max - 1 });
   s.act('draw');
   const page = who => s.engine.getRoomPage(s.roomId, who?.token);

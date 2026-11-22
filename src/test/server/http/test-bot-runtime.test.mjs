@@ -20,7 +20,7 @@ function controlledTimer(t) {
 
 function fixture(t, { playing = false } = {}) {
   const first = ['deer', 'weasel', 'mouse', 'cat', 'rabbit', 'fox', 'spider', 'mandarin-duck'];
-  const engine = new RoomEngine({}, { betaTestRoomsEnabled: true, randomInt: n => n - 1,
+  const engine = new RoomEngine({}, { testRoomsEnabled: true, randomInt: n => n - 1,
     allowedAnimalKeys: [...first, ...productionAnimalKeys().filter(key => !first.includes(key))] });
   const judge = engine.createSession({ role: 'judge', name: 'BotRuntimeJudge#1001' });
   const human = engine.createSession({ role: 'player', name: 'BotRuntimePlayer#1001' });

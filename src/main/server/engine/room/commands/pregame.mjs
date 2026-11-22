@@ -362,7 +362,7 @@ export const PREGAME_COMMANDS = [request(false), request(true),
 ];
 
 function clientError(error) { return Number.isInteger(error.status) && error.status >= 400 && error.status < 500; }
-export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
+export function acceptDeclarations(engine, id, options = {}, runServer) {
   const actions = [], waiting = [], initial = engine.storedRoom(id);
   if (!initial.meta?.settings?.automaticReferee || !phases.includes(initial.meta?.phase)) return { actions, waiting };
   const pendingIds = declarationUses(initial).filter(use => declarationReview(initial, use)?.status === 'pending').map(use => use.id);
@@ -374,11 +374,11 @@ export function acceptFormalDeclarations(engine, id, options = {}, runServer) {
   }
   return { actions, waiting };
 }
-export function advanceFormalRoom(engine, id, options = {}, runServer) {
+export function advanceRoom(engine, id, options = {}, runServer) {
   const actions = [], result = waiting => ({ advanced: actions.length > 0, actions, waiting });
   let room = engine.storedRoom(id);
   if (!room.meta?.settings?.automaticReferee) return result({ code: 'automatic_referee_disabled', reason: '当前房间未启用自动流程' });
-  const accepted = acceptFormalDeclarations(engine, id, options, runServer);
+  const accepted = acceptDeclarations(engine, id, options, runServer);
   actions.push(...accepted.actions.map(action => action.type));
   if (accepted.waiting.length) return result(accepted.waiting[0]);
   for (let step = 0; step < 4; step++) {

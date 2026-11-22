@@ -22,7 +22,7 @@ export async function startFormalBetaIngestV2(config, { createWebsite = createSe
       sqliteFile: join(config.dataDirectory, 'website.sqlite'),
       developerInviteFile: join(localDirectory, 'developer-invite.json'), mengConfig: null, authEnabled: config.authEnabled,
       joinOrigin: config.publicOrigin, ingestDatabase: join(config.dataDirectory, 'ingest.sqlite'),
-      legacyPlatformBridge: false, betaTestRooms: true, pagesFromDist: true, feederToken,
+      legacyPlatformBridge: false, testRooms: true, pagesFromDist: true, feederToken,
       // Like the CLI default: the first-round draw confirmation and animal
       // refresh (also used by test-bot rooms) need refresh coins, which
       // require authentication and SQLite persistence.

@@ -390,7 +390,7 @@ const restartBetaGame = {
   /** @param {DraftRoom} room */
   validate(room, payload, ctx) {
     exact(payload);
-    if (ctx.options.betaTestRoomsEnabled !== true || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true)
+    if (ctx.options.testRoomsEnabled !== true || room.meta?.testRoom?.enabled !== true || room.meta?.testRoom?.fullCompanionTest !== true)
       reject('仅完整伴侣测试房可以重开当前测试局', 403);
     const seats = canDraft(room);
     if (!seats.ok) reject(seats.blockers[0]?.message ?? '需要 8 位选手才能重开测试局', 409);

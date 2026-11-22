@@ -9,7 +9,7 @@ const at = '2026-11-08T12:00:00.000Z';
 function setup(animal = 'deer', extra = {}) {
   let id = 0, derives = 0;
   const engine = new RoomEngine({}, { now: () => at, id: () => `pregame-event-${++id}`, randomInt: () => 0,
-    formalSettlementGuard() {}, derive: (set, input) => { derives++; return deriveScores(set, input); }, ...extra });
+    settlementGuard() {}, derive: (set, input) => { derives++; return deriveScores(set, input); }, ...extra });
   const judge = engine.createSession({ role: 'judge', name: 'GodOwner#1' });
   const room = engine.createRoom(judge.token, { title: 'Synthetic pregame' });
   const players = [];
@@ -178,7 +178,7 @@ test('unchanged resolve and automatic acceptance do not advance declaration vers
   assert.deepEqual(declarationReview(f.raw(), unchanged).judgeUpdates.slice(0, originalReview.judgeUpdates.length), originalReview.judgeUpdates);
   const saved = f.engine.serialize(), pending = stored(saved.rooms[f.room.id]).decisions.declarationReviews[0]; pending.status = 'pending';
   f.engine.restore(saved);
-  assert.equal(f.engine.acceptFormalDeclarations(f.room.id).actions.length, 1);
+  assert.equal(f.engine.acceptDeclarations(f.room.id).actions.length, 1);
   const accepted = declarationUses(f.raw())[0];
   assert.equal(accepted.revision, original.revision);
   const acceptedReview = declarationReview(f.raw(), accepted);
@@ -214,7 +214,7 @@ test('pending input can be revalidated by private server method without a human 
   const saved = f.engine.serialize();
   stored(saved.rooms[f.room.id]).decisions.declarationReviews[0].status = 'pending';
   f.engine.restore(saved);
-  const result = f.engine.acceptFormalDeclarations(f.room.id);
+  const result = f.engine.acceptDeclarations(f.room.id);
   assert.equal(result.actions.length, 1); assert.deepEqual(result.waiting, []);
   assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).status, 'approved');
   assert.equal(declarationReview(f.raw(), declarationUses(f.raw())[0]).reviewAuthority, 'system');
@@ -223,9 +223,9 @@ test('pending input can be revalidated by private server method without a human 
 
 test('automatic pregame advance is bounded and requires private exact real readiness before waiver', () => {
   const f = setup();
-  const waiting = f.engine.advanceFormalRoom(f.room.id);
+  const waiting = f.engine.advanceRoom(f.room.id);
   assert.equal(waiting.advanced, false); assert.equal(waiting.waiting.code, 'pregame_confirmation');
-  const result = f.engine.advanceFormalRoom(f.room.id, { pregameReadyPlayerIds: [ids(f)[0]] });
+  const result = f.engine.advanceRoom(f.room.id, { pregameReadyPlayerIds: [ids(f)[0]] });
   assert.equal(stored(f.raw()).phase, 'playing'); assert.equal(result.advanced, true);
   assert.ok(result.actions.includes('start_game')); assert.equal(result.waiting.code, 'game_facts');
   const before = f.engine.serialize(), count = f.derives();

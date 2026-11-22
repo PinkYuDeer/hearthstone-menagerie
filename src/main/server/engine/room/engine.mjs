@@ -10,7 +10,7 @@ import { animalRefreshAvailability, activePlayer } from '#server/engine/room/com
 import { validateAllowedAnimalKeys } from '#server/engine/room/commands/draft.mjs';
 import { reject } from '#server/engine/room/authority.mjs';
 import { confirmedRound } from '#server/engine/room/records/persistence.mjs';
-import { acceptFormalDeclarations, advanceFormalRoom } from '#server/engine/room/commands/pregame.mjs';
+import { acceptDeclarations, advanceRoom } from '#server/engine/room/commands/pregame.mjs';
 export { RoomError } from '#server/engine/room/authority.mjs';
 
 export class RoomEngine {
@@ -57,11 +57,11 @@ export class RoomEngine {
     if (actor?.role !== 'player' || !player) reject('请先以选手身份加入本房间', 403);
     return structuredClone(player);
   }
-  acceptFormalDeclarations(id) {
-    return acceptFormalDeclarations(this, id, queryOptions(this), (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
+  acceptDeclarations(id) {
+    return acceptDeclarations(this, id, queryOptions(this), (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
   }
-  advanceFormalRoom(id, options = {}) {
-    return advanceFormalRoom(this, id, { ...queryOptions(this), ...options },
+  advanceRoom(id, options = {}) {
+    return advanceRoom(this, id, { ...queryOptions(this), ...options },
       (roomId, payload, kind) => runServerCommand(this, roomId, payload, kind));
   }
   applyCompanionAction(id, observation = {}) {

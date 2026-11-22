@@ -497,7 +497,7 @@ export const ROOM_ROSTER_COMMANDS = [
       toAnimalKey: candidates[chosenIndex], cost: 1, godSelectionReset, createdAt: new Date(drawClock(ctx.options, ctx.at)).toISOString() });
   }),
   command('start_beta_test', ['judge'], (room, payload, ctx) => {
-    requireTestBotStart(room, ctx.options.betaTestRoomsEnabled, ctx.session?.role === 'judge' && ctx.actor.role === 'judge');
+    requireTestBotStart(room, ctx.options.testRoomsEnabled, ctx.session?.role === 'judge' && ctx.actor.role === 'judge');
     room.meta.testRoom ??= { enabled: true, started: true, fullCompanionTest: true, requiredCompanions: 8 };
     const sessionPatches = {};
     for (let seat = 1; seat <= 8; seat++) {

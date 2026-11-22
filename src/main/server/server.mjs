@@ -116,7 +116,7 @@ export async function createServer(options = {}) {
   const savedState = store.state;
   const observationRepository = createObservationRepository({ db: store.db });
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
-  const betaTestRoomsEnabled = options.betaTestRooms === true;
+  const testRoomsEnabled = options.testRooms === true;
   if (refreshCoinsEnabled && options.authEnabled === false) throw new Error('刷新币须启用账户认证');
   const cardCatalogRegistry = options.verifiedCardCatalogRegistry ?? createVerifiedCardCatalogRegistry(options);
   const cardCatalogService = cardCatalogRegistry.service ?? createVerifiedCardCatalogRegistry(options).service;
@@ -133,7 +133,7 @@ export async function createServer(options = {}) {
     pageIdentityEffect: name => authEnabled ? identityEffect(name) : null,
     getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
       ?? cardCatalogRegistry.getVerifiedCardCatalog,
-    refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, betaTestRoomsEnabled });
+    refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, testRoomsEnabled });
   const { queueMutation, transaction, NO_MUTATION, mutationQueues } = createRoomTransactions({ engine, store });
   // Read-only paths use the frozen stored record instead of a full private copy.
   const storedRoom = id => engine.storedRoom(id);
@@ -302,7 +302,7 @@ export async function createServer(options = {}) {
   async function resolveCapture(body) {
       let account;
       try { account = accounts.profile(body.deviceAccount); } catch { account = null; }
-      if (!account && options.feederToken && (engine.options?.betaTestRoomsEnabled ?? options.betaTestRooms === true)) {
+      if (!account && options.feederToken && (engine.options?.testRoomsEnabled ?? options.testRooms === true)) {
         account = feederAccount(body.deviceAccount, engine.roomStates());
       }
       if (!account) return null;
@@ -380,7 +380,7 @@ export async function createServer(options = {}) {
   server.settleIngest = () => ingestRuntime.settle();
   ingestRuntime.start();
   const discussionExpiry = startDiscussionExpiry({ discussionStore, queueMutation, isStopping: () => stopping });
-  const testBotRuntime = createTestBotRuntime({ enabled: betaTestRoomsEnabled, engine, transaction, NO_MUTATION, publish,
+  const testBotRuntime = createTestBotRuntime({ enabled: testRoomsEnabled, engine, transaction, NO_MUTATION, publish,
     isStopping: () => stopping, ingest });
   server.closeEventStreams = () => {
     stopping = true;

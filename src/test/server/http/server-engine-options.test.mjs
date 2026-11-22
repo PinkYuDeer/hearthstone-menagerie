@@ -73,7 +73,7 @@ test('刷新币开启时，余额为 0 的选手自动准备且不能取消准�
 });
 
 test('日志喂入接口：内测开启且令牌正确时可用，令牌错误 401，未开启内测 404', async t => {
-  const enabled = await serverFixture(t, { authEnabled: false, betaTestRooms: true, feederToken: FEEDER_TOKEN });
+  const enabled = await serverFixture(t, { authEnabled: false, testRooms: true, feederToken: FEEDER_TOKEN });
   const get = (origin, token) => fetch(`${origin}/internal/feeder/rooms`, { headers: { authorization: `Bearer ${token}` } });
   const ok = await get(enabled.origin, FEEDER_TOKEN);
   assert.equal(ok.status, 200);
@@ -81,7 +81,7 @@ test('日志喂入接口：内测开启且令牌正确时可用，令牌错误 4
   const wrong = await get(enabled.origin, `${FEEDER_TOKEN}x`);
   assert.equal(wrong.status, 401);
   assert.deepEqual(await wrong.json(), { error: 'feeder_unauthorized' });
-  const disabled = await serverFixture(t, { authEnabled: false, betaTestRooms: false, feederToken: FEEDER_TOKEN });
+  const disabled = await serverFixture(t, { authEnabled: false, testRooms: false, feederToken: FEEDER_TOKEN });
   const closed = await get(disabled.origin, FEEDER_TOKEN);
   assert.equal(closed.status, 404);
   assert.deepEqual(await closed.json(), { error: 'not_found' });

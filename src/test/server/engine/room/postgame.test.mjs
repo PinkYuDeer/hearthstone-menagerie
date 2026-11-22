@@ -11,7 +11,7 @@ function fixture({ forcePostgame = false, weasel = false, incomplete = false } =
   physicalFact(input, 'game.terminal', { kind: 'rules' }, { gameRound: 20 });
   let calls = 0, counter = 0;
   const engine = new RoomEngine({ sessions: sessions(), rooms: { room: input } }, { now: () => at,
-    id: () => `postgame-server-${++counter}`, ...(forcePostgame ? { formalSettlementGuard() {} } : {}),
+    id: () => `postgame-server-${++counter}`, ...(forcePostgame ? { settlementGuard() {} } : {}),
     derive(set, value) { calls++; return deriveScores(set, value); } });
   const raw = () => engine.getPrivateRoom('room');
   const act = (type, payload = {}, token = 'judge') => engine.action('room', token, { type, revision: engine.roomRevision('room'), ...payload });

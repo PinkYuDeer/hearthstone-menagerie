@@ -216,7 +216,7 @@ test('房间HTTP：rename清洗后trackSessions持久化，提交后presence再p
 });
 
 test('房间HTTP：companion只接受原操作并检查revision，成功传trackSessions且持久化人机会话', async t => {
-  const h = await fixture(t, { engine: new RoomEngine({}, { betaTestRoomsEnabled: true, formalSettlementGuard() {} }) });
+  const h = await fixture(t, { engine: new RoomEngine({}, { testRoomsEnabled: true, settlementGuard() {} }) });
   const { room, judge } = lobby(h.engine);
   const human = h.engine.createSession({ name: 'CompanionHuman#1', role: 'player' });
   h.engine.action(room.id, human.token, { type: 'join', seat: 1, revision: h.engine.roomRevision(room.id) });

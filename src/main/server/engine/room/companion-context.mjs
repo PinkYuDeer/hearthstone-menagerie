@@ -2,9 +2,9 @@ import { compareStanding, standingStats } from "#server/engine/standings.mjs";
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-export const formalNativeRoundEnded = phase => ['postgame', 'settlement', 'finished'].includes(phase);
+export const nativeRoundEnded = phase => ['postgame', 'settlement', 'finished'].includes(phase);
 
-export function formalOwnEliminated(room, playerId) {
+export function ownEliminated(room, playerId) {
   const positions = (room.current?.rankings ?? []).flatMap((id, index) => id === playerId ? [index + 1] : []);
   if (positions.length === 1) return positions[0] > 1;
   try { return createRoomFacts(room).get('eliminationRound', { playerId }).state === 'known'; } catch { return false; }
@@ -13,7 +13,7 @@ export function formalOwnEliminated(room, playerId) {
 // Only the player's remaining information belongs in this count. A missing
 // shared final table and optional declarations must not keep an eliminated
 // player in the information flow after their own reports are complete.
-export function pendingOwnFormalInformation(requirements, playerId) {
+export function pendingOwnInformation(requirements, playerId) {
   const keys = new Set();
   for (const [index, requirement] of (requirements ?? []).entries()) {
     if (requirement.playerId !== playerId || requirement.shared
@@ -25,7 +25,7 @@ export function pendingOwnFormalInformation(requirements, playerId) {
 
 // Results are supplied by the engine's settlement calculation. This projection
 // never calculates animal scores or publishes the private inputs to those scores.
-export function formalNativeStandings(room, currentResults = []) {
+export function nativeStandings(room, currentResults = []) {
   const people = [...(room.roster.players ?? []), ...(room.roster?.god ? [{ ...room.roster?.god, kind: 'god' }] : [])].filter(person => person.name);
   const stats = standingStats(room);
   const provisional = room.meta?.phase === 'settlement' && !!room.current
@@ -53,11 +53,11 @@ export function formalNativeStandings(room, currentResults = []) {
   standingsProvisional: provisional };
 }
 
-export function formalNativeContext({ room, playerId, requirements = [], currentResults = [] }) {
+export function nativeContext({ room, playerId, requirements = [], currentResults = [] }) {
   const rankings = room.current?.rankings ?? [];
   const positions = Array.isArray(rankings) ? rankings.flatMap((id, index) => id === playerId && index < 8 ? [index + 1] : []) : [];
   const ownPlacement = positions.length === 1 ? positions[0] : null;
-  const pendingOwnInformationCount = room.meta?.phase === 'finished' ? 0 : pendingOwnFormalInformation(requirements, playerId);
+  const pendingOwnInformationCount = room.meta?.phase === 'finished' ? 0 : pendingOwnInformation(requirements, playerId);
   let eliminated = ownPlacement !== null && ownPlacement > 1;
   // A current rank of one is a surviving winner. Rank-at-start snapshots and
   // client health guesses never establish elimination; the physical fact query
@@ -69,12 +69,12 @@ export function formalNativeContext({ room, playerId, requirements = [], current
     ? pendingOwnInformationCount > 0 ? 'eliminated_needs_info' : 'waiting_players'
     : room.meta?.phase;
   return { lifecycleState, ownPlacement, pendingOwnInformationCount,
-    ...formalNativeStandings(room, currentResults) };
+    ...nativeStandings(room, currentResults) };
 }
 
-export function formalNativeSkillPresentation(phase, available) {
+export function nativeSkillPresentation(phase, available) {
   const presentation = Object.fromEntries(Object.entries(available).filter(([key]) => key !== 'task'));
-  if (!formalNativeRoundEnded(phase)) return presentation;
+  if (!nativeRoundEnded(phase)) return presentation;
   return { ...presentation, effectiveAnimalId: null, effectiveAnimalName: null,
     skillName: null, skillDescription: null, skillStages: [], skillTimingText: null,
     skillMode: null, skillPassive: false, skillState: 'unassigned', skillStateText: '本局已结束' };

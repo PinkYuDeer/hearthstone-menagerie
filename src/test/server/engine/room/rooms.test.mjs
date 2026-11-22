@@ -170,7 +170,7 @@ test('replacement inherits frozen lineage totals, never writes an editable cumul
 });
 
 test('judge companion test start fills only missing seats with atomic private sessions', () => {
-  const f = setup({ formalSettlementGuard() {}, betaTestRoomsEnabled: true });
+  const f = setup({ settlementGuard() {}, testRoomsEnabled: true });
   const human = f.player('Human#1'); f.act(human, 'join', { seat: 1 });
   f.act(f.judge, 'start_beta_test');
   const room = f.engine.getPrivateRoom(f.room.id);
@@ -211,7 +211,7 @@ test('join-code entropy stays independent from fixed draft randomness and pure l
 });
 
 test('automatic test-room creation gates site options and human creator role without fabricating a referee membership', () => {
-  const f = setup({ formalSettlementGuard() {}, betaTestRoomsEnabled: true });
+  const f = setup({ settlementGuard() {}, testRoomsEnabled: true });
   const alice = f.player('Alice#1');
   const room = f.engine.createRoom(alice.token, { title: 'Synthetic automatic', settings: { betaTest: true } });
   const raw = f.engine.getPrivateRoom(room.id);
