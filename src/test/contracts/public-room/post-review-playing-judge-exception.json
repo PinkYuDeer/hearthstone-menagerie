@@ -10,7 +10,7 @@
         "useId": "page-id-25"
       },
       "command": {
-        "type": "review_formal_upgrade_affordability",
+        "type": "review_upgrade_affordability",
         "payload": {
           "requestId": "page-id-25",
           "playerId": "page-id-3",

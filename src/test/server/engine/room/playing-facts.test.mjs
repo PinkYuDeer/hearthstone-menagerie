@@ -96,19 +96,19 @@ test('lion partial/wrong-turn boards and future clock are rejected before commit
 
 test('fox manual actual pairing writes physical coordinates, supports real correction and never binds declaration payload', () => {
   const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), skills = stored(f.raw()).decisions.declarationReviews;
-  f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'manual' });
+  f.act(f.judge, 'bind_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'manual' });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.opponentId, ids(f)[1]);
   assert.equal(facts(f).get('opponent.next', { playerId: ids(f)[0], gameRound: 11 }).state, 'unknown');
-  f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, corpse: true, version: 1 });
+  f.act(f.judge, 'bind_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[2], gameRound: 11, corpse: true, version: 1 });
   assert.equal(facts(f).get('opponent.actual', { playerId: ids(f)[0], gameRound: 11 }).value.corpse, true);
   assert.equal(stored(f.raw()).facts.entries[0].history.length, 2); assert.deepEqual(stored(f.raw()).decisions.declarationReviews, skills);
 });
 
 test('fox self/incorrect-round and forged companion origin are rejected atomically', () => {
   const f = setup('fox', { gameRound: 10, effectiveRound: 11 }), before = f.engine.serialize();
-  assert.throws(() => f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[0], gameRound: 11 }), { status: 400 });
-  assert.throws(() => f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 12 }), { status: 409 });
-  assert.throws(() => f.act(f.judge, 'bind_formal_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'companion' }), { status: 403 });
+  assert.throws(() => f.act(f.judge, 'bind_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[0], gameRound: 11 }), { status: 400 });
+  assert.throws(() => f.act(f.judge, 'bind_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 12 }), { status: 409 });
+  assert.throws(() => f.act(f.judge, 'bind_fox_opponent', { requestId: 'measurement-use', targetId: ids(f)[1], gameRound: 11, source: 'companion' }), { status: 403 });
   assert.deepEqual(f.engine.serialize(), before);
 });
 
@@ -152,7 +152,7 @@ test('manual affordability retains actual resources and independent cannot-upgra
   const f = setup('rabbit', { gameRound: 9, effectiveRound: 10 }), playerId = ids(f)[1];
   const assessment = { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1, handMinionCount: 1,
     coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, canUpgrade: false };
-  f.act(f.judge, 'record_formal_upgrade_affordability', { requestId: 'measurement-use', playerId, gameRound: 10,
+  f.act(f.judge, 'record_upgrade_affordability', { requestId: 'measurement-use', playerId, gameRound: 10,
     assessment, acceptedCannotUpgrade: true, note: 'verified actual resources' });
   const value = facts(f).get('tavern.affordability', { playerId, gameRound: 10 }).value;
   assert.equal(value.canUpgrade, false); assert.equal(value.exceptionAccepted, true); assert.equal(value.shortfall, 7);
@@ -173,10 +173,10 @@ test('登记命令只接收定义中匹配该command的有效声明，不把另�
   assert.throws(() => s.act('record_lion_survivor_board', { requestId: use.id, gameRound: 11,
     players: s.stored().players.map((player, index) => ({ playerId: player.id, place: index + 1, health: 30 })),
     confirmed: true, note: 'a different fact-record command is not authorized' }), { status: 409 });
-  assert.throws(() => s.act('record_formal_upgrade_affordability', { requestId: use.id, playerId: s.id(1),
+  assert.throws(() => s.act('record_upgrade_affordability', { requestId: use.id, playerId: s.id(1),
     gameRound: 11, assessment: {}, acceptedCannotUpgrade: true }), { status: 409 });
   assert.deepEqual(s.engine.serialize(), before);
-  s.act('bind_formal_fox_opponent', { requestId: use.id, targetId: s.id(1), gameRound: 11, source: 'manual' });
+  s.act('bind_fox_opponent', { requestId: use.id, targetId: s.id(1), gameRound: 11, source: 'manual' });
   const observed = createRoomFacts(s.engine.getPrivateRoom(s.roomId)).get('opponent.actual', { playerId: s.id(0), gameRound: 11 });
   assert.equal(observed.state, 'known');
   assert.equal(observed.value.opponentId, s.id(1));

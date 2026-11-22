@@ -104,7 +104,7 @@ const registrations = [
   { id: 'execution-confirm', kind: 'execution', actors: ['audience', 'judge'],
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'actual-opponent', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'bind_formal_fox_opponent', factKind: 'opponent.actual',
+    phases: ['playing', 'postgame', 'settlement'], command: 'bind_fox_opponent', factKind: 'opponent.actual',
     basis({ effectiveRound: gameRound, subjectId }) {
       return [{ key: { playerId: subjectId, gameRound }, fixed: { gameRound }, gameRound,
         recordValues: value => ({ targetId: value.opponentId, corpse: value.corpse }) }];

@@ -42,7 +42,7 @@ test('same player/turn/requirement from two genuine sources deducts once and ret
 
 test('actual judge revocation applies only to the reviewed instruction; new factual source changes are evaluated rather than silently rebinding', () => {
   const f = fixture(), [candidate] = stored(f.raw()).live.ruleProjection.executionPenalties;
-  f.act('review_formal_execution_penalty', { penaltyId: candidate.id, active: false, note: '真实裁判复核撤销' });
+  f.act('review_execution_penalty', { penaltyId: candidate.id, active: false, note: '真实裁判复核撤销' });
   assert.equal(score(f).penaltyScore, 0);
   const saved = f.engine.serialize(); f.engine.restore(saved); assert.equal(score(f).penaltyScore, 0);
   const fact = stored(f.raw()).facts.entries.find(row => row.id === 'upgrade-B');

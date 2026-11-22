@@ -40,6 +40,8 @@ const RENAMED = Object.freeze({ roleId: 'animalKey', borrowedRoleId: 'borrowedAn
 const RENAMED_LISTS = Object.freeze({ sourceRoleIds: 'sourceAnimalKeys', allowedAnimalRoleIds: 'allowedAnimalKeys' });
 // Key renames in record-shape rooms, values kept. They run after the record step, which still reads the old names.
 const RENAMED_FIELDS = Object.freeze({ legacyRequestId: 'anchorUseId', ghost: 'corpse' });
+const SAVED_COMMANDS = new Set(['bind_formal_fox_opponent', 'record_formal_upgrade_affordability',
+  'review_formal_upgrade_affordability', 'review_formal_execution_penalty']);
 const VERSION_FIELDS = new Set(['draftWorkflowVersion', 'executionWorkflowVersion', 'rulesVersionAssignment']);
 const SETTINGS_VERSIONS = ['godWorkflowVersion', 'draftWorkflowVersion', 'pregameConfirmationVersion',
   'postgameConfirmationVersion', 'animalRulesVersion'];
@@ -150,6 +152,10 @@ function rewrite(node, path, changes, skip) {
 function renameFields(node, changes, path = 'room') {
   // Discarded attempts are an archive no code reads; they stay as saved.
   if (path === 'room.meta.discardedAttempts') return node;
+  if (/^room\.(?:current|games)\.records\.decisions\.ruleHistory\.type$/.test(path) && SAVED_COMMANDS.has(node)) {
+    changes.add('command.' + node);
+    return node.replace('_formal_', '_');
+  }
   if (Array.isArray(node)) return node.map(item => renameFields(item, changes, path));
   if (!plain(node)) return node;
   const result = {};

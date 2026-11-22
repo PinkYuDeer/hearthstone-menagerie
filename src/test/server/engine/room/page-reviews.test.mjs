@@ -81,12 +81,12 @@ test('a real resource shortfall, decision and resulting execution penalty can be
   s.act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 12 }, operationId: 'review-final-round-001' });
   s.act('record_rule_fact', { kind: 'tavern.upgrade', key: { playerId: who, gameRound: 2 }, value: {
     upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false }, operationId: 'review-no-upgrade-001' });
-  s.act('record_formal_upgrade_affordability', { ...scope, assessment: { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1,
+  s.act('record_upgrade_affordability', { ...scope, assessment: { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1,
     handMinionCount: 1, coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, canUpgrade: false }, acceptedCannotUpgrade: true });
-  const afford = command(page(s, s.judge), 'review_formal_upgrade_affordability');
+  const afford = command(page(s, s.judge), 'review_upgrade_affordability');
   assert.equal(afford.subject.playerId, who);
   submit(s, s.judge, afford, { acceptedCannotUpgrade: false });
-  const penalty = command(page(s, s.judge), 'review_formal_execution_penalty');
+  const penalty = command(page(s, s.judge), 'review_execution_penalty');
   assert.match(penalty.form.description, /第2回合/);
   submit(s, s.judge, penalty, { active: false, note: '核对本局实际情况，撤回扣分' });
   assert.equal(page(s, s.judge).find(row => row.id === penalty.id).status, 'completed');

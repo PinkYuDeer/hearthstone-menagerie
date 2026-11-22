@@ -137,6 +137,12 @@ test('convert-rooms-latest: the stage-10 step rewrites old animal numbers, versi
   assert.equal(closed.phase, 'finished'); assert.equal(closed.closedIncomplete.at, now.toISOString());
   const latest = { id: 'latest', meta: { phase: 'playing' }, roster: { players: [] }, games: [], current: { records: {} } };
   assert.equal(convertRoom(latest).changed, false, 'a row already in the record shape has no stage-10 step');
+  const entry = { type: 'bind_formal_fox_opponent', note: 'bind_formal_fox_opponent' };
+  const current = { records: { decisions: { ruleHistory: [entry] } } };
+  const converted = convertRoom({ ...latest, current, games: [current] }).room;
+  for (const game of [converted.current, ...converted.games]) {
+    assert.deepEqual(game.records.decisions.ruleHistory[0], { type: 'bind_fox_opponent', note: entry.note });
+  }
   const anchored = { ...latest, games: [{ skillTrace: [{ sources: [{ legacyRequestId: 'u1', delta: 1 }] }] }] };
   const renamed = convertRoom(anchored);
   assert.deepEqual(renamed.room.games[0].skillTrace[0].sources[0], { anchorUseId: 'u1', delta: 1 });

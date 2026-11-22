@@ -123,7 +123,7 @@ test('execution penalty review binds real judge decision to the exact current ob
   const observationRepository = createObservationRepository();
   authorAutomaticField(input, 'formalExecutionPenalties', [structuredClone(record)], record.scope, observationRepository);
   const f = init(input, { observationRepository }), before = stored(raw(f)).live.obligations;
-  f.act('review_formal_execution_penalty', { penaltyId: record.id, active: false, note: 'real resource exception', version: 1 });
+  f.act('review_execution_penalty', { penaltyId: record.id, active: false, note: 'real resource exception', version: 1 });
   const reviewed = stored(raw(f)).decisions.executionPenaltyReviews[0];
   assert.equal(reviewed.active, false); assert.equal(reviewed.obligationReview.actorRole, 'judge'); assert.equal(reviewed.obligationReview.actorId, 'J');
   assert.equal(reviewed.obligationReview.sources[0].digest, record.obligationBindings[0].digest);
@@ -135,7 +135,7 @@ test('unbound legacy penalties and foreign scopes cannot be silently rebound dur
   authorAutomaticField(input, 'formalExecutionPenalties', [{ id: 'unbound', playerId: 'B', gameRound: 2,
     requirement: 'do_not_upgrade_tavern', delta: -3, active: true, sourceRequestIds: ['cat-use'] }], { roomId: input.id, roomRound: 1, attemptId: null, gameUuid: null }, observationRepository);
   const f = init(input, { observationRepository }), before = snapshot(f);
-  assert.throws(() => f.act('review_formal_execution_penalty', { penaltyId: 'unbound', active: true, note: 'cannot fake binding' }), { status: 409 });
+  assert.throws(() => f.act('review_execution_penalty', { penaltyId: 'unbound', active: true, note: 'cannot fake binding' }), { status: 409 });
   assert.deepEqual(snapshot(f), before);
 });
 
@@ -163,7 +163,7 @@ function affordabilityFixture() {
     operationId: 'postgame-affordability-terminal-01' });
   f.act('record_rule_fact', { kind: 'tavern.upgrade', key: { playerId: 'B', gameRound: 2 },
     value: { upgraded: false, fromTier: 2, toTier: 2, explicitEvent: false }, operationId: 'postgame-affordability-upgrade-01' });
-  f.act('record_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+  f.act('record_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     assessment: { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1, handMinionCount: 1,
       coinSpellCount: 0, bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, canUpgrade: false },
     acceptedCannotUpgrade: true, note: '完整资源观测' });
@@ -172,12 +172,12 @@ function affordabilityFixture() {
 const activeUpgradePenalty = f => stored(raw(f)).live.ruleProjection.executionPenalties.filter(row =>
   row.playerId === 'B' && row.requirement === 'upgrade_tavern' && row.active);
 
-test('review_formal_upgrade_affordability revises the current tavern.affordability rule fact and the same derivation reflects the new penalty', () => {
+test('review_upgrade_affordability revises the current tavern.affordability rule fact and the same derivation reflects the new penalty', () => {
   const f = affordabilityFixture();
   const before = stored(raw(f)).facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(before.value.exceptionAccepted, true); assert.equal(before.version, 1);
   assert.deepEqual(activeUpgradePenalty(f), []);
-  f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+  f.act('review_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     acceptedCannotUpgrade: false, note: '裁判确认应当升本', operationId: 'postgame-affordability-review-01' });
   const saved = stored(raw(f)).facts.entries.find(row => row.kind === 'tavern.affordability');
   assert.equal(saved.value.exceptionAccepted, false); assert.equal(saved.version, 2);
@@ -188,15 +188,15 @@ test('review_formal_upgrade_affordability revises the current tavern.affordabili
   assert.equal(activeUpgradePenalty(f).length, 1); assert.equal(activeUpgradePenalty(f)[0].delta, -3);
 });
 
-test('review_formal_upgrade_affordability rejects forged reviewers, missing facts, wrong rounds and an unstated decision without record changes', () => {
+test('review_upgrade_affordability rejects forged reviewers, missing facts, wrong rounds and an unstated decision without record changes', () => {
   const f = affordabilityFixture(), before = snapshot(f), calls = f.calls.length;
-  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+  assert.throws(() => f.act('review_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     acceptedCannotUpgrade: false, note: 'forged reviewer' }, 'player-A'), { status: 403 });
-  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'C', gameRound: 2,
+  assert.throws(() => f.act('review_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'C', gameRound: 2,
     acceptedCannotUpgrade: false, note: 'no rule fact' }), { status: 409 });
-  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 3,
+  assert.throws(() => f.act('review_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 3,
     acceptedCannotUpgrade: false, note: 'wrong effect round' }), { status: 409 });
-  assert.throws(() => f.act('review_formal_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
+  assert.throws(() => f.act('review_upgrade_affordability', { requestId: 'rabbit-use', playerId: 'B', gameRound: 2,
     note: 'missing decision' }), { status: 400 });
   assert.deepEqual(snapshot(f), before); assert.equal(f.calls.length, calls);
 });
@@ -205,7 +205,7 @@ test('the old execution-evidence review decision is expressed by a judge-recorde
   const f = manual(foxRoom());
   f.act('record_rule_fact', { kind: 'game.terminal', key: { kind: 'rules' }, value: { gameRound: 12 },
     operationId: 'postgame-execution-terminal-01' });
-  f.act('bind_formal_fox_opponent', { requestId: 'fox-use', targetId: 'B', gameRound: 2, source: 'manual' });
+  f.act('bind_fox_opponent', { requestId: 'fox-use', targetId: 'B', gameRound: 2, source: 'manual' });
   f.act('record_rule_fact', { kind: 'board.minionCount', key: { playerId: 'B', gameRound: 2 },
     value: { count: 7, cannotPlay: false }, operationId: 'postgame-execution-board-01' });
   assert.equal(stored(raw(f)).live.ruleProjection.executionStates['fox-use'].executionStatus, 'violation');
@@ -214,7 +214,7 @@ test('the old execution-evidence review decision is expressed by a judge-recorde
   assert.ok(penalty); assert.equal(penalty.delta, -3);
   assert.deepEqual(stored(raw(f)).live.formalExecutionEvidence ?? [], []);
   const calls = f.calls.length;
-  f.act('review_formal_execution_penalty', { penaltyId: penalty.id, active: false, note: '真实裁判复核撤销' });
+  f.act('review_execution_penalty', { penaltyId: penalty.id, active: false, note: '真实裁判复核撤销' });
   assert.equal(stored(raw(f)).live.ruleProjection.executionPenalties.some(row => row.playerId === 'B'
     && row.requirement === 'maximum_six_minions' && row.active), false);
   assert.ok(f.calls.length > calls);

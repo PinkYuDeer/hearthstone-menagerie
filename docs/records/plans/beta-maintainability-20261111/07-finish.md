@@ -4,7 +4,7 @@
 
 ## 任务
 
-- [ ] **任务 1. 剩余的命名清理**
+- [x] **任务 1. 剩余的命名清理**
   - 范围：`src/main/server/`、`src/main/web/`、`src/main/companion/`、`scripts/`。
   - 房间记录的字段名已在阶段 03 重定，协议名已在阶段 05 重定。这里清理剩下的：代码标识符、文件名、目录名、脚本名里的 `formal`、`legacy`、`betaTest`、`v2`、`ingest-v2` 等历史阶段前缀（2026-11-11 时 `formal` 663 处、`legacy` 约 200 处、`betaTest` 109 处、`v2` 106 处）。现在只有一套实现，这些前缀不再区分任何东西。
   - 先 `git grep` 统计剩余数量，按模块分组；每组一个提交，跑改到的模块的测试。
@@ -15,7 +15,7 @@
     - 结果（2026-11-21）：`dc53e2c0` 事实值、人工登记、页面、样本和测试标题改为 corpse；采集协议与已存的观察原文按散列寻址，仍叫 ghost，事实层从这里取值。beta 库 10 个房间已转换，重推与基线逐局相同。真实日志回放 65 局与基线相同（846 已知、21349 不适用、26327 缺证、0 冲突；只有键名排序变化），其中一局在 8 路并行时上传停滞，单独重跑通过。
   - 提交：`refactor: <模块> 去掉历史前缀`。
   - 结果（2026-11-21）：`cb940084` 到 `d3b71755` 共 8 个提交，按模块去掉代码名、文件名和脚本名里的前缀（formal 574→451、legacy 791→749、betaTest 78→13、ingest-v2 354→149，剩下的多是旧格式转换和旧来源读取）；全量 3679/3679、C# 33/33。
-  - 剩下保存在记录里的名字（`formalExecutionPenalties` 等记录字段、`*_formal_*` 命令类型）要连数据一起转换，等阶段 08 任务 2 合并后再做，免得和它改同一批文件。
+  - 11 月 22 日改名 4 种在用命令；转换了 5 行中的 27 次裁判登记，总分 1021.625 不变，24 局重推与基线一致。按散列寻址的采集原文及废弃尝试封存原样；快照及副本报告在 `zoo-work/stage07/persisted-commands-1122/`。
 
 - [x] **任务 2. 架构文档**
   - 范围：`docs/architecture/architecture.md`、`docs/product/scoring.md`、`docs/governance/user-agreements.md`、`docs/governance/working-agreement.md`、`docs/testing/README.md`。

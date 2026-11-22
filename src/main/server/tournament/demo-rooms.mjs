@@ -11,8 +11,8 @@ import { definitionFor, openingRefreshRole } from './demo-rules.mjs';
 
 /** Demo-only formal-record panel actions retired with engine/formal. */
 const DEMO_PANEL_ACTIONS = new Set(['record_manual_rule_evidence', 'record_hawk_manual_evidence',
-  'review_combat_manual_scope', 'review_early_game_end', 'review_formal_upgrade_affordability',
-  'review_formal_execution_penalty', 'review_formal_fox_penalty', 'review_formal_execution_evidence',
+  'review_combat_manual_scope', 'review_early_game_end', 'review_upgrade_affordability',
+  'review_execution_penalty', 'review_formal_fox_penalty', 'review_formal_execution_evidence',
   'review_formal_target_conflict', 'review_ingest_combat', 'review_ingest_battle', 'review_ingest_rule',
   'review_ingest_settlement', 'review_ingest_lion', 'review_ingest_combat_evidence',
   'record_ingest_pangolin_exception']);

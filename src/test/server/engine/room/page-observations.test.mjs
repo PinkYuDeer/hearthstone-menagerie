@@ -31,9 +31,9 @@ const resources = { assessment: { upgradeCost: 7, availableCoins: 5, boardMinion
 test('按实际声明给裁判表单：登记榜单、实际配对、命中目标及两种能力共用的资源，随后按当前版本更正', () => {
   for (const [animal, payload, type, fields] of [
     ['lion', { gameRound: 10, effectiveRound: 11 }, 'record_lion_survivor_board', { players: board, confirmed: true, note: '全员已核对' }],
-    ['fox', timed, 'bind_formal_fox_opponent', { targetId: 'B', corpse: false }],
+    ['fox', timed, 'bind_fox_opponent', { targetId: 'B', corpse: false }],
     ['viper', { gameRound: 3, targetRank: 2 }, 'confirm_viper_target', { payload: { targetId: 'B' } }],
-    ['cat', timed, 'record_formal_upgrade_affordability', resources], ['rabbit', timed, 'record_formal_upgrade_affordability', resources],
+    ['cat', timed, 'record_upgrade_affordability', resources], ['rabbit', timed, 'record_upgrade_affordability', resources],
   ]) {
     const f = fixture(animal, payload);
     const row = f.rows('judge').find(r => r.command?.type === type);

@@ -147,7 +147,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     const results = facts.map((fact, index) => factOperation(room, payload, ctx, fact, index));
     audit(room, payload, ctx, results, { gameRound, players: payload.players });
   }, ['judge'], ['playing', 'postgame', 'settlement']),
-  command('bind_formal_fox_opponent', (room, payload, ctx) => {
+  command('bind_fox_opponent', (room, payload, ctx) => {
     fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'corpse', 'note']);
     if (payload.source !== undefined && payload.source !== 'manual') fail('人工补录不能冒充伴侣采集来源', 403);
     const use = request(room, payload, ctx), playerId = subject(room, use), gameRound = effectRound(use);
@@ -189,7 +189,7 @@ export const PLAYING_FACT_COMMANDS = [...generic,
       used: payload.used, terminalKind: payload.terminalKind, windowClosed: payload.windowClosed,
       thirdChoiceRound: payload.thirdChoiceRound ?? null, ...(payload.digest !== undefined && { evidenceDigest: payload.digest }) });
   }, ['judge'], ['playing', 'postgame', 'settlement']),
-  command('record_formal_upgrade_affordability', (room, payload, ctx) => {
+  command('record_upgrade_affordability', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'gameRound', 'assessment', 'acceptedCannotUpgrade', 'note']);
     const use = request(room, payload, ctx);
     player(room, payload.playerId);

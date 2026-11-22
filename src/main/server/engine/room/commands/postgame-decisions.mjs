@@ -155,7 +155,7 @@ export function affordabilityCandidate(room, payload) {
   return record;
 }
 const commands = [
-  definition('review_formal_upgrade_affordability', ['judge'],
+  definition('review_upgrade_affordability', ['judge'],
     ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'], affordability,
     (room, payload, ctx, value) => {
       const work = cloneObservationRoom(room);
@@ -209,7 +209,7 @@ const commands = [
          'current.records.decisions.ruleHistory': [...(room.current.records.decisions.ruleHistory ?? []), saved] }
 );
     }),
-  definition('review_formal_execution_penalty', ['judge'], ['current.records.decisions.executionPenaltyReviews'], penalty,
+  definition('review_execution_penalty', ['judge'], ['current.records.decisions.executionPenaltyReviews'], penalty,
     (room, payload, ctx, value) => {
       const review = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
         active: payload.active, note: value.note, scope: clone(ctx.scope) };

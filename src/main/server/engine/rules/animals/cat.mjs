@@ -100,10 +100,10 @@ const registrations = [
   { id: 'upgrade', kind: 'fact-record', actors: ['judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'record_rule_fact', factKind: 'tavern.upgrade' },
   { id: 'affordability', kind: 'fact-record', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'record_formal_upgrade_affordability',
+    phases: ['playing', 'postgame', 'settlement'], command: 'record_upgrade_affordability',
     factKind: 'tavern.affordability', ...upgradeObservation },
   { id: 'affordability-review', kind: 'review', actors: ['judge'],
-    phases: ['playing', 'postgame', 'settlement'], command: 'review_formal_upgrade_affordability', factKind: 'tavern.affordability' },
+    phases: ['playing', 'postgame', 'settlement'], command: 'review_upgrade_affordability', factKind: 'tavern.affordability' },
 ];
 
 // 计分：先确定真实窗口和作用对象，再交共同约束管线处理实际执行。

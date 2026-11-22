@@ -44,13 +44,13 @@ export function decisionRows(room, ctx, offer, rules) {
     const subject = { playerId: record.playerId, gameRound: record.gameRound };
     const decision = previousReview?.obligationReview;
     const restriction = rule.notice.replace(/\{(\w+)\}/g, (_, key) => rule.params[key]);
-    add(`penalty:${raw.id}`, '核对执行违规扣分', subject, 'review_formal_execution_penalty',
+    add(`penalty:${raw.id}`, '核对执行违规扣分', subject, 'review_execution_penalty',
       { penaltyId: raw.id, version: previousReview?.version ?? record.version ?? 1 },
       form({ active: yesNo('保留扣分（否为撤回）'), note: { ...note, minLength: 1 } }, ['active', 'note'],
         `${label(room, record.playerId)}，第${record.gameRound}回合，${restriction}；扣分 ${record.delta}。`), Boolean(decision),
       decision ? { values: { active: decision.active, note: decision.note } } : {});
   }
-  const uses = declarationUses(room), afford = 'review_formal_upgrade_affordability';
+  const uses = declarationUses(room), afford = 'review_upgrade_affordability';
   for (const record of facts.entries.filter(row => row.kind === 'tavern.affordability' && row.value?.canUpgrade === false)) {
     for (const use of uses) {
       const { playerId, gameRound } = record.key;
