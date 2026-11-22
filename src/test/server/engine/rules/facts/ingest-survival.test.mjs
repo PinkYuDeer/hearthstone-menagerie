@@ -13,8 +13,9 @@ const eventRows = players => ({ players });
 test('R1.5 生还自动事实：同源开场→保护→战果即可闭合，无下一招募或狗声明也共享物理事实', async () => {
   const s = setup(), catalog = await signedFactCatalog(); apply(s, [capture()], catalog);
   assert.equal(read(s).state, 'known');
+  // 开场生命加护甲与保护同链读出，供狗的进入前四门槛核对（1107）。
   assert.deepEqual(read(s).value, { ...key(s), opponentId: s.id(3), corpse: false,
-    killable: true, survived: true, hasIceBlock: false });
+    killable: true, survived: true, hasIceBlock: false, healthArmor: 5 });
   assert.ok(read(s).refs.some(row => row.evidenceRefs?.some(ref => ref.seq === 3)));
   for (const requestId of ['native', 'copy', 'symbiosis'])
     assert.deepEqual(roomFacts(s).restrict(['survival.killable'], { requestId })

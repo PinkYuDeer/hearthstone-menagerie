@@ -25,6 +25,7 @@ import nextOpponent from '#server/engine/rules/facts/opponent-next.mjs';
 import darkGiftTotal from '#server/engine/rules/facts/dark-gift-total.mjs';
 import combatBoard from '#server/engine/rules/facts/board-combat-start.mjs';
 import coinCap from '#server/engine/rules/facts/coin-cap.mjs';
+import thresholdLoss from '#server/engine/rules/facts/survival-threshold-loss.mjs';
 
 let definitions;
 
@@ -32,6 +33,6 @@ let definitions;
 export function factDefinitions() {
   definitions ??= Object.freeze([fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9,
     fact10, fact11, fact12, fact13, fact14, fact15, fact16, fact18, fact19, fact20, fact21, fact23,
-    clock, nextOpponent, darkGiftTotal, combatBoard, coinCap]);
+    clock, nextOpponent, darkGiftTotal, combatBoard, coinCap, thresholdLoss]);
   return definitions;
 }

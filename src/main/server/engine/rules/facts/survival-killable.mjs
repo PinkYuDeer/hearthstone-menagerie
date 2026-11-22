@@ -1,8 +1,8 @@
 /**
  * 取证约束：
  * `survival.killable` 在战果时点关联同源、本地主体、回合和区间的开场→保护→严格战果，全跨度连续；原始星级优先，空板潜力为
- * 零，免疫与伤害上限计入可击杀条件，冰箱单独保留。缺字段只作部分反证，独立来源不能拼完整链；倒序或战果后的保护不能当开场
- * 证据。生还范围按逐回合战果闭合，尸体原始事实保留，狗沿用现行资格不计分。
+ * 零，免疫与伤害上限计入可击杀条件，冰箱单独保留；开场生命加护甲同链读出（缺则为空）。缺字段只作部分反证，独立来源不能拼
+ * 完整链；倒序或战果后的保护不能当开场证据。生还范围按逐回合战果闭合，尸体原始事实保留，狗沿用现行资格不计分。
  */
 import { factPlayerId, factGameRound } from '#server/engine/rules/shared/fact-records.mjs';
 import { factRecordRows, factInput } from '#server/engine/rules/shared/fact-records.mjs';
@@ -129,7 +129,8 @@ function automaticSurvival(room, snapshot, options = {}) {
         && typeof p.hasIceBlock === 'boolean' && !!start && !start.reason?.startsWith('combat_protection_');
       return { ...result, refs, state: invalid ? 'conflict' : complete ? 'known' : 'unknown',
         value: complete ? { opponentId: partial.opponentId, corpse: partial.corpse,
-          survived, killable: p.killable ?? null, hasIceBlock: p.hasIceBlock ?? null } : null,
+          survived, killable: p.killable ?? null, hasIceBlock: p.hasIceBlock ?? null,
+          ...(start.life != null ? { healthArmor: start.life } : {}) } : null,
         partial: complete ? null : { ...p, ...partial }, reason: 'combat_survival_conditions_unproven' };
     });
   });
@@ -171,14 +172,17 @@ function survival(room, key, context = {}) {
     return { ...unknown('survival_timing_missing'), refs };
   if (rows.some(row => factInput(row).opponentId === factPlayerId(row) || !(room.roster.players ?? []).some(player => player.id === factInput(row).opponentId)
     || ![true, false, null, undefined].includes(factInput(row).killable) || typeof factInput(row).survived !== 'boolean'
-    || ![true, false, null, undefined].includes(factInput(row).hasIceBlock)))
+    || ![true, false, null, undefined].includes(factInput(row).hasIceBlock)
+    || factInput(row).healthArmor != null && !integer(factInput(row).healthArmor, 1, 1_000_000)))
     return { ...conflict('survival_observation_invalid'), refs };
   const values = {};
-  for (const name of ['killable', 'survived', 'hasIceBlock', 'opponentId']) {
+  for (const name of ['killable', 'survived', 'hasIceBlock', 'opponentId', 'healthArmor']) {
     const observed = [...new Set(rows.map(row => factInput(row)[name]).filter(value => value != null))];
     if (observed.length > 1) return { ...conflict('survival_observations_disagree'), refs };
     values[name] = observed[0] ?? null;
   }
+  // Opening health plus armor is only present when some source measured it.
+  if (values.healthArmor == null) delete values.healthArmor;
   return known({ playerId: factPlayerId(rows[0]), gameRound: factGameRound(rows[0]), ...values },
     outcomes.some(row => row.source === 'human') ? 'human' : 'survival', { refs });
 }
@@ -189,10 +193,12 @@ export default defineFact({
     value: { opponentId: playerField('实际对手'),
       killable: field('boolean', '开战时是否可被击杀（计入免疫与伤害上限）', { nullable: true }),
       survived: field('boolean', '是否存活'), hasIceBlock: field('boolean', '是否有寒冰屏障', { nullable: true }),
-      corpse: field('boolean', '是否打尸体（对手已出局）', { optional: true }) },
+      corpse: field('boolean', '是否打尸体（对手已出局）', { optional: true }),
+      healthArmor: field('integer', '开战时生命与护甲之和', { optional: true, nullable: true, min: 1, max: 1_000_000 }) },
     check: (_room, key, value) => key.playerId !== value.opponentId }),
   kind: 'survival.killable', scope: 'turnPlayer', boundary: 'combatResult', coverage: 'survival',
-  shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', corpse: 'boolean|omitted' },
+  shape: { killable: 'boolean|null', survived: 'boolean', hasIceBlock: 'boolean|null', corpse: 'boolean|omitted',
+    healthArmor: 'integer|omitted' },
   visibility: 'owner_private', merge: 'humanOverAuto',
   sources: { manual: { formKey: 'survival', authority: 'judge' },
     ingest: { sections: ['combatOpenings', 'protections', 'combatResults', 'buildObservations'] } },

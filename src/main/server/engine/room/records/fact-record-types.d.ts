@@ -2,7 +2,7 @@
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type FactActor = { role: string; id?: string | null; name?: string | null; playerId?: string | null };
 export interface FactScope { roomId: string; roomRound: number; attemptId: string | null; gameUuid: string | null }
-/** Key/value pairs follow the 21 production manual fact schemas. */
+/** Key/value pairs follow the 22 production manual fact schemas. */
 export interface ManualFactValues {
   "placement.final": { key: { "playerId": string }; value: { "rank": 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 } };
   "eliminationRound": { key: { "playerId": string }; value: { "gameRound": number } };
@@ -13,7 +13,8 @@ export interface ManualFactValues {
   "board.recruitStart": { key: { "gameRound": number }; value: { "players": ({ "playerId": string; "place": 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8; "health": number })[] } };
   "armor.initial": { key: Record<string, never>; value: { "initialArmorByPlayer": Record<string, number> } };
   "armor.terminal": { key: { "playerId": string; "gameRound": number }; value: { "armor": number } };
-  "survival.killable": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "killable": (boolean) | null; "survived": boolean; "hasIceBlock": (boolean) | null; "corpse"?: boolean } };
+  "survival.killable": { key: { "playerId": string; "gameRound": number }; value: { "opponentId": string; "killable": (boolean) | null; "survived": boolean; "hasIceBlock": (boolean) | null; "corpse"?: boolean; "healthArmor"?: (number) | null } };
+  "survival.thresholdLoss": { key: { "playerId": string; "gameRound": number; "occurrence": number }; value: { "cause": "armor" | "ice_block" } };
   "tribe.count": { key: { "playerId": string; "gameRound": number; "tribes": ("野兽" | "恶魔" | "龙" | "元素" | "机械" | "鱼人" | "畸变怪" | "海盗" | "野猪人" | "亡灵" | "中立" | "纳迦" | "图腾")[] }; value: { "opponentId": string; "selfCount": number; "opponentCount": number } };
   "tavern.upgrade": { key: { "playerId": string; "gameRound": number }; value: { "upgraded": boolean; "fromTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null; "toTier": (1 | 2 | 3 | 4 | 5 | 6 | 7) | null; "explicitEvent": boolean } };
   "tavern.affordability": { key: { "playerId": string; "gameRound": number }; value: { "canUpgrade": boolean; "exceptionAccepted": boolean; "shortfall": (number) | null } };

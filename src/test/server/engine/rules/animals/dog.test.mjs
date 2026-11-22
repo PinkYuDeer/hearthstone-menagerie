@@ -36,13 +36,18 @@ const base = (matchRound = 2, { terminal = 20, death = 12 } = {}) => {
     { playerId }, { gameRound: death }, { id: `death:${playerId}` });
   return builder;
 };
-const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true } = {}) => builder
+const survival = (builder, { id = 'survived', subject = 'A', gameRound = 4, triggered = true, healthArmor } = {}) => builder
   .record('survival.killable', { playerId: subject, gameRound },
-    { opponentId: 'B', killable: triggered, survived: triggered, hasIceBlock: false }, { id });
+    { opponentId: 'B', killable: triggered, survived: triggered, hasIceBlock: false,
+      ...(healthArmor === undefined ? {} : { healthArmor }) }, { id });
+const loss = (builder, { subject = 'A', gameRound = 4, occurrence = 1, cause = 'armor' } = {}) => builder
+  .record('survival.thresholdLoss', { playerId: subject, gameRound, occurrence }, { cause },
+    { id: `loss:${subject}:${gameRound}:${occurrence}` });
 const close = (builder, { subject = 'A', first = 1, last = 12, complete = true } = {}) => builder
   .record('kill.coverage', { playerId: subject, metric: 'survival', fromRound: first, throughRound: last },
     { closed: true, complete, noTrigger: false }, { id: `closed:${subject}` });
 const native = () => close(survival(base().pick('A', 'dog')));
+const withLoss = () => loss(native(), { gameRound: 6 });
 const copied = () => close(survival(native().pick('D', 'parrot')
   .request('D', { mode: 'copy', targetId: 'A' }, { id: 'grant', stage: 'pre' }),
   { subject: 'D', id: 'copy-survived', gameRound: 6 }), { subject: 'D' });
@@ -71,6 +76,10 @@ const interactions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk
 describeAnimal(dog, { ruleSet, baseline: native,
   expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } },
   dependencies: [{ kind: 'survival.killable', evidenceKinds: ['survival.killable', 'kill.coverage'] },
+    // 图鉴 1107：失去门槛“每次 −1 分”；伴侣观察不到，没有登记就是没有发生，不阻塞结算。
+    { kind: 'survival.thresholdLoss', baseline: withLoss,
+      baselineExpected: { state: 'ready', results: { A: { skillScore: dog.params.reward - dog.params.penalty } } },
+      expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } } },
     { kind: 'game.terminal', expected: { state: 'ready', results: { A: { skillScore: dog.params.reward } } } },
     { kind: 'eliminationRound', expected: result => {
       assert.equal(result.settlement.state, 'blocked');
@@ -96,10 +105,10 @@ describeAnimal(dog, { ruleSet, baseline: native,
 test('dog production registrations: corroborating sources and distinct real rounds → one configured reward per round', () => {
   const builder = survival(close(base().pick('A', 'dog')), { id: 'round:5', gameRound: 5 })
     .command('record_skill_battle', { playerId: 'A', gameRound: 4, opponentId: 'B',
-      killable: true, survived: true, hasIceBlock: false })
+      killable: true, survived: true, hasIceBlock: false, healthArmor: 5 })
     .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 4, lethal: false,
       killable: true, hasIceBlock: false });
-  const precise = defineAnimal({ ...dog, params: { reward: 0.125 } });
+  const precise = defineAnimal({ ...dog, params: { ...dog.params, reward: 0.125 } });
   const definitions = createRuleSet([precise], { facts: FACT_DEFINITIONS });
   const room = builder.productRoom(), before = structuredClone(room), result = deriveScores(definitions, room);
   assert.equal(total(result), precise.params.reward * 2);
@@ -195,7 +204,7 @@ for (const kind of ['game.terminal', 'eliminationRound']) test(
 test('dog production registrations: independent approved survival sources disagree → retain provenance and withhold uncertain scoring', () => {
   const builder = close(base().pick('A', 'dog'))
     .command('record_skill_battle', { playerId: 'A', gameRound: 4, opponentId: 'B',
-      killable: true, survived: true, hasIceBlock: false })
+      killable: true, survived: true, hasIceBlock: false, healthArmor: 5 })
     .command('record_combat', { killerId: 'B', victimId: 'A', gameRound: 4, lethal: false,
       killable: false, hasIceBlock: false });
   const room = builder.productRoom(), before = structuredClone(room), result = deriveScores(ruleSet, room);
@@ -268,3 +277,61 @@ test(
     trace: trace.map((entry, index) => ({ ...entry, effectRound: 10 + index, battleReportId: null })),
     helpers: { ...context.helpers, combatEvents: events } }), award);
 });
+
+// 图鉴 1107：“生命与护甲之和不超过 15，同时不超过当回合酒馆伤害上限（第 1–3 回合 5、第 4–7 回合 10、第 8 回合起 15，
+// 进入前四后取消）”。可被击杀已计入当回合伤害上限；进入前四后须另外核实生命加护甲不超过 15。
+const topFour = (outRound = 9) => {
+  const builder = scenario({ id: 'dog-top-four', ruleSet: declarationRules, commandDefinitions: PLAYING_COMBAT_COMMANDS })
+    .players(roster).rankings(['B', 'D', 'C', 'A', 'E', 'F', 'G', 'H'])
+    .record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'terminal' })
+    .record('eliminationRound', { playerId: 'A' }, { gameRound: 15 }, { id: 'death:A' });
+  for (const playerId of ['E', 'F', 'G', 'H']) builder.record('eliminationRound',
+    { playerId }, { gameRound: outRound }, { id: `death:${playerId}` });
+  return builder.pick('A', 'dog');
+};
+const thresholdRows = [
+  { condition: '第 3 回合生命+护甲 5（上限 5）', gameRound: 3, healthArmor: 5, score: dog.params.reward },
+  { condition: '第 3 回合生命+护甲 6（上限 5）', gameRound: 3, healthArmor: 6, score: 0 },
+  { condition: '第 7 回合生命+护甲 10（上限 10）', gameRound: 7, healthArmor: 10, score: dog.params.reward },
+  { condition: '第 7 回合生命+护甲 11（上限 10）', gameRound: 7, healthArmor: 11, score: 0 },
+  { condition: '第 8 回合生命+护甲 15', gameRound: 8, healthArmor: 15, score: dog.params.reward },
+  { condition: '第 8 回合生命+护甲 16', gameRound: 8, healthArmor: 16, score: 0 },
+  { condition: '第 6 回合未登记生命+护甲（可被击杀已计入上限）', gameRound: 6, score: dog.params.reward },
+  { condition: '进入前四后第 10 回合生命+护甲 15', four: true, gameRound: 10, healthArmor: 15, score: dog.params.reward },
+  { condition: '进入前四后第 10 回合生命+护甲 16', four: true, gameRound: 10, healthArmor: 16, score: 0 },
+  { condition: '第 5 回合起只剩 4 人，第 6 回合生命+护甲 12（上限取消）', four: 5, gameRound: 6, healthArmor: 12, score: dog.params.reward },
+  { condition: '4 人在第 5 回合出局，当回合仍有 8 人开战，生命+护甲 12（上限 10）', four: 5, gameRound: 5, healthArmor: 12, score: 0 },
+];
+for (const { condition, four, gameRound, healthArmor, score: expected } of thresholdRows) test(`dog 门槛：${condition} → ${expected ? '+' + expected : '不加分'}`, () => {
+  const start = four ? topFour(four === true ? undefined : four) : base().pick('A', 'dog');
+  const builder = close(survival(start, { gameRound, healthArmor }), { last: four ? 15 : 12 });
+  const result = evaluate(builder);
+  assert.equal(result.settlement.state, 'ready'); assert.equal(total(result), expected);
+});
+
+test('dog 门槛：进入前四后未登记生命+护甲 → 不加分也不补零，要求裁判补录', () => {
+  const result = evaluate(close(survival(topFour(), { gameRound: 10 }), { last: 15 }));
+  assert.equal(result.settlement.state, 'blocked'); assert.equal(total(result), 0);
+  assert.ok(result.needs.some(row => row.query.kind === 'survival.killable' && row.reason === 'survival_health_armor_missing'));
+});
+
+// 图鉴 1107：“招募阶段内……从满足加分条件变为不满足，每次 −1 分；按动作计，同一回合可多次。”
+test('dog 失去门槛：同回合叠甲与寒冰屏障两次、另一回合存活 → 每次 −1，存活 +1', () => {
+  const builder = loss(loss(native(), { gameRound: 6 }), { gameRound: 6, occurrence: 2, cause: 'ice_block' });
+  const result = evaluate(builder);
+  assert.equal(result.settlement.state, 'ready');
+  assert.deepEqual(scored(result).map(row => [row.round, row.delta]).sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    [[4, dog.params.reward], [6, -dog.params.penalty], [6, -dog.params.penalty]]);
+  assert.equal(total(result), -1, '图鉴：存活 +1，两次失去门槛各 −1');
+});
+
+test('dog 失去门槛：狗出局之后登记的招募阶段 → 不在能力窗口内，不扣分', () => {
+  const result = evaluate(loss(native(), { gameRound: 13 }));
+  assert.equal(result.settlement.state, 'ready'); assert.equal(total(result), dog.params.reward);
+});
+
+// 门槛扣分与苟活加分同样是动物技能分：熊免疫、乌龟免疫扣分、臭鼬逐条取反。
+const lossInteractions = scoringInteractionMatrix({ opponents: { bear, turtle, skunk, parrot }, animalKey: 'dog', baseline: withLoss,
+  recipient: 'A', deltas: [dog.params.reward, -dog.params.penalty] });
+for (const [mode, row] of Object.entries(lossInteractions)) test(`dog 失去门槛遇 ${mode} → 每条技能分按接收者分别处理`, () =>
+  row.expected(evaluate(row.baseline(), row.opponents)));
