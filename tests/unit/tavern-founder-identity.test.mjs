@@ -149,8 +149,8 @@ function oldDatabase({ founder = true, friendship = true, oneTable = false } = {
   const db = new DatabaseSync(':memory:');
   const source = readFileSync(new URL('../../lib/accounts.mjs', import.meta.url), 'utf8');
   let schema = /db\.exec\(`(\s*CREATE TABLE IF NOT EXISTS accounts[\s\S]*?)`\);/.exec(source)[1];
-  if (oneTable) schema = schema.replace("'ordinary','tavern_founder','founder'", "'ordinary','founder'");
-  else schema = schema.replaceAll(",'tavern_founder'", '');
+  if (oneTable) schema = schema.replace(",'zoo_promoter'", '');
+  else schema = schema.replaceAll(",'zoo_promoter'", '').replaceAll(",'tavern_founder'", '');
   if (!founder) schema = schema.replaceAll(",'founder'", '');
   if (!friendship) schema = schema.replace(/,\s*grant_tier TEXT CHECK\(grant_tier IS NULL OR grant_tier = 'friendship'\)/, '');
   db.exec(schema);
@@ -219,6 +219,8 @@ for (const [label, options] of [
     const upgraded = await store.redeemInvite('existing-id', invitation.code);
     assert.equal(upgraded.inviteTier, options.founder ? 'founder' : 'tavern_founder');
     assert.equal(upgraded.inviteLimit, options.founder ? 600 : 108);
+    const promotion = store.createInvite(dev.account.id, { tier: 'zoo_promoter' });
+    assert.equal((await store.redeemInvite('existing-id', promotion.code)).inviteLimit, upgraded.inviteLimit + 100);
     const schemas = db.prepare("SELECT name,sql FROM sqlite_master WHERE type = 'table' AND name IN ('accounts','account_invites') ORDER BY name").all();
     new AccountStore(db, { now: () => NOW });
     assert.deepEqual(db.prepare("SELECT name,sql FROM sqlite_master WHERE type = 'table' AND name IN ('accounts','account_invites') ORDER BY name").all(), schemas);

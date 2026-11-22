@@ -357,6 +357,54 @@ test('management accounts redeem sponsor and beta identities through their exist
   assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: { tier: 'management' } })).status, 201);
 });
 
+test('distinct zoo promoter codes each grant 100 ordinary invitations and share one messenger achievement', async t => {
+  const h = await fixture(t), dev = await developer(h);
+  const issue = async (tier = 'zoo_promoter') => {
+    const result = await h.request('/api/account/invites', { cookie: dev.cookie, body: { tier } });
+    assert.equal(result.status, 201);
+    return result.data.invite;
+  };
+  const first = await issue();
+  assert.equal(first.label, '动物园宣发');
+  const member = await h.request('/api/auth/register', {
+    body: { name: '宣发园长#1700', password: PASSWORD, inviteCode: first.code },
+  });
+  assert.equal(member.status, 201);
+  const { cookie } = member;
+  const id = member.data.account.id;
+  const redeem = invite => h.request('/api/account/redeem', { cookie, body: { inviteCode: invite.code } });
+  const revoke = invite => h.request(`/api/account/invites/${invite.id}/revoke`, { cookie: dev.cookie, body: {} });
+  const profile = () => h.server.accounts.profile(id);
+  assert.equal(profile().inviteTier, 'zoo_promoter');
+  assert.equal(profile().remaining, 100);
+  assert.equal((await h.request('/api/account/invites', { cookie, body: { tier: 'zoo_promoter' } })).status, 403);
+  for (let i = 0; i < 100; i++) assert.equal(h.server.accounts.createInvite(id).tier, 'ordinary');
+  assert.equal((await h.request('/api/account/invites', { cookie, body: {} })).data.code, 'INVITE_QUOTA');
+
+  const second = await issue();
+  const attempts = await Promise.all([redeem(second), redeem(second)]);
+  assert.deepEqual(attempts.map(result => result.status).sort(), [200, 400]);
+  assert.equal(profile().inviteLimit, 200);
+  assert.equal(profile().remaining, 100);
+  assert.deepEqual(profile().quotaSources, [{ id: 'zoo_promoter', label: '动物园宣发', count: 2, amount: 200 }]);
+  assert.deepEqual(profile().achievements.map(item => item.title), ['动物园信使']);
+  const notices = (await h.request('/api/account/notifications', { cookie })).data.items;
+  assert.equal(notices.filter(item => item.title === '获得成就 · 动物园信使').length, 1);
+  for (let i = 0; i < 100; i++) h.server.accounts.createInvite(id);
+  assert.equal((await h.request('/api/account/invites', { cookie, body: {} })).data.code, 'INVITE_QUOTA');
+
+  assert.equal((await redeem(await issue('sponsor'))).data.account.inviteLimit, 205);
+  assert.equal((await revoke(first)).status, 200);
+  assert.equal((await revoke(first)).status, 200);
+  assert.equal(profile().inviteLimit, 105);
+  assert.equal(profile().remaining, 0);
+  assert.ok(profile().achievements.some(item => item.id === 'zoo_promoter'));
+  assert.equal((await revoke(second)).status, 200);
+  assert.equal(profile().inviteLimit, 5);
+  assert.deepEqual(profile().achievements.map(item => item.id), ['sponsor']);
+  assert.equal((await redeem(first)).status, 400);
+});
+
 test('friendship invitations are exclusive to their issuer, grant five child invites and stack without an achievement', async t => {
   const h = await fixture(t);
   const owner = await h.request('/api/auth/register', { body: { name: 'PinkYuDeer#5929', password: PASSWORD, inviteCode: h.invite.code } });

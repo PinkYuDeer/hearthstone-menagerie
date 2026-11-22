@@ -11,7 +11,7 @@
   const tutorials = definitions.filter(item => item.category === 'tutorial');
   const godServiceIds = ['god_service_apprentice','god_service_junior','god_service_senior','god_service_master'];
   const godServiceById = new Map(godServiceIds.map(id => [id, definitionById.get(id)]));
-  const identityOrder = ['founder','tavern_founder','developer','management','zoo_chair','sponsor','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
+  const identityOrder = ['founder','tavern_founder','developer','management','zoo_chair','sponsor','zoo_promoter','co_creator','beta','beta_cup_20261017_player','beta_cup_20261017_judge',...[...godServiceIds].reverse()];
   const identityOpportunities = definitions.filter(item => item.category === 'identity' && item.hint)
     .map(item => ({ ...item, title:item.opportunityTitle || item.title }));
   const tutorialIcons = {
@@ -51,7 +51,7 @@
     return `<span class="account-prestige-effect account-commemorative-surface" data-commemorative-material="astral-alloy" aria-hidden="true"><span class="account-commemorative-grain"></span><span class="account-commemorative-foil"></span>${motif}<span class="account-commemorative-reflection"></span><span class="account-commemorative-reflection account-commemorative-reflection-fine"></span><span class="account-commemorative-dust"><i></i><i></i><i></i></span></span>`;
   }
   const certificateTitles = { player_tutorial:'选手证', judge_tutorial:'裁判证' };
-  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_chair:'chair', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
+  const prestige = { founder:'founder', tavern_founder:'tavern-founder', management:'management', zoo_chair:'chair', zoo_promoter:'messenger', developer:'developer', sponsor:'sponsor', beta:'beta', co_creator:'contributor', true_five_virtues_rooster:'rooster', faux_five_virtues_rooster:'rooster', divine_five_virtues_rooster:'divine' };
   const achievementStyle = id => godServiceById.get(id)?.godService ? ' account-prestige-god-service account-prestige-god-service-' + godServiceById.get(id).godService.tier : commemorativeStyles[id] ? ' account-prestige-commemorative account-prestige-beta-cup-' + commemorativeStyles[id] : prestige[id] ? ' account-prestige-' + prestige[id] : '';
   const isGameplayAchievement = id => definitionById.get(id)?.category === 'gameplay';
   const achievementTitle = item => certificateTitles[item.id] || (item.id === 'beta' || item.id === 'tavern_founder' ? tierLabels[item.id] : '') || item.title || item.label || tierLabels[item.id] || definitionById.get(item.id)?.title || item.id;
@@ -92,7 +92,14 @@
     if (id === 'beta') return starChainDecoration('beta');
     return '';
   };
-  const achievementIcon = id => godServiceById.has(id) ? godServiceIcon(id) : commemorativeStyles[id] ? commemorativeIcon(id) : `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcons[id] ? ` data-identity-icon="${id}"` : ''}>${tutorialIcons[id] || identityIcons[id] || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
+  function achievementIcon(id) {
+    if (godServiceById.has(id)) return godServiceIcon(id);
+    if (commemorativeStyles[id]) return commemorativeIcon(id);
+    const definition = definitionById.get(id);
+    const path = definition?.category === 'identity' && definition.icon?.type === 'svg' && definition.icon.path;
+    const identityIcon = identityIcons[id] || (path && `<path d="${escape(path)}"/>`);
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"${identityIcon ? ` data-identity-icon="${escape(id)}"` : ''}>${tutorialIcons[id] || identityIcon || '<path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z"/>'}</svg>`;
+  }
   const score = value => Number.isFinite(Number(value)) ? new Intl.NumberFormat('zh-CN', { maximumFractionDigits:2 }).format(Number(value)) : '—';
   const date = value => { if (!value) return '—'; const parsed = new Date(value); return Number.isFinite(parsed.getTime()) ? new Intl.DateTimeFormat('zh-CN', { year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai' }).format(parsed) : '—'; };
   const rarityTiers = [
@@ -269,6 +276,10 @@
         attributes:`${placementAttribute} tabindex="0" aria-describedby="${escape(id)}"`,
         tooltip:`<span class="account-quota-tooltip account-commemorative-tooltip" id="${escape(id)}" role="tooltip"${placementAttribute}><span class="account-commemorative-tooltip-kicker">身份成就 · 赛事纪念</span><strong class="account-commemorative-tooltip-title">${escape(achievementTitle(definition))}</strong><span class="account-commemorative-tooltip-date">${escape(memorial.date)} · ${escape(memorial.role)}纪念</span><span class="account-commemorative-tooltip-description">${descriptionLines}</span>${distinction}</span>`,
       };
+    }
+    if (item.id === 'zoo_promoter') {
+      const tooltipId = id.replace('co-creator', 'zoo-promoter');
+      return { attributes:` tabindex="0" aria-describedby="${escape(tooltipId)}"`, tooltip:`<span class="account-quota-tooltip" id="${escape(tooltipId)}" role="tooltip">${escape(achievementDescription(definition))}</span>` };
     }
     if (item.id === 'zoo_chair') {
       const chairId = id.replace('co-creator', 'zoo-chair');

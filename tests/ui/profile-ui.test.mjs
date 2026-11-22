@@ -1719,6 +1719,38 @@ test('quota source tooltip preserves stacked identity, friendship and discussion
   assert.match(html,/id="account-quota-sources"[^>]+role="tooltip"/);
 });
 
+test('redeeming a second zoo promoter code reports its cumulative quota and allows ordinary invitations', async () => {
+  const promoter = count => ({
+    ...account, inviteTier:'zoo_promoter', issued:100, inviteLimit:100 * count, remaining:100 * (count - 1),
+    quotaSources:[{id:'zoo_promoter',label:'动物园宣发',amount:100 * count,count}],
+  });
+  let current = promoter(1);
+  const h = harness({hash:'#invites',handler:(path, options) => {
+    if (path === '/api/account/rewards/redeem') {
+      assert.equal(JSON.parse(options.body).code, 'SECOND-PROMOTER-CODE');
+      current = promoter(2);
+      return okResponse({kind:'invite',account:current});
+    }
+    if (['/api/account?achievementView=summary','/api/auth/me?achievementView=summary'].includes(path)) {
+      return okResponse({account:current,invites:[]});
+    }
+  }});
+  await settle();
+  assert.equal(h.get('account-invite-create').hidden, true);
+  const form = h.get('account-redeem-form');
+  form.elements.code.value = 'SECOND-PROMOTER-CODE';
+  await form.listeners.get('submit')({preventDefault(){},currentTarget:form});
+  assert.match(h.get('account-message').textContent, /增加 100 枚，宣发额度累计 200 枚/);
+  assert.equal(h.get('account-invite-quota').textContent, '剩余 100 / 200 枚');
+  assert.match(h.get('account-quota-sources').textContent, /动物园宣发（2 次）：\+ 200 枚/);
+  assert.equal(h.get('account-invite-create').hidden, false);
+  assert.doesNotMatch(h.get('account-invite-form').elements.tier.innerHTML, /zoo_promoter/);
+
+  const developer = harness({hash:'#invites',currentAccount:{...account,inviteTier:'developer'}});
+  await settle();
+  assert.match(developer.get('account-invite-form').elements.tier.innerHTML, /value="zoo_promoter">动物园宣发 · 100 枚普通邀请，可叠加/);
+});
+
 test('developer quota tooltip remains unlimited when finite sources are also present', async () => {
   const h = harness({hash:'#invites',currentAccount:{...account,inviteTier:'developer',inviteLimit:null,remaining:null,quotaSources:[{id:'developer',label:'网站开发者',amount:null},{id:'management',label:'小酒馆管理',amount:8}]}});
   await settle();

@@ -13,8 +13,8 @@
   }
   const profileApi = section => publicProfile ? '/api/profile' + (section ? '/' + section : '') + (profileIdPath || profileQuery.has('id') ? '?id=' + encodeURIComponent(profileId) : '?name=' + encodeURIComponent(profileName)) : '/api/account' + (section ? '/' + section : '');
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
-  const tierLabels = { ordinary:'内测园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
-  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
+  const tierLabels = { ordinary:'内测园长', beta:'初创园长', sponsor:'赞助伙伴', management:'小酒馆管理', zoo_promoter:'动物园宣发', founder:'动物园玩法创始人', tavern_founder:'萌友小酒馆创始人', developer:'网站开发者', friendship:'友情' };
+  const tierQuotaLabels = { ordinary:'0 枚邀请', beta:'2 枚邀请', sponsor:'5 枚邀请', management:'8 枚邀请', zoo_promoter:'100 枚普通邀请，可叠加', founder:'500 枚邀请', tavern_founder:'99 枚邀请', developer:'不限量', friendship:'5 枚子邀请码' };
   const achievementRenderer = globalThis.ZooAchievementRenderer;
   const { tutorialIcons, achievementStyle, isGameplayAchievement, achievementTitle, medalTitle,
     medalRank, achievementDecoration, achievementIcon, achievementCount, repeatMarkup, rarityAttributes } = achievementRenderer;
@@ -250,9 +250,15 @@
         message.dataset.kind = 'success'; message.hidden = false;
         globalThis.dispatchEvent?.(new CustomEvent('zoo:skin-updated', {detail:{accountId:account.id,unlocked:true}}));
       } else if (data.kind === 'invite' && assetAccountKey(data.account) === owner) {
+        const previousPromotion = account.quotaSources?.find(source => source.id === 'zoo_promoter');
         account = data.account; updateAccount(); form.reset();
         const gained = (account.achievements || []).filter(item => !previous.has(item.id)).map(item => item.title || tierLabels[item.id]).filter(Boolean);
-        notify(Number(account.friendshipInviteCount) > friendshipCount ? '友情邀请已兑换。' : '欢迎，' + (gained.join('、') || tierLabels[account.inviteTier] || '动物园伙伴') + '。专属身份已记录。', 'success');
+        const promotion = account.quotaSources?.find(source => source.id === 'zoo_promoter');
+        if (promotion?.count > (previousPromotion?.count || 0)) {
+          notify(`动物园宣发码已兑换，普通邀请码分发额度增加 100 枚，宣发额度累计 ${score(promotion.amount)} 枚。`, 'success');
+        } else {
+          notify(Number(account.friendshipInviteCount) > friendshipCount ? '友情邀请已兑换。' : '欢迎，' + (gained.join('、') || tierLabels[account.inviteTier] || '动物园伙伴') + '。专属身份已记录。', 'success');
+        }
       } else throw new Error('未能读取兑换结果，请刷新后查看奖励。');
     } catch (error) {
       if (owner === assetAccountKey(account) && accountRewardsAllowed()) { message.textContent = error.message; message.dataset.kind = 'error'; message.hidden = false; }
@@ -394,7 +400,7 @@
     }
     $('account-invite-create').hidden = !allowed || remaining === 0;
     const tierSelect = $('account-invite-form').elements.tier, selectedTier = tierSelect.value;
-    const availableTiers = developer ? ['ordinary','beta','sponsor','management','tavern_founder','founder','developer'] : ['ordinary'];
+    const availableTiers = developer ? ['ordinary','beta','sponsor','management','tavern_founder','zoo_promoter','founder','developer'] : ['ordinary'];
     if (friendshipIssuer) availableTiers.splice(1, 0, 'friendship');
     tierSelect.innerHTML = availableTiers.map(tier => `<option value="${tier}">${tierLabels[tier]} · ${tierQuotaLabels[tier]}</option>`).join('');
     tierSelect.value = availableTiers.includes(selectedTier) ? selectedTier : 'ordinary';
