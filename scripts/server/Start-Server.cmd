@@ -15,12 +15,12 @@ if errorlevel 1 (
 )
 pwsh.exe -NoProfile -File "%~dp0restart.ps1" -WebsitePort 4175
 if errorlevel 1 (
-  echo Formal server startup failed. Check the error above and the configured server logs.
+  echo Beta server startup failed. Check the error above and the configured server logs.
   pause
   exit /b 1
 )
 echo.
-echo Formal tournament: http://127.0.0.1:4175/arena
+echo Beta tournament: http://127.0.0.1:4175/arena
 echo Public tournament: https://test.pinkyudeer.asia/arena
 echo The server runs in the background. Port 4173 is protected by the restart checks.
 pause

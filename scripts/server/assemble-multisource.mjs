@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Assemble completed ingest-v2 archive uploads into a portable, provenance-rich package. */
+/* Assemble completed companion archive uploads into a portable, provenance-rich package. */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';

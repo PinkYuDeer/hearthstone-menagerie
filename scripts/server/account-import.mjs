@@ -159,7 +159,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.log(JSON.stringify(report, null, 2));
     if (!report.canApply) process.exitCode = 2;
   } catch (error) {
-    console.error('FORMAL_ACCOUNT_IMPORT_FAILED ' + (['DATABASE_PATH_REQUIRED', 'DATABASE_LINK_NOT_ALLOWED', 'DATABASE_FILE_REQUIRED',
+    console.error('ACCOUNT_IMPORT_FAILED ' + (['DATABASE_PATH_REQUIRED', 'DATABASE_LINK_NOT_ALLOWED', 'DATABASE_FILE_REQUIRED',
       'ACCOUNT_SCHEMA_UNSUPPORTED', 'SOURCE_TARGET_MUST_DIFFER', 'IMPORT_ARGUMENT_INVALID', 'APPLY_FLAG_INVALID',
       'ACCOUNT_IMPORT_ROLLED_BACK'].includes(error.code) ? error.code : 'DATABASE_UNAVAILABLE'));
     process.exitCode = 1;

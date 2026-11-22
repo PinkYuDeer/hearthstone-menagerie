@@ -36,7 +36,7 @@ if ($releasePath -ne $canonicalOutput -and -not ($SkipUpdatePublication -and $is
     throw "Companion builds require $canonicalOutput, or an isolated build/ directory with -SkipUpdatePublication."
 }
 $packageParent = Split-Path -Parent $releasePath
-# In-app updates: by default publish to the beta feed that run-v2 serves, signed
+# In-app updates: by default publish to the beta feed the beta runtime serves, signed
 # with the beta update key. An existing key file is required; none is created.
 if (-not $UpdateRepositoryDirectory) {
     $UpdateRepositoryDirectory = if ($isIsolatedBuild) { Join-Path $packageParent 'updates-isolated' }

@@ -5,7 +5,7 @@ import { assembleMultisource } from './assemble-multisource.mjs';
 
 const parse = text => JSON.parse(text);
 
-/** Read only completed ingest-v2 archive rows without touching website/PG tables. */
+/** Read only completed companion archive rows without touching website/PG tables. */
 export function readCompletedIngestArchives({ database, roomId, roomRound } = {}) {
   if (typeof database !== 'string' || !database) throw new Error('ingest_database_required');
   const db = new DatabaseSync(resolve(database), { readOnly: true });
@@ -18,8 +18,8 @@ export function readCompletedIngestArchives({ database, roomId, roomRound } = {}
   } finally { db.close(); }
 }
 
-/** Assemble completed v2 archives into the same portable output used by C8.4. */
-export async function archiveIngestV2({ database, output, roomId, roomRound } = {}) {
+/** Assemble completed companion archives into the same portable output used by C8.4. */
+export async function archiveIngest({ database, output, roomId, roomRound } = {}) {
   const entries = readCompletedIngestArchives({ database, roomId, roomRound });
   if (!entries.length) throw new Error('completed_ingest_archives_required');
   const root = resolve(output); await mkdir(root, { recursive: true });

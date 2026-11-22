@@ -1,15 +1,18 @@
 [CmdletBinding()]
 param(
     [ValidateSet(4175, 4176)][int]$WebsitePort = 4175,
-    [switch]$SkipParserBuild,
-    [switch]$NoParser,
-    [switch]$ClearRooms,
-    [switch]$CheckOnly,
-    [switch]$IngestV2,
-    [switch]$AuthEnabled
+    [string]$DataDirectory,
+    [switch]$AuthEnabled,
+    [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
-# The legacy PostgreSQL/Parser Worker lifecycle is retired. Keep this stable
-# entrypoint as a compatibility alias for the ingest-v2 restarter.
-& (Join-Path $PSScriptRoot 'restart-v2.ps1') -WebsitePort $WebsitePort -AuthEnabled:$AuthEnabled -CheckOnly:$CheckOnly
+. (Join-Path $PSScriptRoot '../companion/paths.ps1')
+if (-not $DataDirectory) { $DataDirectory = $zooPaths.liveRoot }
+# There is no PG/Parser supervisor. The runner owns both listeners and exits
+# cleanly on Ctrl+C/SIGTERM; restart is intentionally an explicit re-launch.
+$runner = Join-Path $PSScriptRoot 'run.mjs'
+$arguments = @($runner, '--website-port', $WebsitePort, '--data-directory', $DataDirectory)
+if ($AuthEnabled) { $arguments += '--auth-enabled' }
+if ($CheckOnly) { & node @arguments '--check'; exit $LASTEXITCODE }
+& node @arguments
 exit $LASTEXITCODE

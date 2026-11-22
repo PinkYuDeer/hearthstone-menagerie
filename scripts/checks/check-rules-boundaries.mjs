@@ -207,7 +207,7 @@ function contextFor(ast) {
     if (node.type === 'MemberExpression' && key(node) === 'id' && animal(node.object, next)) return true;
     if (node.type === 'Identifier') return (definitions.get(variable(node)) ?? []).some(value => animal(value, next));
     if (['ChainExpression', 'AwaitExpression'].includes(node.type)) return animal(node.expression ?? node.argument, next);
-    if (node.type === 'CallExpression') return /(?:roleForSkill|roleIdForAnimal|animalKeyForRoleId|legacyRoleIdForAnimal)$/i.test(name(node.callee))
+    if (node.type === 'CallExpression') return /(?:roleForSkill|roleIdForAnimal|animalKeyForRoleId)$/i.test(name(node.callee))
       || ['Number', 'String', 'parseInt'].includes(name(node.callee)) && node.arguments.some(value => animal(value, next));
     if (node.type === 'BinaryExpression') return animal(node.left, next) || animal(node.right, next);
     return false;
@@ -396,7 +396,7 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
         || called.some(value => mutatingStatic.has(value.replace(/\.(?:call|apply|bind)$/, '')))
           && borrowed(['call', 'bind'].includes(method) ? node.arguments[1] : method === 'apply' ? node.arguments[1]?.elements?.[0] : node.arguments[0]))) add(node, 'B6-mutation');
       if (!mapping && ['includes', 'indexOf', 'has'].includes(method) && numeric(node.callee.object) && node.arguments.some(value => animal(value))) add(node, 'B7-numeric-animal');
-      if (!mapping && /(?:roleForSkill|roleIdForAnimal|animalKeyForRoleId|animalKeyFor|legacyRoleIdForAnimal)$/i.test(name(node.callee)) && numericLiteral(node.arguments[0])) add(node, 'B7-numeric-animal');
+      if (!mapping && /(?:roleForSkill|roleIdForAnimal|animalKeyForRoleId|animalKeyFor)$/i.test(name(node.callee)) && numericLiteral(node.arguments[0])) add(node, 'B7-numeric-animal');
     }
     if (pure && ['AssignmentExpression', 'ForInStatement', 'ForOfStatement'].includes(node.type)
       && mutationTargets(node.left).some(target => borrowed(target.object))) add(node, 'B6-mutation');

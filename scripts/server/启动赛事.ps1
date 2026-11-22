@@ -27,7 +27,7 @@ try {
     & $taskNodeExe @taskArguments
     $taskCode = $LASTEXITCODE
     if ($taskCode -eq 0) { Write-Host '正式内测已启动：https://test.pinkyudeer.asia' -ForegroundColor Green; Start-Sleep -Seconds 5 }
-    else { Write-Host ("正式内测启动失败，请查看上方输出与 {0}。" -f (Join-Path $zooPaths.logsRoot 'formal-beta/run-v2.log')) -ForegroundColor Red; [void](Read-Host '按回车关闭') }
+    else { Write-Host ("正式内测启动失败，请查看上方输出与 {0}。" -f (Join-Path $zooPaths.logsRoot 'run.log')) -ForegroundColor Red; [void](Read-Host '按回车关闭') }
     exit $taskCode
 } catch {
     Write-Host ("正式内测启动失败：{0}" -f $_.Exception.Message) -ForegroundColor Red

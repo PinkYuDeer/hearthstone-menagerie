@@ -71,10 +71,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       console.log(startupFailureSummary({ code: process.argv[3] }));
     } else if (process.argv.length === 2) {
       await assertDockerDependency();
-      console.log('FORMAL_BETA_DEPENDENCIES_READY linux');
+      console.log('BETA_DEPENDENCIES_READY linux');
     } else throw startupError('STARTUP_FAILED');
   } catch (error) {
-    console.error('FORMAL_BETA_START_FAILED ' + startupFailureSummary(error));
+    console.error('BETA_START_FAILED ' + startupFailureSummary(error));
     process.exitCode = 1;
   }
 }

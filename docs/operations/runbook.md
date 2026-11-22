@@ -7,10 +7,10 @@
 - 部署当前提交并启动：`node scripts/release/deploy-server.mjs --restart`。
 - 不重新部署，只启动或重启：`node scripts/server/restart-live.mjs`；没有进程在跑时在后面加 `-- --auth-enabled --data-directory data/live`。
 - 两条命令成功时都输出 `BETA_RESTART_OK`，并已做完本机与公网探测；单独探测公网用 `node scripts/server/probe.mjs`。
-- `node scripts/server/run-v2.mjs` 是前台运行的服务本体，只在隔离端口验证时直接用，它不输出 `BETA_RESTART_OK`。
+- `node scripts/server/run.mjs` 是前台运行的服务本体，只在隔离端口验证时直接用，它不输出 `BETA_RESTART_OK`。
 - 启动前核对配置、实际 runner 绝对路径、进程创建时间、端口和数据归属；不抢占其他程序端口，主站的进程和端口不要动。
 - 运行配置与密钥保留原文件；缺少既有 runtime 配置时拒绝启动，不生成替代身份。
-- 停止 beta：找到监听 4175 的进程，确认它的命令行是本目录的 `run-v2.mjs`，再结束这个进程树；没有专门的停止脚本。
+- 停止 beta：找到监听 4175 的进程，确认它的命令行是本目录的 `run.mjs`（改名前启动的进程是 `run-v2.mjs`），再结束这个进程树；没有专门的停止脚本。
 - 主站账号同步（按需）：`node scripts/server/sync-main-accounts.mjs --source <主站SQLite> --target <内测SQLite> --dry-run`，核对后加 `--apply`。
 
 ## 部署与回滚

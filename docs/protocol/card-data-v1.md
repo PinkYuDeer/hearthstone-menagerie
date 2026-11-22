@@ -17,7 +17,7 @@
 - `scripts/companion/publish-card-data.mjs` 显式指定 build、递增 revision、输入、源哈希、外置输出目录及匹配已安装信任根的 trust-file。
 - 缺少既有签名私钥即失败，不生成替代密钥；生成、验签和 revision 检查通过后才原子替换包。
 - 平台从 `ZOO_CARD_DATA_DIRECTORY`、`ZOO_CARD_DATA_TRUST_FILE` 读取配置；同目录新包重新读取验签，配置修改按授权流程重启。
-- 本分支 `run-v2` 默认读取 `run/companion/card-data/` 与 `run/companion/app/deployment.json`，上述环境变量可覆盖。当前正式内测文件夹仍运行旧分支，保留 `data/formal-beta/card-data` 与 `release/companion/app/deployment.json`；服务阶段迁移前不移动在用内容。
+- 本分支的内测服务（`scripts/server/run.mjs`）默认读取 `run/companion/card-data/` 与 `run/companion/app/deployment.json`，上述环境变量可覆盖。当前正式内测文件夹仍运行旧分支，保留 `data/formal-beta/card-data` 与 `release/companion/app/deployment.json`；服务阶段迁移前不移动在用内容。
 - 禁止 revision 回退及同 revision 不同载荷；错误数据用更高 revision 修正，保留前份公开签名包供审计。
 
 ## 采集与缓存

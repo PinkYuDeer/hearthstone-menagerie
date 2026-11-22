@@ -3,12 +3,12 @@ import * as layout from '#server/paths.mjs';
 //
 // 1. Pre-check: a child starts the website with the beta options on
 //    free ports and throwaway data; it must answer before the live process is touched.
-// 2. Stop only the run-v2 process of this repository that owns 4175, reusing
+// 2. Stop only the runner process of this repository that owns 4175, reusing
 //    its arguments so the live configuration is preserved.
 // 3. Start an independent runner via WMI (no inherited handles) logging to zoo-work.
 // 4. Probe local and public endpoints; a failure exits non-zero with the log tail.
 //
-// Usage: node scripts/server/restart-live.mjs [--skip-precheck] [-- <run-v2 args when nothing is running>]
+// Usage: node scripts/server/restart-live.mjs [--skip-precheck] [-- <runner args when nothing is running>]
 import { execFileSync } from 'node:child_process';
 import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -16,14 +16,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { ROOT } from "./config.mjs";
 import { workPath } from "#scripts/maintenance/work-root.mjs";
 import { DatabaseSync } from 'node:sqlite';
-import { startFormalBetaIngestV2 } from './run-v2.mjs';
+import { startRuntime } from './run.mjs';
 
-const RUNNER = layout.scriptPath("server/run-v2.mjs");
-const LOG = layout.logPath('run-v2.log');
+const RUNNER = layout.scriptPath("server/run.mjs");
+const LOG = layout.logPath('run.log');
 const powershell = script => execFileSync('powershell.exe', ['-NoProfile', '-Command',
   '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' + script], { encoding: 'utf8' }).trim();
 
-/** The live runner: pid and its run-v2 arguments, or null when 4175 is free. */
+/** The live runner: pid and its runner arguments, or null when 4175 is free. */
 export function liveRunner(port = 4175) {
   const owner = powershell(`(Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess`);
   if (!owner) return null;
@@ -31,11 +31,13 @@ export function liveRunner(port = 4175) {
   return { pid: Number(owner), commandLine, args: runnerArguments(commandLine) };
 }
 
-/** Extracts run-v2 arguments; null when the command line is not this repository's runner. */
+/** Extracts runner arguments; null when the command line is not this repository's runner. */
 export function runnerArguments(commandLine) {
-  const normalized = commandLine.replaceAll('\\', '/'), marker = 'scripts/server/run-v2.mjs';
+  // A runner started before the script rename still carries its old name, run-v2.mjs.
+  const normalized = commandLine.replaceAll('\\', '/');
+  const marker = ['scripts/server/run.mjs', 'scripts/server/run-v2.mjs'].find(value => normalized.includes(value));
+  if (!marker) return null;
   const at = normalized.indexOf(marker);
-  if (at < 0) return null;
   const rest = commandLine.slice(at + marker.length).replace(/^"/, '').trim();
   return [...rest.matchAll(/"([^"]*)"|(\S+)/g)].map(match => match[1] ?? match[2]);
 }
@@ -76,7 +78,7 @@ async function probe(url, expected) {
 async function precheckChild() {
   const parent = workPath('tmp', 'beta-precheck'); await mkdir(parent, { recursive: true });
   const directory = await mkdtemp(join(parent, 'run-'));
-  const runtime = await startFormalBetaIngestV2({ dataDirectory: directory, websitePort: 0,
+  const runtime = await startRuntime({ dataDirectory: directory, websitePort: 0,
     host: '127.0.0.1', publicOrigin: 'http://127.0.0.1:1', websiteOrigin: 'http://127.0.0.1:1', authEnabled: false });
   try {
     const websiteOrigin = `http://127.0.0.1:${runtime.website.address().port}`;
@@ -100,9 +102,9 @@ async function main(argv) {
   const skipPrecheck = argv.includes('--skip-precheck'), split = argv.indexOf('--');
   const fallbackArgs = split >= 0 ? argv.slice(split + 1) : null;
   const live = liveRunner();
-  if (live && !live.args) throw new Error(`port 4175 belongs to pid ${live.pid}, which is not this repository's run-v2: ${live.commandLine}`);
+  if (live && !live.args) throw new Error(`port 4175 belongs to pid ${live.pid}, which is not this repository's runner: ${live.commandLine}`);
   const args = live?.args ?? fallbackArgs;
-  if (!args) throw new Error('nothing is running on 4175; pass run-v2 arguments after --');
+  if (!args) throw new Error('nothing is running on 4175; pass runner arguments after --');
   requireIdle();
   if (!skipPrecheck) {
     console.log('pre-check: website on a free port …');

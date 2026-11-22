@@ -11,7 +11,7 @@ test('Windows runner discovery: Chinese data-directory survives command-line que
   const child = spawn(process.execPath, ['--input-type=module', '-e',
     "import { createServer } from 'node:net'; const server = createServer(); "
       + "server.listen(0, '127.0.0.1', () => console.log(server.address().port));",
-    'scripts/server/run-v2.mjs', '--auth-enabled', '--data-directory', directory],
+    'scripts/server/run.mjs', '--auth-enabled', '--data-directory', directory],
   { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(async () => {
     if (child.exitCode === null) {

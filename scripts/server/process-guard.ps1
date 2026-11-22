@@ -1,4 +1,4 @@
-function Get-FormalBetaInvocationPath {
+function Get-BetaInvocationPath {
     param([string]$CommandLine, [ValidateSet('node', 'dotnet')][string]$Executable)
     $command = $CommandLine.Replace('\', '/')
     $name = [regex]::Escape($Executable)
@@ -8,9 +8,9 @@ function Get-FormalBetaInvocationPath {
     return $match.Groups[2].Value
 }
 
-function Test-FormalBetaInvocation {
+function Test-BetaInvocation {
     param([string]$Name, [string]$CommandLine, [ValidateSet('node', 'dotnet')][string]$Executable, [string[]]$AllowedPaths)
     if ($Name -ne "$Executable.exe") { return $false }
-    $invoked = Get-FormalBetaInvocationPath -CommandLine $CommandLine -Executable $Executable
+    $invoked = Get-BetaInvocationPath -CommandLine $CommandLine -Executable $Executable
     return $invoked -and $invoked -in @($AllowedPaths | ForEach-Object { $_.Replace('\', '/') })
 }

@@ -93,7 +93,7 @@ async function waitForReady({ fingerprint, probeCertificate, probeAnonymous, now
   throw failure('https_readiness_timeout');
 }
 
-/** Called by the formal service's daily task; injected dependencies keep tests offline. */
+/** Called by the beta service's daily task; injected dependencies keep tests offline. */
 export async function maintainHttps({
   issueCertificate = issueProductionCertificate,
   certificatePath = join(tlsDirectory, 'production/fullchain.pem'),
