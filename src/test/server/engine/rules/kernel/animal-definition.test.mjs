@@ -5,7 +5,7 @@ import { defineAnimal, validateAnimalDefinition, animalDefinitionErrors, INTERAC
 import { ANIMAL_ARCHETYPES, ARCHETYPE_KEYS, IMPLEMENTED_ARCHETYPES, getArchetype } from '#server/engine/rules/archetypes.mjs';
 
 // Pure definition boundary (§N.1.3): these are authored definitions, not room/current fixtures.
-// Rule source: architecture §§5.3,15.4–15.8 / checklist 2.4–2.5a .
+// Rule source: architecture §§5.3,15.4–15.8 / checklist 2.4–2.5a.
 const emptyEmission = () => ({ effects: [], needs: [] });
 const definition = patch => ({ key: 'elephant', archetype: 'passiveTrigger', status: 'testing',
   uses: ['placement.final'],
