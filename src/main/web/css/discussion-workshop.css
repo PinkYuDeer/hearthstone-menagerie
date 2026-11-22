@@ -1,0 +1,46 @@
+.discussion-body .topic-kind.workshop{--workshop-mint:#64C6B5;--workshop-blue:#8195D5;--workshop-purple:#B789D1;--workshop-rose:#D99BAD;--workshop-text-strength:62%;--workshop-category-color:var(--workshop-rose);gap:0;color:color-mix(in srgb,var(--workshop-category-color) var(--workshop-text-strength),var(--d-strong));border-color:transparent;background:linear-gradient(110deg,color-mix(in srgb,var(--workshop-mint) 6%,var(--d-panel-solid)),color-mix(in srgb,var(--workshop-blue) 6%,var(--d-panel-solid)) 35%,color-mix(in srgb,var(--workshop-purple) 6%,var(--d-panel-solid)) 65%,color-mix(in srgb,var(--workshop-rose) 6%,var(--d-panel-solid))) padding-box,linear-gradient(110deg,color-mix(in srgb,var(--workshop-mint) 45%,transparent),color-mix(in srgb,var(--workshop-blue) 45%,transparent) 35%,color-mix(in srgb,var(--workshop-purple) 45%,transparent) 65%,color-mix(in srgb,var(--workshop-rose) 45%,transparent)) border-box}
+.workshop-kind-name{white-space:nowrap;color:transparent;background:linear-gradient(110deg,color-mix(in srgb,var(--workshop-mint) var(--workshop-text-strength),var(--d-strong)),color-mix(in srgb,var(--workshop-blue) var(--workshop-text-strength),var(--d-strong)) 35%,color-mix(in srgb,var(--workshop-purple) var(--workshop-text-strength),var(--d-strong)) 65%,color-mix(in srgb,var(--workshop-rose) var(--workshop-text-strength),var(--d-strong)));background-clip:text}
+.discussion-body .topic-kind.workshop[data-workshop-category="website-theme"]{--workshop-category-color:var(--workshop-purple)}
+.discussion-body .topic-kind.workshop[data-workshop-category="skin-effect"]{--workshop-category-color:var(--workshop-mint)}
+html[data-theme="dark"] .discussion-body .topic-kind.workshop{--workshop-text-strength:85%}
+@media(forced-colors:active){.discussion-body .topic-kind.workshop{border-color:CanvasText;background:Canvas;color:CanvasText}.workshop-kind-name{color:CanvasText;background:none}}
+.workshop-category .field-help{margin-top:11px}
+.workshop-upload{margin:24px 0;padding-top:21px;border-top:1px solid var(--line,#ffffff20)}
+.workshop-upload>header h3{font-size:17px;font-weight:600;line-height:1.6}
+.workshop-archive{margin:20px 0 0;padding-top:16px}
+.workshop-archive>header h3{font-size:13px}
+.workshop-upload-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:18px}
+.workshop-upload-slot{min-width:0;padding:15px;border:1px solid var(--line,#ffffff20);border-radius:12px;background:color-mix(in srgb,currentColor 3%,transparent)}
+.workshop-example-wrap{width:100%;max-width:100%;min-width:0;aspect-ratio:var(--workshop-ratio);min-height:76px;max-height:160px;display:grid;place-items:center;overflow:hidden;border-radius:8px;color:var(--gold,#d0ad64)}
+.workshop-example{display:block;width:100%;max-width:100%;min-width:0;height:100%;min-height:76px;max-height:160px;border:0;pointer-events:none}
+.workshop-upload-slot h4{margin:13px 0 6px;font-size:14px;font-weight:600}
+.workshop-upload-slot .field-help{line-height:1.8;font-size:11px}
+.workshop-file-label{display:block;margin:14px 0 8px;font-size:12px}
+.workshop-file-label>span{display:block;margin-bottom:7px}
+.workshop-file-label input[type=file]{width:100%;padding:8px;min-height:42px;font-size:11px;border:1px solid var(--line,#ffffff20);border-radius:7px;background:transparent;color:inherit}
+.workshop-file-preview{margin:12px 0 8px}
+.workshop-file-preview img{display:block;width:100%;max-height:180px;object-fit:contain;border-radius:7px;background:repeating-conic-gradient(#80808014 0% 25%,transparent 0% 50%) 50% / 16px 16px}
+.workshop-file-preview span{display:block;margin-top:7px;font-size:11px;overflow-wrap:anywhere;color:var(--muted,#999)}
+.workshop-upload-slot .form-error{margin:8px 0;font-size:11px}
+.workshop-upload-status{margin-top:13px}
+.workshop-gallery{margin:24px 0;padding:20px 0;border-top:1px solid var(--line,#ffffff20);border-bottom:1px solid var(--line,#ffffff20)}
+.workshop-gallery h2{font-size:16px;margin-bottom:15px}
+.workshop-gallery>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+.workshop-gallery>header h2{margin:0}
+.workshop-upload-actions{display:flex;justify-content:flex-end;margin-top:16px;padding-top:14px;border-top:1px solid var(--line,#ffffff20)}
+.workshop-archive-file{margin-top:12px;padding:12px;border:1px solid var(--d-line-strong);border-radius:8px;background:var(--d-inset);overflow-wrap:anywhere}
+.workshop-archive-file strong{display:block;font-size:13px}
+.workshop-archive-file span{display:block;margin-top:4px;color:var(--d-muted);font-size:11px}
+.workshop-archive-link{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;padding:13px;border:1px solid var(--d-line-strong);border-radius:8px;color:var(--d-blue);background:var(--d-inset);font-size:13px;overflow-wrap:anywhere}
+.workshop-archive-link:hover{border-color:var(--d-blue);background:var(--d-blue-soft)}
+.discussion-body .workshop-archive-download h2{font-size:16px}
+.discussion-body .workshop-browser-dialog{width:min(1040px,calc(100% - 24px));height:min(900px,calc(100svh - 32px));padding:22px;overflow:hidden}
+.workshop-browser-dialog[open]{display:flex;flex-direction:column}
+.workshop-browser-dialog .dialog-heading{flex:none;margin-bottom:14px}
+.workshop-browser-frame{display:block;width:100%;min-height:0;flex:1;border:1px solid var(--d-line-strong);border-radius:10px;background:var(--d-base)}
+.workshop-gallery>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.workshop-gallery figure{margin:0;min-width:0}
+.workshop-gallery a{display:grid;min-height:90px;place-items:center;background:color-mix(in srgb,currentColor 4%,transparent);border-radius:9px;overflow:hidden}
+.workshop-gallery img{display:block;width:100%;max-height:330px;object-fit:contain}
+.workshop-gallery figcaption{font-size:12px;margin-top:8px;line-height:1.8;color:var(--muted,#999)}
+@media(max-width:600px){.workshop-upload-grid,.workshop-gallery>div{grid-template-columns:1fr}.workshop-upload-slot{padding:13px}.workshop-example-wrap{max-height:150px}}

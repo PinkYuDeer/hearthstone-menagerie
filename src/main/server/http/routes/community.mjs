@@ -80,6 +80,23 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     // the canEdit/votedByMe projections); every mutation requires a valid
     // identity session and is serialized with the room mutation queue.
     if (path !== '/api/discussions' && !path.startsWith('/api/discussions/')) return false;
+    const attachment = /^\/api\/discussions\/(images|archives)\/([^/]+)$/.exec(path);
+    if (attachment) {
+      if (!request.account) throw new RoomError('请先验证账户', 401);
+      if (!['GET', 'HEAD'].includes(request.method)) {
+        response.setHeader('Allow', 'GET, HEAD');
+        json(response, 405, { error: '请求方法不支持' });
+        return true;
+      }
+      const archive = attachment[1] === 'archives';
+      const file = archive ? discussionStore.workshopArchive(attachment[2]) : discussionStore.workshopImage(attachment[2]);
+      const name = encodeURIComponent(file.name).replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase());
+      response.writeHead(200, { 'Content-Type': file.mimeType, 'Content-Length': file.data.length,
+        'Content-Disposition': archive ? `attachment; filename="workshop-theme.zip"; filename*=UTF-8''${name}` : 'inline; filename="workshop.png"',
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+      response.end(request.method === 'HEAD' ? undefined : file.data);
+      return true;
+    }
     // A visit counts once per viewer and topic per hour; reads never count one.
     const viewRoute = /^\/api\/discussions\/([^/]+)\/views$/.exec(path);
     if (viewRoute) {
@@ -200,6 +217,7 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
         const result = discussionStore.list({
           mine: mine === 'true',
           kind: url.searchParams.get('kind') ?? undefined,
+          workshopCategory: url.searchParams.get('workshopCategory') ?? undefined,
           requestType: url.searchParams.get('requestType') ?? undefined,
           status: url.searchParams.get('status') ?? undefined,
           animalId: numberParam('animalId'),
@@ -218,12 +236,8 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
       }
       if (request.method === 'POST') {
         const actor = discussionActor(request);
-        const payload = await bodyJson(request);
+        const payload = await bodyJson(request, { workshop: true });
         const discussion = await queueMutation(() => {
-          // create() is a single INSERT today; keep it under the same
-          // explicit SQLite transaction boundary as the other writes so
-          // a follow-up detail read or future side effect rolls back
-          // together with the topic row.
           discussionDb.exec('BEGIN IMMEDIATE');
           try {
             const result = discussionStore.create(actor, payload);
@@ -274,7 +288,7 @@ export function createCommunityHttp({ discussionStore, discussionDb, engine, can
     }
     if (request.method === 'PATCH') {
       const actor = discussionActor(request);
-      const payload = await bodyJson(request);
+      const payload = await bodyJson(request, { workshop: true });
       const discussion = await queueMutation(() => discussionStore.update(topicId, actor, payload), 'discussions');
       json(response, 200, { discussion });
       return true;

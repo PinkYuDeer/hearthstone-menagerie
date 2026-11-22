@@ -1,0 +1,20 @@
+.workshop-preview-body { margin: 0; color: var(--ink, #272431); background: var(--paper, #faf8f4); font: 1rem/1.5 system-ui, sans-serif; }
+.workshop-preview-app { max-width: 960px; margin: auto; padding: 20px; box-sizing: border-box; }
+.workshop-preview-heading h1 { font-size: 1.35rem; }
+.workshop-preview-region { margin: 0 0 1.5rem; min-width: 0; }
+.workshop-preview-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: .7rem; margin-bottom: .5rem; }
+.workshop-preview-label h2 { font-size: 1rem; margin: 0; }
+.workshop-preview-label p { font-size: .8rem; margin: 0; }
+.workshop-preview-viewport { position: relative; width: 100%; min-width: 0; overflow: hidden; }
+.workshop-preview-scene { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.workshop-preview-scene .lobby-seat-grid, .workshop-preview-scene .phase-totals { display: block; margin: 0; padding: 0; }
+.workshop-preview-scene .lobby-seat, .workshop-preview-scene .phase-totals > li, .workshop-preview-scene .finished-hero {
+  background-image: var(--workshop-image); background-size: cover; background-position: center; background-repeat: no-repeat;
+}
+.workshop-preview-scene .phase-totals > li { padding: .6rem; }
+html[data-workshop-single] .workshop-preview-heading, html[data-workshop-single] .workshop-preview-label { display: none; }
+html[data-workshop-single], html[data-workshop-single] body, html[data-workshop-single] .workshop-preview-app,
+html[data-workshop-single] #workshop-preview-regions, html[data-workshop-single] .workshop-preview-region,
+html[data-workshop-single] .workshop-preview-viewport { height: 100%; margin: 0; overflow: hidden; }
+html[data-workshop-single] .workshop-preview-app { padding: 5px; }
+@media (prefers-reduced-motion: reduce) { .workshop-preview-body *, .workshop-preview-body *::before { animation: none !important; } }

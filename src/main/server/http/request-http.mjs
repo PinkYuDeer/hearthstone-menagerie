@@ -16,23 +16,25 @@ export function sameSecret(actual, expected) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export async function readBodyJson(request, maximum = 65536) {
+export async function readBodyJson(request, maximum = 65536, { workshop = false } = {}) {
   let length = 0;
   const chunks = [];
   for await (const chunk of request) {
     length += chunk.length;
     if (length > maximum) {
-      throw new RoomError(maximum === 65536 ? '请求内容超过 64 KB' : '内部事实批次超过 8 MB', 413);
+      throw new RoomError(`请求内容超过 ${maximum < 1048576 ? `${maximum / 1024} KB` : `${maximum / 1048576} MB`}`, 413);
     }
     chunks.push(chunk);
   }
+  let value;
   try {
-    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('object required');
-    return value;
   } catch {
     throw new RoomError('请求须为有效 JSON 对象');
   }
+  if (workshop && length > 65536 && value.kind !== 'workshop') throw new RoomError('请求内容超过 64 KB', 413);
+  return value;
 }
 
 export function bearer(request) {
@@ -41,8 +43,8 @@ export function bearer(request) {
 }
 
 export function createProtectedBodyJson({ oracleOptions, oracleGate, responseForRequest }) {
-  return async function bodyJson(request) {
-    const payload = await readBodyJson(request);
+  return async function bodyJson(request, { workshop = false } = {}) {
+    const payload = await readBodyJson(request, workshop ? 28 * 1024 * 1024 : 65536, { workshop });
     const action = oracleOptions.enabled && oracleAction(request, payload);
     if (action) await oracleGate.protect(request, responseForRequest(request), { action, payload });
     return payload;

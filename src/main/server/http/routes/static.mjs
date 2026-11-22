@@ -33,6 +33,7 @@ export function lanUrls(port, interfaces = networkInterfaces()) {
 // Pages compiled from src/main/web/pages keep their public addresses.
 const compiledPages = {
   '/index.html': '/room-next/home.html',
+  '/workshop-preview.html': '/room-next/workshop.html',
   '/manual.html': '/room-next/manual.html',
   '/catalog': '/room-next/catalog.html',
   '/catalog.html': '/room-next/catalog.html',

@@ -48,7 +48,7 @@ function Totals({ display, name }: { display: PageDisplay; name: Name }) {
   </>;
 }
 
-function Champion({ display, name }: { display: PageDisplay; name: Name }) {
+export function Champion({ display, name }: { display: PageDisplay; name: Name }) {
   const winners = display.history.length ? display.finished?.winnerIds ?? [] : [];
   const starry = useStarrySurface(winners, 'champion');
   return <section class={`phase-panel finished-hero ${starry.className}`.trim()} aria-label="赛事结果">

@@ -1,3 +1,4 @@
+import { DiscussionWorkshopStore, WORKSHOP_CATEGORIES, workshopInput } from './discussion-workshop.mjs';
 import { randomUUID } from 'node:crypto';
 import { RoomError } from "#server/engine/room/engine.mjs";
 import { CATALOG_ANIMAL_COUNT as ANIMAL_MAX } from "#server/engine/animal-catalog.mjs";
@@ -56,7 +57,7 @@ function recommendationSample(candidates, random) {
 function topicTableSchema(table, { ifNotExists = false } = {}) {
   return `CREATE TABLE ${ifNotExists ? 'IF NOT EXISTS ' : ''}${table} (
     id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('new', 'change', 'mechanism', 'website', 'achievement')),
+    kind TEXT NOT NULL CHECK (kind IN ('new', 'change', 'mechanism', 'website', 'achievement', 'workshop')),
     request_type TEXT,
     title TEXT NOT NULL,
     animal_id INTEGER,
@@ -80,39 +81,40 @@ function topicTableSchema(table, { ifNotExists = false } = {}) {
     published_at TEXT,
     expires_at TEXT,
     expired_at TEXT,
-    CHECK ((kind IN ('new', 'mechanism', 'website', 'achievement') AND animal_id IS NULL AND animal_name IS NOT NULL) OR
+    CHECK ((kind IN ('new', 'mechanism', 'website', 'achievement', 'workshop') AND animal_id IS NULL AND animal_name IS NOT NULL) OR
            (kind = 'change' AND animal_id BETWEEN 1 AND ${ANIMAL_MAX})),
     CHECK ((kind IN ('website', 'achievement', 'mechanism') AND request_type IS NOT NULL AND request_type IN ('change', 'new')) OR
            (kind NOT IN ('website', 'achievement', 'mechanism') AND request_type IS NULL))
   )`;
 }
 
-function migrateTopicConstraints(db) {
+export function migrateTopicConstraints(db) {
   const sql = db.prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'discussion_topics'").get()?.sql;
   const oldLimit = Number(/\banimal_id\s+BETWEEN\s+1\s+AND\s+(\d+)/i.exec(sql ?? '')?.[1]);
   const kindChoices = /\bkind\s+TEXT\s+NOT\s+NULL\s+CHECK\s*\(\s*kind\s+IN\s*\(([^)]*)\)/i.exec(sql ?? '')?.[1] || '';
   const supportsMechanism = kindChoices.includes("'mechanism'");
   const supportsWebsite = kindChoices.includes("'website'");
   const supportsAchievement = kindChoices.includes("'achievement'");
+  const supportsWorkshop = kindChoices.includes("'workshop'");
   const supportsMechanismTypes = /\bkind\s+IN\s*\([^)]*'mechanism'[^)]*\)\s+AND\s+request_type\s+IS\s+NOT\s+NULL/i.test(sql ?? '');
   const supportsExpiry = /\bstatus\s+IN\s*\([^)]*'expired'/i.test(sql ?? '');
   const supportsVoided = /\bstatus\s+IN\s*\([^)]*'voided'/i.test(sql ?? '');
-  if (supportsMechanism && supportsWebsite && supportsAchievement && supportsMechanismTypes && supportsExpiry && supportsVoided && (!oldLimit || oldLimit >= ANIMAL_MAX)) return;
+  if (supportsMechanism && supportsWebsite && supportsAchievement && supportsWorkshop && supportsMechanismTypes && supportsExpiry && supportsVoided && (!oldLimit || oldLimit >= ANIMAL_MAX)) return;
   // SQLite cannot alter CHECK constraints for animal ranges or topic kinds.
   // Keep the original table name in all child foreign keys while replacing
   // just the parent inside one transaction. Disable foreign keys before BEGIN.
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     db.exec('BEGIN IMMEDIATE');
+    const schemaObjects = db.prepare(`SELECT sql FROM sqlite_schema WHERE tbl_name='discussion_topics'
+      AND type IN ('index', 'trigger') AND sql IS NOT NULL`).all();
     db.exec(topicTableSchema('discussion_topics_expanded'));
     const columns = 'id, kind, request_type, title, animal_id, animal_name, skill_name, body, status, author_token, author_name, author_role, revision, created_at, updated_at, edited_at, support_reached_at, opposition_reached_at, voided_at, voided_from_status, accepted_at, applied_at, published_at, expires_at, expired_at';
     const legacyColumns = columns.replace('request_type', "CASE WHEN kind = 'mechanism' THEN COALESCE(request_type, 'change') ELSE request_type END");
-    db.exec(`INSERT INTO discussion_topics_expanded (${columns}) SELECT ${legacyColumns} FROM discussion_topics;
+    db.exec(`INSERT INTO discussion_topics_expanded (rowid, ${columns}) SELECT rowid, ${legacyColumns} FROM discussion_topics;
       DROP TABLE discussion_topics;
-      ALTER TABLE discussion_topics_expanded RENAME TO discussion_topics;
-      CREATE INDEX discussion_topics_updated_idx ON discussion_topics(updated_at DESC);
-      CREATE INDEX discussion_topics_kind_animal_idx ON discussion_topics(kind, animal_id);
-      CREATE INDEX discussion_topics_status_updated_idx ON discussion_topics(status, updated_at DESC)`);
+      ALTER TABLE discussion_topics_expanded RENAME TO discussion_topics`);
+    for (const object of schemaObjects) db.exec(object.sql);
     if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('议题结构迁移的关联数据校验失败');
     db.exec('COMMIT');
   } catch (error) {
@@ -200,7 +202,8 @@ function int(value, label, min, max) {
 function topicInput(payload = {}) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) fail('主题内容无效');
   const kind = payload.kind;
-  if (!['new', 'change', 'mechanism', 'website', 'achievement'].includes(kind)) fail('议题类型必须是 new、change、mechanism、website 或 achievement');
+  if (!['new', 'change', 'mechanism', 'website', 'achievement', 'workshop'].includes(kind)) fail('议题类型必须是 new、change、mechanism、website、achievement 或 workshop');
+  const workshop = workshopInput(payload, kind);
   const hasRequestType = ['website', 'achievement', 'mechanism'].includes(kind);
   const requestType = kind === 'mechanism' && payload.requestType === undefined ? 'change' : hasRequestType ? payload.requestType : null;
   if (hasRequestType && !['change', 'new'].includes(requestType)) fail('提议类型必须是 change 或 new');
@@ -225,7 +228,7 @@ function topicInput(payload = {}) {
   } else {
     body = text(payload.body, '正文', 5000, { multiline: true });
   }
-  const skillName = ['mechanism', 'website', 'achievement'].includes(kind) ? null : text(payload.skillName, '技能名称', 40, { optional: true });
+  const skillName = ['mechanism', 'website', 'achievement', 'workshop'].includes(kind) ? null : text(payload.skillName, '技能名称', 40, { optional: true });
   let animalId = null;
   let animalName = null;
   if (kind === 'change') {
@@ -233,9 +236,9 @@ function topicInput(payload = {}) {
     if (payload.animalName !== undefined && payload.animalName !== null) animalName = text(payload.animalName, '动物名称', 24, { optional: true });
   } else {
     if (payload.animalId !== undefined && payload.animalId !== null) fail(kind === 'achievement' ? '成就议题不能指定动物编号' : kind === 'website' ? '网站功能请求不能指定动物编号' : kind === 'mechanism' ? '游戏机制议题不能指定动物编号' : '新增动物主题不能指定动物编号');
-    animalName = text(payload.animalName, '一句话介绍', 160);
+    animalName = kind === 'workshop' ? title : text(payload.animalName, '一句话介绍', 160);
   }
-  return { kind, requestType, title, animalId, animalName, skillName, body, animalSections };
+  return { kind, requestType, title, animalId, animalName, skillName, body, animalSections, workshop };
 }
 
 function commentInput(payload = {}) {
@@ -523,6 +526,7 @@ export class DiscussionStore {
     }
     db.exec('CREATE INDEX IF NOT EXISTS discussion_topics_status_updated_idx ON discussion_topics(status, updated_at DESC)');
     migrateTopicConstraints(db);
+    this.workshop = new DiscussionWorkshopStore(db);
     db.exec(`CREATE TABLE IF NOT EXISTS discussion_topic_view_totals (
       topic_id TEXT PRIMARY KEY REFERENCES discussion_topics(id) ON DELETE CASCADE,
       view_count INTEGER NOT NULL CHECK (view_count >= 0)
@@ -776,7 +780,7 @@ export class DiscussionStore {
     const projectReason = boost => ({ id: boost.id, body: boost.body, author: this.identities.project('boost', boost.id, 'author', boost.author_name), createdAt: boost.created_at, canModerate: canModerateDiscussions(actor) });
     const boosts = reasons.filter(boost => boost.direction === 1).map(projectReason);
     const oppositions = reasons.filter(boost => boost.direction === -1).map(boost => ({ ...projectReason(boost), direction: 'down' }));
-    return { ...mapTopic({ ...row, comment_count: count, voted_direction: voted }, actor, rows.map(comment => mapComment(comment, actor, row, this.identities)), this.identities), boosts, oppositions, commentsTruncated: count > MAX_COMMENTS, commentLimit: MAX_COMMENTS };
+    return { ...mapTopic({ ...row, comment_count: count, voted_direction: voted }, actor, rows.map(comment => mapComment(comment, actor, row, this.identities)), this.identities), ...(row.kind === 'workshop' ? this.workshop.metadata(row.id) : {}), boosts, oppositions, commentsTruncated: count > MAX_COMMENTS, commentLimit: MAX_COMMENTS };
   }
 
   #rewardSnapshot(kind, sourceId, topic) {
@@ -838,7 +842,9 @@ export class DiscussionStore {
     if (options.mine !== undefined && typeof options.mine !== 'boolean') fail('我的议题筛选必须是布尔值');
     const mine = options.mine === true;
     const kind = options.kind === undefined ? null : options.kind;
-    if (kind !== null && !['new', 'change', 'mechanism', 'website', 'achievement'].includes(kind)) fail('议题类型必须是 new、change、mechanism、website 或 achievement');
+    if (kind !== null && !['new', 'change', 'mechanism', 'website', 'achievement', 'workshop'].includes(kind)) fail('议题类型必须是 new、change、mechanism、website、achievement 或 workshop');
+    const workshopCategory = options.workshopCategory === undefined || options.workshopCategory === null || options.workshopCategory === '' ? null : options.workshopCategory;
+    if (workshopCategory !== null && (!WORKSHOP_CATEGORIES.includes(workshopCategory) || kind !== 'workshop')) fail('创意分类筛选只适用于创意工坊的网站主题、皮肤特效或其他');
     const requestType = options.requestType === undefined || options.requestType === null || options.requestType === '' ? null : options.requestType;
     if (requestType !== null && !['change', 'new'].includes(requestType)) fail('提议类型必须是 change 或 new');
     if (requestType !== null && kind !== null && !['website', 'achievement', 'mechanism'].includes(kind)) fail('请求类型筛选只适用于网站、成就和游戏机制议题');
@@ -880,6 +886,7 @@ export class DiscussionStore {
     else if (!mine) where.push("t.status NOT IN ('expired', 'voided')");
     if (mine) { where.push(ownerClause); args.push(...ownerArgs); }
     if (kind) { where.push('t.kind = ?'); args.push(kind); }
+    if (workshopCategory) { where.push('EXISTS (SELECT 1 FROM discussion_workshops w WHERE w.topic_id=t.id AND w.category=?)'); args.push(workshopCategory); }
     if (requestType) { where.push('t.kind = ? AND t.request_type = ?'); args.push(kind || 'website', requestType); }
     if (animalId !== null) { where.push('t.animal_id = ?'); args.push(animalId); }
     if (newTopicId !== null) { where.push("t.kind = 'new' AND t.id = ?"); args.push(newTopicId); }
@@ -918,7 +925,7 @@ export class DiscussionStore {
       .map(item => ({ kind: 'new', topicId: item.topicId, name: item.name, topicCount: 1, voteCount: Number(item.voteCount) }));
     // Stable sorting keeps the existing animal-number/new-topic tie order.
     const animalFilters = [...changeFilters, ...newFilters].sort((a, b) => b.voteCount - a.voteCount);
-    const result = { items: rows.map(row => mapTopic(row, viewer, undefined, this.identities)), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, mineCount, animalFilters, animalCount: animalFilters.length };
+    const result = { items: rows.map(row => ({...mapTopic(row, viewer, undefined, this.identities),...(row.kind === 'workshop' ? this.workshop.metadata(row.id) : {})})), total, page, limit, pageCount: Math.ceil(total / limit), statusCounts, mineCount, animalFilters, animalCount: animalFilters.length };
     if (recommendationMode !== undefined) {
       // Only IDs and effective support counts enter sampling. Full topic and
       // comment/vote projections still run for at most four recommendations.
@@ -928,7 +935,7 @@ export class DiscussionStore {
         : recommendationIds;
       const selected = selectedIds.length ? this.db.prepare(`${projection} WHERE t.status = 'pending'
         AND t.id IN (${selectedIds.map(() => '?').join(', ')})`).all(voterIdentity(viewer), ...selectedIds) : [];
-      const byId = new Map(selected.map(row => [row.id, mapTopic(row, viewer, undefined, this.identities)]));
+      const byId = new Map(selected.map(row => [row.id, {...mapTopic(row, viewer, undefined, this.identities),...(row.kind === 'workshop' ? this.workshop.metadata(row.id) : {})}]));
       result.recommendations = selectedIds.filter(id => byId.has(id)).map(id => byId.get(id));
     }
     return result;
@@ -940,6 +947,9 @@ export class DiscussionStore {
     if (!row) fail('主题不存在', 404);
     return this.#detail(row, viewer);
   }
+
+  workshopImage(id) { return this.workshop.image(id); }
+  workshopArchive(id) { return this.workshop.archive(id); }
 
   // The controller supplies a stable account ID; legacy local sessions use
   // their normalized BattleTag. Reads and edits never record a visit.
@@ -978,6 +988,7 @@ export class DiscussionStore {
       this.db.prepare(`INSERT INTO discussion_topics (id, kind, request_type, title, animal_id, animal_name, skill_name, body, author_token, author_name, author_role, revision, created_at, updated_at, edited_at, published_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, NULL, ?, ?)`).run(id, input.kind, input.requestType, input.title, input.animalId, input.animalName, input.skillName, input.body, user.token, String(user.name ?? ''), String(user.role ?? ''), at, at, at, expiresAt);
       this.identities.bind('topic', id, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
       this.#saveAnimalSections(id, input.animalSections);
+      this.workshop.save(id, input.workshop);
       const result = this.get(id, user);
       this.db.exec('RELEASE discussion_create_topic');
       return result;
@@ -1048,7 +1059,7 @@ export class DiscussionStore {
       const republishing = existing.status === 'expired';
       if (republishing && input.kind === existing.kind && input.requestType === existing.request_type && input.title === existing.title
         && input.animalId === existing.animal_id && input.animalName === existing.animal_name && input.skillName === existing.skill_name
-        && input.body === existing.body) fail('请先修改议题内容，再重新发布', 400);
+        && input.body === existing.body && this.workshop.unchanged(id, input.workshop)) fail('请先修改议题内容，再重新发布', 400);
       const at = this.#stamp(existing.updated_at);
       const publishedAt = republishing ? at : existing.published_at;
       const expiresAt = republishing ? new Date(Date.parse(at) + TOPIC_DISPLAY_MS).toISOString() : existing.expires_at;
@@ -1056,6 +1067,7 @@ export class DiscussionStore {
       if (!result.changes) fail('主题已被修改，请刷新后重试', 409);
       this.identities.bind('topic', id, 'author', String(user.name ?? ''), { accountId: user.accountId, at });
       this.#saveAnimalSections(id, input.animalSections);
+      this.workshop.save(id, input.workshop);
       return this.#detail(this.#topicRow(id), user);
     });
   }

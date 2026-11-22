@@ -17,7 +17,7 @@ function RosterActions({ rows, ...props }: ActionsProps & { rows: PageRegistrati
   return <div class="lobby-operations">{rows.map(row => <SeatAction key={row.id} {...props} row={row} />)}</div>;
 }
 
-function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows: PageRegistration[] }) {
+export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows: PageRegistration[] }) {
   const { display } = props;
   const person = display.participants.find(player => player.id === seat.playerId);
   const own = !!person && person.id === display.viewingAs.playerId;
