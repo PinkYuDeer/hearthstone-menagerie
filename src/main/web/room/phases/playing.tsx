@@ -8,7 +8,7 @@ import { Officials } from '../components/officials';
 import { BattleRecord } from '../components/battle-record';
 import { SeatLoadout } from '../components/seat-loadout';
 import { SelectionPreview } from '../components/selection-preview';
-import { useRowSlide } from '../state/roster-motion';
+import { useHeroLanding, useRowSlide } from '../state/roster-motion';
 import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
@@ -90,6 +90,8 @@ function PlayingPage({ display, registrations, control, busy, submit, upload }: 
   // The old roster followed the leaderboard; registered placements come first, then the live place.
   const place = (person: Seat) => person.placement ?? places.get(person.id) ?? Infinity;
   const shown = byPlace && ranked ? [...people].sort((a, b) => place(a) - place(b) || byNumber(a, b)) : people;
+  const selected = new Set(display.playing?.seats.filter(seat => seat.heroCard || seat.hero).map(seat => seat.playerId));
+  useHeroLanding(lineup, display.gameNumber, people.length > 0 && people.every(person => selected.has(person.id)));
   useRowSlide(lineup, shown.map(person => person.id).join(','));
   const names = new Map(people.map(person => [person.id, person.name]));
   if (display.symbiosis) names.set(display.symbiosis.id, display.symbiosis.name);

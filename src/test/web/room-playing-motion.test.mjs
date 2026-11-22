@@ -18,7 +18,7 @@ function layout(dom) {
     const index = this.dataset?.participantId ? [...this.parentElement.children].indexOf(this) : 0;
     return { left: 0, top: index * 100, width: 100, height: 100, right: 100, bottom: index * 100 + 100 };
   };
-  prototype.animate = function animate(frames) { moves.push([this.dataset.participantId, frames[0].transform]); return {}; };
+  prototype.animate = function animate(frames) { moves.push([this.dataset.participantId, frames[0].transform]); return { cancel() {} }; };
   return moves;
 }
 
@@ -85,4 +85,19 @@ test('playing judge: dark gifts draw no particles when motion is reduced', async
   assert.ok(seatOf(dom, 'A').querySelector('.seat-loadout-gift'));
   assert.equal(dom.root.querySelector('canvas.dark-gift-motes'), null);
   assert.equal(dom.document.querySelector('script[src="/js/native-keyword-renderer.js"]'), null);
+});
+
+for (const reduce of [false, true]) test(`hero portraits land once when everyone has selected (reduced motion ${reduce})`, async t => {
+  reduceMotion(t, reduce);
+  const { display, control } = roomSample('playing-hero-preview-judge');
+  const dom = roomDom(t), { Playing } = await loadRoomModule(t, 'phases/playing.tsx');
+  const moves = layout(dom);
+  dom.mount(Playing, props(display, control));
+  assert.equal(moves.length, 0);
+  const seats = display.playing.seats.map(seat => seat.playerId === 'A' ? { ...seat, hero: '已选择' } : seat);
+  const playing = { ...display.playing, seats };
+  dom.mount(Playing, props({ ...display, playing }, control));
+  assert.equal(moves.length, reduce ? 0 : 1);
+  dom.mount(Playing, props({ ...display, playing }, control));
+  assert.equal(moves.length, reduce ? 0 : 1);
 });

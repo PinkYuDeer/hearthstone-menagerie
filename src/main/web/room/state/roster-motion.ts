@@ -49,3 +49,30 @@ export function useCrossFade<T>(value: T, signature: string) {
   }, [current.generation]);
   return { leaving, generation: current.generation, done };
 }
+
+/** Move a confirmed portrait from its visible choice to its seat when the last player picks. */
+export function useHeroLanding(list: RefObject<HTMLElement>, game: number | null, ready: boolean) {
+  const previous = useRef({ game, ready });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { game, ready };
+    if (!ready || before.ready || game !== before.game || reducedMotion()) return;
+    const flights: Animation[] = [];
+    for (const row of list.current?.children ?? []) {
+      const selected = row.querySelector<HTMLElement>('.selection-preview[data-category="hero_selection"] [data-selected] [data-hero]');
+      const avatar = row.querySelector<HTMLElement>('.seat-loadout-current .seat-loadout-portrait');
+      if (!selected || !avatar?.animate || selected.dataset.hero !== avatar.dataset.hero) continue;
+      const from = selected.getBoundingClientRect();
+      const to = avatar.getBoundingClientRect();
+      if (!from.height || !to.height) continue;
+      const dx = from.left + from.width / 2 - to.left - to.width / 2;
+      const dy = from.top + from.height / 2 - to.top - to.height / 2;
+      flights.push(avatar.animate([
+        { transform: `translate(${dx}px, ${dy}px) scale(${from.height / to.height})` },
+        { transform: `translate(${dx / 2}px, ${dy / 2 - 28}px)`, offset: .5 },
+        { transform: 'none' },
+      ], { duration: 720, easing: 'cubic-bezier(.45,.05,.35,1)' }));
+    }
+    return () => flights.forEach(flight => flight.cancel());
+  }, [game, ready]);
+}
