@@ -11,6 +11,7 @@ test('new room sources: 140 Unicode characters, no file line limit, other pages 
   const exact = '/*' + '🌱'.repeat(136) + '*/';
   const source = [...Array(801).fill(exact), exact + ' '].join('\r\n');
   assert.deepEqual(roomPageFindings(`${room}styles/play.css`, source).map(({ line, rule }) => [line, rule]), [[802, 'room-line-width']]);
+  assert.deepEqual(roomPageFindings('src/main/web/pages/guide/content.tsx', 'a(); b();').map(item => item.rule), ['room-statement-line']);
   assert.deepEqual(roomPageFindings('src/main/web/js/account.js', 'a(); b();' + source), []);
 });
 

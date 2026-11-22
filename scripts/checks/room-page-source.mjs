@@ -1,7 +1,6 @@
 import ts from 'typescript';
 
-const prefix = 'src/main/web/room/';
-export const isRoomPageFile = file => file.startsWith(prefix);
+export const isRoomPageFile = file => file.startsWith('src/main/web/room/') || file.startsWith('src/main/web/pages/');
 
 // Keep if (bad) return; and for (;;) step(); as single guard/loop statements.
 // Statements inside braces are separate. Count the end of a multiline statement as well as its start.
