@@ -357,7 +357,7 @@ test('management accounts redeem sponsor and beta identities through their exist
   assert.equal((await h.request('/api/account/invites', { cookie: member.cookie, body: { tier: 'management' } })).status, 201);
 });
 
-test('distinct zoo promoter codes each grant 100 ordinary invitations and share one messenger achievement', async t => {
+test('distinct zoo promoter codes each grant 100 ordinary invitations without granting an achievement', async t => {
   const h = await fixture(t), dev = await developer(h);
   const issue = async (tier = 'zoo_promoter') => {
     const result = await h.request('/api/account/invites', { cookie: dev.cookie, body: { tier } });
@@ -387,9 +387,9 @@ test('distinct zoo promoter codes each grant 100 ordinary invitations and share 
   assert.equal(profile().inviteLimit, 200);
   assert.equal(profile().remaining, 100);
   assert.deepEqual(profile().quotaSources, [{ id: 'zoo_promoter', label: '动物园宣发', count: 2, amount: 200 }]);
-  assert.deepEqual(profile().achievements.map(item => item.title), ['动物园信使']);
+  assert.deepEqual(profile().achievements, []);
   const notices = (await h.request('/api/account/notifications', { cookie })).data.items;
-  assert.equal(notices.filter(item => item.title === '获得成就 · 动物园信使').length, 1);
+  assert.equal(notices.some(item => item.title.startsWith('获得成就')), false);
   for (let i = 0; i < 100; i++) h.server.accounts.createInvite(id);
   assert.equal((await h.request('/api/account/invites', { cookie, body: {} })).data.code, 'INVITE_QUOTA');
 
@@ -398,9 +398,11 @@ test('distinct zoo promoter codes each grant 100 ordinary invitations and share 
   assert.equal((await revoke(first)).status, 200);
   assert.equal(profile().inviteLimit, 105);
   assert.equal(profile().remaining, 0);
-  assert.ok(profile().achievements.some(item => item.id === 'zoo_promoter'));
+  assert.equal(profile().inviteTier, 'zoo_promoter');
+  assert.deepEqual(profile().achievements.map(item => item.id), ['sponsor']);
   assert.equal((await revoke(second)).status, 200);
   assert.equal(profile().inviteLimit, 5);
+  assert.equal(profile().inviteTier, 'sponsor');
   assert.deepEqual(profile().achievements.map(item => item.id), ['sponsor']);
   assert.equal((await redeem(first)).status, 400);
 });

@@ -10,26 +10,6 @@ for (const file of ['achievements.js', 'achievement-renderer.js']) {
 const renderer = scope.ZooAchievementRenderer;
 const certifications = ['player_tutorial', 'judge_tutorial'];
 
-test('the epic messenger identity appears only after unlocking and respects profile visibility', () => {
-  const id = 'zoo_promoter';
-  const definition = scope.ZOO_ACHIEVEMENTS.find(item => item.id === id);
-  assert.equal(definition.hiddenUntilEarned, true);
-  assert.equal(definition.category, 'identity');
-  const member = {achievements:[{id, earnedAt:'2026-11-22'}]};
-  for (const options of [{}, {publicProfile:true}, {mode:'catalog'}]) {
-    assert.doesNotMatch(renderer.render(null, options).identity.html, /zoo_promoter|动物园信使/);
-    const card = renderer.render(member, options).identity.html.match(/<article[^>]+data-identity="zoo_promoter"[^]*?<\/article>/)[0];
-    assert.match(card, /class="account-identity-achievement account-prestige-messenger/);
-    assert.match(card, /<h3>动物园信使<\/h3>/);
-    assert.match(card, /data-rarity="epic"/);
-    assert.match(card, /data-identity-icon="zoo_promoter"/);
-    assert.match(card, /100 枚普通邀请码分发额度/);
-  }
-  const hidden = {...member, hiddenAchievementIds:[id]};
-  assert.doesNotMatch(renderer.render(hidden, {publicProfile:true}).identity.html, /动物园信使/);
-  assert.match(renderer.render(hidden, {editable:true, includeHidden:true}).identity.html, /aria-label="显示动物园信使"/);
-});
-
 test('tutorial cards stay public and offer no visibility control even with stale hidden preferences', () => {
   const account = {achievements:certifications.map(id => ({id, earnedAt:'2026-10-15'})),
     privacy:{hideAchievements:true, hiddenAchievementIds:certifications}};
