@@ -28,6 +28,7 @@
 - 启动快照：服务每次启动时自动在 `data/backups/startup/` 生成一致快照，保留最近十份；快照失败即停止启动。
 - 每日备份由计划任务 `Zoo-Daily-Backup` 按服务器本机时间 04:00 执行，入口 `scripts/maintenance/backup-daily.mjs`，结果写入 `logs/backup-daily.log`。
 - 它同时备份主站和内测的库，统一快照在 `D:/zoo-backups/`；内测镜像在 `data/backups/daily/`，按本机日期保留最近 7 天。
+- 统一备份引擎是 `scripts/maintenance/backup.mjs`（从主站移入，快照格式不变），由 `config/local/backup.json` 的 `unifiedEntry` 指定；主站切换后两个目录都有这份引擎，`unifiedEntry` 指向任一目录里的它。
 - 统一备份只通过这个计划任务运行，禁止直接调用 `backup.mjs`。手动触发用 `Start-ScheduledTask -TaskName Zoo-Daily-Backup`。
 - 手动触发前先核对 `D:/zoo-backups/snapshots/` 当天没有快照：同一天重跑会替换当天快照。
 - 备份连续失败时先看 `logs/backup-daily.log` 的失败阶段；锁文件残留、任务以 0xC000013A 结束等情况报告用户，不自行改任务设置或删锁。

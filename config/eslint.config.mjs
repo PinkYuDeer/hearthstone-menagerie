@@ -49,7 +49,7 @@ const nodeFiles = [
   'src/main/server/http/{http-content,static-http,release-state,room-stream-cookie,sse-transport,room-unit-of-work}.mjs',
   'scripts/release/**/*.mjs',
   'scripts/checks/**/*.mjs',
-  'scripts/maintenance/{supervise-site,archive-work-products,measure-pages}.mjs',
+  'scripts/maintenance/{supervise-site,archive-work-products,measure-pages,backup,backup-core}.mjs',
   'scripts/dev/protocol/**/*.mjs',
   'scripts/dev/setup-lib.mjs',
   'scripts/dev/run-tests.mjs',
