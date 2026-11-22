@@ -23,6 +23,8 @@ const ROWS = [
     expected: { targetIds: others, layers: ['reverse'], reversals: [{ targetId: 'H', reversed: true }], changed: true } },
   { title: 'rhino 除持有者外禁叠甲、skunk 反弹 H → 持有者豁免，H 记为限制反转', animalKey: 'rhino', payload: null,
     expected: { targetIds: others, layers: ['reverse'], reversals: [{ targetId: 'H', reversed: true }], changed: true } },
+  { title: 'koala 第 3 回合全员沉睡、skunk 反弹 H → 全员（含自己）受限，H 记为限制反转', animalKey: 'koala', payload: { gameRound: 3 },
+    expected: { targetIds: ids, layers: ['reverse'], reversals: [{ targetId: 'H', reversed: true }], changed: true } },
   { title: 'electric-eel 麻痹 H、skunk 反弹 H → 麻痹改由发动者 A 承担', animalKey: 'electric-eel', payload: { ...timed, targetId: 'H' },
     expected: { targetIds: ['A'], layers: ['reverse'], reversals: [], changed: true } },
   { title: 'panda 自动生效、skunk 反弹 H → 只翻分，摘要不报限制反转', animalKey: 'panda', payload: null,

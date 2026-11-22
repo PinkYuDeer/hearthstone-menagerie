@@ -7,6 +7,7 @@ import { constraint, note } from '#server/engine/rules/kernel/effects.mjs';
 import { defineObligation } from '#server/engine/rules/kernel/obligations.mjs';
 import { at } from '#server/engine/rules/shared/windows.mjs';
 import { canonicalText } from '#server/engine/rules/shared/immutable.mjs';
+import { archivedGlobalConstraint } from '#server/engine/rules/shared/archived-constraint.mjs';
 
 // 图鉴：主站执行后原对象与原照片逐字段搬入，仅照片路径改为稳定动物键。
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['catalog']} */
@@ -158,10 +159,21 @@ function announcement(activation, ctx) {
 export default defineAnimal({
   key: 'koala', status: 'released', archetype: 'declaredScore', catalog,
   params, paramsSchema, declare, uses, interactions, registrations, constraints,
-  records: { signaturePath(input, path) {
-    return Array.isArray(path) && path.length === 2 && path[0] === 'payload' && path[1] === 'observedRound'
-      && input?.animalKey === 'koala' && ['released', 'cancelled'].includes(input.registrationId);
-  } },
+  records: {
+    signaturePath(input, path) {
+      return Array.isArray(path) && path.length === 2 && path[0] === 'payload' && path[1] === 'observedRound'
+        && input?.animalKey === 'koala' && ['released', 'cancelled'].includes(input.registrationId);
+    },
+    // 归档摘要：沉睡是全场限制（含自己），作用于申报的回合；被反弹的选手奇数层不受沉睡限制。
+    effectRound(_room, _request, { data }) { return data.gameRound; },
+    prepareEffect(room, _request, context) {
+      return archivedGlobalConstraint(room, context, {
+        label: ({ effectRound, protection }) => `第 ${effectRound} 回合全员沉睡：不得从手牌打出牌、不得升级酒馆`
+          + `${protection.length ? '；熊受到巨型保护，不受本项限制' : ''}。`,
+        flipped: '不受沉睡限制（也不要求出牌或升本）',
+      });
+    },
+  },
   execution: { mode: 'notification', audience: 'affected', rules: constraints.map(row => row.rule),
     notice: { targets: 'global', omitWithoutTargets: true },
     obligations(activation, ctx) {
