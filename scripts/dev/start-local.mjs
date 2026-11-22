@@ -41,7 +41,7 @@ export async function startLocal(options) {
     sqliteFile: join(options.dataDirectory, 'website.sqlite'), mengConfig: null,
     authEnabled: false, joinOrigin: websiteOrigin, ingestDatabase: join(options.dataDirectory, 'ingest.sqlite'),
     // Pages come from this tree, as on the beta runtime (runtime-v2), not from published releases.
-    legacyPlatformBridge: false, pagesFromDist: true });
+    pagesFromDist: true });
   website.listen(options.websitePort, HOST); await once(website, 'listening');
   if (options.fixture) console.warn('本地网站已启动；fixture 将由 Desktop/Agent 端到端入口显式重放。');
   let stopped = false;

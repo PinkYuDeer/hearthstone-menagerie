@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { battleTagValue } from '#server/accounts/battletag.mjs';
 import { DemoController } from './demo.mjs';
-import { resetBetaTestIdentities } from './beta-test-identities.mjs';
+import { resetTestBotIdentities } from './test-bot-identities.mjs';
 import { testRoomsEnabled } from './demo-rules.mjs';
 
 const controllers = new WeakMap();
@@ -24,7 +24,7 @@ export function editRoom(engine, roomId, edit) {
 
 // Reuse the tutorial's legal choices, but never its simulated facts. Hawk armor
 // and Fox's actual opponent are observations and must come from logs or a human.
-class BetaTestController extends DemoController {
+class TestBotController extends DemoController {
   constructor(engine) { super(engine, { mode: 'beta' }); }
   animalPlans() { return []; }
   sources(room) {
@@ -38,7 +38,7 @@ class BetaTestController extends DemoController {
 }
 
 function controllerFor(engine, room) {
-  if (!controllers.has(engine)) controllers.set(engine, new BetaTestController(engine));
+  if (!controllers.has(engine)) controllers.set(engine, new TestBotController(engine));
   const controller = controllers.get(engine);
   // The session tokens are persisted with players. Reconstruct this transient
   // index on every tick, including the first tick after a server restart.
@@ -47,7 +47,7 @@ function controllerFor(engine, room) {
   return controller;
 }
 
-export function fillBetaTestSeats(engine, room, actor) {
+export function fillTestBotSeats(engine, room, actor) {
   if (!testRoomsEnabled(engine) || !room.meta?.testRoom?.enabled) fail(403, '当前房间未开启缺人测试');
   if (room.meta?.phase !== 'lobby') fail(409, '仅可在等待入座时补齐人机');
   const roomId = room.id;
@@ -88,11 +88,11 @@ export function fillBetaTestSeats(engine, room, actor) {
 
 /** Bounded player-only work. No referee, simulated battle, kill, rank, armor,
  * completion or coverage plan is ever executed here. */
-export function tickBetaTestBots(engine, room, projections = []) {
+export function tickTestBots(engine, room, projections = []) {
   if (!enabled(engine, room)) return { changed: false, actions: [], waiting: [] };
   const roomId = room.id;
   const initialRevision = room.meta.revision, actions = [], waiting = [];
-  let roomChanged = editRoom(engine, roomId, record => resetBetaTestIdentities(record) ? true : false);
+  let roomChanged = editRoom(engine, roomId, record => resetTestBotIdentities(record) ? true : false);
   const controller = controllerFor(engine, room), failed = new Set();
   for (let step = 0; step < 32; step++) {
     room = engine.storedRoom(roomId);
@@ -147,7 +147,7 @@ const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 
 function bindTestBots(room, observedTags) {
   const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
-  const changed = resetBetaTestIdentities(room);
+  const changed = resetTestBotIdentities(room);
   const players = (room.roster.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
   if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;
   const occupied = new Set(players.filter(player => !player.testBot || player.betaIdentityRound === room.meta?.gameNumber)

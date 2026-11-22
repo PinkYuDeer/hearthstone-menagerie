@@ -480,7 +480,7 @@ export class DemoGuideController {
     const state = this.states.get(roomId), active = state?.active;
     if (!active) return { changed: false, guide: null };
     if (active.kind === 'refresh') {
-      // Only the formal refresh/ready actions advance this lesson. Explanatory
+      // Only the real refresh/ready actions advance this lesson. Explanatory
       // next buttons and autoplay cannot spend a simulated coin for the visitor.
       return { changed: false, guide: this.guide(state), waiting: true };
     }

@@ -1,10 +1,10 @@
 import { requireTestBotStart } from '#server/engine/room/commands/room-roster.mjs';
 import { battleTagValue } from '#server/accounts/battletag.mjs';
-import { fillBetaTestSeats, tickBetaTestBots, editRoom } from './beta-test-bots.mjs';
-import { resetBetaTestIdentities } from './beta-test-identities.mjs';
+import { fillTestBotSeats, tickTestBots, editRoom } from './test-bots.mjs';
+import { resetTestBotIdentities } from './test-bot-identities.mjs';
 import { testRoomsEnabled } from './demo-rules.mjs';
 
-// Judge-driven test-bot rooms for the ingest-v2 beta site. The bots only make
+// Judge-driven test-bot rooms for the beta site. The bots only make
 // the website's own player choices; every game fact still comes from real
 // companions, and a bot's name is replaced by an observed lobby BattleTag.
 const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
@@ -24,7 +24,7 @@ export function startJudgeTestBots(engine, roomId, actor) {
     });
   }
   const current = engine.storedRoom(roomId);
-  return fillBetaTestSeats(engine, current, actor);
+  return fillTestBotSeats(engine, current, actor);
 }
 
 export function testBotRoomsActive(engine) {
@@ -35,7 +35,7 @@ export function testBotRoomsActive(engine) {
 
 /** Runs the bots' legal website choices; returns true when the room changed. */
 export function tickTestBotRoom(engine, room) {
-  return tickBetaTestBots(engine, room).changed;
+  return tickTestBots(engine, room).changed;
 }
 
 export function vacantTestBots(room) {
@@ -55,7 +55,7 @@ export function bindTestBotsFromObservedTags(room, observedTags, engine = null) 
 }
 
 function bindObservedTags(room, observedTags) {
-  const changed = resetBetaTestIdentities(room);
+  const changed = resetTestBotIdentities(room);
   const players = (room.roster.players ?? []).filter(active), humans = players.filter(player => !player.testBot);
   const names = [...new Set((observedTags ?? []).map(tag).filter(Boolean))];
   if (!humans.length || names.length > 8 || humans.some(player => !names.includes(tag(player.name)))) return changed;

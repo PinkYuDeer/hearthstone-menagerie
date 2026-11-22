@@ -3,7 +3,7 @@ import { battleTagValue } from "#server/accounts/battletag.mjs";
 const tag = value => battleTagValue(value)?.normalize('NFC') ?? null;
 const active = player => (player.membership ?? 'active') === 'active' && player.seat >= 1 && player.seat <= 8;
 
-export function resetBetaTestIdentities(room) {
+export function resetTestBotIdentities(room) {
   if (!room.meta?.testRoom?.enabled || room.meta.testRoom.identityRound === room.meta?.gameNumber) return false;
   for (const [index, player] of room.roster.players.filter(p => p.testBot).sort((a, b) => a.seat - b.seat).entries()) {
     player.betaPlaceholderName ??= `人机${index + 1}`;
@@ -16,9 +16,9 @@ export function resetBetaTestIdentities(room) {
 
 /** Only called inside the authenticated fact-delivery transaction. IDs belonging
  * to a parser are local to its perspective; complete BattleTags are the join key. */
-export function bindBetaTestIdentities(room, state) {
+export function bindTestBotIdentities(room, state) {
   if (!room.meta?.testRoom?.enabled || !room.meta.testRoom.started) return;
-  resetBetaTestIdentities(room);
+  resetTestBotIdentities(room);
   const players = room.roster.players.filter(active), humans = players.filter(p => !p.testBot);
   const humanNames = humans.map(p => tag(p.name));
   const candidates = [];
