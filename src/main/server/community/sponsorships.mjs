@@ -1,8 +1,13 @@
 import { AccountApplicationWorkflow, applicationText } from "#server/accounts/account-applications.mjs";
+import { kindCheck, migrateSponsorshipKinds } from "#server/migrations/sponsorship-kinds.mjs";
 
 export const SPONSORSHIP_KINDS = Object.freeze({
-  daily_rewards: '日常比赛触发条件发放奖金',
-  tournament_rewards: '比赛发放奖金',
+  daily_rewards: '日常内战触发条件发放奖金',
+  tournament_rewards: '组织赛事发放奖金',
+  event_prizes: '赛事奖品与实物赞助',
+  community_giveaways: '社区福利与抽奖',
+  site_operations: '网站与服务器运营',
+  broadcast_content: '直播与内容制作',
   other: '其他',
 });
 
@@ -22,10 +27,11 @@ export class SponsorshipStore {
     db.exec('CREATE TABLE IF NOT EXISTS account_sponsorships (' +
       'sequence INTEGER PRIMARY KEY AUTOINCREMENT,id TEXT NOT NULL UNIQUE,' +
       'account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,request_id TEXT NOT NULL,' +
-      "kind TEXT NOT NULL CHECK(kind IN ('daily_rewards','tournament_rewards','other'))," +
+      kindCheck(Object.keys(SPONSORSHIP_KINDS)) + ',' +
       'idea TEXT NOT NULL,budget TEXT NOT NULL,created_at TEXT NOT NULL,UNIQUE(account_id,request_id));' +
       'CREATE INDEX IF NOT EXISTS account_sponsorships_latest_idx ON account_sponsorships(account_id,sequence DESC);' +
       'CREATE INDEX IF NOT EXISTS account_sponsorships_daily_idx ON account_sponsorships(account_id,created_at);');
+    migrateSponsorshipKinds(db, Object.keys(SPONSORSHIP_KINDS));
     this.workflow = new AccountApplicationWorkflow(db, {
       notifications, now, type: 'sponsorship', table: 'account_sponsorships', kind: 'sponsorship',
       prefix: 'sponsorship', title: '新的赞助伙伴意向', fields: ['kind', 'idea', 'budget'], fail,
