@@ -207,6 +207,19 @@ small {
   color: #7a8599;
   font-size: 12px;
 }
+#connection-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: right;
+}
+#connection-status::before {
+  content: "";
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #e6e3f2;
+}
 body.arena-body :is(.arena-header, .arena-footer) {
   position: relative;
   z-index: 2;

@@ -119,6 +119,16 @@
     loadDivineOffice(account);
     const wrapper = label.closest('.nav-identity');
     if (!wrapper) return account;
+    const trigger = label.tagName === 'BUTTON' ? label : document.createElement('button');
+    if (trigger !== label) {
+      trigger.type = 'button';
+      trigger.className = label.className;
+      trigger.id = label.id;
+      if (label.dataset.identityPage !== undefined) trigger.dataset.identityPage = label.dataset.identityPage;
+      const focused = document.activeElement === label;
+      label.replaceWith(trigger);
+      if (focused) trigger.focus({ preventScroll: true });
+    }
     const menu = document.createElement('div');
     menu.id = 'nav-account-menu';
     menu.className = 'nav-account-menu';
@@ -126,17 +136,13 @@
     menu.setAttribute('aria-label', '账户菜单');
     menu.innerHTML = `<a data-account-profile href="/profile">${icon('profile')}<span class="nav-menu-label">个人主页</span></a><a id="personal-history-link" data-account-history href="/matches">${icon('history')}<span class="nav-menu-label">历史对局</span></a><button type="button" data-account-role>${icon('role')}<span class="nav-menu-label">切换身份</span></button><a data-account-switch>${icon('switch')}<span class="nav-menu-label">切换账户</span></a><button type="button" data-account-logout>${icon('logout')}<span class="nav-menu-label">退出登录</span></button>`;
     wrapper.append(menu);
-    label.setAttribute('aria-controls', menu.id);
+    trigger.setAttribute('aria-controls', menu.id);
     let menuOpen = false;
-    const coarsePointer = globalThis.matchMedia?.('(hover: none), (pointer: coarse)');
-    const compactScreen = globalThis.matchMedia?.('(max-width: 760px)');
-    const touchNavigation = () => !!(coarsePointer?.matches || compactScreen?.matches);
-    const profilePage = () => location.pathname.startsWith('/p/') || location.pathname.startsWith('/u/') || ['/profile', '/profile.html'].includes(location.pathname);
-    const menuOnly = () => profilePage() || touchNavigation();
     function setOpen(open) {
       menuOpen = open;
       wrapper.classList.toggle('is-open', open);
-      label.setAttribute('aria-expanded', String(open));
+      trigger.setAttribute('aria-expanded', String(open));
+      menu.inert = !open;
     }
     setOpen(false);
     const ownProfileUrl = () => { const owner = globalThis.ZooAccount?.account || account; return owner.id ? '/u/' + encodeURIComponent(owner.id) : '/p/' + encodeURIComponent(owner.name); };
@@ -157,14 +163,9 @@
     }
     function refresh() {
       const activeAccount = globalThis.ZooAccount?.account || account;
-      label.textContent = activeAccount.name;
-      label.title = menuOnly() ? '点击展开账户菜单' : '点击进入个人主页，悬浮展开账户菜单';
-      label.setAttribute('aria-label', `${activeAccount.name}，${menuOnly() ? '账户菜单' : '个人主页'}`);
-      if (label.tagName === 'A') label.href = ownProfileUrl();
-      if (label.tagName === 'A') {
-        if (menuOnly()) label.setAttribute('role', 'button');
-        else label.removeAttribute('role');
-      }
+      trigger.textContent = activeAccount.name;
+      trigger.title = '打开或关闭账户菜单';
+      trigger.setAttribute('aria-label', `${activeAccount.name}，账户菜单`);
       const profileLink = menu.querySelector('[data-account-profile]');
       profileLink.href = ownProfileUrl();
       if (ownProfilePage()) profileLink.setAttribute('aria-current', 'page');
@@ -172,9 +173,9 @@
       const historyLink = menu.querySelector('[data-account-history]');
       if (['/matches', '/matches.html'].includes(location.pathname)) historyLink.setAttribute('aria-current', 'page');
       else historyLink.removeAttribute('aria-current');
-      const identityPage = label.dataset.identityPage === undefined
+      const identityPage = trigger.dataset.identityPage === undefined
         ? location.pathname === '/arena' && new URLSearchParams(location.search).get('identity') === 'choose'
-        : label.dataset.identityPage === 'true';
+        : trigger.dataset.identityPage === 'true';
       const roleButton = menu.querySelector('[data-account-role]');
       if (identityPage) roleButton.setAttribute('aria-current', 'page');
       else roleButton.removeAttribute('aria-current');
@@ -200,35 +201,24 @@
     recordFootprint();
     globalThis.ZooAccountNavigation = { refresh };
     refresh();
-    label.addEventListener('click', event => {
+    trigger.addEventListener('click', event => {
       event.stopImmediatePropagation();
-      if (!menuOnly() && label.tagName === 'A' && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
-      event.preventDefault();
-      if (menuOnly()) setOpen(touchNavigation() ? !menuOpen : true);
-      else location.assign(ownProfileUrl());
+      setOpen(!menuOpen);
     }, true);
-    label.addEventListener('keydown', event => {
+    trigger.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown') {
-        event.preventDefault(); setOpen(true); menu.querySelector('[data-account-profile]').focus();
-      } else if (event.key === ' ' && label.tagName === 'A' && menuOnly()) {
-        event.preventDefault(); setOpen(!menuOpen);
+        event.preventDefault();
+        setOpen(true);
+        menu.querySelector('[data-account-profile]').focus();
       }
     });
-    wrapper.addEventListener('pointerenter', event => { if (event.pointerType !== 'touch' && !touchNavigation()) setOpen(true); });
-    wrapper.addEventListener('pointerleave', event => {
-      if (event.pointerType === 'touch') return;
-      if (wrapper.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')) return;
-      setOpen(false);
-    });
-    wrapper.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) setOpen(true); });
     wrapper.addEventListener('focusout', event => { if (!wrapper.contains(event.relatedTarget)) setOpen(false); });
     menu.addEventListener('click', event => { if (event.target.closest('a, button')) setOpen(false); });
     document.addEventListener('pointerdown', event => { if (!wrapper.contains(event.target)) setOpen(false); });
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !menuOpen) return;
-      event.preventDefault(); label.focus({ preventScroll: true }); setOpen(false);
+      event.preventDefault(); trigger.focus({ preventScroll: true }); setOpen(false);
     });
-    for (const query of [coarsePointer, compactScreen]) query?.addEventListener('change', () => { setOpen(false); refresh(); });
     menu.querySelector('[data-account-role]').addEventListener('click', () => {
       if (typeof globalThis.ZooChooseIdentity === 'function') globalThis.ZooChooseIdentity();
       else location.assign('/arena?identity=choose');

@@ -3,7 +3,6 @@ import { hallApi, type HallAccess, type HallApi } from './api';
 import { CreateRoom } from './create-room';
 import { IdentityPicker, Tutorials } from './identity-picker';
 import { RoomDirectory } from './room-list';
-import { hallUrl } from './routes';
 import '../styles/hall.css';
 
 interface Loaded {
@@ -40,28 +39,23 @@ export function ArenaHall({ reference = '' }: { reference?: string }) {
     const status = document.getElementById('connection-status');
     if (status) status.textContent = error || (!loaded ? '正在连接…' : historical ? '历史对局 · 已连接' : '赛事大厅 · 已连接');
   }, [loaded, historical, error]);
-  return <div class="arena-hall">
-    <header class="hall-mast">
-      {(!loaded || !pick || historical) && <div><p class="eyebrow">THE LOBBY</p><h1>{historical ? '历史对局' : '好局，从入座开始。'}</h1></div>}
-      <nav aria-label="大厅导航">
-        <a href={hallUrl()} aria-current={!choosing && !historical ? 'page' : undefined}>当前房间</a>
-        <a href={hallUrl('', false, true)} aria-current={!choosing && historical ? 'page' : undefined}>历史对局</a>
-        <a href={hallUrl(reference, true)} aria-current={choosing ? 'page' : undefined}>选择参赛身份</a>
-        {access?.account && <a href="/profile">个人主页</a>}
-      </nav>
-      {session && <p>当前赛事身份：<strong>{session.name}</strong> · {session.role === 'judge' ? '裁判' : '选手'}</p>}
-    </header>
-    {!loaded && !error && <p role="status">正在核实账户和赛事身份…</p>}
-    {error && <div role="alert">{error} <button type="button" onClick={() => tryAgain(n => n + 1)}>重试</button></div>}
-    {loaded && <>
-      {pick && <IdentityPicker access={loaded.access} api={loaded.api} reference={reference} />}
-      {!choosing && !loginRequired && <div class="hall-layout">
-        <RoomDirectory api={loaded.api} historical={historical} />
-        {!historical && mayCreate && session && <CreateRoom api={loaded.api} session={session} creation={loaded.access.creation} />}
-        {!historical && !mayCreate && <aside class="hall-guide"><h2>找到房间，<br />选择一个座位。</h2>
-          <p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p><a href="/manual.html">翻看规则图鉴</a></aside>}
-      </div>}
-      {!loginRequired && <Tutorials access={loaded.access} />}
-    </>}
+  if (!loaded) return error ? <div role="alert">{error} <button type="button" onClick={() => tryAgain(n => n + 1)}>重试</button></div>
+    : <p role="status">正在核实账户和赛事身份…</p>;
+  if (pick || loginRequired || !session) return <div class="arena-hall">
+    <IdentityPicker access={loaded.access} api={loaded.api} reference={reference} /></div>;
+  const create = <CreateRoom api={loaded.api} session={session} creation={loaded.access.creation} />;
+  return <div class="arena-hall hall-screen">
+    <header class="page-heading"><div><p class="eyebrow muted">{historical ? 'THE ARCHIVE' : 'THE LOBBY'}</p>
+      <h1>{historical ? '每一场，都有迹可循。' : '好局，从入座开始。'}</h1></div>
+      <p class="heading-description">{session.name} · {session.role === 'judge' ? '裁判' : '选手'}</p></header>
+    <div class={historical ? 'history-hall-screen' : 'hall-grid'}>
+      <RoomDirectory api={loaded.api} historical={historical} judge={session.role === 'judge'}>
+        <Tutorials access={loaded.access} showHistory={!historical} /></RoomDirectory>
+      {!historical && (session.role === 'judge' ? create : <div><aside class="hall-guide">
+        <p class="eyebrow">YOUR NEXT MOVE</p><h2>找到房间，<br />选择一个座位。</h2>
+        <p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p>
+        <a class="button outline" href="/manual.html">翻看规则图鉴</a></aside>
+        {mayCreate && <details class="automatic-create"><summary>创建自动裁判赛事</summary>{create}</details>}</div>)}
+    </div>
   </div>;
 }
