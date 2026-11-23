@@ -38,7 +38,6 @@ interface ScoreSheetProps {
   label: string;
   extraCell?: (row: PageScore) => ComponentChildren;
   animalKeyFor?: (row: PageScore) => string | null;
-  archived?: boolean;
 }
 
 function ScoreDetail({ row, name, animalKey }: { row: PageScore; name: NameFor; animalKey?: string | null }) {
@@ -62,22 +61,24 @@ function ScoreDetail({ row, name, animalKey }: { row: PageScore; name: NameFor; 
 
 export function HistoryPlace({ rank, tied = false }: { rank: number | null; tied?: boolean }) {
   if (rank === null) return <>—</>;
-  return <span class="history-place" aria-label={`${tied ? '并列' : ''}第 ${rank} 名`}>
-    {String(rank).padStart(2, '0')}
-    {rank <= 3 && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5 8 12l4-7 4 7 4-3.5L18 18H6L4 8.5Z M7 21h10" /></svg>}
+  return <span class={`history-place${rank <= 3 ? ` podium-place podium-place-${rank}` : ''}`}
+    aria-label={`${tied ? '并列' : ''}第 ${rank} 名`}>
+    <span class="history-place-number">{String(rank).padStart(2, '0')}</span>
+    {rank <= 3 && <svg class="history-place-crown" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 8.5 8 12l4-7 4 7 4-3.5L18 18H6L4 8.5Z M7 21h10" /></svg>}
     {tied && <small>并列</small>}
   </span>;
 }
 
-function ScoreRow({ row, name, extraCell, animalKeyFor, archived }: Omit<ScoreSheetProps, 'rows' | 'label'> & { row: PageScore }) {
+function ScoreRow({ row, name, extraCell, animalKeyFor }: Omit<ScoreSheetProps, 'rows' | 'label'> & { row: PageScore }) {
   const starry = useStarrySurface([row.participantId], 'table');
-  return <tr class={starry.className || undefined} data-place={archived ? row.placement : undefined}>
+  return <tr class={starry.className || undefined}>
     <th scope="row" class={starry.className ? 'score-name identity-cell' : 'score-name'}>
       {starry.ornament}{starry.ornament ? <div><ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} /></div>
         : <ScoreDetail row={row} name={name} animalKey={animalKeyFor?.(row)} />}
     </th>
     <td class="score-place" data-label="名次">
-      {archived ? <HistoryPlace rank={row.placement} /> : row.placement === null ? '—' : `第 ${row.placement} 名`}
+      {row.placement === null ? '—' : `第 ${row.placement} 名`}
     </td>
     <td data-label="基础">{score(row.base)}</td><td data-label="技能">{score(row.skill)}</td>
     <td data-label="修正">{score(row.adjustment)}</td>
@@ -87,7 +88,7 @@ function ScoreRow({ row, name, extraCell, animalKeyFor, archived }: Omit<ScoreSh
   </tr>;
 }
 
-export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor, archived }: ScoreSheetProps) {
+export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor }: ScoreSheetProps) {
   return <div class="phase-table-wrap" tabIndex={0} role="region" aria-label={label}>
     <table class="phase-table">
       <caption>{label}</caption>
@@ -95,7 +96,7 @@ export function ScoreSheet({ rows, name, label, extraCell, animalKeyFor, archive
         {extraCell && <th scope="col">操作</th>}
       </tr></thead>
       <tbody>{rows.map(row => <ScoreRow key={row.participantId} row={row} name={name} extraCell={extraCell}
-        animalKeyFor={animalKeyFor} archived={archived} />)}</tbody>
+        animalKeyFor={animalKeyFor} />)}</tbody>
     </table>
   </div>;
 }

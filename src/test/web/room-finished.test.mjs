@@ -29,7 +29,7 @@ for (const role of ['judge', 'player', 'observer']) test(`finished ${role}: read
     assert.equal(cells[columns.indexOf('最高单局')].textContent, value(display.finished.highestById[id]));
     for (const game of display.history) {
       const amount = game.scores.find(row => row.participantId === id)?.total;
-      assert.equal(cells[columns.indexOf(`第 ${game.gameNumber} 局`)].textContent, value(amount));
+      assert.equal(cells[columns.indexOf(`第 ${game.gameNumber} 局`)].querySelector('.history-round-score').textContent, value(amount));
     }
   }
   active().focus();
@@ -44,9 +44,9 @@ for (const role of ['judge', 'player', 'observer']) test(`finished ${role}: read
     const caption = [...panel().querySelectorAll('caption')].find(el => el.textContent === `第 ${game.gameNumber} 局冻结积分明细`);
     assert.ok(caption);
     const table = caption.closest('table'), headers = [...table.querySelectorAll('thead th')].map(cell => cell.textContent);
-    const amounts = [...table.querySelectorAll('tbody tr')].map(row => row.cells[headers.indexOf('本局')].textContent);
+    const amounts = [...table.querySelectorAll('tbody tr')].map(row => row.cells[headers.indexOf('本局积分')].textContent);
     assert.deepEqual(amounts.toSorted(), game.scores.map(score => value(score.total)).toSorted(), 'visible amounts come from that frozen game');
-    const refs = panel().querySelector('[aria-label="本局参与裁判"]');
+    const refs = region('本局参与裁判');
     for (const referee of game.referees) assert.ok(refs.textContent.includes(referee.name), `referee in game ${game.gameNumber}`);
     const identities = panel().querySelector('[aria-label="本局归档身份"]');
     if (game.identities.some(person => !person.name && person.kind === 'player')) assert.match(identities.textContent, /当时姓名未记录/);
@@ -56,9 +56,16 @@ for (const role of ['judge', 'player', 'observer']) test(`finished ${role}: read
       assert.equal(card.textContent.includes('确认形态'), Boolean(person.formAnimalKey));
       assert.equal(card.textContent.includes('复制能力'), Boolean(person.copiedAnimalKey));
     }
-    for (const row of registrations.filter(row => !row.command && row.subject.gameNumber)) {
-      assert.equal(panel().textContent.includes(row.title), row.subject.gameNumber === game.gameNumber,
-        'a public supplement is shown under the game that recorded it');
+    const records = panel().querySelector('details.finished-records');
+    const visible = registrations.filter(row => !row.command && row.subject.gameNumber === game.gameNumber);
+    assert.equal(Boolean(records), Boolean(visible.length));
+    if (records) {
+      assert.equal(records.open, false);
+      records.open = true;
+      for (const row of visible) assert.ok(records.textContent.includes(row.title));
+      for (const row of registrations.filter(row => !row.command && row.subject.gameNumber !== game.gameNumber)) {
+        assert.ok(!records.textContent.includes(row.title), 'a supplement from another game stays out of the selected archive');
+      }
     }
   }
   await key('Home');

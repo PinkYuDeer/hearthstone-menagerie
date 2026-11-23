@@ -20,7 +20,7 @@ test('preview renders the live room components with inert controls and applies o
   assert.equal(root.querySelectorAll('.workshop-preview-scene[inert]').length, 4);
   assert.match(root.querySelector('.lobby-seat').textContent, /预览园长#1000/);
   assert.equal(root.querySelectorAll('.phase-totals > li').length, 2);
-  assert.match(root.querySelector('.finished-hero').textContent, /赛事冠军/);
+  assert.match(root.querySelector('.finished-hero').textContent, /本次胜利者/);
   const send = (source, origin) =>
     act(() =>
       window.dispatchEvent(
