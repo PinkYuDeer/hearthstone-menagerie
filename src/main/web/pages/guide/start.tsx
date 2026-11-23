@@ -8,7 +8,7 @@ export function startGuide(variant: 'home' | 'manual') {
   const host = document.getElementById('top');
   if (!host) throw new Error('页面缺少挂载位置');
   host.replaceChildren();
-  if (!document.documentElement.classList.contains('homepage-loading')) {
+  if (variant === 'manual') {
     host.removeAttribute('aria-busy');
     render(<GuideApp variant={variant} entered />, host);
     return;
@@ -20,9 +20,6 @@ export function startGuide(variant: 'home' | 'manual') {
   scene.catch(() => undefined);
   const entered = signal(false);
   void startLoader(scene).then(() => {
-    try {
-      sessionStorage.setItem('zoo-forest-entered', '1');
-    } catch { /* Storage may be disabled. */ }
     entered.value = true;
   });
   const App = () => <GuideApp variant={variant} entered={entered.value} onScene={settle} />;

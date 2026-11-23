@@ -9,15 +9,9 @@
   <meta name="description" content="动物园大乱斗：首页、玩法介绍与新手教程。为炉石酒馆战棋加入动物身份、技能与多局积分玩法。">
   <title>首页 · 动物园里有什么？</title>
   <link rel="icon" type="image/svg+xml" href="/assets/icons/favicon.svg">
-  <script>
-    try {
-      if (sessionStorage.getItem('zoo-forest-entered') || document.referrer.startsWith(location.origin + '/') ||
-          matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        document.documentElement.classList.remove('homepage-loading');
-        document.documentElement.dataset.homepageLoadState = 'continued';
-      }
-    } catch { /* Keep the first-visit entrance when storage is unavailable. */ }
-  </script>
+  <link rel="preload" as="image" href="/assets/forest-entry/portal.webp">
+  <link rel="preload" as="image" href="/assets/forest-entry/curtain-left.webp">
+  <link rel="preload" as="image" href="/assets/forest-entry/curtain-right.webp">
   <style id="homepage-loading-critical">
     html.homepage-loading{overflow:hidden!important;scroll-behavior:auto!important;overscroll-behavior:none}
     html.homepage-loading body{overflow:hidden!important;touch-action:none}

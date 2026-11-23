@@ -1,3 +1,5 @@
+import { themeAssets } from './shared-scripts';
+
 export type Release = 'ready' | 'continued';
 
 /** Start at once; `scene` resolves after the scene has rendered (or rejects when the catalog never arrived). */
@@ -92,32 +94,104 @@ export function startLoader(scene: Promise<void>): Promise<Release> {
     performance.mark?.(`homepage-loader:${reason}`);
     finish(reason);
   }
+  const decoded = new Map<HTMLImageElement, string>();
+  const failed = new Set<HTMLImageElement>();
+  let catalogReady = false;
+  let generation = 0;
+  const frame = () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve()));
+  const images = () => [...document.querySelectorAll<HTMLImageElement>(
+    '#zoo-scene .scene-layer img[src], #zoo-scene .sky-portrait[src]',
+  )];
+  function update(images: HTMLImageElement[]) {
+    const completed = images.filter(image => decoded.get(image) === image.src).length;
+    const percent = Math.round(100 * completed / Math.max(1, images.length));
+    meter!.value = percent;
+    meter!.setAttribute('aria-valuetext', `已解码 ${completed} / ${images.length} 张首屏图片`);
+    percentage!.textContent = `${percent}%`;
+  }
+  function issue(message: string) {
+    clearTimeout(slowTimer);
+    root.dataset.homepageLoadState = 'error';
+    loader!.setAttribute('aria-busy', 'false');
+    caption!.textContent = message;
+    actions!.hidden = false;
+  }
+  async function prepare(retryImages = false) {
+    const attempt = ++generation;
+    const active = () => !released && attempt === generation;
+    const clouds = themeAssets();
+    root.dataset.homepageLoadState = 'loading';
+    loader!.setAttribute('aria-busy', 'true');
+    caption!.textContent = '正在准备首屏景色。';
+    actions!.hidden = true;
+    if (retryImages) {
+      for (const image of failed) {
+        if (clouds && image.closest('.scene-world,.scene-clouds')) continue;
+        const url = new URL(image.src);
+        url.searchParams.set('image-retry', String(Date.now()));
+        image.src = url.href;
+      }
+      failed.clear();
+    }
+    armSlowTimer();
+    try {
+      // The scene lays out its first arc on animation frame. Later portraits have only data-src.
+      await frame();
+      while (active()) {
+        const batch = images();
+        const pending = batch.filter(image => decoded.get(image) !== image.src);
+        update(batch);
+        const theme = clouds?.currentTheme();
+        const sky = clouds?.prepare({ retry: retryImages });
+        retryImages = false;
+        await Promise.all([sky, ...pending.map(async image => {
+          if (sky && image.closest('.scene-world,.scene-clouds')) await sky;
+          if (!active()) return;
+          const url = image.src;
+          try {
+            await image.decode();
+          } catch (error) {
+            if (!active() || url !== image.src) return;
+            failed.add(image);
+            throw error;
+          }
+          if (!active() || image.src !== url) return;
+          decoded.set(image, url);
+          update(batch);
+        })]);
+        await frame();
+        if (!active()) return;
+        if (theme === clouds?.currentTheme() && images().every(image => decoded.get(image) === image.src)) return release('ready');
+      }
+    } catch {
+      if (active()) issue('首屏图片未能载入。你可以重试，或先进入主页。');
+    }
+  }
   function retry() {
-    location.reload();
+    if (catalogReady) void prepare(true);
+    else location.reload();
   }
   function skip() {
     release('continued');
   }
-  // The usable page is ready as soon as the catalog renders. Scene art streams independently.
-  const slowTimer = setTimeout(() => {
-    root.dataset.homepageLoadState = 'slow';
-    caption.textContent = '森林还在准备中。请稍候，也可以先进入主页。';
-    actions.hidden = false;
-  }, 8000);
+  let slowTimer: ReturnType<typeof setTimeout>;
+  function armSlowTimer() {
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      root.dataset.homepageLoadState = 'slow';
+      caption!.textContent = '森林还在准备中。请稍候，也可以先进入主页。';
+      actions!.hidden = false;
+    }, 8000);
+  }
+  armSlowTimer();
   retryButton.addEventListener('click', retry);
   continueButton.addEventListener('click', skip);
   void scene.then(() => {
     if (released) return;
-    meter.value = 100;
-    percentage.textContent = '100%';
-    release('ready');
+    catalogReady = true;
+    void prepare();
   }, () => {
-    if (released) return;
-    clearTimeout(slowTimer);
-    root.dataset.homepageLoadState = 'error';
-    loader.setAttribute('aria-busy', 'false');
-    caption.textContent = '动物资料还没有抵达。你可以重试，或先进入主页。';
-    actions.hidden = false;
+    if (!released) issue('动物资料还没有抵达。你可以重试，或先进入主页。');
   });
   return done;
 }

@@ -99,14 +99,32 @@ function forestShell(t) {
   return dom;
 }
 
-test('forest loader: the catalog unlocks the page even when scene images have not loaded', async t => {
+test('forest loader: waits for the decoded scene and first portraits, reports progress and retries a failed image', async t => {
   const dom = forestShell(t);
   const main = dom.document.querySelector('main');
-  main.innerHTML = '<section id="zoo-scene"><div class="scene-layer"><img src="/pending-forest.webp"></div></section>';
+  main.innerHTML = `<section id="zoo-scene"><div class="scene-layer"><img src="/forest.webp"></div>
+    <img class="sky-portrait" src="/first.webp"><img class="sky-portrait" data-src="/later.webp"></section>`;
+  const [forest, first, later] = main.querySelectorAll('img');
+  const pending = Promise.withResolvers();
+  forest.decode = async () => {};
+  first.decode = () => pending.promise;
+  let laterRequests = 0;
+  later.decode = () => { laterRequests++; return Promise.resolve(); };
   const { startLoader } = await loadPageModule(t, 'guide/loader.ts');
-  assert.equal(await startLoader(Promise.resolve()), 'ready');
+  const released = startLoader(Promise.resolve());
+  await settle(dom, 3);
+  assert.equal(main.inert, true);
+  assert.equal(dom.document.getElementById('homepage-load-percent').textContent, '50%');
+  pending.reject(new Error('incomplete image'));
+  await settle(dom, 2);
+  assert.equal(dom.document.documentElement.dataset.homepageLoadState, 'error');
+  assert.equal(dom.document.querySelector('.homepage-loader-actions').hidden, false);
+  first.decode = async () => {};
+  dom.document.getElementById('homepage-load-retry').click();
+  assert.equal(await released, 'ready');
+  assert.equal(dom.document.getElementById('homepage-load-percent').textContent, '100%');
   assert.equal(main.inert, false);
-  assert.equal(dom.document.getElementById('homepage-loader').hidden, true);
+  assert.equal(laterRequests, 0);
 });
 
 test('forest loader: content stays locked until 先进入主页; a missing catalog says so and offers both ways out', async t => {
