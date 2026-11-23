@@ -135,3 +135,101 @@ small {
 :disabled {
   cursor: not-allowed;
 }
+
+.arena-header {
+  min-height: 82px;
+  padding: 14px max(28px, calc((100vw - 1280px)/2));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  color: #f5f7fc;
+  background: var(--ink);
+  border-bottom: 1px solid #ffffff15;
+}
+.arena-brand {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.brand-mark {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 7px;
+  background: var(--gold);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -2px;
+}
+.arena-brand small {
+  display: block;
+  margin-top: 4px;
+  color: #a7b3ca;
+  font-size: 12px;
+  letter-spacing: 1px;
+  font-weight: 400;
+}
+.arena-header nav {
+  display: flex;
+  align-items: center;
+  gap: 27px;
+  min-width: 0;
+  font-size: 14px;
+}
+.arena-header nav a {
+  white-space: nowrap;
+  color: #c5cee1;
+  padding: 7px 0;
+  transition: color 180ms var(--ease);
+}
+.arena-header nav a:hover {
+  color: var(--gold);
+}
+.arena-header nav a[aria-current="page"] {
+  color: var(--gold);
+}
+.arena-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(1280px, calc(100% - 56px));
+  margin: 0 auto;
+  padding: 21px 0 27px;
+  border-top: 1px solid var(--line);
+  color: #7a8599;
+  font-size: 12px;
+}
+body.arena-body :is(.arena-header, .arena-footer) {
+  position: relative;
+  z-index: 2;
+}
+@media (max-width: 900px) {
+  .arena-header {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 15px 20px;
+  }
+  .arena-header nav {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+}
+@media (max-width: 600px) {
+  .arena-header {
+    padding: 12px 16px;
+  }
+  .arena-header nav {
+    width: 100%;
+  }
+  .arena-footer {
+    width: calc(100% - 32px);
+  }
+}

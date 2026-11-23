@@ -22,8 +22,9 @@ for (const role of ['judge', 'player', 'observer']) test(`finished ${role}: read
   assert.deepEqual([...totals.querySelectorAll('tbody tr')].map(row => row.dataset.participantId), display.standings.map(s => s.id));
   assert.equal(totals.caption.textContent, '赛事总榜');
   const columns = [...totals.querySelectorAll('thead th')].map(th => th.textContent);
-  for (const { id, total } of display.standings) {
+  for (const { id, total, rank } of display.standings) {
     const cells = totals.querySelector(`tr[data-participant-id="${id}"]`).cells;
+    assert.equal(Boolean(cells[0].querySelector('svg')), rank <= 3);
     assert.equal(cells[columns.indexOf('总积分')].textContent, value(total));
     assert.equal(cells[columns.indexOf('最高单局')].textContent, value(display.finished.highestById[id]));
     for (const game of display.history) {

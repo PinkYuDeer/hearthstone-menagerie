@@ -30,7 +30,7 @@ export function FinishedRound({ game, currentNames }: { game: Game; currentNames
     || (a.placement ?? Infinity) - (b.placement ?? Infinity));
   return <>
     <h3>第 {game.gameNumber} 局 · 已归档</h3>
-    {ordered.length ? <ScoreSheet rows={ordered} name={name} label={`第 ${game.gameNumber} 局冻结积分明细`} />
+    {ordered.length ? <ScoreSheet archived rows={ordered} name={name} label={`第 ${game.gameNumber} 局冻结积分明细`} />
       : <p class="phase-help">本局未记录可展示的分数。</p>}
     <section class="finished-identities" aria-label="本局归档身份">
       <h3>本局归档身份</h3>

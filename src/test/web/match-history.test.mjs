@@ -15,7 +15,7 @@ test('/matches page → reads the signed-in account\'s scored matches, a filter 
   document.body.innerHTML = /<body[^>]*>([\s\S]*)<\/body>/.exec(page)[1];
   const requests = [], previous = { fetch: globalThis.fetch, ready: globalThis.ZooAccountReady };
   globalThis.fetch = async url => { requests.push(String(url));
-    return { ok: true, status: 200, json: async () => ({ summary: { tournaments: 1 }, matches: [match], pagination: { page: 1, total: 1 } }) }; };
+    return { ok: true, status: 200, json: async () => ({ summary: { tournaments: 1 }, matches: [requests.length === 1 ? match : { ...match, joinCode: null }], pagination: { page: 1, total: 1 } }) }; };
   globalThis.ZooAccountReady = Promise.resolve({ id: 'account-1', name: 'Viewer#1001' });
   const listener = globalThis.addEventListener;
   globalThis.addEventListener = listener ?? (() => {});
@@ -31,5 +31,6 @@ test('/matches page → reads the signed-in account\'s scored matches, a filter 
   role.value = 'god';
   role.dispatchEvent(new window.Event('change'));
   await settle(); await settle();
+  assert.equal(document.querySelector('#match-history-list a.account-button').getAttribute('href'), '/arena?r=room-1');
   assert.deepEqual(requests.at(-1), '/api/account/stats?role=god');
 });

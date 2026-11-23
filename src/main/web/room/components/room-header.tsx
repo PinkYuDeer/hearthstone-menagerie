@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { hallUrl, loginUrl } from '../hall/routes';
 import type { PageDisplay } from '../types';
 import '../styles/room-header.css';
@@ -20,36 +20,13 @@ function roomIdentity({ viewingAs, participants }: PageDisplay) {
   return person?.name ? `${seat} · ${person.name}` : seat;
 }
 
-const isDark = () => document.documentElement.dataset.theme === 'dark';
-
-export function ThemeButton() {
-  // The shared head script owns system preference, storage and cross-tab changes, even when this component mounts late.
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => {
-    const sync = () => setDark(isDark());
-    window.addEventListener('zoo:theme-change', sync);
-    sync();
-    return () => window.removeEventListener('zoo:theme-change', sync);
-  }, []);
-  const label = dark ? '切换为亮色模式' : '切换为暗色模式';
-  function toggle() {
-    const value = isDark() ? 'light' : 'dark';
-    try {
-      localStorage.setItem('zoo_theme', value);
-    } catch {
-      // A browser can deny persistence; the preference still works in this document.
-    }
-    // Native storage events notify *other* tabs only. Reuse the existing theme applicator in this one too.
-    window.dispatchEvent(new StorageEvent('storage', { key: 'zoo_theme', newValue: value }));
-  }
-  return <button class="room-header-theme" type="button" onClick={toggle} aria-label={label} title={label}>
-    <span aria-hidden="true">◐</span> {dark ? '亮色模式' : '暗色模式'}
-  </button>;
-}
-
 interface HeaderProps { display: PageDisplay; connectionLabel: string; isolated?: boolean }
 
 export function RoomHeader({ display, connectionLabel, isolated }: HeaderProps) {
+  useEffect(() => {
+    const status = document.getElementById('connection-status');
+    if (status) status.textContent = isolated ? '演示房间 · 模拟选手' : connectionLabel;
+  }, [connectionLabel, isolated]);
   const observer = display.viewingAs.role === 'observer';
   const later = (display.gameNumber ?? 1) > 1 || display.stage === 'ban' || display.stage === 'pick';
   const steps = later ? laterGame : firstGame;
@@ -58,7 +35,6 @@ export function RoomHeader({ display, connectionLabel, isolated }: HeaderProps) 
       <a class="room-header-hall" href={hallUrl()}>← 对战大厅</a>
       {!isolated && <><a href={hallUrl(display.roomId, true)}>选择参赛身份</a>
         <a href={observer ? loginUrl(display.roomId) : '/profile'}>{observer ? '账户登录' : '个人主页'}</a></>}
-      <ThemeButton />
     </nav>
     <div class="room-header-context">
       <div>

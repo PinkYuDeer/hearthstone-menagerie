@@ -36,13 +36,42 @@ function document(js, css) {
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1732"><title>动物园里有什么？ · 赛事房间</title>
-<script src="/js/theme.js"></script><script src="/js/navigation.js"></script><script src="/js/theme-assets.js" defer></script>
+<script src="/js/theme.js"></script><script src="/js/navigation.js" defer></script><script src="/js/theme-assets.js" defer></script>
 <link rel="preload" as="image" href="/assets/forest-entry/loader-poster.webp" fetchpriority="high">
+<link rel="stylesheet" href="/css/navigation.css"><link rel="stylesheet" href="/css/theme-controls.css">
 <link rel="stylesheet" href="/css/theme.css">
 ${css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : ''}
 <script type="module" src="/room-next/${js}"></script>
 </head><body class="arena-body" data-arena-entry="loading">${forest}
-<main id="room-app"></main><noscript><style>.arena-loader,.arena-entry-scene{display:none!important}</style>请启用 JavaScript 查看房间。</noscript>
+<header class="arena-header">
+<a href="/" class="arena-brand">
+<span class="brand-mark">Z.</span>
+<span>动物园里有什么？<small>萌友小酒馆·对战大厅</small>
+</span>
+</a>
+<nav aria-label="赛事导航">
+<a data-nav-icon="catalog" href="/catalog">图鉴</a>
+<a data-nav-icon="arena" id="hall-link" href="/arena" aria-current="page">对战大厅</a>
+<a data-nav-icon="bureau" href="/god-bureau">神明调度局</a>
+<a data-nav-icon="discussions" href="/discussions">动物议事厅</a>
+<span class="nav-identity">
+<a href="/arena?identity=choose" id="remembered-identity-label" class="nav-identity-label" title="点击选择身份" aria-label="尚未选择身份，点击选择身份">尚未选择身份</a>
+</span>
+</nav>
+</header>
+<main id="room-app" tabindex="-1"></main>
+<footer class="arena-footer"><span>v26.11.7 更新版 · 动物园大乱斗</span><span id="connection-status">本地赛事</span></footer>
+<button id="theme-toggle" class="theme-toggle" type="button" aria-label="切换为暗色模式" aria-pressed="false" title="切换为暗色模式">
+<svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true">
+<path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5 8.5 8.5 0 1 0 20.5 14.3Z"/>
+</svg>
+<svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true">
+<circle cx="12" cy="12" r="4"/>
+<path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/>
+</svg>
+<span class="theme-toggle-label">暗色</span>
+</button>
+<noscript><style>.arena-loader,.arena-entry-scene{display:none!important}</style>请启用 JavaScript 查看房间。</noscript>
 </body></html>
 `;
 }

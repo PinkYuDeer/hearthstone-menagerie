@@ -4,37 +4,64 @@
 .finished-page .phase-panel {
   min-width: 0;
 }
-.finished-hero {
-  border-block-start: .25rem solid var(--finish-accent);
+.finished-page .finished-hero {
+  overflow: hidden;
+  text-align: center;
+  padding: clamp(1.8rem, 4vw, 2.75rem) 1.5rem;
+}
+.finished-hero:not(.identity-champion) {
+  color: #edf2fa;
+  background: linear-gradient(135deg, #19263ce8, #3f385fdd);
+  border: 1px solid #e9e5ff3d;
+  box-shadow: inset 1px 1px 0 #ffffff17;
+}
+html[data-theme="dark"] .finished-hero:not(.identity-champion) {
+  background: linear-gradient(135deg, #211b33ef, #362944e8);
+  border-color: #c7b8ee24;
 }
 .finished-kicker {
-  font-size: .85rem;
+  color: var(--dimension-silver, #ddc98c);
+  font-size: .68rem;
   font-weight: 650;
-  color: var(--finish-accent);
+  letter-spacing: .21em;
 }
-.finished-page .finished-hero h2, .finished-page .finished-hero h3 {
-  margin-block: .35rem;
+.finished-hero .finished-label {
+  color: var(--dimension-muted, #c9c2d6);
+  font-size: .88rem;
+  font-weight: 500;
+  margin-top: 1.25rem;
 }
 .finished-winners {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
   gap: .4rem 1rem;
   list-style: none;
   padding: 0;
-  margin-block: .4rem;
-}
-.finished-winners > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: .35rem;
+  margin: .4rem 0;
+  color: var(--dimension-text, #edcb70);
+  overflow-wrap: anywhere;
 }
 .finished-winners strong {
-  font-size: clamp(1.25rem, 3.3vw, 2rem);
+  font-size: clamp(1.9rem, 3.5vw, 2.75rem);
 }
-.finished-winners span {
-  color: var(--finish-accent);
-  font-weight: 650;
+.finished-hero .finished-score {
+  color: var(--dimension-text, #fff);
+  font: 400 clamp(2.5rem, 5vw, 3.125rem)/1.25 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  margin-top: 1.2rem;
+}
+.finished-score small {
+  margin-left: .45rem;
+  font-size: .85rem;
+  color: inherit;
+}
+.finished-outcome {
+  justify-content: center;
+  color: var(--dimension-muted, #c3cde0);
+}
+.finished-outcome a, .finished-winners a {
+  color: inherit;
 }
 .finished-outcome, .finished-tabs {
   display: flex;
@@ -44,7 +71,7 @@
   margin-top: .75rem;
 }
 .finished-outcome > span {
-  color: var(--muted, GrayText);
+  color: inherit;
   font-variant-numeric: tabular-nums;
 }
 .finished-tabs {
@@ -86,6 +113,63 @@
 }
 .finished-history .phase-table tbody tr:nth-child(even), .finished-history .phase-table thead {
   background: var(--play-soft);
+}
+/* The archived standings use the main site's pearl podium and fine crowns. */
+.finished-history [data-place="1"] {
+  --podium-fill: linear-gradient(110deg, #e9e0f3, #f5eef9 58%, #e9edf7);
+  --podium-ink: #635173;
+  --crown: #ae9560;
+}
+.finished-history [data-place="2"] {
+  --podium-fill: linear-gradient(110deg, #e5ebf3, #f3f6fa 58%, #e6edf5);
+  --podium-ink: #546a7f;
+  --crown: #8e9cad;
+}
+.finished-history [data-place="3"] {
+  --podium-fill: linear-gradient(110deg, #efe2ed, #faf1f7 58%, #ece5f4);
+  --podium-ink: #7c5d76;
+  --crown: #ad8b85;
+}
+html[data-theme="dark"] .finished-history [data-place="1"] {
+  --podium-fill: linear-gradient(110deg, #4b385d, #342944 58%, #34334b);
+  --podium-ink: #e1c9f1;
+  --crown: #efd79c;
+}
+html[data-theme="dark"] .finished-history [data-place="2"] {
+  --podium-fill: linear-gradient(110deg, #354455, #2b3246 58%, #313b51);
+  --podium-ink: #cbdceb;
+  --crown: #b8cbe0;
+}
+html[data-theme="dark"] .finished-history [data-place="3"] {
+  --podium-fill: linear-gradient(110deg, #4c354a, #34283d 58%, #3b2d4f);
+  --podium-ink: #e5c4df;
+  --crown: #e5b8c7;
+}
+.finished-history .phase-table tbody tr:is([data-place="1"], [data-place="2"], [data-place="3"]) {
+  background: var(--podium-fill);
+  color: var(--podium-ink);
+}
+.history-place {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font: 400 1.35rem/1.1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+.history-place:has(svg) {
+  font-size: 1.8rem;
+}
+.history-place svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  fill: none;
+  stroke: var(--crown);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.history-place small {
+  font: 500 .65rem/1.25 system-ui, sans-serif;
 }
 .finished-identities ul {
   display: grid;

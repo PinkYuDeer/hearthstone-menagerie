@@ -1,16 +1,22 @@
 #room-app {
   box-sizing: border-box;
-  max-width: 72rem;
-  margin: 2rem auto;
-  padding: 0 clamp(1rem, 4vw, 3rem) 3rem;
-  font: 1rem/1.55 system-ui, sans-serif;
-  color: CanvasText;
+  width: min(1280px, calc(100% - 56px));
+  min-height: calc(100vh - 170px);
+  margin: 0 auto;
+  padding: 36px 0 48px;
+  color: var(--ink);
+}
+@media (max-width: 680px) {
+  #room-app {
+    width: calc(100% - 28px);
+    padding: 20px 0 32px;
+  }
 }
 #room-app section, #room-app footer {
   margin-block: 1.25rem;
 }
 #room-app a {
-  color: LinkText;
+  color: inherit;
 }
 #room-app h1, #room-app h2 {
   line-height: 1.2;

@@ -21,17 +21,10 @@
   font-weight: 650;
   margin-inline-end: auto;
 }
-.room-header .room-header-links a, .room-header .room-header-theme {
+.room-header .room-header-links a {
   display: inline-flex;
   align-items: center;
   min-height: 2.5rem;
-}
-.room-header .room-header-theme {
-  gap: .35rem;
-  border: 1px solid var(--line-strong, GrayText);
-  border-radius: .55rem;
-  color: inherit;
-  background: var(--paper, Canvas);
 }
 .room-header.room-heading span {
   margin-inline-start: 0;

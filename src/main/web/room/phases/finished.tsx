@@ -3,6 +3,7 @@ import type { JSX } from 'preact';
 import type { PhaseProps } from '../phase-props';
 import type { PageDisplay, PageRegistration } from '../types';
 import { SeatAction } from '../components/seat-action';
+import { HistoryPlace } from '../components/results';
 import { FinishedRound } from '../components/finished-round';
 import { RegistrationList } from '../registrations/list';
 import { hallUrl } from '../hall/routes';
@@ -18,16 +19,17 @@ type GameTotals = Map<string, number | null>[];
 
 function TotalRow({ row, display, name, byGame }: { row: Standing; display: PageDisplay; name: Name; byGame: GameTotals }) {
   const starry = useStarrySurface([row.id], 'table');
-  return <tr data-participant-id={row.id} class={starry.className || undefined}>
-    <td data-label="名次" class="final-place">第 {row.rank} 名</td>
+  const tied = display.standings.some(other => other.id !== row.id && other.rank === row.rank);
+  return <tr data-participant-id={row.id} data-place={row.rank} class={starry.className || undefined}>
+    <td data-label="名次" class="final-place"><HistoryPlace rank={row.rank} tied={tied} /></td>
     <th scope="row" class={starry.className ? 'final-name identity-cell' : 'final-name'}>
       {starry.ornament}<span><IdentityName id={row.id} name={name(row.id)} /></span>
     </th>
-    <td data-label="总积分" class="final-total"><strong>{measure(row.total)}</strong></td>
-    <td data-label="最高单局">{measure(display.finished?.highestById[row.id])}</td>
     {display.history.map((game, i) => <td data-label={`第 ${game.gameNumber} 局`} key={game.gameNumber}>
       {measure(byGame[i].get(row.id))}
     </td>)}
+    <td data-label="最高单局">{measure(display.finished?.highestById[row.id])}</td>
+    <td data-label="总积分" class="final-total"><strong>{measure(row.total)}</strong></td>
   </tr>;
 }
 
@@ -39,8 +41,9 @@ function Totals({ display, name }: { display: PageDisplay; name: Name }) {
     <div class="phase-table-wrap" tabIndex={0} role="region" aria-label="赛事总榜">
       <table class="phase-table finished-totals">
         <caption>赛事总榜</caption>
-        <thead><tr><th scope="col">名次</th><th scope="col">选手</th><th scope="col">总积分</th><th scope="col">最高单局</th>
+        <thead><tr><th scope="col">名次</th><th scope="col">选手</th>
           {history.map(game => <th scope="col" key={game.gameNumber}>第 {game.gameNumber} 局</th>)}
+          <th scope="col">最高单局</th><th scope="col">总积分</th>
         </tr></thead>
         <tbody>{standings.map(row => <TotalRow key={row.id} row={row} display={display} name={name} byGame={byGame} />)}</tbody>
       </table>
@@ -53,14 +56,11 @@ export function Champion({ display, name }: { display: PageDisplay; name: Name }
   const starry = useStarrySurface(winners, 'champion');
   return <section class={`phase-panel finished-hero ${starry.className}`.trim()} aria-label="赛事结果">
     {starry.ornament}
-    <p class="finished-kicker">赛事结果 / 已完赛</p><h2>赛事已结束</h2>
+    <p class="finished-kicker" lang="en">THE FINAL STANDINGS</p>
     {winners.length > 0 ? <>
-      <h3>{winners.length > 1 ? '并列冠军' : '赛事冠军'}</h3>
-      <ul class="finished-winners">{winners.map(id => {
-        const standing = display.standings.find(row => row.id === id);
-        return <li key={id}><strong><IdentityName id={id} name={name(id)} /></strong>
-          {standing && <span>{measure(standing.total)} 分</span>}</li>;
-      })}</ul>
+      <h2 class="finished-label">{winners.length > 1 ? '并列冠军' : '赛事冠军'}</h2>
+      <ul class="finished-winners">{winners.map(id => <li key={id}><strong><IdentityName id={id} name={name(id)} /></strong></li>)}</ul>
+      <p class="finished-score">{measure(display.standings.find(row => row.id === winners[0])?.total)}<small>总积分</small></p>
     </> : <p>{display.history.length ? '未公布获胜者。' : '没有已归档的分局成绩。'}</p>}
     <div class="finished-outcome"><span>已归档 {display.history.length} 局</span><a href={hallUrl('', false, true)}>返回历史对局</a></div>
   </section>;

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'preact/hooks';
-import { ThemeButton } from '../components/room-header';
 import { hallApi, type HallAccess, type HallApi } from './api';
 import { CreateRoom } from './create-room';
 import { IdentityPicker, Tutorials } from './identity-picker';
@@ -37,10 +36,13 @@ export function ArenaHall({ reference = '' }: { reference?: string }) {
   const loginRequired = !!access?.enabled && !access.account;
   const pick = choosing || !session || session.requiresBattleTag;
   const mayCreate = session && !session.requiresBattleTag && (session.role === 'judge' || access?.creation === 'automatic');
+  useEffect(() => {
+    const status = document.getElementById('connection-status');
+    if (status) status.textContent = error || (!loaded ? '正在连接…' : historical ? '历史对局 · 已连接' : '赛事大厅 · 已连接');
+  }, [loaded, historical, error]);
   return <div class="arena-hall">
-    <header class="hall-panel hall-mast">
-      <a href="/">动物园里有什么？</a><ThemeButton />
-      <h1>对战大厅</h1>
+    <header class="hall-mast">
+      {(!loaded || !pick || historical) && <div><p class="eyebrow">THE LOBBY</p><h1>{historical ? '历史对局' : '好局，从入座开始。'}</h1></div>}
       <nav aria-label="大厅导航">
         <a href={hallUrl()} aria-current={!choosing && !historical ? 'page' : undefined}>当前房间</a>
         <a href={hallUrl('', false, true)} aria-current={!choosing && historical ? 'page' : undefined}>历史对局</a>
@@ -56,6 +58,8 @@ export function ArenaHall({ reference = '' }: { reference?: string }) {
       {!choosing && !loginRequired && <div class="hall-layout">
         <RoomDirectory api={loaded.api} historical={historical} />
         {!historical && mayCreate && session && <CreateRoom api={loaded.api} session={session} creation={loaded.access.creation} />}
+        {!historical && !mayCreate && <aside class="hall-guide"><h2>找到房间，<br />选择一个座位。</h2>
+          <p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p><a href="/manual.html">翻看规则图鉴</a></aside>}
       </div>}
       {!loginRequired && <Tutorials access={loaded.access} />}
     </>}

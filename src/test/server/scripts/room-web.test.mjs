@@ -20,6 +20,8 @@ async function fixture(t) {
   await put('index.html', '<main>Existing</main>');
   await put('js/navigation.js', '/* site request adapter */');
   await put('js/theme.js', 'document.documentElement.dataset.theme = "light";');
+  await put('css/navigation.css', '.nav-identity { display: inline-flex }');
+  await put('css/theme-controls.css', '.theme-toggle { position: fixed }');
   await put('css/theme.css', ':root { color-scheme: light dark }');
   await put('js/theme-assets.js', '/* theme cloud pictures */');
   for (const picture of ['loader-poster', 'portal', 'curtain-left', 'curtain-right']) await put(`assets/forest-entry/${picture}.webp`, 'RIFF');
@@ -42,8 +44,10 @@ test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，
   t.after(() => compiler.dispose());
   const html = () => readFile(join(f.directory, 'index.html'), 'utf8');
   const initial = await html(), before = jsFile(initial);
-  assert.ok(initial.includes('<main id="room-app"></main>'));
+  assert.ok(initial.includes('<main id="room-app" tabindex="-1"></main>'));
   assert.ok(initial.indexOf('class="arena-loader"') < initial.indexOf('id="room-app"'), 'the forest loader paints before the room script runs');
+  assert.match(initial, /<header class="arena-header">[\s\S]*?<nav aria-label="赛事导航">[\s\S]*?<a[^>]*href="\/catalog"/);
+  assert.match(initial, /<footer class="arena-footer">[\s\S]*?id="connection-status"/);
   assert.ok(initial.includes('class="arena-cloud-world"') && initial.includes('/js/theme-assets.js'));
   assert.match(initial, /href="\/room-next\/app\.[a-f0-9]{12}\.css"/);
   const staticHttp = createStaticHttp({ staticDirectory: f.webRoot, releaseRoot: null, roomWebDevRoot: f.directory });

@@ -26,7 +26,11 @@ export function IdentityPicker({ access, api, reference }: { access: HallAccess;
       setBusy(false);
     }
   }
-  return <section class="hall-panel" aria-label="选择参赛身份">
+  return <section class="entry-screen" aria-label="选择参赛身份">
+    <div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p>
+      <h1>每一局，<br />都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br />从选角到结算，在这里一起完成。</p>
+      <img class="entry-art" src="/assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024" />
+    </div><div class="entry-card"><p class="eyebrow">WELCOME TO THE ZOO</p>
     <h2>{repair ? '补全战网 ID' : '选择参赛身份'}</h2>
     {account && <p>当前账户：<strong>{account.name}</strong> · <a href={loginUrl(reference, true)}>切换账户</a></p>}
     {access.enabled && !account ? <p>请先验证网站账户，再选择选手或裁判。<a href={loginUrl(reference)}>登录或注册</a></p> :
@@ -38,8 +42,10 @@ export function IdentityPicker({ access, api, reference }: { access: HallAccess;
           value={name} onInput={e => setName(e.currentTarget.value)} /></label>}
         <fieldset disabled={busy || repair} class="hall-roles">
           <legend>本次身份</legend>
-          <label><input type="radio" name="role" checked={role === 'player'} onChange={() => select('player')} />选手</label>
-          <label><input type="radio" name="role" disabled={!judge} checked={role === 'judge'} onChange={() => select('judge')} />裁判</label>
+          <label><input type="radio" name="role" checked={role === 'player'} onChange={() => select('player')} />
+            <span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
+          <label><input type="radio" name="role" disabled={!judge} checked={role === 'judge'} onChange={() => select('judge')} />
+            <span><strong>裁判</strong><small>创建赛事、确认执行与结算</small></span></label>
         </fieldset>
         {account && <p>{account.judge ? '裁判证有效。' : account.expired ? '裁判证已过期，请重新完成裁判教程认证。'
           : account.tutorial ? '已满足参训条件，完成裁判教程后即可登记裁判身份。'
@@ -48,7 +54,7 @@ export function IdentityPicker({ access, api, reference }: { access: HallAccess;
         <button type="submit" disabled={busy}>{busy ? '正在登记…' : repair ? '保存战网 ID' : '登记身份'}</button>
       </form>}
     {reference && <a href={hallUrl(reference)}>返回房间</a>}
-  </section>;
+  </div></section>;
 }
 
 export function Tutorials({ access }: { access: HallAccess }) {
