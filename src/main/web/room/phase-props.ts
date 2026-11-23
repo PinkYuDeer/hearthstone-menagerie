@@ -2,6 +2,7 @@ import type { PageCommand, PageDisplay, PageRegistration, PhaseControl } from '.
 
 export interface PhaseProps {
   isolated?: boolean;
+  inRoomLayout?: boolean;
   display: PageDisplay;
   control: PhaseControl;
   registrations: PageRegistration[];

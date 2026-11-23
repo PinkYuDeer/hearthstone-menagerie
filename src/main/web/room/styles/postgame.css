@@ -3,15 +3,25 @@
   --review-muted: var(--muted, GrayText);
 }
 .postgame-intro {
-  border-top: .25rem solid var(--review-accent);
+  display: grid;
+  gap: 14px;
 }
-.postgame-intro h2 {
-  margin-block: .3rem .65rem;
+.postgame-intro > p:not(.room-phase-kicker) {
+  color: var(--muted);
 }
-.postgame-kicker {
-  font-size: .85rem;
-  font-weight: 650;
-  color: var(--review-accent);
+.postgame-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.postgame-heading span {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
 }
 .postgame-intro nav {
   display: flex;
@@ -73,9 +83,14 @@
   display: grid;
   align-content: start;
   gap: .35rem;
-  padding: .65rem;
-  border: 1px solid var(--play-line);
-  border-radius: .45rem;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+}
+.postgame-seats > li[data-own] {
+  border-color: color-mix(in srgb, #c6a04b 70%, var(--line));
+  background: color-mix(in srgb, #d6b062 11%, var(--white));
 }
 .postgame-place {
   display: block;

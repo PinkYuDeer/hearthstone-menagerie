@@ -1,0 +1,145 @@
+.room-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start;
+  gap: 22px;
+}
+.room-layout[data-finished] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.room-main {
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+}
+.room-main > .phase-page {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+}
+.room-shell:has(.work-reminder) .room-layout [id] {
+  scroll-margin-block-start: 126px;
+}
+.room-shell .phase-panel {
+  padding: 26px;
+  border-color: var(--line);
+  border-radius: var(--radius, 12px);
+  background: var(--white);
+}
+.room-shell .finished-page .phase-panel {
+  padding: clamp(1rem, 2vw, 1.65rem);
+}
+.room-shell .phase-panel.room-scoreboard {
+  padding: 21px 19px;
+}
+.room-scoreboard-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.room-scoreboard-title h2 {
+  font-size: 20px;
+}
+.room-scoreboard-title span {
+  padding: 4px 9px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--paper);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.room-scoreboard > p {
+  margin-block-start: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.room-scoreboard .room-standing-rule {
+  font-size: 11px;
+}
+.room-standings {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.room-standings li {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+  padding: 14px 0;
+  border-block-start: 1px solid var(--line);
+}
+.room-standings li[data-own]:not(.dimensional-identity) {
+  margin-inline: -9px;
+  padding-inline: 9px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: color-mix(in srgb, #cda753 13%, var(--white));
+}
+.room-standing-rank {
+  flex: 0 0 20px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.room-standing-rank[data-podium] {
+  color: color-mix(in srgb, #b79743 78%, var(--ink));
+}
+.room-standing-person {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.room-standing-person > strong {
+  display: block;
+  font-size: 14px;
+}
+.room-standings small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+}
+.room-standing-total {
+  flex: none;
+  font-size: 23px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.room-standing-animals:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-block-start: 6px;
+}
+.room-standing-animal {
+  display: inline-flex;
+  gap: 5px;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  font-size: 11px;
+}
+.room-standing-animal[data-current] {
+  border-color: color-mix(in srgb, #ad9047 65%, var(--line));
+}
+.room-exit-actions {
+  margin-block-start: 22px;
+}
+@media (max-width: 980px) {
+  .room-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 540px) {
+  .room-shell .phase-panel {
+    padding: 16px;
+  }
+  .room-main > .phase-page {
+    gap: 14px;
+  }
+  .room-shell:has(.work-reminder) .room-layout [id] {
+    scroll-margin-block-start: 188px;
+  }
+}

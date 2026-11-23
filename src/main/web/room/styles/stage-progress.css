@@ -1,0 +1,86 @@
+.room-phase-kicker {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .14em;
+}
+.room-stage-progress {
+  --progress-color: #6f9fd8;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  padding: 14px 17px;
+  border: 1px solid color-mix(in srgb, var(--progress-color) 45%, var(--line));
+  border-radius: 10px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--progress-color) 13%, var(--white)), var(--white));
+}
+.room-stage-progress[data-state="waiting"] {
+  --progress-color: #c5a456;
+}
+.room-stage-progress[data-state="ready"] {
+  --progress-color: #78a88f;
+}
+.room-stage-progress-main {
+  flex: 1;
+  min-width: 0;
+}
+.room-stage-progress-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.room-stage-progress-heading > span {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+.room-stage-progress-heading strong {
+  color: var(--ink);
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+.room-stage-progress-heading small, .room-stage-progress-main > p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.room-stage-progress progress {
+  display: block;
+  appearance: none;
+  width: min(100%, 520px);
+  height: 4px;
+  margin: 8px 0;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--progress-color) 27%, var(--white));
+}
+.room-stage-progress progress::-webkit-progress-bar {
+  background: color-mix(in srgb, var(--progress-color) 27%, var(--white));
+}
+.room-stage-progress progress::-webkit-progress-value {
+  background: var(--progress-color);
+  transition: width .3s ease;
+}
+.room-stage-progress progress::-moz-progress-bar {
+  background: var(--progress-color);
+}
+.room-stage-progress-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 540px) {
+  .room-stage-progress {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-stage-progress progress::-webkit-progress-value {
+    transition: none;
+  }
+}

@@ -50,7 +50,6 @@ function Choice({ animalKey, label, status, selected = false, banned = false, mo
     else onSelect?.();
   }
   const front = <span class="draft-choice-front" hidden={flipped}>
-    {card?.photo && <img alt="" src={'/' + card.photo.src} style={{ objectPosition: card.photo.position }} loading="lazy" />}
     {card?.skill && <strong>{card.skill}</strong>}
     {card?.brief && <span>{card.brief}</span>}
     {card?.when && <small>{card.when}</small>}
@@ -62,8 +61,8 @@ function Choice({ animalKey, label, status, selected = false, banned = false, mo
   </span>;
   // The old pick grid lit every card the viewer could still take.
   const selectable = mode === 'pick' && !!onSelect && !selected && !banned;
-  return <article class="draft-choice-card" aria-label={name} data-selected={selected || undefined} data-banned={banned || undefined}
-    data-selectable={selectable || undefined}>
+  return <article class="draft-choice-card animal-platform" data-animal={card?.id} aria-label={name}
+    data-selected={selected || undefined} data-banned={banned || undefined} data-selectable={selectable || undefined}>
     <header><strong>{name}</strong>{(selected || banned || status) && <small>{status || (selected ? '已选择' : '已禁用')}</small>}</header>
     <div class="draft-choice-stage" onPointerEnter={e => { if (e.pointerType === 'mouse') hover(true); }}
       onPointerLeave={() => hover(false)}>

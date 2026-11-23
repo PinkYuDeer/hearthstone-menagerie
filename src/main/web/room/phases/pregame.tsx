@@ -6,13 +6,14 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { CollectibleCard } from '../components/collectible-card';
 import { Officials } from '../components/officials';
 import { PreparationSummary } from '../components/preparation-summary';
+import { MatchSteps } from '../components/match-steps';
+import { PlayingSkills } from '../components/playing-skills';
 import { RoomScores } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { statuses } from '../registrations/types';
 import '../styles/pregame.css';
 
 type Jump = (row: PageRegistration) => void;
-const roleNames = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
 
 function IdentitySeat({ person, own, related, jump }: {
   person: PageDisplay['participants'][number];
@@ -40,7 +41,7 @@ function IdentitySeat({ person, own, related, jump }: {
 function Identities({ display, registrations, jump }: Pick<PhaseProps, 'display' | 'registrations'> & { jump: Jump }) {
   const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
   return <section class="phase-panel" id="pregame-identities" aria-label="本局身份">
-    <h2>本局身份</h2>
+    <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span></div>
     <p class="phase-help">按抽签序号排列。展开动物卡可查阅公开技能，点击登记事项可打开对应表单。</p>
     <ol class="pregame-identities">{people.map(person => <IdentitySeat key={person.id} person={person} jump={jump}
       own={person.id === display.viewingAs.playerId} related={registrations.filter(row => row.subject.playerId === person.id
@@ -69,7 +70,7 @@ function Notifications({ rows, jump }: { rows: PageRegistration[]; jump: Jump })
   </section>;
 }
 
-function PregamePage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function PregamePage({ display, registrations, control, busy, submit, upload, inRoomLayout }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
   const names = new Map(display.participants.map(person => [person.id, person.name]));
@@ -80,11 +81,10 @@ function PregamePage({ display, registrations, control, busy, submit, upload }: 
   const notices = registrations.filter(row => row.kind === 'execution');
   return <div class="phase-page pregame-page">
     <section class="phase-panel pregame-intro" aria-label="赛前准备">
-      <p class="pregame-kicker">
-        {display.gameNumber === null ? '本局' : `第 ${display.gameNumber} 局`} / {roleNames[display.viewingAs.role]}
-      </p>
-      <h2>赛前准备</h2>
-      <p>核对本局身份、提交赛前声明，并确认收到的通知。准备完成后由裁判开始游戏。</p>
+      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / 赛前准备</p>
+      <h2>先准备，再开局。</h2>
+      <p>选手先发起赛前技能，裁判确认目标与执行安排，再开始炉石游戏。</p>
+      <MatchSteps current="pregame" />
       <nav aria-label="赛前导航"><a href="#pregame-identities">本局身份</a><a href="#pregame-work">登记清单</a>
         <a href="#pregame-officials">裁判席</a></nav>
     </section>
@@ -93,11 +93,12 @@ function PregamePage({ display, registrations, control, busy, submit, upload }: 
     <GodChoice row={godChoice} jump={jump} />
     <Notifications rows={notices} jump={jump} />
     <Identities display={display} registrations={registrations} jump={jump} />
-    <div id="pregame-work">
+    <section id="pregame-work" class="phase-panel">
+      <PlayingSkills display={display} rows={registrations.filter(row => row.id !== godChoice?.id)} jump={jump} />
       <RegistrationList display={display} registrations={registrations} focusRow={focusRow} submit={submit} upload={upload} />
-    </div>
+    </section>
     <div id="pregame-officials"><Officials display={display} name={name} /></div>
-    <RoomScores display={display} name={name} id="pregame-scores" />
+    <RoomScores display={display} name={name} id="pregame-scores" showStandings={!inRoomLayout} />
   </div>;
 }
 

@@ -4,24 +4,33 @@
 .draft-overview {
   border-block-start: .25rem solid var(--draft-accent);
 }
-.draft-overview nav, .draft-progress {
+.draft-overview nav {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: .3rem 1rem;
 }
-.draft-overview nav, .draft-page .draft-progress, .draft-overview h2, .draft-active h2 {
+.draft-overview nav, .draft-overview h2, .draft-active h2 {
   margin-block: .4rem;
 }
-.draft-overview progress {
-  width: min(100%, 19rem);
-  height: .55rem;
-  accent-color: var(--draft-accent);
+.draft-overview .room-stage-progress {
+  margin-block: 1rem;
 }
-.draft-kicker {
+.draft-number {
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  margin-block-end: .25rem;
+  border-radius: 50%;
+  background: var(--play-soft);
   color: var(--draft-accent);
-  font-weight: 650;
-  font-size: .85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.draft-order [aria-current="step"] .draft-number {
+  background: var(--draft-accent);
+  color: var(--play-surface);
 }
 .draft-order, .draft-grid {
   display: grid;
@@ -31,7 +40,7 @@
   padding: 0;
 }
 .draft-order {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .draft-order li {
   display: grid;
@@ -41,7 +50,7 @@
   padding: .66rem .75rem;
   border: 1px solid var(--play-line);
   border-radius: .5rem;
-  font-size: .9rem;
+  font-size: .8rem;
 }
 .draft-order li[aria-current="step"] {
   border-color: var(--draft-accent);
@@ -110,4 +119,64 @@
     display: block;
     margin-inline-start: 0;
   }
+}
+
+.draft-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .8rem;
+  margin-block: 1rem;
+  padding: .65rem .8rem;
+  border-radius: .5rem;
+  background: var(--play-soft);
+}
+.draft-overview .draft-pool {
+  margin-top: 1rem;
+}
+.draft-order li {
+  display: block;
+  line-height: 1.4;
+}
+.draft-order .draft-number {
+  display: inline-grid;
+  float: left;
+  margin-inline-end: .5rem;
+}
+.draft-order li > strong, .draft-order li > span:not(.draft-number) {
+  display: block;
+}
+.draft-order li > small {
+  font-size: .7rem;
+}
+.draft-order li > p {
+  margin: .2rem 0 0;
+}
+.draft-grid .draft-choice-card {
+  background: var(--platform-surface);
+  box-shadow: var(--platform-shadow);
+}
+.draft-grid .draft-choice-card header > strong {
+  font-size: 1.5rem;
+}
+#room-app .draft-grid .draft-choice-face {
+  background: transparent;
+}
+.draft-grid :is(.draft-choice-front, .draft-choice-back):not([hidden]) {
+  height: 7rem;
+}
+@media (max-width: 48rem) {
+  .draft-order {
+    display: flex;
+    overflow-x: auto;
+    padding-block-end: .35rem;
+    scroll-snap-type: x proximity;
+  }
+  .draft-order li {
+    flex: 0 0 8.75rem;
+    scroll-snap-align: start;
+  }
+}
+.draft-page, .draft-overview, #draft-order {
+  min-width: 0;
 }

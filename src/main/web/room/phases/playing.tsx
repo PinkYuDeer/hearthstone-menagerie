@@ -4,6 +4,9 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { AnimalCard } from '../components/animal-card';
 import { CollectibleCard } from '../components/collectible-card';
 import { Observations, ObservedChoices, SeatObservation } from '../components/playing-observations';
+import { StageProgress } from '../components/stage-progress';
+import { MatchSteps } from '../components/match-steps';
+import { PlayingSkills } from '../components/playing-skills';
 import { Officials } from '../components/officials';
 import { BattleRecord } from '../components/battle-record';
 import { SeatLoadout } from '../components/seat-loadout';
@@ -16,7 +19,6 @@ import '../styles/playing.css';
 
 type Seat = PageDisplay['participants'][number];
 type Jump = (row: PageRegistration) => void;
-const roleNames = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
 const nextName = { postgame: '局后核对', settlement: '积分结算' };
 const shortcuts = new Set(['record_elimination', 'undo_elimination', 'move_elimination', 'set_elimination_round']);
 
@@ -65,7 +67,7 @@ function SeatCard({ person, display, entries, jump, name }: {
     <span class="playing-placement" data-placed={registered || undefined}>{placement}{round}</span>
     <SeatLoadout seat={live} />
     <SelectionPreview choices={display.playing?.choices.filter(item => item.playerId === person.id) ?? []} />
-    <CollectibleCard animalKey={person.animalKey} />
+    <CollectibleCard animalKey={person.animalKey} placement={person.placement} />
     {live?.effectiveAnimalKey && live.effectiveAnimalKey !== person.animalKey && <details class="playing-disclosure">
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />
     </details>}
@@ -79,7 +81,7 @@ function SeatCard({ person, display, entries, jump, name }: {
   </li>;
 }
 
-function PlayingPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function PlayingPage({ display, registrations, control, busy, submit, upload, inRoomLayout }: PhaseProps) {
   const [focusRow, setFocus] = useState<{ id: string }>();
   const [byPlace, setByPlace] = useState(false);
   const lineup = useRef<HTMLUListElement>(null);
@@ -97,32 +99,27 @@ function PlayingPage({ display, registrations, control, busy, submit, upload }: 
   if (display.symbiosis) names.set(display.symbiosis.id, display.symbiosis.name);
   const name = (id: string) => names.get(id) ?? '未识别选手';
   const placed = people.filter(person => person.placement !== null).length;
+  const remaining = people.length - placed;
+  const awaitingWinner = remaining === 1 && placed > 0 && people.every(person => person.placement !== 1);
+  let progress = awaitingWinner ? '等待登记胜者' : '等待出局登记';
+  if (remaining === 0) progress = control?.blockers.length ? '等待裁判核对' : '等待裁判确认完赛';
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
   return <div class="playing-page phase-page">
     <section class="playing-panel playing-overview" aria-label="本局进度">
-      <div class="playing-overview-grid">
-        <div>
-          <p class="playing-kicker">
-            {display.gameNumber === null ? '本局' : `第 ${display.gameNumber} 局`} / {roleNames[display.viewingAs.role]}
-          </p>
-          <h2>比赛进行中</h2>
-          <p>在炉石中完成对局，在这里登记名次、发动技能并核对战报。登记实时同步，由裁判确认完赛。</p>
-          <nav aria-label="对局中导航">
-            <a href="#playing-lineup">选手名单</a><a href="#playing-work">当前登记</a><a href="#playing-scores">赛事积分</a>
-          </nav>
-        </div>
-        <div class="playing-progress">
-          <span>本局名次已登记</span>
-          <p><strong>{placed}</strong> / {people.length}</p>
-          {people.length > 0 && <progress value={placed} max={people.length} aria-label="本局名次登记进度" />}
-        </div>
-      </div>
+      <p class="playing-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / 游戏进行</p>
+      <h2>身份就位，比赛进行中。</h2>
+      <p>申报局中技能，回复必要的截图，并登记本局名次。全部完成后，由裁判确认完赛。</p>
+      <MatchSteps current="playing" />
+      <StageProgress label={progress} count={placed} total={people.length} state={remaining ? 'waiting' : 'pending'}
+        help={remaining ? `比赛进行中 · ${remaining} 人尚未登记名次` : '本局名次已齐'} />
+      <nav aria-label="对局中导航"><a href="#playing-lineup">本局动物身份</a><a href="#playing-work">技能与登记</a>
+        {(!inRoomLayout || display.scores.length > 0 || display.history.length > 0) && <a href="#playing-scores">赛事积分</a>}
+      </nav>
       <ResultWarning conflicts={display.resultConflicts} workHref="#playing-work" name={name} />
       <NextPhase control={control} busy={busy} submit={submit} />
     </section>
-    <Observations live={display.playing} name={name} />
     <section class="playing-panel" aria-label="本局选手" id="playing-lineup">
-      <h2>本局选手</h2>
+      <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span></div>
       <p class="playing-help">{byPlace && ranked ? '按场上排名排列' : '按抽签序号排列'}。场上排名来自采集，不代替已登记的本局名次。</p>
       {ranked && <div class="playing-order" role="group" aria-label="选手排列方式">
         <button type="button" aria-pressed={!byPlace} onClick={() => setByPlace(false)}>抽签序号</button>
@@ -131,11 +128,13 @@ function PlayingPage({ display, registrations, control, busy, submit, upload }: 
       <ul class="playing-lineup-grid" ref={lineup}>{shown.map(person => <SeatCard key={person.id} person={person} display={display}
         entries={registrations} jump={jump} name={name} />)}</ul>
     </section>
-    <div id="playing-work">
+    <section class="playing-panel" id="playing-work">
+      <PlayingSkills display={display} rows={registrations} jump={jump} />
       <RegistrationList display={display} registrations={registrations} submit={submit} upload={upload} focusRow={focusRow} />
-    </div>
+    </section>
+    <Observations live={display.playing} name={name} />
     <Officials display={display} name={name} />
-    <RoomScores display={display} name={name} id="playing-scores" />
+    <RoomScores display={display} name={name} id="playing-scores" showStandings={!inRoomLayout} />
   </div>;
 }
 

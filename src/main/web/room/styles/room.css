@@ -12,7 +12,7 @@
     padding: 20px 0 32px;
   }
 }
-#room-app :where(section, footer):not(.finished-page *) {
+#room-app :where(section, footer):not(:where(.room-layout *, .finished-page *)) {
   margin-block: 1.25rem;
 }
 #room-app a {
@@ -20,9 +20,6 @@
 }
 #room-app h1, #room-app h2 {
   line-height: 1.2;
-}
-.room-heading span {
-  margin-inline-start: 1rem;
 }
 .room-work details, .room-roster li {
   padding: .65rem .9rem;

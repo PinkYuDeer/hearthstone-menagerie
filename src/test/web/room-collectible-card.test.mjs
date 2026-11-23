@@ -15,7 +15,8 @@ async function pregame(t) {
   // The catalog provider lives in the room shell, so mount the whole shell around the pregame sample.
   const { RoomApp } = await loadRoomModule(t, 'room-app.tsx');
   const { display, control, registrations } = roomSample('pregame-display-player');
-  const page = { history: [], referees: [], resultConflicts: [], scores: [], standings: [], symbiosis: null, ...display };
+  const page = { roomId: 'collectible-card-room', history: [], referees: [], resultConflicts: [], scores: [], standings: [],
+    symbiosis: null, ...display };
   const value = v => ({ value: v });
   const client = { display: value(page), control: value(control), error: value(''), registrations: value(registrations),
     busy: value(false), connection: value('live'), submit: async () => undefined, upload: async () => [] };

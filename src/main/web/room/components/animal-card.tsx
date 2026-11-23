@@ -6,6 +6,7 @@ interface Reference {
   id: number;
   name: string;
   skill: string;
+  effect?: string;
   brief: string;
   when?: string;
   rules?: string;

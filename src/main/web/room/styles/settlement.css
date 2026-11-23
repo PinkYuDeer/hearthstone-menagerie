@@ -1,8 +1,17 @@
 .settlement-page {
   --settle-accent: color-mix(in srgb, var(--gold, #b58d37) 48%, var(--play-ink));
 }
-.settle-intro, .settle-archive {
-  border-block-start: .25rem solid var(--settle-accent);
+.settle-intro {
+  display: grid;
+  gap: 12px;
+}
+.settle-intro[data-ready] .room-stage-progress {
+  --progress-color: #78a88f;
+}
+.settle-archive {
+  margin-block-start: 10px;
+  padding-block-start: 18px;
+  border-block-start: 1px solid var(--line);
 }
 .settle-intro nav {
   display: flex;
@@ -10,12 +19,7 @@
   gap: .45rem 1rem;
   margin-block-start: .7rem;
 }
-.settle-kicker {
-  color: var(--settle-accent);
-  font-size: .84rem;
-  font-weight: 650;
-}
-.settlement-page .phase-panel > h2 + *, .settle-intro h2 {
+.settlement-page .phase-panel > h2 + :not(.match-substeps), #settle-scores > h2 + * {
   margin-block-start: .5rem;
 }
 .settlement-page .phase-table-wrap {
@@ -62,9 +66,9 @@
 .settlement-page .settle-primary {
   min-height: 2.75rem;
   margin-top: .6rem;
-  border-color: var(--settle-accent);
-  background: var(--settle-accent);
-  color: var(--play-surface);
+  border-color: #ab893e;
+  background: #c8a65b;
+  color: #251a0a;
   font-weight: 650;
 }
 .settlement-page button:disabled {

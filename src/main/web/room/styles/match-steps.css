@@ -1,0 +1,37 @@
+.phase-page .match-substeps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  list-style: none;
+  margin: 18px 0;
+  padding: 0;
+}
+.phase-page .match-substeps li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 6px;
+  border-bottom: 2px solid var(--line);
+  border-radius: 4px 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.phase-page .match-substeps li.done {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+.phase-page .match-substeps li.current {
+  color: color-mix(in srgb, #b79843 55%, var(--ink));
+  background: color-mix(in srgb, #d4b45d 13%, var(--white));
+  border-color: #c4a050;
+  font-weight: 600;
+}
+@media (max-width: 36rem) {
+  .phase-page .match-substeps li {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
+  }
+}

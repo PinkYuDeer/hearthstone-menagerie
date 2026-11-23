@@ -39,8 +39,8 @@ export function DraftPool({ display, row, clear, labels, send, busy }: Pick<Phas
   }
   const occupancy = (key: string) => banned.has(key) ? 2 : picks.has(key) ? 1 : 0;
   const ordered = [...pool].sort((a, b) => occupancy(a) - occupancy(b));
-  return <section id="draft-pool" class="phase-panel draft-pool" aria-label="动物池">
-    <h2>动物池</h2>
+  return <div role="region" id="draft-pool" class="draft-pool" aria-label="动物池">
+    <h3>动物池</h3>
     <p class="phase-help">{stage
       ? '顺序选禁：鼠标左键禁用、右键选择；再点一次撤回。触屏或键盘可以直接使用选择与禁用按钮，Shift + Enter 可禁用。'
       : '可展开卡片查看技能。选中一张牌会立即提交；在准备就绪前后，改选都以最新房间记录为准。'}</p>
@@ -68,5 +68,5 @@ export function DraftPool({ display, row, clear, labels, send, busy }: Pick<Phas
           selected={selected} banned={ban || !!banOwner} onSelect={canSelect ? choose : undefined} onBan={canBan ? toggleBan : undefined} />
       </li>;
     })}</ul>
-  </section>;
+  </div>;
 }

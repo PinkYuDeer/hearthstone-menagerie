@@ -6,6 +6,7 @@ import { Lobby } from './phases/lobby';
 import { SeatAction } from './components/seat-action';
 import { Draft } from './phases/draft';
 import { RoomHeader } from './components/room-header';
+import { Leaderboard } from './components/leaderboard';
 import { Pregame } from './phases/pregame';
 import { Settlement } from './phases/settlement';
 import { Postgame } from './phases/postgame';
@@ -15,7 +16,7 @@ import { RoomCatalog } from './components/animal-card';
 import { RoomActions } from './components/room-actions';
 import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
-import { StarryTooltip } from './components/identity-effect';
+import { IdentityEffects, StarryTooltip } from './components/identity-effect';
 import { RoomToasts, useRoomToasts } from './components/room-toasts';
 import { useRef } from 'preact/hooks';
 import type { PhaseProps } from './phase-props';
@@ -54,21 +55,30 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
   const props: PhaseProps = { display, control, registrations: entries, busy: client.busy.value, isolated,
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
+  const finished = display.stage === 'finished';
   const starry = [...display.participants, display.symbiosis].some(person => person?.identityEffect === 'starry');
   // The starry identity uses the old room's violet palette and eight-second Kepler period.
   return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"
     style={{ '--dimension-period': '8s', '--dimension-intensity': '1' }}>
-    <RoomHeader display={display} connectionLabel={connections[client.connection.value]} isolated={isolated} />
+    <RoomHeader display={display} reference={reference} connectionLabel={connections[client.connection.value]} isolated={isolated} />
     {error && <p role="alert">{error}</p>}
     <WorkReminder display={display} reminder={reminder} />
     <RoomCatalog>
-      <Phase key={scope} {...props} />
+      <div class="room-layout" data-finished={finished || undefined}>
+        <div class="room-main">
+          <Phase key={scope} {...props} inRoomLayout />
+          {seatWork.length > 0 && <details class="room-management" key={'seats:' + scope}>
+            <summary>出入房间与席位</summary>
+            {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
+          </details>}
+          <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
+        </div>
+        {!finished && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}
+      </div>
     </RoomCatalog>
-    {seatWork.length > 0 && <details class="room-management" key={'seats:' + scope}>
-      <summary>出入房间与席位</summary>
-      {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
-    </details>}
-    <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
+    {!isolated && <div class="room-exit-actions">
+      <a class="room-button" href={hallUrl('', false, finished)}>{finished ? '返回历史对局' : '返回赛事大厅'}</a>
+    </div>}
     {starry && <StarryTooltip root={shell} />}
     <RoomToasts toasts={toasts} />
   </div>;

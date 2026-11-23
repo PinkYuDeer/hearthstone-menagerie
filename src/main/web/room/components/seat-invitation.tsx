@@ -1,9 +1,10 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { hallPath } from '../hall/routes';
 
 interface InviteProps {
   roomId: string;
   joinCode: string | null;
+  compact?: boolean;
 }
 
 // Build a new URL, not a copy of the current URL: neither a viewer query nor a session fragment belongs in an invitation.
@@ -13,10 +14,14 @@ function linkToRoom(reference: string) {
   return link.href;
 }
 
-export function SeatInvitation({ roomId, joinCode }: InviteProps) {
+export function SeatInvitation({ roomId, joinCode, compact = false }: InviteProps) {
   const [status, setStatus] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const url = linkToRoom(joinCode || roomId);
+  const manual = status.startsWith('请手动复制');
+  useEffect(() => {
+    if (manual && compact) field.current?.focus();
+  }, [manual, compact]);
   async function copy() {
     try {
       if (navigator.clipboard?.writeText) {
@@ -37,8 +42,15 @@ export function SeatInvitation({ roomId, joinCode }: InviteProps) {
     } catch {
       // Keep the URL selected for copying manually.
     }
-    setStatus('已选中邀请链接，请使用复制或长按复制。');
+    setStatus(compact ? '请手动复制邀请链接。' : '已选中邀请链接，请使用复制或长按复制。');
   }
+  if (compact) return <div class="room-invitation">
+    <button class="room-button" type="button" onClick={() => { void copy(); }}>复制加入链接</button>
+    <a href={url}>{url.replace(/^https?:\/\//, '')}</a>
+    {status && <p role="status">{status}</p>}
+    {manual && <input ref={field} readOnly aria-label="同站邀请链接" value={url}
+      onFocus={event => event.currentTarget.select()} />}
+  </div>;
   return <section class="phase-panel lobby-invite" aria-label="房间邀请">
     <h2>房间邀请</h2>
     {joinCode ? <>

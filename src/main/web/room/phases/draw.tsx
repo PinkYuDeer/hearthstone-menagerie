@@ -1,11 +1,13 @@
 import { BeijingTime } from '../components/beijing-time';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
 import { IdentityEffects, IdentityName } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
 import type { PageDisplay, PageRegistration } from '../types';
+import { useCatalogAnimal } from '../components/animal-card';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
+import { StageProgress } from '../components/stage-progress';
 import { RoomScores } from '../components/results';
 import { SeatAction } from '../components/seat-action';
 import { RegistrationList } from '../registrations/list';
@@ -14,7 +16,6 @@ import '../styles/draw.css';
 type DrawState = NonNullable<PageDisplay['draw']>;
 type Refresh = NonNullable<DrawState['refresh']>;
 type ActionProps = Pick<PhaseProps, 'display' | 'submit' | 'busy' | 'upload'>;
-const roles = { judge: '裁判视角', player: '选手视角', observer: '观战视角' };
 
 function Wallet({ refresh }: { refresh: Refresh }) {
   return <section class="phase-panel draw-wallet" aria-label="我的刷新币">
@@ -47,8 +48,10 @@ function DrawSeat({ display, draw, person, index }: {
   const state = draw.seats.find(row => row.playerId === person.id);
   const own = display.viewingAs.playerId === person.id;
   const copy = useBattleTagCopy(person.name);
+  const animal = useCatalogAnimal(person.animalKey);
   // --i staggers the old number reveal seat by seat.
-  return <li data-player-id={person.id} data-confirmed={state?.confirmed} data-own={own || undefined} style={{ '--i': String(index) }}
+  return <li class="animal-platform" data-animal={animal?.id} data-player-id={person.id} data-confirmed={state?.confirmed}
+    data-own={own || undefined} style={{ '--i': String(index) }}
     {...copy.card}>
     {copy.hint}
     <div class="draw-seat-heading">
@@ -64,11 +67,10 @@ function DrawSeat({ display, draw, person, index }: {
 
 function Results({ display, draw }: { display: PageDisplay; draw: DrawState }) {
   const people = [...display.participants].sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
-  return <section class="phase-panel" id="draw-results" aria-label="抽签结果">
-    <h2>抽签结果</h2><p class="phase-help">按座位排列。未公开的序号与动物不会在这个视角显示。</p>
+  return <div id="draw-results" role="region" aria-label="抽签结果">
     <ol class="draw-seats">{people.map((person, index) => <DrawSeat key={person.id} display={display} draw={draw}
       person={person} index={index} />)}</ol>
-  </section>;
+  </div>;
 }
 
 function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submit' | 'busy'>) {
@@ -83,7 +85,7 @@ function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submi
   </section>;
 }
 
-function DrawPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
+function DrawPage({ display, registrations, control, busy, submit, upload, inRoomLayout }: PhaseProps) {
   const [focus, setFocus] = useState<{ id: string }>();
   const draw = display.draw;
   const mine = display.viewingAs.playerId;
@@ -97,20 +99,33 @@ function DrawPage({ display, registrations, control, busy, submit, upload }: Pha
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
   const actions = { display, submit, busy, upload };
   const confirmed = draw?.seats.filter(seat => seat.confirmed).length ?? 0;
+  const [elapsedReveal, setElapsedReveal] = useState('');
+  const deadline = draw?.revealAt ?? '';
+  const wait = Date.parse(deadline) - Date.parse(draw?.serverNow ?? '');
+  useEffect(() => {
+    if (!(wait > 0)) return;
+    const timer = setTimeout(() => setElapsedReveal(deadline), wait);
+    return () => clearTimeout(timer);
+  }, [deadline, wait]);
+  const assigned = display.participants.some(person => person.animalKey !== null);
+  const revealed = deadline ? wait <= 0 || elapsedReveal === deadline : assigned;
+  const canRetain = draw?.readinessRequired && revealed;
+  const visible = revealed ? display.participants.filter(person => person.animalKey !== null).length : 0;
+  const complete = !!draw?.seats.length && (canRetain ? confirmed : visible) === draw.seats.length;
+  const progress = complete ? '等待裁判确认' : canRetain ? '等待选手准备就绪' : '身份揭晓进度';
   return <div class="phase-page draw-page">
     <section class="phase-panel draw-intro" aria-label="首局抽签">
-      <p class="draw-kicker">首局 / {roles[display.viewingAs.role]}</p>
-      <h2>首局抽签</h2><p>首局不禁用动物。服务器为八名选手分配本局序号和动物；此页揭晓既定结果。</p>
-      {draw?.readinessRequired && <div class="draw-progress">
-        <p><strong>{confirmed} / {draw.seats.length}</strong> 席已有准备记录</p>
-        {draw.seats.length > 0 && <progress aria-label="准备就绪进度" value={confirmed} max={draw.seats.length} />}
-      </div>}
+      <p class="room-phase-kicker">THE DRAW / ROUND 01</p>
+      <h2>{canRetain ? '留住身份，或再试一次。' : revealed ? '本局身份已揭晓。' : '让新的身份落位。'}</h2>
+      {draw && <StageProgress label={progress} count={canRetain ? confirmed : visible} total={draw.seats.length}
+        state={complete ? 'ready' : 'waiting'} help={canRetain ? '准备后向全场公开本人的身份。' : '当前视角已公开的动物身份。'} />}
+      <p>首局不禁用动物。八名选手依次揭晓本局序号与动物。{canRetain && '准备就绪后，等待裁判进入赛前准备。'}</p>
       {draw?.nextChangeAt && <p class="phase-help" role="status">操作时机会在 <BeijingTime at={draw.nextChangeAt} /> 后更新，不会自动提交。</p>}
-      <nav aria-label="抽签导航"><a href="#draw-results">查看席位</a>
+      {draw && <Results display={display} draw={draw} />}
+      <nav aria-label="抽签导航">
         {(work.length > 0 || god) && <a href="#draw-actions">查看抽签操作</a>}
         {extras.length > 0 && <a href="#draw-work">其他登记</a>}</nav>
     </section>
-    <DrawGate control={control} submit={submit} busy={busy} />
     {draw?.refresh && <Wallet refresh={draw.refresh} />}
     {(work.length > 0 || god) && <section class="phase-panel draw-action-panel" id="draw-actions" aria-label="抽签操作">
       <h2>抽签操作</h2>
@@ -120,12 +135,12 @@ function DrawPage({ display, registrations, control, busy, submit, upload }: Pha
       {god && <div class="draw-action-group"><h3>上帝能力选择</h3>
         <button type="button" aria-label="查看上帝能力选择" onClick={() => setFocus({ id: god.id })}>{god.title}</button></div>}
     </section>}
-    {draw && <Results display={display} draw={draw} />}
+    <DrawGate control={control} submit={submit} busy={busy} />
     {extras.length > 0 && <div id="draw-work">
       <RegistrationList registrations={extras} display={display} submit={submit} upload={upload} focusRow={focus} />
     </div>}
     <Officials display={display} name={name} />
-    <RoomScores display={display} name={name} id="draw-scores" />
+    <RoomScores display={display} name={name} id="draw-scores" showStandings={!inRoomLayout} />
   </div>;
 }
 

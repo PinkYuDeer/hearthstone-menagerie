@@ -131,7 +131,7 @@ body.arena-body #room-app {
   z-index: 1;
   min-width: 0;
 }
-body.arena-body :is(.room-header, .phase-panel, .playing-panel, .hall-panel, .reg-card, .room-management) {
+body.arena-body :is(.phase-panel, .playing-panel, .hall-panel, .reg-card, .room-management) {
   box-shadow: inset 1px 1px 0 #ffffff59, 0 10px 32px #26315d1f;
 }
 body.arena-body :is(.reg-list > h2, .reg-group > h3) {

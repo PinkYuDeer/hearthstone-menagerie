@@ -17,6 +17,18 @@ for (const [role, work] of roleSamples) test(`playing ${role}: actual live measu
   const model = { referees: [], symbiosis: null, scores: [], history: [], ...display };
   dom.mount(Playing, { display: model, control, registrations, busy: false, submit: async () => assert.fail('viewing is not submitting') });
   assert.equal(display.viewingAs.role, role);
+  const steps = dom.root.querySelector('[aria-label="本局比赛流程"]');
+  assert.equal(steps.querySelectorAll('li').length, 4);
+  assert.match(steps.querySelector('[aria-current="step"]').textContent, /游戏进行/);
+  const skills = dom.root.querySelector('.playing-skills');
+  assert.equal(skills.querySelector('h2').textContent, { judge: '裁判确认台', player: '我的技能与截图协作', observer: '公开技能记录' }[role]);
+  if (role === 'player') {
+    const shortcut = skills.querySelector('button');
+    assert.equal(shortcut.textContent, registrations[0].title);
+    dom.act(() => shortcut.click());
+    assert.ok(dom.root.querySelector('.reg-card[open] summary').contains(dom.document.activeElement));
+  }
+  if (role === 'observer') assert.equal(skills.querySelector('button'), null);
   const live = dom.root.querySelector('[aria-label="对局实况"]');
   assert.ok(live, 'playing has its own live status area');
   if (display.playing.clock) assert.match(live.textContent, new RegExp(`第\\s*${display.playing.clock.gameRound}\\s*回合`));

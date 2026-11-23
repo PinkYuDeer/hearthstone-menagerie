@@ -116,13 +116,16 @@ export function StandingRow({ person, name, prefix = '', label = `第 ${person.r
   </li>;
 }
 
-export function RoomScores({ display, name, id }: { display: PageDisplay; name: NameFor; id: string }) {
+export function RoomScores({ display, name, id, showStandings = true }: {
+  display: PageDisplay; name: NameFor; id: string; showStandings?: boolean;
+}) {
   const { scores, history, symbiosis, standings } = display;
+  if (!showStandings && !scores.length && !history.length) return null;
   return <section class="phase-panel" aria-label="赛事积分" id={id}>
     <h2>赛事积分</h2>
-    <p class="phase-help">累计积分只计已确认的对局。</p>
+    {showStandings && <><p class="phase-help">累计积分只计已确认的对局。</p>
     <ol class="phase-totals" aria-label="累计积分">{standings.map(person => <StandingRow key={person.id} person={person} name={name}
-      prefix={person.id === symbiosis?.id ? '上帝 · ' : ''} />)}</ol>
+      prefix={person.id === symbiosis?.id ? '上帝 · ' : ''} />)}</ol></>}
     {scores.length > 0 && <details class="phase-disclosure">
       <summary>本局积分预览（未结算）</summary><ScoreSheet rows={scores} name={name} label="按当前登记计算的本局积分" />
     </details>}
