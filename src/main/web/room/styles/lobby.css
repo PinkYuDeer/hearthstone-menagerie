@@ -32,19 +32,31 @@
   position: relative;
   box-sizing: border-box;
   min-width: 0;
-  height: 187px;
+  min-height: 180px;
   display: grid;
-  grid-template-rows: 23px minmax(30px, 1fr) 24px 38px;
-  gap: 5px;
-  padding: 17px;
+  grid-template-rows: 31px 28px 22px 1fr;
+  gap: 6px;
+  padding: 16px;
   border: 1px solid var(--line);
   border-radius: 9px;
   overflow-wrap: anywhere;
 }
 .lobby-seat[data-occupied="false"]:not(.dimensional-identity) {
   border-style: dashed;
-  border-color: color-mix(in srgb, #d8c9a8 58%, var(--line));
-  background: linear-gradient(145deg, color-mix(in srgb, #dfbb5f 10%, var(--white)), var(--paper));
+  border-color: #d8c9a8;
+  background: linear-gradient(145deg, #fffdf7, #f5f7fb);
+  box-shadow: inset 0 1px 0 #fff, 0 3px 12px #80652a12;
+}
+html[data-theme="dark"] .lobby-seat[data-occupied="false"]:not(.dimensional-identity) {
+  border-color: #a88f5e;
+  background: linear-gradient(145deg, #302b37, #272433);
+  box-shadow: inset 0 1px 0 #ffffff08, 0 5px 18px #0005;
+}
+.lobby-seat[data-occupied="false"] .player-name {
+  color: #7e6b45;
+}
+html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
+  color: #ead3a0;
 }
 .lobby-seat:nth-child(1) {
   --seat-accent: #79aae0;
@@ -84,16 +96,20 @@
   justify-content: space-between;
   gap: .35rem;
 }
-.lobby-seat-top span, .lobby-seat-state {
-  font-size: .85rem;
+.lobby-seat-top .seat-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
 }
 .lobby-seat-state {
   color: var(--muted, GrayText);
+  font-size: 14px;
+  line-height: 1.6;
 }
 .lobby-seat .player-name-row {
   display: flex;
   align-items: center;
-  justify-content: center;
   min-width: 0;
 }
 .lobby-seat .player-name {
@@ -104,16 +120,38 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 16px;
-}
-.lobby-seat .seat-state {
-  text-align: center;
+  font-weight: 650;
 }
 .lobby-seat .seat-actions {
   min-width: 0;
-  align-self: end;
+  padding-block-start: 4px;
 }
-.lobby-seat .seat-actions > button {
+.lobby-seat .seat-actions > .button {
   width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--white);
+  color: var(--ink);
+}
+#room-app .lobby-seat .seat-actions > button {
+  padding: 7px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+html[data-theme="dark"] .lobby-seat .seat-actions > .button {
+  color: #ded9ed;
+  background: #302b43;
+  border-color: #75688e60;
+}
+.lobby-seat .seat-actions > .button:hover:not(:disabled) {
+  border-color: var(--gold);
+}
+html[data-theme="dark"] .lobby-seat .seat-actions > .button:hover:not(:disabled) {
+  color: #f5efff;
+  background: #3a334f;
+  border-color: #a390c480;
 }
 .lobby-seat .battletag-status {
   position: absolute;
@@ -250,18 +288,13 @@
 }
 @media (max-width: 34rem) {
   .lobby-seat {
-    height: 176px;
-    padding: 12px;
+    min-height: 178px;
+    padding: 14px;
   }
   .lobby-seat .player-name {
     font-size: 14px;
   }
   .lobby-invite-line input {
     flex: 1 1 100%;
-  }
-}
-@media (min-width: 75rem) {
-  .lobby-seat {
-    height: 216px;
   }
 }

@@ -3,9 +3,9 @@ import type { PageRegistration } from '../types';
 import type { PhaseProps } from '../phase-props';
 import { SchemaForm } from './schema-form';
 
-type ActionProps = Pick<PhaseProps, 'busy' | 'display' | 'submit' | 'upload'> & { row: PageRegistration };
+type ActionProps = Pick<PhaseProps, 'busy' | 'display' | 'submit' | 'upload'> & { row: PageRegistration; buttonLabel?: string };
 
-function FixedAction({ row, busy, submit }: ActionProps) {
+function FixedAction({ row, busy, submit, buttonLabel }: ActionProps) {
   const command = row.command;
   const [checking, setChecking] = useState(false);
   if (!command) return null;
@@ -20,7 +20,8 @@ function FixedAction({ row, busy, submit }: ActionProps) {
     <button type="button" onClick={() => setChecking(false)}>取消</button>
   </div>;
   return <button type="button" class="button outline small" disabled={busy}
-    onClick={() => row.confirmation ? setChecking(true) : send()}>{row.title}</button>;
+    aria-label={buttonLabel && `${buttonLabel}（${row.title}）`}
+    onClick={() => row.confirmation ? setChecking(true) : send()}>{buttonLabel ?? row.title}</button>;
 }
 
 export function SeatAction(props: ActionProps) {

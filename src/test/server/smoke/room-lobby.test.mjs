@@ -34,7 +34,7 @@ test('room lobby: an unseated signed-in player takes the last seat; a spectator 
   assert.ok(join?.command && !anonymous.registrations.some(row => row.command?.type === 'join'));
   assert.equal(read(judge).control.command, null);
   const seat = () => dom.root.querySelector('[aria-label="房间座位"] li[data-seat="8"]');
-  const joinButton = [...seat().querySelectorAll('button')].find(button => (button.getAttribute('aria-label') ?? button.textContent) === join.title);
+  const joinButton = seat().querySelector('.seat-actions > button');
   assert.ok(joinButton && !joinButton.disabled, 'the real join action is reachable from the vacant eighth seat');
   await dom.act(async () => joinButton.click());
   assert.deepEqual(sent, [join.command]);

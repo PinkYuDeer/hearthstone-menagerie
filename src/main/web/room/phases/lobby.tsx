@@ -27,7 +27,7 @@ function SeatControls({ rows, seat, ...props }: ActionsProps & { rows: PageRegis
   }, [editing]);
   if (!rows.length) return null;
   const direct = rows.length === 1 && rows[0].command?.type === 'join' && !rows[0].confirmation;
-  if (direct) return <SeatAction row={rows[0]} {...props} />;
+  if (direct) return <SeatAction row={rows[0]} buttonLabel="在此入座" {...props} />;
   const label = `${seat.seat} 号位操作`;
   return <>
     <button ref={trigger} type="button" class="button outline small" aria-label={label} aria-haspopup="dialog"
@@ -50,7 +50,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
   const { display } = props;
   const person = display.participants.find(player => player.id === seat.playerId);
   const own = !!person && person.id === display.viewingAs.playerId;
-  const name = person?.name ?? (seat.playerId ? '已入座选手' : '空位');
+  const name = person?.name ?? (seat.playerId ? '已入座选手' : '等待入座');
   const starry = useStarrySurface([person?.id], 'seat');
   const copy = useBattleTagCopy(person && !seat.testBot ? person.name : null);
   const classes = ['lobby-seat', 'seat-card', seat.playerId ? 'occupied' : 'vacant-seat', own && 'is-me', starry.className];
@@ -61,7 +61,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
       {own && <span class="tag gold-tag">我</span>}</div>
     <div class="player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
     <span class="lobby-seat-state seat-state">
-      {seat.testBot ? '测试人机' : person ? person.connected ? '已入座 · 在线' : '已入座 · 离线' : '等待选手入座'}
+      {seat.testBot ? '测试人机' : person ? person.connected ? '已入座 · 在线' : '已入座 · 离线' : !seat.playerId && '准备好，一起开局'}
     </span>
     {copy.status}
     <div class="seat-actions"><SeatControls key={seat.playerId ?? 'empty'} {...props} rows={rows} seat={seat} /></div>

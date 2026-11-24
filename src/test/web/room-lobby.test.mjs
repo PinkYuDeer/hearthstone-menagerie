@@ -17,9 +17,13 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
     assert.ok(tile);
     const person = display.participants.find(p => p.id === playerId);
     if (person) assert.ok(tile.textContent.includes(person.name), 'an occupied seat identifies its public participant');
+    if (!playerId) {
+      assert.equal(tile.querySelector('h3').textContent, '等待入座');
+      assert.doesNotMatch(tile.textContent, /等待选手入座/u);
+    }
     const join = registrations.find(row => row.command?.type === 'join' && row.command.payload.seat === seat);
     if (join) assert.ok([...tile.querySelectorAll('button:not([disabled])')].some(button =>
-      (button.getAttribute('aria-label') ?? button.textContent) === join.title), `join seat ${seat}`);
+      button.textContent === '在此入座' && button.getAttribute('aria-label') === `在此入座（${join.title}）`), `join seat ${seat}`);
   }
   const invitation = section('房间邀请');
   assert.ok(invitation);

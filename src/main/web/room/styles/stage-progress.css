@@ -6,12 +6,13 @@
 }
 .room-stage-progress {
   --progress-color: #6f9fd8;
+  --room-progress-track: var(--progress-track, color-mix(in srgb, var(--progress-color) 27%, var(--white)));
   display: flex;
   align-items: center;
   gap: 18px;
   min-width: 0;
   padding: 14px 17px;
-  border: 1px solid color-mix(in srgb, var(--progress-color) 45%, var(--line));
+  border: 1px solid var(--progress-border, color-mix(in srgb, var(--progress-color) 45%, var(--line)));
   border-radius: 10px;
   background: linear-gradient(120deg, color-mix(in srgb, var(--progress-color) 13%, var(--white)), var(--white));
 }
@@ -32,17 +33,17 @@
   gap: 4px 10px;
 }
 .room-stage-progress-heading > span {
-  color: var(--ink);
+  color: var(--progress-ink, var(--ink));
   font-size: 13px;
   font-weight: 650;
 }
 .room-stage-progress-heading strong {
-  color: var(--ink);
+  color: var(--progress-ink, var(--ink));
   font-size: 23px;
   font-variant-numeric: tabular-nums;
 }
 .room-stage-progress-heading small, .room-stage-progress-main > p {
-  color: var(--muted);
+  color: var(--progress-muted, var(--muted));
   font-size: 12px;
 }
 .room-stage-progress progress {
@@ -54,17 +55,17 @@
   border: 0;
   border-radius: 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--progress-color) 27%, var(--white));
+  background: var(--room-progress-track);
 }
 .room-stage-progress progress::-webkit-progress-bar {
-  background: color-mix(in srgb, var(--progress-color) 27%, var(--white));
+  background: transparent;
 }
 .room-stage-progress progress::-webkit-progress-value {
-  background: var(--progress-color);
+  background: var(--progress-fill, var(--progress-color));
   transition: width .3s ease;
 }
 .room-stage-progress progress::-moz-progress-bar {
-  background: var(--progress-color);
+  background: var(--progress-fill, var(--progress-color));
 }
 .room-stage-progress-actions {
   display: flex;
