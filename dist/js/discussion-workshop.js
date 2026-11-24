@@ -9,6 +9,8 @@
   ]);
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const drafts = new WeakMap();
+  const format = () => globalThis.ZooWorkshopImageFormat;
+  const ratioHelp = slot => { const range = format()?.ratioRange(slot); return range ? ` · 比例 ${range.ratio}，可接受 ${range.text}` : ''; };
   const archiveLimit = 20 * 1024 * 1024;
   const safeImage = image => image && slots.some(slot => slot.id === image.slot)
     && /^\/api\/discussions\/images\/[\da-f-]{36}$/i.test(image.url || '');
@@ -23,14 +25,14 @@
   function fields(topic, {skinCreative = false, category: preferredCategory} = {}) {
     const category = topic?.workshopCategory || (skinCreative ? 'skin-effect' : Object.hasOwn(categories,preferredCategory) ? preferredCategory : 'website-theme');
 
-    return `<fieldset class="topic-choice-group workshop-category" data-workshop-field hidden><legend class="field-label">工坊分类</legend><div class="field-grid">${Object.entries(categories).map(([value,label]) => `<label class="identity-choice"><input type="radio" name="workshopCategory" value="${value}"${category === value ? ' checked' : ''}> ${label}</label>`).join('')}</div><p class="field-help">静态 PNG 创意被采纳并制作上线后，全园所有人都可以使用。</p></fieldset><section class="workshop-upload" data-workshop-images hidden aria-label="同系列皮肤图片，可选"><header><h3>让同一片想象，出现在四个地方。</h3><p class="field-help">图片可选，描述必填。可提供同系列的 0–4 张静态 PNG，每张最多 2 MiB；下方复用真实页面与星空素材，尺寸仅供参考。</p></header><div class="workshop-upload-grid">${slots.map(slot => `<article class="workshop-upload-slot" data-workshop-slot="${slot.id}"><div class="workshop-example-wrap" style="--workshop-ratio:${slot.ratio}">${example(slot)}</div><h4>${slot.label}</h4><p class="field-help">建议 ${slot.size} px · ${slot.caption}</p><label class="workshop-file-label"><span>选择 PNG（可选）</span><input type="file" accept="image/png,.png" data-workshop-file="${slot.id}" aria-label="${slot.label} PNG，可选"></label><div class="workshop-file-preview" data-workshop-preview="${slot.id}" hidden></div><p class="form-error" data-workshop-error="${slot.id}" role="alert" hidden></p><button class="button subtle small" type="button" data-workshop-remove="${slot.id}" hidden>移除图片</button></article>`).join('')}</div><p class="workshop-upload-status field-help" data-workshop-status role="status" aria-live="polite"></p><div class="workshop-upload-actions"><button class="button outline small" type="button" data-workshop-browse-draft>预览</button></div></section>`;
+    return `<fieldset class="topic-choice-group workshop-category" data-workshop-field hidden><legend class="field-label">工坊分类</legend><div class="field-grid">${Object.entries(categories).map(([value,label]) => `<label class="identity-choice"><input type="radio" name="workshopCategory" value="${value}"${category === value ? ' checked' : ''}> ${label}</label>`).join('')}</div><p class="field-help">静态图片创意被采纳并制作上线后，全园所有人都可以使用。</p></fieldset><section class="workshop-upload" data-workshop-images hidden aria-label="同系列皮肤图片，可选"><header><h3>让同一片想象，出现在四个地方。</h3><p class="field-help">图片可选，描述必填。可提供同系列的 0–4 张静态图片（PNG、JPEG、WebP、GIF 或 AVIF），每张最多 2 MiB；比例需接近建议值，下方复用真实页面与星空素材。</p></header><div class="workshop-upload-grid">${slots.map(slot => `<article class="workshop-upload-slot" data-workshop-slot="${slot.id}"><div class="workshop-example-wrap" style="--workshop-ratio:${slot.ratio}">${example(slot)}</div><h4>${slot.label}</h4><p class="field-help">建议 ${slot.size} px${ratioHelp(slot.id)} · ${slot.caption}</p><label class="workshop-file-label"><span>选择图片（可选）</span><input type="file" accept="${format()?.accept || 'image/*'}" data-workshop-file="${slot.id}" aria-label="${slot.label}图片，可选"></label><div class="workshop-file-preview" data-workshop-preview="${slot.id}" hidden></div><p class="form-error" data-workshop-error="${slot.id}" role="alert" hidden></p><button class="button subtle small" type="button" data-workshop-remove="${slot.id}" hidden>移除图片</button></article>`).join('')}</div><p class="workshop-upload-status field-help" data-workshop-status role="status" aria-live="polite"></p><div class="workshop-upload-actions"><button class="button outline small" type="button" data-workshop-browse-draft>预览</button></div></section>`;
   }
   function draw(form, slot) {
     const draft = drafts.get(form), item = draft?.images.get(slot), error = draft?.errors.get(slot);
     const preview = form.querySelector(`[data-workshop-preview="${slot}"]`);
     if (preview) {
       preview.hidden = !item;
-      preview.innerHTML = item ? `<img src="${esc(item.dataUrl || item.url)}" alt="${esc(slots.find(value => value.id === slot).label)}投稿预览"><span>${esc(item.name || 'PNG 图片')}</span>` : '';
+      preview.innerHTML = item ? `<img src="${esc(item.dataUrl || item.url)}" alt="${esc(slots.find(value => value.id === slot).label)}投稿预览"><span>${esc(item.name || '创意图片')}${item.width && item.height ? ` · ${item.width} × ${item.height}` : ''}</span>` : '';
     }
     const remove = form.querySelector(`[data-workshop-remove="${slot}"]`);
     if (remove) remove.hidden = !item && !error;
@@ -89,18 +91,38 @@
     if (!draft || !slots.some(value => value.id === slot) || !file) return;
     const version = (draft.versions.get(slot) || 0) + 1; draft.versions.set(slot,version);
     draft.errors.delete(slot); draft.pending.delete(slot);
-    if (file.type !== 'image/png' || !/\.png$/i.test(file.name)) draft.errors.set(slot,'请选择静态 PNG 图片。');
-    else if (!file.size || file.size > 2 * 1024 * 1024) draft.errors.set(slot,'每张 PNG 须大于 0 且不超过 2 MiB。');
-    if (draft.errors.has(slot)) { input.value = ''; draw(form,slot); return; }
+    if (!file.size || file.size > 2 * 1024 * 1024) { draft.errors.set(slot,'每张图片须大于 0 且不超过 2 MiB。'); input.value = ''; draw(form,slot); return; }
     draft.pending.add(slot); draw(form,slot);
     try {
-      const dataUrl = await readFile(file);
-      if (draft.versions.get(slot) !== version) return;
-      if (!/^data:image\/png;base64,/i.test(dataUrl)) throw new Error('请选择有效的 PNG 图片。');
-      draft.images.set(slot,{slot,dataUrl,name:file.name});
+      const image = await inspectFile(file, slot, () => draft.versions.get(slot) === version);
+      if (image) draft.images.set(slot,image);
     } catch (error) { if (draft.versions.get(slot) === version) draft.errors.set(slot,error.message); }
     finally { if (draft.versions.get(slot) === version) { draft.pending.delete(slot); draw(form,slot); } }
   }
+  // Never trust the file name or browser MIME: a WeChat JPEG saved as .png is
+  // relabelled from its bytes so the preview and server see the real format.
+  async function inspectFile(file, slot, current) {
+    const helper = format();
+    if (!helper) throw new Error('图片检查组件未加载，请刷新页面后重试。');
+    const read = await readFile(file);
+    if (!current()) return null;
+    const prefix = /^data:[^,]*;base64,/.exec(read), base64 = prefix ? read.slice(prefix[0].length) : '';
+    const bytes = helper.decode(base64), info = bytes && helper.inspect(bytes);
+    if (!info) throw new Error('请选择 PNG、JPEG、WebP、GIF 或 AVIF 静态图片。');
+    if (info.animated) throw new Error('暂不支持动图，请选择静态图片。');
+    if (info.width > 4096 || info.height > 4096 || info.width * info.height > 8388608) throw new Error('图片尺寸须在 4096×4096 以内且不超过 8,388,608 像素。');
+    const ratio = helper.ratioError(slot,info.width,info.height);
+    if (ratio) throw new Error(ratio + '。');
+    const dataUrl = `data:${info.mime};base64,${base64}`;
+    await decodable(dataUrl);
+    return current() ? {slot,dataUrl,name:file.name,width:info.width,height:info.height} : null;
+  }
+  const decodable = source => typeof globalThis.Image !== 'function' ? Promise.resolve() : new Promise((resolve,reject) => {
+    const image = new globalThis.Image();
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error('当前浏览器无法显示这张图片，请换成 PNG 或 JPEG。'));
+    image.src = source;
+  });
   function bind(form, topic) {
     const images = new Map((topic?.workshopImages || []).filter(safeImage).map(image => [image.slot,{id:image.id,slot:image.slot,url:image.url,name:image.name}]));
     const boundDraft = {images,errors:new Map(),pending:new Set(),versions:new Map(),archive:safeArchive(topic?.workshopArchive) ? {...topic.workshopArchive} : null,archiveVersion:0,archivePending:false,archiveError:'',archiveEnabled:form.elements.kind.value === 'workshop' && form.elements.workshopCategory?.value === 'website-theme'};

@@ -18,6 +18,19 @@ test('skin preview admits only bounded local PNG drafts and stored workshop imag
   assert.equal(normalizePreviewImages([{slot:'seat',dataUrl:'data:image/png;base64,'+'A'.repeat(2796208)}]).size,0);
 });
 
+test('preview admits static JPEG, WebP, GIF and AVIF drafts only when the label matches the bytes',()=>{
+  const sample=name=>readFileSync(new URL('../fixtures/workshop-images/'+name,import.meta.url)).toString('base64');
+  for(const [name,mime] of [['still.jpg','jpeg'],['still.webp','webp'],['lossless.webp','webp'],['still.gif','gif'],['still.avif','avif']]) {
+    const source='data:image/'+mime+';base64,'+sample(name);
+    assert.equal(normalizePreviewImages([{slot:'champion',dataUrl:source}]).get('champion'),source,name);
+  }
+  // A JPEG still labelled as PNG (old clients) or an animated image never reaches the page.
+  for(const source of ['data:image/png;base64,'+sample('still.jpg'),'data:image/gif;base64,'+sample('animated.gif'),
+    'data:image/webp;base64,'+sample('animated.webp'),'data:image/png;base64,'+sample('animated.png'),'data:image/svg+xml;base64,'+sample('still.jpg')]) {
+    assert.equal(normalizePreviewImages([{slot:'champion',dataUrl:source}]).size,0,source.slice(0,40));
+  }
+});
+
 test('local animation chunks are rejected before entering the static background preview',()=>{
   const prefix=Buffer.from([137,80,78,71,13,10,26,10]);
   const chunk=(type,data)=>{const out=Buffer.alloc(data.length+12);out.writeUInt32BE(data.length,0);out.write(type,4);data.copy(out,8);return out;};

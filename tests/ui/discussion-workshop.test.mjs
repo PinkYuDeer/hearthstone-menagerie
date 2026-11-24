@@ -2,19 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {deflateSync} from 'node:zlib';
 
 const source = readFileSync(new URL('../../dist/js/discussion-workshop.js',import.meta.url),'utf8');
+const formatSource = readFileSync(new URL('../../dist/js/workshop-image-format.js',import.meta.url),'utf8');
+const sample = name => readFileSync(new URL('../fixtures/workshop-images/'+name,import.meta.url));
+function pngBytes(width, height) {
+  const chunk=(type,data)=>{const out=Buffer.alloc(data.length+12);out.writeUInt32BE(data.length);out.write(type,4);data.copy(out,8);return out;};
+  const header=Buffer.alloc(13);header.writeUInt32BE(width);header.writeUInt32BE(height,4);header[8]=8;header[9]=6;
+  return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',deflateSync(Buffer.alloc(height*(width*4+1)))),chunk('IEND',Buffer.alloc(0))]);
+}
+const asUrl = (bytes, label = 'image/png') => `data:${label};base64,${bytes.toString('base64')}`;
+const slotPng = {seat:asUrl(pngBytes(16,10)),'leaderboard-long':asUrl(pngBytes(20,3)),'leaderboard-short':asUrl(pngBytes(10,3)),champion:asUrl(pngBytes(16,9))};
 const styles = readFileSync(new URL('../../dist/css/discussion-workshop.css',import.meta.url),'utf8');
 const image = (slot = 'seat', overrides = {}) => ({id:'11111111-2222-4333-8444-555555555555',slot,url:'/api/discussions/images/11111111-2222-4333-8444-555555555555',name:'同系列.png',width:960,height:600,...overrides});
 const archive = overrides => ({id:'11111111-2222-4333-8444-555555555555',url:'/api/discussions/archives/11111111-2222-4333-8444-555555555555',name:'森林主题.zip',size:1024,...overrides});
 const zipFile = overrides => ({name:'forest.zip',type:'application/zip',size:1024,dataUrl:'data:application/zip;base64,UEsFBg==',...overrides});
-function harness({deferred = false} = {}) {
+function harness({deferred = false, Image} = {}) {
   const readers = [], previews = [];
-  const context = vm.createContext({ZooWorkshopBrowser:{open:(images,options)=>previews.push({images,options}),examples(){}},FileReader:class {
+  const context = vm.createContext({atob,Image,ZooWorkshopBrowser:{open:(images,options)=>previews.push({images,options}),examples(){}},FileReader:class {
     constructor() { readers.push(this); }
-    readAsDataURL(file) { this.result=file.dataUrl || 'data:image/png;base64,aGVsbG8='; if (!deferred) { if (file.readError) this.onerror(); else this.onload(); } }
+    readAsDataURL(file) { this.result=file.dataUrl || slotPng.seat; if (!deferred) { if (file.readError) this.onerror(); else this.onload(); } }
   }});
-  vm.runInContext(source,context);
+  vm.runInContext(formatSource,context);vm.runInContext(source,context);
   const api = context.ZooDiscussionWorkshop;
   function form(category = 'skin-effect',topic = null) {
     const nodes = new Map(), listeners = new Map();
@@ -89,7 +99,7 @@ test('description is required with no pictures, while website theme hides files 
 
 test('all four PNGs create previews and payloads; each can be removed without losing the others', async () => {
   const h=harness(), f=h.form();
-  for(const slot of h.api.slots)f.choose(slot.id,{name:slot.id+'.png',type:'image/png',size:1024});
+  for(const slot of h.api.slots)f.choose(slot.id,{name:slot.id+'.png',type:'image/png',size:1024,dataUrl:slotPng[slot.id]});
   await flush();
   assert.equal(h.api.payload(f.form).workshopImages.length,4);
   assert.match(f.get('[data-workshop-preview="seat"]').innerHTML,/<img src="data:image\/png;base64,/);
@@ -99,10 +109,13 @@ test('all four PNGs create previews and payloads; each can be removed without lo
   assert.equal(f.get('[data-workshop-preview="leaderboard-short"]').hidden,true);
 });
 
-test('invalid type or size is shown per slot and can be removed or corrected before submission', async () => {
+test('invalid content, size, animation or ratio is shown per slot and can be removed or corrected before submission', async () => {
   const h=harness(),f=h.form();
-  for(const file of [{name:'photo.jpg',type:'image/jpeg',size:100},{name:'large.png',type:'image/png',size:2*1024*1024+1}]) {
-    f.choose('seat',file);
+  const errors={'fake.png':/PNG、JPEG、WebP、GIF 或 AVIF/,'large.png':/不超过 2 MiB/,'moving.gif':/暂不支持动图/,'square.png':/宽高比须在 1.07:1 至 2.4:1 之间（建议 8:5，当前约 1:1）/};
+  for(const file of [{name:'fake.png',type:'image/png',size:100,dataUrl:'data:image/png;base64,aGVsbG8='},{name:'large.png',type:'image/png',size:2*1024*1024+1},
+    {name:'moving.gif',type:'image/gif',size:100,dataUrl:asUrl(sample('animated.gif'),'image/gif')},{name:'square.png',type:'image/png',size:100,dataUrl:asUrl(pngBytes(10,10))}]) {
+    f.choose('seat',file);await flush();
+    assert.match(f.get('[data-workshop-error="seat"]').textContent,errors[file.name]);
     assert.throws(()=>h.api.payload(f.form),/先处理图片错误/);
     assert.equal(f.get('[data-workshop-error="seat"]').hidden,false);
     assert.equal(f.get('[data-workshop-remove="seat"]').hidden,false);
@@ -110,6 +123,31 @@ test('invalid type or size is shown per slot and can be removed or corrected bef
   }
   f.choose('seat',{name:'<script>.png',type:'image/png',size:10});await flush();
   assert.doesNotMatch(f.get('[data-workshop-preview="seat"]').innerHTML,/<script>/);
+});
+
+test('mainstream formats are relabelled from their bytes, so a WeChat JPEG named .png previews as JPEG', async () => {
+  const h=harness(),f=h.form();
+  const files={'still.jpg':'image/jpeg','still.webp':'image/webp','still.gif':'image/gif','still.avif':'image/avif'};
+  for(const [name,mime] of Object.entries(files)) {
+    f.choose('champion',{name:'微信图片.png',type:'image/png',size:500,dataUrl:asUrl(sample(name))});await flush();
+    const [image]=h.api.payload(f.form).workshopImages;
+    assert.equal(image.dataUrl,asUrl(sample(name),mime),name);
+    assert.match(f.get('[data-workshop-preview="champion"]').innerHTML,new RegExp('<img src="data:'+mime+';base64,.*64 × 36'));
+    f.browse();assert.equal(h.previews.at(-1).images[0].dataUrl,image.dataUrl);
+  }
+  f.choose('champion',{name:'octet',type:'',size:500,dataUrl:asUrl(sample('still.jpg'),'application/octet-stream')});await flush();
+  assert.match(h.api.payload(f.form).workshopImages[0].dataUrl,/^data:image\/jpeg;base64,/);
+  const fields=h.api.fields(null,{skinCreative:true});
+  assert.match(fields,/accept="image\/png,image\/jpeg,image\/webp,image\/gif,image\/avif,[^"]*"/);
+  assert.match(fields,/比例 16:9，可接受 1.19:1 至 2.67:1/);
+});
+
+test('an image the browser cannot decode is reported instead of silently falling back to the default look', async () => {
+  class Broken { set src(value) { this.onerror(); } }
+  const h=harness({Image:Broken}),f=h.form();
+  f.choose('champion',{name:'still.avif',type:'image/avif',size:500,dataUrl:asUrl(sample('still.avif'),'image/avif')});await flush();
+  assert.match(f.get('[data-workshop-error="champion"]').textContent,/当前浏览器无法显示这张图片/);
+  assert.throws(()=>h.api.payload(f.form),/先处理图片错误/);
 });
 
 test('pending reads prevent submission, and a late reader cannot restore a removed or replaced image', async () => {

@@ -3,7 +3,8 @@
   const origin = location.origin;
   const slots = ['seat','leaderboard-long','leaderboard-short','champion'];
   const imageUrl = /^\/api\/discussions\/images\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
-  const pngLimit = Math.ceil(2 * 1024 * 1024 / 3) * 4 + 22;
+  const dataLimit = Math.ceil(2 * 1024 * 1024 / 3) * 4 + 23;
+  const dataImage = /^data:image\/(?:png|jpeg|webp|gif|avif);base64,[A-Za-z0-9+/]+={0,2}$/;
   let dialog, frame, selection = null, trigger = null;
   const theme = () => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   function imagesOf(images) {
@@ -11,7 +12,7 @@
     for (const image of Array.isArray(images) ? images.slice(0,4) : []) {
       if (!image || !slots.includes(image.slot)) continue;
       const url = image.dataUrl || image.url;
-      if (typeof url !== 'string' || !(imageUrl.test(url) || url.length <= pngLimit && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(url))) continue;
+      if (typeof url !== 'string' || !(imageUrl.test(url) || url.length <= dataLimit && dataImage.test(url))) continue;
       result.set(image.slot,{slot:image.slot,url});
     }
     return [...result.values()];

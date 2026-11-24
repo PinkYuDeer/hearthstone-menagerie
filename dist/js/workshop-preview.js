@@ -4,6 +4,7 @@ import {ui,actions} from './tournament/runtime.js';
 import {seatsMarkup,playerNameMarkup,vacantSeatRecord} from './tournament/seats.js';
 import {leaderboardMarkup,profileNameMarkup} from './tournament/room-header.js';
 import {finishedMarkup} from './tournament/settlement.js';
+import './workshop-image-format.js';
 
 export const previewSlots = Object.freeze([
   {id:'seat',label:'入座背景',width:360},
@@ -13,26 +14,9 @@ export const previewSlots = Object.freeze([
 ]);
 const knownSlot = id => previewSlots.some(slot => slot.id === id);
 const escape = value => String(value ?? '').replace(/[&<>"']/g,char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const pngPrefix = 'data:image/png;base64,';
-function pngUrl(source) {
-  if (!source.startsWith(pngPrefix)) return false;
-  const encoded = source.slice(pngPrefix.length);
-  if (!encoded.length || encoded.length > 2796204 || encoded.length % 4 || !/^[a-z\d+/]+={0,2}$/i.test(encoded)) return false;
-  const bytes = encoded.length / 4 * 3 - (encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0);
-  if (bytes > 2 * 1024 * 1024) return false;
-  let raw;
-  try { raw = atob(encoded); } catch { return false; }
-  if (!raw.startsWith('\x89PNG\r\n\x1a\n')) return false;
-  // Local drafts can reach the preview before the server validates them.
-  // Ignore animated PNGs here too, and let the browser decode static pixels.
-  for (let offset=8;offset+12<=raw.length;) {
-    const size = (raw.charCodeAt(offset) * 0x1000000 + (raw.charCodeAt(offset+1)<<16) + (raw.charCodeAt(offset+2)<<8) + raw.charCodeAt(offset+3));
-    const type = raw.slice(offset+4,offset+8);
-    if (['acTL','fcTL','fdAT'].includes(type) || size > raw.length-offset-12) return false;
-    offset += size+12;
-  }
-  return true;
-}
+// Local drafts can reach the preview before the server validates them: the
+// label must match the sniffed bytes, and animated images are ignored.
+const draftImage = source => globalThis.ZooWorkshopImageFormat?.previewable(source) === true;
 export function normalizePreviewImages(images) {
   if (!Array.isArray(images) || images.length > 4) return new Map();
   const result = new Map();
@@ -40,7 +24,7 @@ export function normalizePreviewImages(images) {
     if (!item || !knownSlot(item.slot) || result.has(item.slot)) continue;
     const source = item.dataUrl || item.url;
     if (typeof source !== 'string') continue;
-    if (/^\/api\/discussions\/images\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(source) || pngUrl(source)) result.set(item.slot,source);
+    if (/^\/api\/discussions\/images\/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(source) || draftImage(source)) result.set(item.slot,source);
   }
   return result;
 }

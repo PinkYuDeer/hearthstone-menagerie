@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { deflateSync } from 'node:zlib';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '../../server.mjs';
@@ -23,6 +24,7 @@ function png(width=160,height=160) {
 }
 const proposal = extra => ({kind:'workshop',workshopCategory:'skin-effect',title:'同系列星云',body:'让同一片星云覆盖座位、积分榜与冠军，文字区域保留清晰对比。',...extra});
 const slots=['seat','leaderboard-long','leaderboard-short','champion'];
+const sizes={seat:[320,200],'leaderboard-long':[800,120],'leaderboard-short':[400,120],champion:[320,180]};
 async function fixture(t) {
   const root=workPath('scratch','tests');await mkdir(root,{recursive:true});
   const directory=await mkdtemp(join(root,'workshop-http-'));let server;
@@ -42,8 +44,8 @@ async function fixture(t) {
 }
 
 test('workshop HTTP supports four optional PNG slots, filters, exact image reads, owner edits and restart',async t=>{
-  const h=await fixture(t),image=png();assert.ok(image.length>65536);
-  const images=slots.map(slot=>({slot,name:`${slot}.png`,dataUrl:'data:image/png;base64,'+image.toString('base64')}));
+  const h=await fixture(t),image=png(...sizes.seat);assert.ok(image.length>65536);
+  const images=slots.map(slot=>({slot,name:`${slot}.png`,dataUrl:'data:image/png;base64,'+(slot==='seat'?image:png(...sizes[slot])).toString('base64')}));
   const created=await h.api('/api/discussions',{user:h.owner,body:proposal({workshopImages:images})});assert.equal(created.status,201,JSON.stringify(created.data));
   let topic=created.data.discussion;assert.equal(topic.workshopCategory,'skin-effect');assert.equal(topic.workshopImages.length,4);assert.doesNotMatch(JSON.stringify(topic),/data:image|dataUrl/);
   const first=topic.workshopImages[0];
@@ -68,6 +70,17 @@ test('workshop HTTP supports four optional PNG slots, filters, exact image reads
   const cleared=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:topic.revision,workshopImages:[]})});assert.equal(cleared.status,200);assert.equal(cleared.data.discussion.workshopImages.length,0);assert.equal((await h.api(first.url,{user:h.other})).status,404);
   const reclassified=await h.api('/api/discussions/'+topic.id,{user:h.owner,method:'PATCH',body:proposal({revision:cleared.data.discussion.revision,workshopCategory:'other'})});assert.equal(reclassified.status,200);assert.equal(reclassified.data.discussion.workshopCategory,'other');
   const db=new DatabaseSync(join(h.directory,'rooms.json.sqlite'),{readOnly:true});assert.equal(db.prepare('PRAGMA quick_check').get().quick_check,'ok');assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);db.close();
+});
+
+test('a JPEG saved with a .png name is stored and served as JPEG, while off-ratio images are rejected',async t=>{
+  const h=await fixture(t),bytes=readFileSync(new URL('../fixtures/workshop-images/still.jpg',import.meta.url));
+  const upload=slot=>proposal({workshopImages:[{slot,name:'微信图片.png',dataUrl:'data:image/png;base64,'+bytes.toString('base64')}]});
+  const created=await h.api('/api/discussions',{user:h.owner,body:upload('champion')});assert.equal(created.status,201,JSON.stringify(created.data));
+  const [image]=created.data.discussion.workshopImages;assert.equal(image.width,64);assert.equal(image.height,36);
+  const loaded=await h.api(image.url,{user:h.other});assert.equal(loaded.headers.get('Content-Type'),'image/jpeg');
+  assert.match(loaded.headers.get('Content-Disposition'),/filename="workshop.jpg"/);assert.deepEqual(loaded.bytes,bytes);
+  const rejected=await h.api('/api/discussions',{user:h.owner,body:upload('leaderboard-long')});
+  assert.equal(rejected.status,400);assert.match(rejected.data.error,/宽高比须在 4.44:1 至 10:1 之间/);
 });
 
 test('website theme ZIP uploads are authenticated attachments with HEAD, owner edits and persistence',async t=>{

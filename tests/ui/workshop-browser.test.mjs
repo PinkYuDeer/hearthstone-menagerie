@@ -35,6 +35,12 @@ test('browser sends only known skin surfaces and safe image URLs to its own same
   assert.deepEqual(JSON.parse(JSON.stringify(h.sent[0].data.images)),[{slot:'seat',url:good}]);
   assert.equal(h.sent[0].data.theme,'dark');assert.equal(h.sent[0].data.example,false);
 });
+test('browser forwards mainstream static image data URLs and drops other data URLs',()=>{
+  const h=harness(),jpeg='data:image/jpeg;base64,/9j/4AAQ',webp='data:image/webp;base64,UklGRg==';
+  h.api.open([{slot:'seat',dataUrl:jpeg},{slot:'champion',dataUrl:webp},{slot:'leaderboard-long',dataUrl:'data:image/svg+xml;base64,PHN2Zz4='},
+    {slot:'leaderboard-short',dataUrl:'data:text/html;base64,PGI+'}]);h.ready();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.sent[0].data.images)),[{slot:'seat',url:jpeg},{slot:'champion',url:webp}]);
+});
 test('close clears draft images, unloads the frame and ignores late ready messages; empty previews may reopen',()=>{
   const h=harness();h.api.open([{slot:'seat',url:good}]);h.ready();h.api.close();
   assert.equal(h.frame.attributes.src,'about:blank');assert.equal(h.focusCount(),1);

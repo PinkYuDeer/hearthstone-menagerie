@@ -1303,7 +1303,7 @@ export async function createServer(options = {}) {
           if (!['GET', 'HEAD'].includes(request.method)) { response.setHeader('Allow', 'GET, HEAD'); return json(response, 405, { error:'请求方法不支持' }); }
           const image = discussionStore.workshopImage(workshopImageRoute[1]);
           response.writeHead(200, { 'Content-Type':image.mimeType, 'Content-Length':image.data.length,
-            'Content-Disposition':'inline; filename="workshop.png"', 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
+            'Content-Disposition':`inline; filename="workshop.${image.extension}"`, 'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff' });
           response.end(request.method === 'HEAD' ? undefined : image.data); return;
         }
         const viewRoute = /^\/api\/discussions\/([^/]+)\/views$/.exec(path);

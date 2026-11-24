@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { deflateSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
 import { DiscussionStore } from '../../lib/discussions.mjs';
-import { DiscussionWorkshopStore, migrateWorkshopCategories, validateWorkshopPng, WORKSHOP_IMAGE_SLOTS } from '../../lib/discussion-workshop.mjs';
+import { DiscussionWorkshopStore, migrateWorkshopCategories, validateWorkshopImage, validateWorkshopPng, WORKSHOP_IMAGE_SLOTS, WORKSHOP_SLOT_RATIOS } from '../../lib/discussion-workshop.mjs';
 
 const author = {token:'workshop-owner',name:'创作者#1000',role:'player'};
 const other = {token:'workshop-other',name:'其他园长#1001',role:'player'};
@@ -12,13 +13,15 @@ function chunk(type, data) {
   for (const byte of bytes) { crc ^= byte; for (let i=0;i<8;i++) crc = crc & 1 ? crc >>> 1 ^ 0xedb88320 : crc >>> 1; }
   const result=Buffer.alloc(data.length+12); result.writeUInt32BE(data.length); bytes.copy(result,4); result.writeUInt32BE((crc ^ 0xffffffff) >>> 0,result.length-4); return result;
 }
-function png({width=1,height=1,animation=false,pixels=Buffer.from([0,255,0,0,255])}={}) {
+function png({width=1,height=1,animation=false,pixels=Buffer.alloc(height*(width*4+1))}={}) {
   const ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(width);ihdr.writeUInt32BE(height,4);ihdr[8]=8;ihdr[9]=6;
   return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),
     ...(animation ? [chunk('acTL',Buffer.alloc(8))] : []),chunk('IDAT',deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
 }
 const dataUrl = bytes => 'data:image/png;base64,'+bytes.toString('base64');
-const image = (slot='seat') => ({slot,name:'同系列.png',dataUrl:dataUrl(png())});
+const sized = slot => { const [width,height]=WORKSHOP_SLOT_RATIOS[slot]; return {width,height}; };
+const image = (slot='seat') => ({slot,name:'同系列.png',dataUrl:dataUrl(png(sized(slot)))});
+const sample = name => readFileSync(new URL(`../fixtures/workshop-images/${name}`,import.meta.url));
 const payload = overrides => ({kind:'workshop',workshopCategory:'skin-effect',title:'夜航星河',body:'用一片静态星空，陪每位园长走进下一场比赛。',...overrides});
 function fixture(t, options) { const db=new DatabaseSync(':memory:'); t.after(()=>db.close());return {db,store:new DiscussionStore(db,options)}; }
 
@@ -46,10 +49,10 @@ test('four optional PNG slots persist as bytes and expose bounded metadata in de
   const topic=store.create(author,payload({workshopImages:WORKSHOP_IMAGE_SLOTS.map(slot=>image(slot))}));
   assert.deepEqual(topic.workshopImages.map(row=>row.slot),WORKSHOP_IMAGE_SLOTS);
   for(const row of topic.workshopImages){
-    assert.equal(row.width,1);assert.equal(row.height,1);assert.equal(row.name,'同系列.png');
+    assert.deepEqual([row.width,row.height],WORKSHOP_SLOT_RATIOS[row.slot]);assert.equal(row.name,'同系列.png');
     assert.equal(row.data,undefined);assert.equal(row.dataUrl,undefined);
     assert.equal(row.url,`/api/discussions/images/${row.id}`);
-    assert.deepEqual(Buffer.from(store.workshopImage(row.id).data),png());
+    assert.deepEqual(Buffer.from(store.workshopImage(row.id).data),png(sized(row.slot)));
     assert.equal(store.workshopImage(row.id).mimeType,'image/png');
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM discussion_workshop_images').get().n,4);
@@ -98,12 +101,41 @@ test('invalid image submissions are rejected without partially creating or rewri
 
 test('PNG validation rejects corruption, truncation, oversized images, animation, invalid pixels and forged headers', () => {
   assert.deepEqual(validateWorkshopPng(dataUrl(png())).data,png());
+  assert.throws(()=>validateWorkshopPng(dataUrl(sample('still.jpg'))),{status:400});
   const corrupted=png();corrupted[corrupted.length-5]^=1;
   for(const bytes of [corrupted,png().subarray(0,-1),Buffer.concat([png(),Buffer.from('trailing')]),
-    png({width:4097}),png({width:4096,height:4096}),png({animation:true}),png({pixels:Buffer.from([9,1,2,3,4])}),png({pixels:Buffer.from([0,1])})]) {
+    png({width:4097,pixels:Buffer.alloc(0)}),png({width:4096,height:4096,pixels:Buffer.alloc(0)}),png({animation:true}),png({pixels:Buffer.from([9,1,2,3,4])}),png({pixels:Buffer.from([0,1])})]) {
     assert.throws(()=>validateWorkshopPng(dataUrl(bytes)),{status:400});
   }
   assert.throws(()=>validateWorkshopPng('data:image/png;base64,'+'A'.repeat(3*1024*1024)),{status:400});
+});
+
+test('PNG, JPEG, WebP, GIF and AVIF are sniffed from bytes, stored as-is and served with the real MIME type', t => {
+  const {store}=fixture(t);
+  const formats={'still.jpg':'image/jpeg','still.webp':'image/webp','lossless.webp':'image/webp','still.gif':'image/gif','still.avif':'image/avif'};
+  for(const [name,mime] of Object.entries(formats)) {
+    // WeChat often saves JPEGs as .png: the data URL label and name are ignored.
+    const bytes=sample(name),topic=store.create(author,payload({title:name,workshopImages:[{slot:'champion',name:'微信图片.png',dataUrl:dataUrl(bytes)}]}));
+    const [row]=topic.workshopImages;assert.equal(row.width,64);assert.equal(row.height,36);
+    const served=store.workshopImage(row.id);assert.equal(served.mimeType,mime,name);assert.deepEqual(Buffer.from(served.data),bytes);
+  }
+  for(const name of ['animated.gif','animated.png','animated.webp']) assert.throws(()=>validateWorkshopImage(dataUrl(sample(name)),'champion'),/静态图片/,name);
+  for(const name of Object.keys(formats)) {
+    const bytes=sample(name);
+    for(const broken of [bytes.subarray(0,Math.floor(bytes.length/2)),bytes.subarray(0,24)]) assert.throws(()=>validateWorkshopImage(dataUrl(broken),'champion'),{status:400},name);
+  }
+  assert.throws(()=>validateWorkshopImage('data:text/html;base64,'+sample('still.jpg').toString('base64'),'champion'),{status:400});
+  assert.throws(()=>validateWorkshopImage(dataUrl(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')),'champion'),{status:400});
+});
+
+test('each slot accepts ratios within 1.5x of its recommendation and explains rejected ratios', () => {
+  const fits={seat:[[16,10],[15,14],[24,10]],'leaderboard-long':[[20,3],[40,9],[30,3]],'leaderboard-short':[[10,3],[20,9],[15,3]],champion:[[16,9],[6,5],[8,3]]};
+  const misses={seat:[[1,1],[5,2]],'leaderboard-long':[[4,1],[11,1]],'leaderboard-short':[[2,1],[6,1]],champion:[[1,1],[3,1]]};
+  for(const slot of WORKSHOP_IMAGE_SLOTS) {
+    for(const [width,height] of fits[slot]) assert.equal(validateWorkshopImage(dataUrl(png({width,height})),slot).width,width,slot+' '+width+':'+height);
+    for(const [width,height] of misses[slot]) assert.throws(()=>validateWorkshopImage(dataUrl(png({width,height})),slot),/宽高比须在/,slot+' '+width+':'+height);
+  }
+  assert.throws(()=>validateWorkshopImage(dataUrl(sample('still.jpg')),'leaderboard-long'),/建议 20:3，当前约 1.78:1/);
 });
 
 test('a PNG-only change can republish an expired workshop proposal while an unchanged copy cannot', t => {
