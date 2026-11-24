@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from '#server/server.mjs';
-import { openRoomStore } from '#server/http/room-store.mjs';
+import { openRoomStore, persistFullState } from '#server/http/room-store.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { seedObservationSources } from '#test/server/support/observation-fixtures.mjs';
 import { observationDocuments } from '#test/server/support/engine.mjs';
@@ -14,17 +14,13 @@ export async function httpFixture(t, scenario, { authenticated = false, options 
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'case-'));
   const dataFile = join(directory, 'rooms.json');
-  // This is persistence of a state reached entirely by public actions, not a
-  // fabricated business structure or a production database copy.
-  const state = scenario.engine.serialize();
-  await writeFile(dataFile, JSON.stringify(state));
-  const sources = observationDocuments(scenario.engine);
-  if (sources.length) {
-    const store = openRoomStore(options.sqliteFile ?? `${dataFile}.sqlite`, state);
-    try {
-      const repository = createObservationRepository({ db: store.db });
-      repository.persistReferences(seedObservationSources(repository, sources));
-    } finally { store.db.close(); }
+  const store = openRoomStore(options.sqliteFile ?? `${dataFile}.sqlite`);
+  try {
+    persistFullState(store, scenario.engine.serialize());
+    const repository = createObservationRepository({ db: store.db });
+    repository.persistReferences(seedObservationSources(repository, observationDocuments(scenario.engine)));
+  } finally {
+    store.db.close();
   }
   const server = await createServer({ dataFile, authEnabled: authenticated, mengConfig: null, presenceGraceMs: 0, ...options });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');

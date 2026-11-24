@@ -1,7 +1,7 @@
 import { stored as storedView } from '#test/server/support/room-builder.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { RoomEngine } from '#server/engine/room/engine.mjs';
@@ -10,16 +10,15 @@ import { accountStats } from '#server/accounts/account-stats.mjs';
 import { createRuleSnapshot } from '#server/ingest/service/rule-snapshot.mjs';
 import { temporaryRoot } from '#server/paths.mjs';
 import { room as physicalRoom, sessions as physicalSessions } from '#test/server/engine/room/support/fixture.mjs';
-import { loadState, openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
+import { openRoomStore, persistRoomTransition, persistFullState, createRoomTransactions } from '#server/http/room-store.mjs';
 
 async function sqliteFixture(t, engine) {
   const root = join(temporaryRoot, 'tmp', 'beta-room-store');
   await mkdir(root, { recursive: true });
   const directory = await mkdtemp(join(root, 'case-'));
-  const dataFile = join(directory, 'rooms.json');
-  await writeFile(dataFile, JSON.stringify(engine.checkpoint()));
   const sqliteFile = join(directory, 'rooms.sqlite');
-  const store = openRoomStore(sqliteFile, await loadState(dataFile));
+  const store = openRoomStore(sqliteFile);
+  persistFullState(store, engine.checkpoint());
   const reader = new DatabaseSync(sqliteFile, { readOnly: true });
   let closed = false;
   const close = () => {
@@ -54,7 +53,7 @@ async function fixture(t, state = {}) {
   return { engine, judge, player, first, second, act, ...await sqliteFixture(t, engine) };
 }
 
-test('active room persistence shares one input-only boundary across import, incremental and full writes; restart restores every view', async t => {
+test('active room persistence keeps only inputs in incremental and full writes; restart restores every view', async t => {
   const input = physicalRoom({ cat: true });
   const f = await fixture(t, { rooms: { [input.id]: input }, sessions: physicalSessions() });
   const inputOnly = path => {
@@ -65,7 +64,6 @@ test('active room persistence shares one input-only boundary across import, incr
     assert.deepEqual(storedView(saved).records, storedView(f.engine.storedRoom(input.id)).records, path);
     return saved;
   };
-  inputOnly('initial import');
   await f.transaction(input.id, () => f.engine.action(input.id, 'judge',
     { type: 'rank', playerId: 'A', rank: 1, revision: f.engine.roomRevision(input.id) }));
   inputOnly('incremental commit');
@@ -79,7 +77,7 @@ test('active room persistence shares one input-only boundary across import, incr
   f.store.db.exec(`CREATE TRIGGER reject_projection_only_update BEFORE UPDATE ON rooms
     BEGIN SELECT RAISE(ABORT, 'restoring projections rewrote room inputs'); END`);
   f.close();
-  const reopened = openRoomStore(f.sqliteFile, {});
+  const reopened = openRoomStore(f.sqliteFile);
   try {
     assert.deepEqual(reopened.state.rooms[input.id], saved);
     const rebuilt = new RoomEngine(reopened.state, { now: () => '2026-11-11T12:00:00.000Z' });
@@ -138,7 +136,7 @@ test('finished SQLite restart reconstructs all views from frozen results without
   f.store.db.exec(`CREATE TRIGGER reject_finished_rewrite BEFORE UPDATE ON rooms
     BEGIN SELECT RAISE(ABORT, 'finished restore rewrote a room'); END`);
   f.close();
-  const reopened = openRoomStore(f.sqliteFile, {});
+  const reopened = openRoomStore(f.sqliteFile);
   try {
     let derives = 0;
     const rebuilt = new RoomEngine(reopened.state, { derive() { derives++; assert.fail('finished restore must not derive'); },
@@ -180,7 +178,7 @@ test('SQLite operation receipts survive a failed save and replay after reopening
   assert.deepEqual(await f.transaction(id, () => f.engine.action(id, f.judge.token, applied)), current);
   assert.equal(f.row(id), storedBefore);
   f.close();
-  const reopened = openRoomStore(f.sqliteFile, {});
+  const reopened = openRoomStore(f.sqliteFile);
   try {
     let derives = 0;
     const engine = new RoomEngine(reopened.state, { now: () => '2026-11-11T12:00:00.000Z',

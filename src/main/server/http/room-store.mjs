@@ -1,28 +1,10 @@
-import { readFile } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { snapshotBeforeStartup } from '#server/http/database-snapshot.mjs';
 import { persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { observationReferences } from '#server/engine/room/records/observation-sources.mjs';
 import { logNewPhysicalConflicts } from '#server/http/room-conflicts.mjs';
 
-export async function loadState(dataFile) {
-  try {
-    const state = JSON.parse(await readFile(dataFile, 'utf8'));
-    if (state.version !== 1 || !state.rooms || typeof state.rooms !== 'object' || Array.isArray(state.rooms)
-      || !state.sessions || typeof state.sessions !== 'object' || Array.isArray(state.sessions)) {
-      throw new Error('不支持的数据格式');
-    }
-    return state;
-  } catch (error) {
-    if (error.code === 'ENOENT') return {};
-    throw new Error(`读取赛事数据失败：${error.message}`);
-  }
-}
-
-// Room state is stored independently in SQLite so a mutation only rewrites
-// the affected room row. A JSON state file is only an import source for an
-// empty database.
-export function openRoomStore(sqliteFile, legacyState) {
+export function openRoomStore(sqliteFile) {
   const db = new DatabaseSync(sqliteFile);
   try { snapshotBeforeStartup(db, sqliteFile); }
   catch (error) { db.close(); throw error; }
@@ -40,23 +22,6 @@ export function openRoomStore(sqliteFile, legacyState) {
       state TEXT NOT NULL
     );
   `);
-  const roomCount = db.prepare('SELECT COUNT(*) AS count FROM rooms').get().count;
-  const sessionCount = db.prepare('SELECT COUNT(*) AS count FROM sessions').get().count;
-  if (roomCount === 0 && sessionCount === 0
-    && (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length)) {
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const roomInsert = db.prepare('INSERT INTO rooms(id, state) VALUES(?, ?)');
-      for (const [id, room] of Object.entries(legacyState.rooms ?? {})) roomInsert.run(id, JSON.stringify(persistentRoom(room)));
-      const sessionInsert = db.prepare('INSERT INTO sessions(token, state) VALUES(?, ?)');
-      for (const [token, session] of Object.entries(legacyState.sessions ?? {})) sessionInsert.run(token, JSON.stringify(session));
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      db.close();
-      throw error;
-    }
-  }
   const rooms = Object.fromEntries(db.prepare('SELECT id, state FROM rooms').all()
     .map(({ id, state }) => [id, JSON.parse(state)]));
   const sessions = Object.fromEntries(db.prepare('SELECT token, state FROM sessions').all()

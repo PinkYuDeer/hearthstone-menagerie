@@ -4,13 +4,11 @@ import "#server/http/server-timezone.mjs";
 import { createIngestPairingHttp } from "#server/ingest/integration/ingest-pairing-http.mjs";
 import { createServer as httpCreateServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
 import { randomBytes } from 'node:crypto';
-import { loadState, openRoomStore, persistRoomTransition, createRoomTransactions }
-  from '#server/http/room-store.mjs';
+import { openRoomStore, persistRoomTransition, createRoomTransactions } from '#server/http/room-store.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { RoomEngine, RoomError } from "#server/engine/room/engine.mjs";
 import { validateAllowedAnimalKeys } from "#server/engine/room/commands/draft.mjs";
@@ -106,17 +104,7 @@ export async function createServer(options = {}) {
     isJudge: (room, actor) => engine.isJudge(room, actor), ownedPlayer: (room, actor) => engine.ownedPlayer(room, actor),
     viewerFor: (room, actor) => viewerFor(room, actor) });
   await mkdir(dirname(sqliteFile), { recursive: true });
-  // Once SQLite has rows, avoid parsing the JSON state file on every
-  // restart. It remains an import source only for a new or empty database.
-  let legacyState = existsSync(sqliteFile) ? {} : await loadState(dataFile);
-  let store = openRoomStore(sqliteFile, legacyState);
-  if (!Object.keys(store.state.rooms).length && !Object.keys(store.state.sessions).length && existsSync(dataFile) && !Object.keys(legacyState).length) {
-    legacyState = await loadState(dataFile);
-    if (Object.keys(legacyState.rooms ?? {}).length || Object.keys(legacyState.sessions ?? {}).length) {
-      store.db.close();
-      store = openRoomStore(sqliteFile, legacyState);
-    }
-  }
+  const store = openRoomStore(sqliteFile);
   const savedState = store.state;
   const observationRepository = createObservationRepository({ db: store.db });
   const refreshCoinsEnabled = options.refreshCoinsEnabled === true;
