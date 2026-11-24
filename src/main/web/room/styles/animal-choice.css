@@ -33,21 +33,14 @@
   font-size: 13px;
   font-weight: 700;
 }
-.draft-choice-card[data-selectable] {
-  --draft-select-glow: #52df9c;
-}
-html[data-theme="dark"] .draft-choice-card[data-selectable] {
-  --draft-select-glow: #72ffb6;
-}
 .draft-choice-card[data-selectable]::after {
   content: "";
   position: absolute;
   inset: -1px;
+  border: 1px solid var(--play-accent);
   border-radius: inherit;
   pointer-events: none;
-  box-shadow: inset 0 0 18px 3px color-mix(in srgb, var(--draft-select-glow) 72%, transparent),
-    inset 0 0 46px -12px color-mix(in srgb, var(--draft-select-glow) 34%, transparent),
-    0 0 18px 3px color-mix(in srgb, var(--draft-select-glow) 38%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--play-accent) 14%, transparent);
   animation: draft-choice-pulse 1.8s ease-in-out infinite;
 }
 @keyframes draft-choice-pulse {
@@ -73,6 +66,19 @@ html[data-theme="dark"] .draft-choice-card[data-selectable] {
   align-items: baseline;
   flex-wrap: wrap;
   gap: .3rem .5rem;
+}
+.draft-choice-photo {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .4rem;
+  align-self: center;
+  object-fit: cover;
+}
+.draft-grid .draft-choice-photo {
+  width: 100%;
+  height: clamp(5rem, 8vw, 7.5rem);
+  margin-bottom: .3rem;
 }
 .draft-choice-card > header small {
   margin-inline-start: auto;

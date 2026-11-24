@@ -1,5 +1,5 @@
 .draw-page {
-  --draw-accent: color-mix(in srgb, var(--gold, #b89842) 42%, var(--play-ink));
+  --draw-accent: var(--play-accent);
 }
 .draw-intro {
   border-top: .25rem solid var(--draw-accent);
@@ -32,9 +32,8 @@
   gap: .45rem;
   padding: .85rem;
   border-radius: 12px;
-  border: 1px solid transparent;
-  background: var(--platform-surface);
-  box-shadow: var(--platform-shadow-raised);
+  border: 1px solid var(--play-line);
+  background: var(--play-surface);
   color: var(--ink);
 }
 .draw-seats > li[data-own] {

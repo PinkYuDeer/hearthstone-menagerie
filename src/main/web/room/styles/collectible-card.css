@@ -1,22 +1,25 @@
-/* The old lineup's two-sided card: a 3D turn between the animal and its skill text, in the room's own palette. */
+/* The photo comes from the same public catalog entry as the skill shown on the back. */
 .collectible-card.animal-platform {
   position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
-  padding: 12px 13px 8px;
-  border-radius: 10px;
-  background: var(--platform-surface);
-  box-shadow: var(--platform-shadow);
-}
-.collectible-card:not([data-placed]) {
-  --platform-shadow: var(--platform-shadow-raised);
-}
-.collectible-card[data-placed]:not([data-winner]) {
-  --platform-surface: linear-gradient(135deg, var(--white), var(--paper));
+  padding: .55rem .65rem .35rem;
+  border: 1px solid color-mix(in srgb, var(--animal-accent) 25%, var(--play-line));
+  border-radius: .65rem;
+  background: color-mix(in srgb, var(--animal-accent) 7%, var(--play-surface));
+  box-shadow: none;
 }
 .collectible-card[data-winner] {
-  outline: 1px solid #c2a04a;
+  outline: 1px solid var(--play-accent);
+}
+.collectible-photo {
+  flex: none;
+  width: 100%;
+  height: 5.6rem;
+  margin-bottom: .6rem;
+  border-radius: .35rem;
+  object-fit: cover;
 }
 .collectible-stage {
   position: relative;
@@ -27,7 +30,7 @@
 .collectible-turn {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  height: 11.75rem;
+  min-height: 11rem;
   transform-style: preserve-3d;
   transition: transform 580ms cubic-bezier(.22, .65, .3, 1);
 }
@@ -46,6 +49,8 @@
   overflow: hidden;
 }
 .collectible-back {
+  position: absolute;
+  inset: 0;
   transform: rotateY(180deg);
 }
 .collectible-label, .collectible-skill, .collectible-flip {
@@ -57,8 +62,7 @@
 }
 .collectible-name {
   margin-block-start: .4rem;
-  font-size: clamp(1.4rem, 2vw, 2rem);
-  line-height: 1.35;
+  font: 650 clamp(1.35rem, 1.8vw, 1.75rem)/1.35 "STSong", "SimSun", serif;
 }
 .collectible-placement {
   color: color-mix(in srgb, var(--animal-accent) 55%, var(--ink));
@@ -109,10 +113,6 @@
 }
 #room-app .collectible-flip:hover {
   border-color: color-mix(in srgb, var(--animal-accent) 45%, transparent);
-}
-html[data-theme="dark"] .collectible-card.animal-platform {
-  --platform-surface: linear-gradient(135deg, color-mix(in srgb, var(--animal-accent) 34%, var(--white)), var(--white));
-  --platform-shadow: inset 1px 1px 0 #ffffff20, 0 3px 0 color-mix(in srgb, var(--animal-accent) 45%, #0a0811), 0 8px 16px #0a081182;
 }
 @media (prefers-reduced-motion: reduce) {
   .collectible-turn {

@@ -35,13 +35,14 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
   const shortCode = display.lobby?.joinCode ?? (/^[A-Z0-9]{6}$/i.test(reference) ? reference.toUpperCase() : null);
   return <header class="room-heading room-header">
     <div class="room-header-context">
-      <div>
-        <p class="room-header-kicker">ROOM {shortCode ?? display.roomId.slice(0, 8).toUpperCase()}
+      <div class="room-header-info">
+        <p class="room-header-kicker"><span>赛事房间</span> ROOM / {shortCode ?? display.roomId.slice(0, 8).toUpperCase()}</p>
+        <h1>{display.title || '赛事房间'}</h1>
+        <p class="room-header-identity">
           {display.gameNumber != null && <span>第 {display.gameNumber} 局
             {display.plannedGames != null && ` / ${display.plannedGames} 局`}</span>}
+          <span>{roomIdentity(display)}视角</span>
         </p>
-        <h1>{display.title || '赛事房间'}</h1>
-        <p class="room-header-identity">{roomIdentity(display)}视角</p>
       </div>
       {isolated ? <p class="room-header-sharing">临时演示 · 不计入真实赛事</p> : <div class="room-header-sharing">
         <a class="room-button room-return" href={hallUrl('', false, finished)}>{finished ? '返回历史对局' : '返回赛事大厅'}</a>

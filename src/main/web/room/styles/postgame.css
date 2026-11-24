@@ -1,5 +1,5 @@
 .postgame-page {
-  --review-accent: color-mix(in srgb, var(--gold) 45%, var(--ink));
+  --review-accent: var(--play-accent);
   --review-muted: var(--muted, GrayText);
 }
 .postgame-intro {
@@ -86,8 +86,8 @@
   background: var(--white);
 }
 .postgame-seats > li[data-own] {
-  border-color: color-mix(in srgb, #c6a04b 70%, var(--line));
-  background: color-mix(in srgb, #d6b062 11%, var(--white));
+  border-color: var(--review-accent);
+  background: var(--play-soft);
 }
 .postgame-place {
   display: block;

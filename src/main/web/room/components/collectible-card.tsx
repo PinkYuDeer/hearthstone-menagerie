@@ -22,6 +22,8 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement }
     <div class="collectible-stage">
       <div class="collectible-turn">
         <div class="collectible-face collectible-front" aria-hidden={flipped} inert={flipped}>
+          {card.photo && <img class="collectible-photo" src={'/' + card.photo.src} style={{ objectPosition: card.photo.position }}
+            loading="lazy" decoding="async" alt="" />}
           <span class="collectible-label">{placement == null ? label : placement === 1 ? '本局胜者' : '出局名次'}</span>
           {placement != null && <span class="collectible-placement" aria-label={`第 ${placement} 名`}>
             {String(placement).padStart(2, '0')}

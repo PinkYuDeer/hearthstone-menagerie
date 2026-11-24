@@ -8,6 +8,7 @@ import { createRoomClient } from './state/room';
 import { isMode, isRoomId } from './demo/api';
 import { createDemoClient } from './demo/client';
 import { DemoApp } from './demo/demo-app';
+import { RoomPreview } from './demo/preview-app';
 import './styles/room.css';
 import './styles/arena-world.css';
 import './styles/arena-entry.css';
@@ -37,6 +38,11 @@ function openPage() {
   const roomReference = (search.get('room') ?? search.get('r') ?? '').trim();
   const identityLink = document.getElementById('remembered-identity-label');
   if (identityLink instanceof HTMLAnchorElement) identityLink.href = hallUrl(roomReference, true);
+  if (search.get('demo') === 'preview') {
+    closeVisit = undefined;
+    render(<RoomPreview key={location.search} />, mount!);
+    return;
+  }
   if (search.has('demo')) {
     const client = createDemoClient();
     closeVisit = client.close;

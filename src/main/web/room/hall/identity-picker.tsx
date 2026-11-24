@@ -64,6 +64,7 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
         {error && <p role="alert">{error}</p>}
         <button class="picker-primary" type="submit" disabled={busy}>{busy ? '正在登记…' : repair ? '保存战网 ID' : '登记身份'}</button>
       </form>}
+    <a class="picker-demo" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
     {(!access.enabled || account?.demo) && <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a>}
   </div>;
 }
@@ -77,6 +78,7 @@ export function Tutorials({ access, showHistory = false }: {
   const playerLabel = tutorialLabel('player', account);
   const judgeLabel = tutorialLabel('judge', account);
   return <div class="demo-entry" aria-label="教程与演示">
+    <a class="button outline" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
     {showHistory && <a class="hall-history-link" href={hallUrl('', false, true)}>历史对局</a>}
     {demo && <a class="button outline" href={`${hallPath}?demo`}>体验演示房间</a>}
     {demo ? <p><a href={`${hallPath}?demo=player`}>{playerLabel}</a>

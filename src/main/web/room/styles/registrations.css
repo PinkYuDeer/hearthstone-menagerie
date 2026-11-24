@@ -1,8 +1,8 @@
 .reg-list {
-  --reg-line: color-mix(in srgb, CanvasText 24%, Canvas);
-  --reg-muted: color-mix(in srgb, CanvasText 76%, Canvas);
-  --reg-tint: color-mix(in srgb, Highlight 6%, Canvas);
-  color: CanvasText;
+  --reg-line: var(--line, GrayText);
+  --reg-muted: var(--muted, GrayText);
+  --reg-tint: var(--room-wash, var(--paper));
+  color: var(--ink, CanvasText);
   min-inline-size: 0;
 }
 .reg-list h3 {
@@ -15,7 +15,7 @@
   font-weight: 400;
 }
 .reg-card {
-  background: Canvas;
+  background: var(--white, Canvas);
   border: 1px solid var(--reg-line);
   border-radius: .6rem;
   margin-block: .4rem;
@@ -24,7 +24,7 @@
   scroll-margin-block: 1rem;
 }
 .reg-card[data-status="required"] {
-  border-inline-start: .25rem solid Highlight;
+  border-inline-start: .2rem solid var(--room-accent, var(--green));
 }
 .reg-card summary {
   cursor: pointer;
@@ -51,8 +51,8 @@
   color: var(--reg-muted);
 }
 .reg-status {
-  border: 1px solid var(--reg-line);
-  border-radius: 1rem;
+  background: var(--reg-tint);
+  border-radius: .25rem;
   padding-inline: .5rem;
 }
 .reg-title {
@@ -66,7 +66,7 @@
 }
 .reg-blocking {
   font-weight: 600;
-  color: CanvasText;
+  color: var(--ink, CanvasText);
 }
 .reg-body {
   border-block-start: 1px solid var(--reg-line);

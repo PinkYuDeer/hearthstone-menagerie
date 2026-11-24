@@ -2,11 +2,26 @@
 .phase-page {
   --play-ink: var(--ink, CanvasText);
   --play-surface: var(--white, Canvas);
-  --play-soft: var(--paper, Canvas);
-  --play-accent: color-mix(in srgb, var(--gold, #b58d37) 62%, var(--play-ink));
-  --play-line: color-mix(in srgb, var(--play-ink) 22%, transparent);
+  --play-soft: var(--room-wash, var(--paper, Canvas));
+  --play-accent: var(--room-accent, var(--green));
+  --play-line: var(--room-line, var(--line));
   color: var(--play-ink);
   overflow-wrap: anywhere;
+}
+.phase-page :is(.playing-overview, .pregame-intro, .postgame-intro, .settle-intro) nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  gap: .35rem;
+  font-size: .85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--play-line);
+  text-underline-offset: .3em;
+}
+.phase-page :is(.playing-overview, .pregame-intro, .postgame-intro, .settle-intro) nav a:hover {
+  color: var(--play-accent);
+  text-decoration-color: currentColor;
 }
 .phase-totals {
   padding: 0;

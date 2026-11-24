@@ -8,7 +8,8 @@ const roles = JSON.parse(readFileSync(new URL('../contracts/catalog/roles.json',
 
 async function pregame(t) {
   const dom = roomDom(t);
-  const catalog = JSON.stringify({ roles, photos: [] });
+  const deer = roles.find(role => role.key === 'deer');
+  const catalog = JSON.stringify({ roles, photos: [{ id: deer.id, src: 'assets/deer-portrait.webp', position: '50% 30%' }] });
   const fetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(catalog, { status: 200, headers: { 'Content-Type': 'application/json' } });
   t.after(() => { globalThis.fetch = fetch; });
@@ -33,6 +34,9 @@ test('pregame: seat cards are two-sided collectible cards; 详情 turns to the s
     assert.ok(card, 'the lineup uses the collectible card');
     const front = card.querySelector('.collectible-front'), back = card.querySelector('.collectible-back');
     assert.equal(card.querySelector('.collectible-name').textContent, role.name);
+    assert.equal(front.querySelector('img').getAttribute('src'), '/assets/deer-portrait.webp');
+    assert.equal(front.querySelector('img').style.objectPosition, '50% 30%');
+    assert.equal(dom.root.querySelectorAll('.collectible-photo').length, 1);
     assert.equal(back.getAttribute('aria-hidden'), 'true');
     assert.ok(back.hasAttribute('inert'));
     const flip = card.querySelector('button.collectible-flip');

@@ -63,7 +63,9 @@ function Choice({ animalKey, label, status, selected = false, banned = false, mo
   const selectable = mode === 'pick' && !!onSelect && !selected && !banned;
   return <article class="draft-choice-card animal-platform" data-animal={card?.id} aria-label={name}
     data-selected={selected || undefined} data-banned={banned || undefined} data-selectable={selectable || undefined}>
-    <header><strong>{name}</strong>{(selected || banned || status) && <small>{status || (selected ? '已选择' : '已禁用')}</small>}</header>
+    <header>{card?.photo && <img class="draft-choice-photo" src={'/' + card.photo.src} style={{ objectPosition: card.photo.position }}
+      loading="lazy" decoding="async" alt="" />}<strong>{name}</strong>
+      {(selected || banned || status) && <small>{status || (selected ? '已选择' : '已禁用')}</small>}</header>
     <div class="draft-choice-stage" onPointerEnter={e => { if (e.pointerType === 'mouse') hover(true); }}
       onPointerLeave={() => hover(false)}>
       {canAct ? <button type="button" class="draft-choice-face" onClick={activate} onContextMenu={context} onKeyDown={keyboard}

@@ -1,5 +1,5 @@
 .settlement-page {
-  --settle-accent: color-mix(in srgb, var(--gold, #b58d37) 48%, var(--play-ink));
+  --settle-accent: var(--play-accent);
 }
 .settle-intro {
   display: grid;
@@ -66,9 +66,9 @@
 .settlement-page .settle-primary {
   min-height: 2.75rem;
   margin-top: .6rem;
-  border-color: #ab893e;
-  background: #c8a65b;
-  color: #251a0a;
+  border-color: var(--settle-accent);
+  background: var(--settle-accent);
+  color: var(--play-surface);
   font-weight: 650;
 }
 .settlement-page button:disabled {

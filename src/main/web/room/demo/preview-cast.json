@@ -1,0 +1,14 @@
+{
+  "seats": [
+    { "name": "山雀", "animalKey": "fox" },
+    { "name": "青禾", "animalKey": "bear" },
+    { "name": "薄荷", "animalKey": "mandarin-duck" },
+    { "name": "木槿", "animalKey": "parrot", "copiedAnimalKey": "fox" },
+    { "name": "阿栗", "animalKey": "goshawk" },
+    { "name": "望舒", "animalKey": "lion" },
+    { "name": "南星", "animalKey": "owl" },
+    { "name": "岛屿", "animalKey": "koi", "identityEffect": "starry" }
+  ],
+  "reserve": ["deer", "turtle", "rabbit", "elephant", "cat", "panda", "skunk", "wolf"],
+  "godAnimalKey": "deer"
+}

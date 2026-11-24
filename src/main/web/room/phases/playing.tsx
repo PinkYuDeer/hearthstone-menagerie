@@ -26,12 +26,11 @@ function NextPhase({ control, busy, submit }: Pick<PhaseProps, 'control' | 'busy
   const command = control.command;
   const next = control.next === 'postgame' || control.next === 'settlement' ? nextName[control.next] : '下一阶段';
   return <section class="playing-transition" aria-label="阶段推进">
-    <h3>阶段推进</h3>
-    {control.blockers.length > 0 && <>
-      <p>确认完赛前，还需处理：</p>
+    {control.blockers.length > 0 && <details>
+      <summary>完赛待办 · {control.blockers.length} 项</summary>
       <ul>{control.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
       <a href="#playing-work">前往登记清单</a>
-    </>}
+    </details>}
     {command && <button class="playing-finish" type="button" disabled={busy}
       onClick={() => { void submit(command).catch(() => undefined); }}>确认完赛，进入{next}</button>}
   </section>;
@@ -63,10 +62,10 @@ function SeatCard({ person, display, entries, jump, name }: {
         <p class="playing-help">{person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</p>
       </div>
     </div>
+    <CollectibleCard animalKey={person.animalKey} placement={person.placement} />
     <span class="playing-placement" data-placed={registered || undefined}>{placement}{round}</span>
     <SeatLoadout seat={live} />
     <SelectionPreview choices={display.playing?.choices.filter(item => item.playerId === person.id) ?? []} />
-    <CollectibleCard animalKey={person.animalKey} placement={person.placement} />
     {live?.effectiveAnimalKey && live.effectiveAnimalKey !== person.animalKey && <details class="playing-disclosure">
       <summary>实际生效能力</summary><AnimalCard animalKey={live.effectiveAnimalKey} />
     </details>}
@@ -105,24 +104,26 @@ function PlayingPage({ display, registrations, control, busy, submit, upload, in
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
   return <div class="playing-page phase-page">
     <section class="playing-panel playing-overview" aria-label="本局进度">
-      <p class="playing-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
-      <h2>对局中</h2>
-      <StageProgress label={progress} count={placed} total={people.length} state={remaining ? 'waiting' : 'pending'} />
-      <nav aria-label="对局中导航"><a href="#playing-lineup">本局动物身份</a><a href="#playing-work">技能与登记</a>
+      <div class="playing-progress-head">
+        <div><p class="playing-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p><h2>对局中</h2></div>
+        <StageProgress label={progress} count={placed} total={people.length} state={remaining ? 'waiting' : 'pending'} />
+      </div>
+      <Observations live={display.playing} name={name} />
+      <div class="playing-overview-actions"><nav aria-label="对局中导航"><a href="#playing-lineup">本局动物身份</a><a href="#playing-work">技能与登记</a>
         {(!inRoomLayout || display.scores.length > 0 || display.history.length > 0) && <a href="#playing-scores">赛事积分</a>}
       </nav>
+      <NextPhase control={control} busy={busy} submit={submit} /></div>
       <ResultWarning conflicts={display.resultConflicts} workHref="#playing-work" name={name} />
-      <NextPhase control={control} busy={busy} submit={submit} />
     </section>
     <section class="playing-panel" aria-label="本局选手" id="playing-lineup">
-      <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span></div>
-      {ranked && <>
-        <p class="playing-help">场上排名来自伴侣，最终名次以登记为准。</p>
+      <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span>
+      {ranked &&
         <div class="playing-order" role="group" aria-label="选手排列方式">
           <button type="button" aria-pressed={!byPlace} onClick={() => setByPlace(false)}>抽签序号</button>
           <button type="button" aria-pressed={byPlace} onClick={() => setByPlace(true)}>场上排名</button>
-        </div>
-      </>}
+        </div>}
+      </div>
+      {ranked && byPlace && <p class="playing-help">场上排名来自伴侣，最终名次以登记为准。</p>}
       <ul class="playing-lineup-grid" ref={lineup}>{shown.map(person => <SeatCard key={person.id} person={person} display={display}
         entries={registrations} jump={jump} name={name} />)}</ul>
     </section>
@@ -130,7 +131,6 @@ function PlayingPage({ display, registrations, control, busy, submit, upload, in
       <PlayingSkills display={display} rows={registrations} jump={jump} />
       <RegistrationList display={display} registrations={registrations} submit={submit} upload={upload} focusRow={focusRow} />
     </section>
-    <Observations live={display.playing} name={name} />
     <Officials display={display} name={name} />
     <RoomScores display={display} name={name} id="playing-scores" showStandings={!inRoomLayout} />
   </div>;

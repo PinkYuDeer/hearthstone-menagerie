@@ -1,5 +1,5 @@
 .draft-page {
-  --draft-accent: color-mix(in srgb, var(--gold, #af8734) 40%, var(--play-ink));
+  --draft-accent: var(--play-accent);
 }
 .draft-overview {
   border-block-start: .25rem solid var(--draft-accent);
@@ -153,8 +153,8 @@
   margin: .2rem 0 0;
 }
 .draft-grid .draft-choice-card {
-  background: var(--platform-surface);
-  box-shadow: var(--platform-shadow);
+  background: var(--play-surface);
+  box-shadow: none;
 }
 .draft-grid .draft-choice-card header > strong {
   font-size: 1.5rem;
