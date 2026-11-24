@@ -82,12 +82,13 @@ test('manual binding record reaches rules once and bound output never becomes th
   assert.deepEqual(stored(f.engine.getPrivateRoom('room')).decisions.godBinding, stored(input).decisions.godBinding);
   assert.equal(f.calls.length, 1);
 });
-test('record schemas reject nested projection fields and dice map replacement of existing locks', () => {
-  for (const [path, value] of [['roster.god', { boundPlayerId: 'A' }], ['roster.players', [{ id: 'A', displayName: 'forged' }]],
-    ['current.records.decisions.godBinding', { playerId: 'A', boundPlayerId: 'B' }], ['current.records.declarations.diceRolls', [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }]]]) {
-    const f = setup([command('attack', { recordPaths: [path], write: () => ({ patch: { [path]: value } }) })]);
-    const before = f.engine.serialize(); assert.throws(() => f.act(), TypeError); assert.deepEqual(f.engine.serialize(), before);
-  }
+test('an invalid dice lock cannot be committed', () => {
+  const path = 'current.records.declarations.diceRolls';
+  const f = setup([command('roll', { recordPaths: [path],
+    write: () => ({ patch: { [path]: [{ useId: 'operation', dice: [0, 7], authority: 'recorded' }] } }) })]);
+  const before = f.engine.serialize();
+  assert.throws(() => f.act(), /two recorded dice/);
+  assert.deepEqual(f.engine.serialize(), before);
 });
 test('committed locks are append-only and replay does not roll injected randomness again', () => {
   let rolls = 0;

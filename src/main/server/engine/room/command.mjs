@@ -6,7 +6,6 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { ROOT_RECORD_FIELDS, persistentRoom } from '#server/engine/room/records/persistence.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
-import { isSourceTriggerEvidence } from '#server/engine/room/records/source-input-validation.mjs';
 import { declarationReviewFields, registeredRecordFields } from '#server/engine/room/records/animal-review-proofs.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
@@ -25,7 +24,7 @@ import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { ANIMAL_INPUT_COMMANDS } from '#server/engine/room/commands/animal-inputs.mjs';
-import { animalRoomCommands } from "#server/engine/room/commands/animal-commands.mjs";
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import { ABILITY_SELECTION_COMMANDS } from '#server/engine/room/commands/ability-selection.mjs';
 import { SUPPRESSION_COMMANDS } from '#server/engine/room/commands/suppression.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
@@ -74,8 +73,6 @@ const rootFields = ROOT_RECORD_FIELDS;
 const godFields = [];
 const draftFields = ['rulesVersion', 'bans', 'banConfirmations', 'picks', 'pickConfirmations', 'drawStartedAt',
   'drawConfirmations', 'refreshes', 'abilitySelections', 'godAnimalKey', 'godChosenAt'];
-const declarationFields = ['id', 'playerId', 'ownerId', 'actorType', 'animalKey', 'kind', 'payload', 'revision',
-  'sourceUseId', 'submittedAt', 'submittedPhase', 'beforeBinding', 'submittedGameRound', 'withdrawal', 'origin', 'originReason'];
 const factFields = ['physicalPlacements', 'eliminationRounds', 'settlementOwnership', 'combatEvents', 'combatClaims',
   'battleClaims', 'damageClaims', 'achievementClaims', 'coverageClaims', 'entries', 'settlementClaims', 'abilityInputs', 'abilityArmorInputs'];
 const decisionFields = ['declarationReviews','reportReviews','coverageReviewHistory','scoreAdjustments','scoreNotes',
@@ -199,80 +196,15 @@ function immutableArchives(before, work, command) {
       throw new TypeError('Command operation receipts are executor-owned');
   }
 }
-const recordShapes = {
-  roster: ['players', 'creator', 'hostName', 'formerPlayers', 'seatHistory', 'offlineDepartures', 'lastMembershipChange', 'judges', 'god'],
-  'roster.creator': ['name', 'sessionToken'],
-  'roster.judges': ['id', 'name', 'joinedAt'],
-  'roster.god': ['id', 'name', 'automatic'],
-  meta: ['revision', 'gameNumber', 'phase', 'plannedGames', 'baseScores', 'title', 'joinCode', 'createdAt', 'settings', 'testMode', 'testRoom', 'discardedAttempts', 'closedIncomplete'],
-  'meta.testMode': ['live', 'demo', 'tutorial'],
-  'meta.testRoom': ['enabled', 'started', 'fullCompanionTest', 'requiredCompanions', 'identityRound'],
-  'meta.settings': ['orderBasis', 'skunkDamageMode', 'automaticReferee', 'allowedAnimalKeys'],
-  'roster.players': ['id', 'name', 'sessionToken', 'seat', 'lastSeat', 'membership', 'number', 'connected', 'pendingSeatRelease',
-    'autoDepartedAt', 'lineageIds', 'inheritedFromPlayerId', 'joinedAt', 'gameNameDisplay', 'managed', 'testBot', 'betaPlaceholderName', 'betaIdentityRound'],
-  'current.records.decisions.godBinding': ['playerId', 'gameRound', 'alivePlayerIds', 'rankings', 'actor', 'at', 'operationId'],
-  'current.records.receipts.declarationReceipts': declarationReceiptFields,
-  'current.records.decisions.declarationReviews': ['id', 'abilityRef', 'payload', 'status', 'resolvedAt', 'approvedAt',
-    'judgeNote', 'judgeUpdates', 'evidenceRequired', 'evidenceRevision', 'reviewAuthority', 'approvedOrder', 'interruption'],
-  'current.records.declarations.uses': declarationFields,
-  'current.records.declarations.diceRolls': ['useId', 'dice', 'authority', 'id', 'rolledAt', 'source'],
-};
-const reportReviewShapes = {
-  combatEvents: ['manualHistory', 'observationHistory'],
-  combatClaims: ['eventId', 'automatic', 'sourceType', 'directEventId', 'eventSnapshot', 'manualHistory'],
-  battleClaims: ['armorContext', 'manualHistory', 'observationHistory'],
-  damageClaims: ['reportRevision', 'manualRevisionHistory', 'observationHistory'], achievementClaims: ['revisions', 'observationRevisions'],
-  coverageClaims: ['invalidatedAt', 'invalidatedReason', 'sourceEligibility'], settlementClaims: ['review', 'history'],
-};
-function checkCanonicalInputs(path, value, options = {}) {
-  const integer = value => Number.isSafeInteger(value) && value >= 1 && value <= 100;
-  const times = row => {
-    if (!row || typeof row !== 'object' || ['gameRound', 'fromRound', 'throughRound', 'roundNumber'].some(key => own(row, key) && !integer(row[key]))
-        || own(row, 'fromRound') && own(row, 'throughRound') && row.fromRound > row.throughRound)
-      throw new TypeError('Fact coordinates must be native game-round integers');
-  };
-  if (path.startsWith('current.records.facts.')) {
-    const field = path.split('.').at(-1);
-    if (field === 'eliminationRounds') for (const round of Object.values(value ?? {})) {
-      if (round !== null && !integer(round)) throw new TypeError('Elimination rounds must be native integers or null');
-    }
-    if (['combatEvents', 'combatClaims', 'battleClaims', 'damageClaims', 'coverageClaims', 'settlementClaims'].includes(field))
-      for (const row of value ?? []) {
-        times(row);
-        if (own(row, 'requestId')) throw new TypeError('Human facts use skillRequestId, not requestId');
-        if (field === 'combatEvents' && own(row, 'triggerEvidence') && !isSourceTriggerEvidence(row.triggerEvidence))
-          throw new TypeError('Combat trigger evidence must contain canonical measurements');
-        if (field === 'damageClaims') for (const entry of row.entries ?? []) times(entry);
-        if (field === 'settlementClaims' && row.fact != null) times(row.fact);
-      }
-    if (field === 'entries') for (const row of value ?? []) { if (row.key != null) times(row.key); if (row.value != null) times(row.value); }
-  }
-  if (path === 'current.records.decisions.reportReviews') for (const [collection, rows] of Object.entries(value ?? {})) {
-    const fields = reportReviewShapes[collection];
-    const auditFields = collection === 'combatEvents' ? registeredRecordFields('combatReviewAudit', { animals: options.ruleSet?.animals ?? options.animals }) : [];
-    if (!fields || !Array.isArray(rows)) throw new TypeError('Invalid human report review collection');
-    for (const row of rows) if (!row || Object.keys(row).some(key => !['id', 'status', 'resolvedAt', 'resolvedBy', 'judgeNote',
-      'withdrawnAt', 'withdrawnBy', 'revokedAt', 'revokedBy', 'ingestCombat', ...fields, ...auditFields].includes(key))
-      || own(row, 'sourceEligibility') && !['human-active', 'ineligible'].includes(row.sourceEligibility))
-      throw new TypeError('Report reviews require canonical human decision fields');
-  }
-}
-function checkRecordShape(path, value, options = {}) {
-  checkCanonicalInputs(path, value, options);
-  if (path === 'current.records.decisions.godBinding' && value === null) return;
-  const fields = recordShapes[path];
-  if (fields) for (const row of Array.isArray(value) ? value : [value])
-    if (!row || Object.keys(row).some(key => !fields.includes(key))) throw new TypeError(`Record contains a projected field: ${path}`);
-  if (path === 'current.records.declarations.diceRolls' && (!Array.isArray(value) || value.some(row =>
-    typeof row.useId !== 'string' || !row.useId || !['server', 'recorded'].includes(row.authority)
-    || !Array.isArray(row.dice) || row.dice.length !== 2
-    || row.dice.some(die => !Number.isInteger(die) || die < 1 || die > 6))))
+function checkDiceLocks(rows, previous = []) {
+  if (!Array.isArray(rows) || rows.some(row => typeof row?.useId !== 'string' || !row.useId
+    || !['server', 'recorded'].includes(row.authority)
+    || !Array.isArray(row.dice) || row.dice.length !== 2 || row.dice.some(die => !Number.isInteger(die) || die < 1 || die > 6)))
     throw new TypeError('Dice locks must contain an explicit declaration and two recorded dice');
+  if (!previous.every((row, index) => isDeepStrictEqual(rows[index], row)))
+    throw new TypeError('A committed dice lock cannot be changed or removed');
 }
-function checkInputRecords(next, previous, options = {}) {
-  for (const [field, value] of Object.entries(next.facts ?? {})) if (field !== 'signatureOriginals')
-    checkCanonicalInputs(`current.records.facts.${field}`, value, options);
-  checkCanonicalInputs('current.records.decisions.reportReviews', next.decisions?.reportReviews, options);
+function checkOriginalAudits(next, previous, options = {}) {
   if (own(next.facts ?? {}, 'signatureOriginals') !== own(previous?.facts ?? {}, 'signatureOriginals')
       || !isDeepStrictEqual(next.facts?.signatureOriginals, previous?.facts?.signatureOriginals))
     throw new TypeError('Original fact signature audit is read-only');
@@ -294,21 +226,18 @@ function checkInputRecords(next, previous, options = {}) {
     }
   }
 }
-/** Only extensions need animal identity resolution; ordinary review fields remain universal. */
-function checkDeclarationReviewShapes(work, previous, options) {
-  const path = 'current.records.decisions.declarationReviews', base = recordShapes[path];
+/** Animal-owned audit fields can only change under the declaration's original animal. */
+function checkDeclarationReviewOwnership(work, previous, options) {
+  const animals = options.ruleSet?.animals ?? options.animals;
+  const fields = registeredRecordFields('declarationReview', { animals });
   for (const row of work.current.records.decisions.declarationReviews ?? []) {
-    if (!row || typeof row !== 'object') throw new TypeError(`Record contains a projected field: ${path}`);
     const originals = previous?.decisions?.declarationReviews?.filter(old => old.id === row.id) ?? [];
     const original = originals.length === 1 ? originals[0] : null;
-    const extensions = new Set([...Object.keys(row), ...Object.keys(original ?? {})].filter(key => !base.includes(key)));
-    // Retaining an exact stored value is not a new grant, nor a reason to reinterpret an old copy FK.
-    const changed = [...extensions].filter(key => !original || own(row, key) !== own(original, key)
-      || !isDeepStrictEqual(row[key], original[key]));
+    const changed = fields.filter(key => own(row, key) !== own(original, key)
+      || own(row, key) && !isDeepStrictEqual(row[key], original[key]));
     if (!changed.length) continue;
-    const allowed = declarationReviewFields(work, row, { animals: options.ruleSet?.animals ?? options.animals });
-    if (allowed.some(key => base.includes(key)) || changed.some(key => !allowed.includes(key)))
-      throw new TypeError(`Record contains a projected field: ${path}`);
+    const allowed = declarationReviewFields(work, row, { animals });
+    if (changed.some(key => !allowed.includes(key))) throw new TypeError('Declaration review audit belongs to another animal');
   }
 }
 function patchRecords(work, patch, command, options) {
@@ -322,10 +251,7 @@ function patchRecords(work, patch, command, options) {
       if (owner) delete owner[parts[parts.length - 1]];
       continue;
     }
-    if (path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value, options);
-    if (path === 'current.records.declarations.diceRolls'
-      && !work.current.records.declarations.diceRolls.every((row, index) => isDeepStrictEqual(value[index], row)))
-      throw new TypeError('A committed dice lock cannot be changed or removed');
+    if (path === 'current.records.declarations.diceRolls') checkDiceLocks(value, work.current.records.declarations.diceRolls);
     const parts = path.split('.'); let target = work;
     for (const part of parts.slice(0, -1)) target = target[part] ??= {};
     target[parts[parts.length - 1]] = copy(value);
@@ -337,21 +263,13 @@ function patchRecords(work, patch, command, options) {
       && !(command.resetCurrent && (operations === undefined || isDeepStrictEqual(operations, fromArchive))))
       throw new TypeError('Command operation receipts are executor-owned');
   }
-  if (own(patch, 'current.records.decisions.declarationReviews') || own(patch, 'current')) checkDeclarationReviewShapes(work, previousInputs, options);
-  checkInputRecords(work.current.records, command.resetCurrent && patch && own(patch, 'current') ? undefined : previousInputs, options);
-  // Whole-collection writes may not smuggle projected skill fields.
+  if (own(patch, 'current.records.decisions.declarationReviews') || own(patch, 'current'))
+    checkDeclarationReviewOwnership(work, previousInputs, options);
+  checkOriginalAudits(work.current.records, command.resetCurrent && own(patch, 'current') ? undefined : previousInputs, options);
   if (command.resetCurrent && patch && own(patch, 'current')) {
     if (Object.keys(patch).some(path => !['current', 'games', 'meta.discardedAttempts', 'meta.gameNumber', 'meta.plannedGames', 'meta.testRoom', 'roster.players'].includes(path))) throw new TypeError('Reset command cannot mix record leaves');
     if (Object.keys(patch.current ?? {}).some(key => ![...currentFields, 'god'].includes(key)))
       throw new TypeError('Reset command contains a projected field');
-  }
-  if (patch && own(patch, 'current.records.declarations.uses')) for (const row of work.current.records.declarations.uses) {
-    if (Object.keys(row).some(key => !declarationFields.includes(key))) throw new TypeError('Declaration records contain a projection field');
-    // Payload is the declaration's raw input; derived states may not be hidden
-    // inside the wrapper to bypass the explicit record leaf boundary.
-    if (row.payload && ['executionConfirmed', 'executionStatus', 'effectiveAnimalKey', 'runtimeEffectSignature',
-      'collaboration', 'skillResults', 'pufferfishAutomaticEliminations'].some(key => own(row.payload, key)))
-      throw new TypeError('Declaration payload contains a projection field');
   }
 }
 /** @param {DraftRoom} work
@@ -716,13 +634,10 @@ function containerTransaction(engine, definition, payload) {
     if (Object.keys(record).some(key => !rootFields.includes(key) && !['current', 'games'].includes(key))
         || Object.keys(record.current ?? {}).some(key => !currentFields.includes(key) && key !== 'god'))
       throw new TypeError('New room contains a projection field');
-    for (const [path, fields] of Object.entries(recordShapes)) {
-      const value = path.split('.').reduce((parent, key) => parent?.[key], record);
-      if (value != null && fields && path !== 'current.records.decisions.declarationReviews') checkRecordShape(path, value, rt.options);
-    }
     if (own(record.current?.records?.receipts, 'commandOperations')) throw new TypeError('Command operation receipts are executor-owned');
-    checkDeclarationReviewShapes(record, null, rt.options);
-    checkInputRecords(record.current.records, undefined, rt.options);
+    checkDiceLocks(record.current.records.declarations.diceRolls);
+    checkDeclarationReviewOwnership(record, null, rt.options);
+    checkOriginalAudits(record.current.records, undefined, rt.options);
     const work = { ...records(record), meta: { ...copyMeta(record.meta), discardedAttempts: [] }, games: [] };
     work.current.records.receipts.obligations = {};
     project(rt, work, derive(rt, work), ctx.at);

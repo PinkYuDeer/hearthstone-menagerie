@@ -135,10 +135,7 @@ test('record deletion rejects obsolete roots and registered observation leaves w
   assert.throws(() => g.act(), TypeError); assert.deepEqual(g.engine.serialize(), observed);
   assert.equal(g.engine.getPrivateRoom('room').formalCompanion, undefined);
 });
-test('write cannot smuggle projected skill leaves or mutate archives through its readonly argument', () => {
-  const f = setup([command('bad', { recordPaths: ['current.records.receipts.declarationReceipts'], write: () => ({ patch: {
-    'current.records.receipts.declarationReceipts': [{ id: 'fake', executionConfirmed: true }] } }) })]);
-  assert.throws(() => f.act(), TypeError);
+test('write cannot mutate archives through its readonly argument', () => {
   const archive = setup([command('bad', { write: r => { stored(r).games.push({ results: [] }); return {}; } })]);
   assert.throws(() => archive.act(), TypeError);
 });

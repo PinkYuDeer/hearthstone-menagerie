@@ -175,23 +175,6 @@ test('grants use manual J God binding, preserve actual copy identity, and never 
   }
 });
 
-test('command write gate rejects aliases/unnormalized facts and allows finite source eligibility only', () => {
-  for (const [path, value] of [
-    ['current.records.facts.eliminationRounds', { A: '9' }],
-    ['current.records.facts.combatClaims', [{ id: 'claim', requestId: 'use', gameRound: 9 }]],
-    ['current.records.decisions.reportReviews', { coverageClaims: [{ id: 'review', sourceEligibility: 'inferred' }] }],
-    ['current.records.decisions.reportReviews', { coverageClaims: [{ id: 'review', ingestCombat: null }] }],
-  ]) {
-    const f = setup([command('invalid', { recordPaths: [path], write: () => ({ patch: { [path]: value } }) })]);
-    const before = f.engine.serialize(); assert.throws(() => f.act('invalid'), TypeError); assert.deepEqual(f.engine.serialize(), before);
-  }
-  const path = 'current.records.decisions.reportReviews';
-  const f = setup([command('valid', { recordPaths: [path], write: () => ({ patch: { [path]: {
-    coverageClaims: [{ id: 'review', status: 'pending', sourceEligibility: 'human-active' }] } } }) })]);
-  f.act('valid'); assert.equal(f.engine.getPrivateRoom('room').current.records.decisions.reportReviews.coverageClaims[0].sourceEligibility, 'human-active');
-});
-
-
 test('coverage axis existing value is authoritative and archive judge fallback uses actual stored referees only', () => {
   const input = section({ coverageClaims: [{ id: 'check', submittedBy: judge }] });
   input.records.decisions = { referees: [{ id: 'J', role: 'god' }], reportReviews: { coverageClaims: [

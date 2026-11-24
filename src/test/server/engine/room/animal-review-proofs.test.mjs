@@ -368,11 +368,10 @@ test('review record boundary accepts only owned extensions and hides future inte
   const f = setup([edit], {}, pandaInput(true));
   f.act('edit_review', { fields: { pandaRulingProof: { recordId: 'actual-ruling' } } });
   assert.deepEqual(declarationReview(raw(f), 'original-passive-anchor').pandaRulingProof, { recordId: 'actual-ruling' });
-  for (const fields of [{ viperTargetProof: { explicitTargetHistory: true } }, { calculatedScore: 99 }]) {
-    const before = f.engine.serialize();
-    assert.throws(() => f.act('edit_review', { fields }), /Record contains a projected field/);
-    assert.deepEqual(f.engine.serialize(), before);
-  }
+  const before = f.engine.serialize();
+  assert.throws(() => f.act('edit_review', { fields: { viperTargetProof: { explicitTargetHistory: true } } }),
+    /belongs to another animal/);
+  assert.deepEqual(f.engine.serialize(), before);
   const ruleSet = { ...productionRuleSet(), animals: productionRuleSet().animals.map(animal => animal.key !== 'panda' ? animal
     : { ...animal, records: { ...animal.records, recordFields: () => ['futureReviewProof'] } }) };
   const g = setup([edit], { ruleSet }, pandaInput(true));
@@ -405,6 +404,6 @@ test('revising a copy retains its withdrawn dependent proof without granting tha
     assert.deepEqual(review.judgeUpdates.slice(0, before.judgeUpdates.length), before.judgeUpdates);
   }
   const saved = f.engine.serialize();
-  assert.throws(() => f.act('edit_old_proof', { requestId: useId }), /Record contains a projected field/);
+  assert.throws(() => f.act('edit_old_proof', { requestId: useId }), /belongs to another animal/);
   assert.deepEqual(f.engine.serialize(), saved);
 });
