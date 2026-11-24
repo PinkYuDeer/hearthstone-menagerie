@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { roomStageLabels } from '../components/room-header';
+import { navigateArena } from '../shell/arena-navigation';
 import type { HallApi, Summary } from './api';
 import { hallPath, hallUrl } from './routes';
 
@@ -52,7 +53,11 @@ export function RoomDirectory({ api, historical, judge, children }: DirectoryPro
       <div class="history-hall-actions">{historical && <a class="button outline small" href={hallUrl()}>返回赛事大厅</a>}
         <button class="button subtle small" type="button" disabled={busy} onClick={() => { void refresh(); }}>刷新</button></div>
     </div>
-    {!historical && <form action={hallPath} method="get" class="join-room-form">
+    {!historical && <form action={hallPath} method="get" class="join-room-form" onSubmit={event => {
+      event.preventDefault();
+      const code = new FormData(event.currentTarget).get('room');
+      if (typeof code === 'string' && /^[A-Za-z0-9]{6}$/u.test(code.trim())) navigateArena(hallUrl(code.trim()));
+    }}>
       <input aria-label="房间号" name="room" required maxLength={6} pattern="[A-Za-z0-9]{6}" autoComplete="off" spellcheck={false}
         placeholder="输入 6 位房间号" /><button class="button outline" type="submit">加入</button></form>}
     {busy && <p role="status">正在读取房间…</p>}

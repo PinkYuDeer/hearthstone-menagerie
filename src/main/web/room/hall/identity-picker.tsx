@@ -3,7 +3,9 @@ import { saveTabIdentity, type ArenaIdentity } from '../identity';
 import { hallPath, hallUrl, loginUrl } from './routes';
 import type { HallAccess, HallApi } from './api';
 
-export function IdentityPicker({ access, api, reference }: { access: HallAccess; api: HallApi; reference: string }) {
+export function IdentityPicker({ access, api, reference, onSaved }: {
+  access: HallAccess; api: HallApi; reference: string; onSaved: (identity: ArenaIdentity) => void;
+}) {
   const { account, session } = access;
   const [role, select] = useState<ArenaIdentity['role']>(session?.role ?? 'player');
   const [name, setName] = useState(session?.requiresBattleTag ? '' : session?.name ?? '');
@@ -19,18 +21,14 @@ export function IdentityPicker({ access, api, reference }: { access: HallAccess;
       const identity = repair && session ? await api.repair(account?.name ?? name.trim(), session.token)
         : await api.select(role, account ? undefined : name.trim());
       saveTabIdentity(identity);
-      location.assign(hallUrl(reference));
+      onSaved(identity);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '身份登记未成功');
     } finally {
       setBusy(false);
     }
   }
-  return <section class="entry-screen" aria-label="选择参赛身份">
-    <div class="entry-copy"><p class="eyebrow">ZOO BATTLEGROUNDS / LIVE ARENA</p>
-      <h1>每一局，<br />都是新的<span>身份。</span></h1><p class="entry-description">八人同场，自由博弈。<br />从选角到结算，在这里一起完成。</p>
-      <img class="entry-art" src="/assets/illustrations/zoo-illustration.webp" alt="动物园竞技台上的动物群像" width="1536" height="1024" />
-    </div><div class="entry-card"><p class="eyebrow">WELCOME TO THE ZOO</p>
+  return <section class="entry-card" aria-label="选择参赛身份">
     <h2>{repair ? '补全战网 ID。' : account ? '登记本次身份。' : '先认识一下。'}</h2>
     <p class="form-intro">{account ? '选择选手或裁判，返回当前赛事。' : '战网 ID 与身份都会记住，下次直接进入。'}</p>
     {account && <><p class="field-label">当前账户</p><p class="identity-account-name"><strong>{account.name}</strong></p>
@@ -58,7 +56,7 @@ export function IdentityPicker({ access, api, reference }: { access: HallAccess;
       </form>}
     {(!access.enabled || account) && <Tutorials access={access} identity />}
     {reference && <a href={hallUrl(reference)}>返回房间</a>}
-  </div></section>;
+  </section>;
 }
 
 export function Tutorials({ access, identity = false, showHistory = false }: {

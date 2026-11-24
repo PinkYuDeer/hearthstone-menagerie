@@ -26,6 +26,7 @@ async function fixture(t) {
   await put('js/theme-assets.js', '/* theme cloud pictures */');
   for (const picture of ['loader-poster', 'portal', 'curtain-left', 'curtain-right']) await put(`assets/forest-entry/${picture}.webp`, 'RIFF');
   await put('room/main.tsx', "import './style.css'; import { text } from './state'; document.getElementById('room-app')!.textContent = text;");
+  await put('room/identity-dialog.tsx', "export { text as showIdentityForm } from './state';");
   await put('room/state.ts', "export const text: string = 'first-build';");
   await put('room/style.css', 'main { padding: 1rem }');
   return { root, webRoot, directory: join(root, 'generated'), put };
@@ -61,6 +62,8 @@ test('开发监听：传递导入保存后生成新哈希，HTML 最后切换，
   assert.equal(after, `app.${hash(data)}.js`);
   assert.ok(data.includes('second-build'));
   assert.ok((await load('/room-next/' + before)).includes('first-build'));
+  assert.ok((await load('/room-next/identity.js')).includes('second-build'), 'the lazy identity form is replaced on rebuild');
+  assert.equal((await staticHttp.locate({}, '/room-next/identity.js')).immutable, false);
   const page = await readFile(join(f.directory, 'sample.html'), 'utf8'), pageJs = page.match(/src="\/room-next\/(sample\.[a-f0-9]{12}\.js)"/)[1];
   assert.ok(page.includes('<main id="sample"></main>') && page.includes('<script>document.documentElement.dataset.theme'), 'a page keeps its shell and applies the theme without fetching another script');
   const bundledStyle = page.match(/href="(\/room-next\/sample\.[a-f0-9]{12}\.css)"/)[1];

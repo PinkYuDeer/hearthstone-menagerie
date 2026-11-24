@@ -73,6 +73,39 @@
   });
   const label = document.getElementById('remembered-identity-label') || document.getElementById('session-identity-label');
   if (!label) return;
+  function chooseIdentity() {
+    if (document.querySelector('.arena-identity-dialog[open]')) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'arena-identity-dialog';
+    dialog.setAttribute('aria-label', '选择参赛身份');
+    dialog.innerHTML = '<button class="identity-dialog-close" type="button" aria-label="关闭身份选择">×</button><div class="identity-dialog-content" aria-live="polite">正在载入身份选项…</div>';
+    const body = dialog.lastElementChild;
+    const opener = document.activeElement;
+    dialog.firstElementChild.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      const target = opener?.closest('.nav-account-menu') ? document.getElementById(label.id) : opener;
+      if (target?.isConnected) target.focus?.({ preventScroll: true });
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+    const params = new URLSearchParams(location.search);
+    const reference = location.pathname === '/arena' || location.pathname === '/' ? params.get('room') || params.get('r') || '' : '';
+    import('/room-next/identity.js').then(module => dialog.open && module.showIdentityForm(dialog, body, reference)).catch(() => {
+      if (dialog.open) body.textContent = '身份选项暂时无法载入，请关闭后重试。';
+    });
+  }
+  globalThis.ZooChooseIdentity = chooseIdentity;
+  addEventListener('zoo:choose-identity', chooseIdentity);
+  document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.pathname !== '/arena' || url.searchParams.get('identity') !== 'choose') return;
+    event.preventDefault();
+    chooseIdentity();
+  });
   function read(name) {
     const cookie = document.cookie.split('; ').find(value => value.startsWith(name + '='));
     try { return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : ''; }
@@ -88,6 +121,7 @@
   }
   if (label.id !== 'session-identity-label') update();
   addEventListener('pageshow', update);
+  addEventListener('zoo:identity-saved', update);
   addEventListener('hashchange', update);
   if (typeof fetch !== 'function') return;
   function loadNotifications(account) {
@@ -112,7 +146,11 @@
     document.head.append(script);
   }
   const profilePage = location.pathname === '/profile' || location.pathname === '/profile.html' || location.pathname.startsWith('/p/') || location.pathname.startsWith('/u/');
-  globalThis.ZooAccountReady = fetch('/api/auth/me' + (profilePage ? '?achievementView=summary' : ''), { credentials: 'same-origin' }).then(response => response.json()).then(({ account, enabled }) => {
+  globalThis.ZooAccountResponse = fetch('/api/auth/me' + (profilePage ? '?achievementView=summary' : ''), { credentials: 'same-origin' }).then(response => {
+    if (!response.ok) throw new Error('无法读取账户');
+    return response.json();
+  });
+  globalThis.ZooAccountReady = globalThis.ZooAccountResponse.then(({ account, enabled }) => {
     if (!enabled || !account) return null;
     globalThis.ZooAccount = { account };
     loadNotifications(account);
@@ -138,8 +176,10 @@
     wrapper.append(menu);
     trigger.setAttribute('aria-controls', menu.id);
     let menuOpen = false;
+    let hoverOnly = false;
     function setOpen(open) {
       menuOpen = open;
+      if (!open) hoverOnly = false;
       wrapper.classList.toggle('is-open', open);
       trigger.setAttribute('aria-expanded', String(open));
       menu.inert = !open;
@@ -201,13 +241,23 @@
     recordFootprint();
     globalThis.ZooAccountNavigation = { refresh };
     refresh();
+    wrapper.addEventListener('pointerenter', event => {
+      if (event.pointerType !== 'mouse' || menuOpen) return;
+      hoverOnly = true;
+      setOpen(true);
+    });
+    wrapper.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'mouse' && hoverOnly && !menu.contains(document.activeElement)) setOpen(false);
+    });
     trigger.addEventListener('click', event => {
       event.stopImmediatePropagation();
-      setOpen(!menuOpen);
+      setOpen(hoverOnly || !menuOpen);
+      hoverOnly = false;
     }, true);
     trigger.addEventListener('keydown', event => {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
+        hoverOnly = false;
         setOpen(true);
         menu.querySelector('[data-account-profile]').focus();
       }
@@ -220,8 +270,7 @@
       event.preventDefault(); trigger.focus({ preventScroll: true }); setOpen(false);
     });
     menu.querySelector('[data-account-role]').addEventListener('click', () => {
-      if (typeof globalThis.ZooChooseIdentity === 'function') globalThis.ZooChooseIdentity();
-      else location.assign('/arena?identity=choose');
+      chooseIdentity();
     });
     menu.querySelector('[data-account-logout]').addEventListener('click', async event => {
       const button = event.currentTarget; button.disabled = true;

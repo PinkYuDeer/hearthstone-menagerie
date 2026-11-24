@@ -74,17 +74,25 @@ export function hallApi(signal: AbortSignal, request: typeof fetch = fetch) {
   }
   return {
     async access(): Promise<HallAccess> {
-      const me = await call('/api/auth/me');
+      const saved = tabRoomToken();
+      const shared = (window as Window & { ZooAccountResponse?: Promise<{ enabled: boolean; account: unknown }> }).ZooAccountResponse;
+      const accountResponse = shared ? shared.catch(() => call('/api/auth/me')) : call('/api/auth/me');
+      const [accountResult, settings, verification] = await Promise.allSettled([
+        accountResponse, call('/api/info?view=hall'), saved ? call('/api/session', undefined, saved) : null,
+      ]);
+      if (accountResult.status === 'rejected') throw accountResult.reason;
+      const me = accountResult.value;
       if (typeof me.enabled !== 'boolean') throw new Error('无法确认网站账户状态。');
       const account = readAccount(me.account);
       const access: HallAccess = { enabled: me.enabled, account, session: null, creation: 'judge' };
       if (me.enabled && !account) return access;
-      const info = await call('/api/info?view=hall');
+      if (settings.status === 'rejected') throw settings.reason;
+      const info = settings.value;
       if (info.creationMode === 'automatic' || info.creationMode === 'companion-test') access.creation = info.creationMode;
-      const saved = tabRoomToken();
       if (!saved) return access;
       try {
-        const session = identity(await call('/api/session', undefined, saved), saved);
+        if (verification.status === 'rejected') throw verification.reason;
+        const session = identity(verification.value, saved);
         const same = !account || account.name.normalize('NFC') === session.name.normalize('NFC');
         if (same && (!account || session.role !== 'judge' || account.judge)) access.session = session;
         else forgetInvalidTabToken(saved);
@@ -118,3 +126,18 @@ export function hallApi(signal: AbortSignal, request: typeof fetch = fetch) {
   };
 }
 export type HallApi = ReturnType<typeof hallApi>;
+
+export interface HallContext { api: HallApi; access: Promise<HallAccess> }
+type HallWindow = Window & { ZooHallContext?: HallContext };
+
+export function getHallContext(): HallContext | null {
+  return (window as HallWindow).ZooHallContext ?? null;
+}
+
+export function publishHallContext(context: HallContext) {
+  const host = window as HallWindow;
+  host.ZooHallContext = context;
+  return () => {
+    if (host.ZooHallContext === context) delete host.ZooHallContext;
+  };
+}

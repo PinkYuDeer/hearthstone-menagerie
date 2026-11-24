@@ -32,20 +32,20 @@ const connections = {
   idle: '尚未连接', connecting: '正在连接', live: '实时同步', reconnecting: '正在重新连接', offline: '连接已断开',
 };
 
-interface RoomProps { client: Client; reference: string; chooseIdentity: boolean; isolated?: boolean }
+interface RoomProps { client: Client; reference: string; isolated?: boolean }
 
-export function RoomApp({ client, reference, chooseIdentity, isolated = false }: RoomProps) {
+export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   const display = client.display.value;
   const control = client.control.value;
   const error = client.error.value;
   const reminder = useWorkReminder(display, client.registrations.value);
   const toasts = useRoomToasts(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);
-  if (!reference || chooseIdentity) return <ArenaHall reference={reference} />;
+  if (!reference) return <ArenaHall />;
   if (!display || !control) return <section aria-live="polite" data-screen={error ? undefined : 'loading'}>
     <h1>赛事房间</h1>
     <p>{error || '正在读取房间…'}</p>
-    {error && <><a href={hallUrl('', true)}>返回大厅选择身份</a> · <a href={location.href}>重新连接</a></>}
+    {error && <><a href={hallUrl(reference, true)}>选择参赛身份</a> · <a href={location.href}>重新连接</a> · <a href={hallUrl()}>返回大厅</a></>}
   </section>;
   const viewer = display.viewingAs;
   const scope = `${display.roomId}:${viewer.role}:${viewer.playerId ?? ''}:${display.gameNumber}`;
@@ -68,7 +68,7 @@ export function RoomApp({ client, reference, chooseIdentity, isolated = false }:
         <div class="room-main">
           <Phase key={scope} {...props} inRoomLayout />
           {seatWork.length > 0 && <details class="room-management" key={'seats:' + scope}>
-            <summary>出入房间与席位</summary>
+            <summary>房间与席位管理</summary>
             {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
           </details>}
           <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />

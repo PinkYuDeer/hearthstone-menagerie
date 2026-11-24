@@ -1,61 +1,79 @@
-import { useEffect, useState } from 'preact/hooks';
-import { hallApi, type HallAccess, type HallApi } from './api';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { ArenaIdentity } from '../identity';
+import { hallApi, publishHallContext, type HallAccess } from './api';
 import { CreateRoom } from './create-room';
-import { IdentityPicker, Tutorials } from './identity-picker';
+import { Tutorials } from './identity-picker';
 import { RoomDirectory } from './room-list';
 import '../styles/hall.css';
 
-interface Loaded {
-  api: HallApi;
-  access: HallAccess;
+function chooseIdentity() {
+  window.dispatchEvent(new Event('zoo:choose-identity'));
 }
 
-/** A hall surface, not a room viewer. An identity choice never opens the referenced room until the server confirms the role. */
-export function ArenaHall({ reference = '' }: { reference?: string }) {
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
+export function ArenaHall(_props: { reference?: string }) {
+  const [access, setAccess] = useState<HallAccess | null>(null);
   const [error, setError] = useState('');
   const [retry, tryAgain] = useState(0);
-  const query = new URLSearchParams(location.search);
-  const historical = query.get('view') === 'history';
-  const choosing = !!reference || query.get('identity') === 'choose';
-  useEffect(() => {
+  const historical = new URLSearchParams(location.search).get('view') === 'history';
+  const { api, controller } = useMemo(() => {
     const controller = new AbortController();
-    const api = hallApi(controller.signal);
+    return { controller, api: hallApi(controller.signal) };
+  }, [retry]);
+  useEffect(() => {
+    let saved: ArenaIdentity | null = null;
+    let current: HallAccess | null = null;
+    const context = { api, access: api.access().then(result => {
+      current = saved ? { ...result, session: saved } : result;
+      return current;
+    }) };
+    const unpublish = publishHallContext(context);
+    function update(event: Event) {
+      saved = (event as CustomEvent<ArenaIdentity>).detail;
+      if (current) {
+        current = { ...current, session: saved };
+        context.access = Promise.resolve(current);
+        setAccess(current);
+      }
+    }
+    window.addEventListener('zoo:identity-saved', update);
     setError('');
-    setLoaded(null);
-    api.access().then(access => {
-      if (!controller.signal.aborted) setLoaded({ access, api });
+    setAccess(null);
+    context.access.then(() => {
+      if (controller.signal.aborted) return;
+      const session = current?.session;
+      setAccess(current);
+      if (!session || session.requiresBattleTag) chooseIdentity();
     }).catch(cause => {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '暂时无法载入大厅');
     });
-    return () => controller.abort();
-  }, [retry]);
-  const session = loaded?.access.session;
-  const access = loaded?.access;
-  const loginRequired = !!access?.enabled && !access.account;
-  const pick = choosing || !session || session.requiresBattleTag;
-  const mayCreate = session && !session.requiresBattleTag && (session.role === 'judge' || access?.creation === 'automatic');
+    return () => {
+      window.removeEventListener('zoo:identity-saved', update);
+      unpublish();
+      controller.abort();
+    };
+  }, [api, controller]);
   useEffect(() => {
     const status = document.getElementById('connection-status');
-    if (status) status.textContent = error || (!loaded ? '正在连接…' : historical ? '历史对局 · 已连接' : '赛事大厅 · 已连接');
-  }, [loaded, historical, error]);
-  if (!loaded) return error ? <div role="alert">{error} <button type="button" onClick={() => tryAgain(n => n + 1)}>重试</button></div>
-    : <p role="status">正在核实账户和赛事身份…</p>;
-  if (pick || loginRequired || !session) return <div class="arena-hall">
-    <IdentityPicker access={loaded.access} api={loaded.api} reference={reference} /></div>;
-  const create = <CreateRoom api={loaded.api} session={session} creation={loaded.access.creation} />;
+    if (status) status.textContent = error || (!access ? '正在连接…' : historical ? '历史对局 · 已连接' : '赛事大厅 · 已连接');
+  }, [access, historical, error]);
+  const session = access?.session?.requiresBattleTag ? null : access?.session;
+  const judge = session?.role === 'judge';
+  const create = access && session && <CreateRoom api={api} session={session} creation={access.creation} />;
   return <div class="arena-hall hall-screen">
     <header class="page-heading"><div><p class="eyebrow muted">{historical ? 'THE ARCHIVE' : 'THE LOBBY'}</p>
       <h1>{historical ? '每一场，都有迹可循。' : '好局，从入座开始。'}</h1></div>
-      <p class="heading-description">{session.name} · {session.role === 'judge' ? '裁判' : '选手'}</p></header>
+      {access && <button type="button" class="button outline" onClick={chooseIdentity}>
+        {session ? `${session.name} · ${judge ? '裁判' : '选手'}` : '选择参赛身份'}</button>}</header>
+    {error && <div role="alert">{error} <button type="button" onClick={() => tryAgain(n => n + 1)}>重试</button></div>}
     <div class={historical ? 'history-hall-screen' : 'hall-grid'}>
-      <RoomDirectory api={loaded.api} historical={historical} judge={session.role === 'judge'}>
-        <Tutorials access={loaded.access} showHistory={!historical} /></RoomDirectory>
-      {!historical && (session.role === 'judge' ? create : <div><aside class="hall-guide">
+      <RoomDirectory api={api} historical={historical} judge={judge}>
+        {access && <Tutorials access={access} showHistory={!historical} />}</RoomDirectory>
+      {!historical && (judge ? create : <div><aside class="hall-guide">
         <p class="eyebrow">YOUR NEXT MOVE</p><h2>找到房间，<br />选择一个座位。</h2>
         <p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p>
         <a class="button outline" href="/manual.html">翻看规则图鉴</a></aside>
-        {mayCreate && <details class="automatic-create"><summary>创建自动裁判赛事</summary>{create}</details>}</div>)}
+        {create && access?.creation === 'automatic' && <details class="automatic-create">
+          <summary>创建自动裁判赛事</summary>{create}</details>}</div>)}
     </div>
   </div>;
 }

@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { navigateArena } from '../shell/arena-navigation';
 import type { ArenaIdentity } from '../identity';
 import type { HallAccess, HallApi } from './api';
 import { hallUrl } from './routes';
@@ -35,7 +36,7 @@ export function CreateRoom({ session, creation, api }: { session: ArenaIdentity;
     setBusy(true);
     try {
       const room = await api.create(session.token, title.trim(), n, values, creation === 'companion-test');
-      location.assign(hallUrl(room));
+      navigateArena(hallUrl(room));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '建房请求失败');
     } finally {

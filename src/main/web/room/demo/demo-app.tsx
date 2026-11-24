@@ -1,5 +1,6 @@
 import { SchemaForm } from '../components/schema-form';
 import { hallPath } from '../hall/routes';
+import { navigateArena } from '../shell/arena-navigation';
 import { RoomApp } from '../room-app';
 import { endDemoControl, type createDemoClient } from './client';
 import type { DemoControl } from './types';
@@ -13,7 +14,7 @@ function DemoAction({ item, client }: { item: DemoControl; client: Client }) {
   return <SchemaForm registration={row} participants={client.display.value?.participants ?? []} submitLabel={item.label}
     submit={async command => {
       await client.run(item, command.payload);
-      if (item.command.type === 'demo_close') location.replace(hallPath);
+      if (item.command.type === 'demo_close') navigateArena(hallPath, true);
     }} />;
 }
 
@@ -38,6 +39,6 @@ export function DemoApp({ client }: { client: Client }) {
       </fieldset>
       {!lesson.mode && client.error.value && <p role="alert">{client.error.value}</p>}
     </section>
-    {lesson.mode && <RoomApp client={client} reference={display.roomId} chooseIdentity={false} isolated />}
+    {lesson.mode && <RoomApp client={client} reference={display.roomId} isolated />}
   </>;
 }

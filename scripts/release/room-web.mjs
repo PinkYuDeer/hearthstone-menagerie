@@ -79,6 +79,8 @@ ${css ? '<link rel="stylesheet" href="/room-next/' + css + '">' : ''}
 // The room keeps its generated document; every pages/<name>/ with a page.html is one more entry, named after its directory.
 async function pageEntries(webRoot) {
   const list = [{ name: 'app', source: join(webRoot, 'room/main.tsx'), html: 'index.html' }];
+  const identity = join(webRoot, 'room/identity-dialog.tsx');
+  if ((await stat(identity).catch(() => null))?.isFile()) list.push({ name: 'identity', source: identity });
   const directory = join(webRoot, 'pages');
   const items = await readdir(directory, { withFileTypes: true }).catch(error => {
     if (error.code !== 'ENOENT') throw error;
@@ -125,12 +127,13 @@ async function pageFiles(result, root, webRoot, hashed, entries) {
     if (!['.js', '.css'].includes(ext) || !entries.some(entry => entry.name === base)) {
       throw new Error('Unexpected room page output: ' + output.path);
     }
-    const name = base + (hashed ? '.' + sha(output.contents) : '') + ext;
+    const name = base + (hashed && base !== 'identity' ? '.' + sha(output.contents) : '') + ext;
     names.set(base + ext, name);
     files.set(name, Buffer.from(output.contents));
   }
   for (const entry of entries) {
     if (!names.has(entry.name + '.js')) throw new Error('Room page JavaScript entry missing: ' + entry.name);
+    if (!entry.html) continue;
     files.set(entry.html, Buffer.from(await pageDocument(entry, names.get(entry.name + '.js'), names.get(entry.name + '.css'), webRoot)));
   }
   return files;
@@ -138,12 +141,12 @@ async function pageFiles(result, root, webRoot, hashed, entries) {
 
 async function installPage(directory, files) {
   await mkdir(directory, { recursive: true });
-  const pages = [...files.keys()].filter(name => name.endsWith('.html'));
+  const pages = [...files.keys()].filter(name => name.endsWith('.html') || name === 'identity.js');
   const previous = await Promise.all(pages.map(name => readFile(join(directory, name), 'utf8').catch(error => {
     if (error.code !== 'ENOENT') throw error;
     return '';
   })));
-  for (const [name, bytes] of files) if (!name.endsWith('.html')) {
+  for (const [name, bytes] of files) if (!pages.includes(name)) {
     // Never truncate an asset an open browser may already be fetching.
     const file = join(directory, name);
     await writeFile(file, bytes, { flag: 'wx' }).catch(async error => {

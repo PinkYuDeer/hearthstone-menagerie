@@ -8,6 +8,36 @@
 .nav-identity > .nav-identity-label:hover { border-color: #edcb7060; background: #edcb7010; color: #edcb70; }
 .nav-identity > .nav-identity-label:focus-visible { outline: 2px solid #edcb70; outline-offset: 4px; }
 .nav-identity { position: relative; }
+.arena-identity-dialog {
+  --picker-ink: #eae6f0; --picker-muted: #c2bbcb; --picker-line: #655a6c; --picker-accent: #e6c578;
+  box-sizing: border-box; width: min(440px, calc(100% - 28px)); max-height: calc(100dvh - 40px); margin: auto;
+  padding: 26px; color: var(--picker-ink); background: #282532; border: 1px solid var(--picker-line); border-radius: 12px;
+  box-shadow: 0 16px 70px #0005; text-align: start; overscroll-behavior: contain;
+}
+html[data-theme="light"] .arena-identity-dialog {
+  --picker-ink: #302e38; --picker-muted: #655e6a; --picker-line: #c9bfca; --picker-accent: #795b20; background: #fffdf7;
+}
+.arena-identity-dialog::backdrop { background: #13102399; }
+.arena-identity-dialog .identity-dialog-close {
+  float: right; position: relative; z-index: 1; width: 36px; height: 36px; padding: 0; border: 0;
+  background: transparent; color: var(--picker-ink); font: 26px/1 system-ui; cursor: pointer;
+}
+.arena-identity-dialog .entry-card { color: var(--picker-ink); background: transparent; padding: 0; border: 0; box-shadow: none; }
+.arena-identity-dialog h2 { color: var(--picker-ink); margin: 0 40px 14px 0; font-size: 24px; }
+.arena-identity-dialog p, .arena-identity-dialog legend { color: var(--picker-muted); font-size: 14px; line-height: 1.55; }
+.arena-identity-dialog a { color: var(--picker-accent); }
+.arena-identity-dialog .identity-options { border: 0; padding: 0; margin: 14px 0; }
+.arena-identity-dialog .identity-option {
+  display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px;
+  border: 1px solid var(--picker-line); border-radius: 6px; cursor: pointer;
+}
+.arena-identity-dialog .identity-option:has(:checked) { border-color: var(--picker-accent); }
+.arena-identity-dialog .identity-option strong, .arena-identity-dialog .identity-option small { display: block; }
+.arena-identity-dialog .identity-option small { color: var(--picker-muted); }
+.arena-identity-dialog button[type="submit"] {
+  width: 100%; min-height: 42px; background: #e4c577; color: #302918; border: 0; border-radius: 6px; font-weight: 650; cursor: pointer;
+}
+.arena-identity-dialog .demo-entry { margin-top: 16px; }
 .nav-identity > .nav-account-menu {
   --account-menu-ink: #e4deef;
   --account-menu-line: #c9b8ed20;

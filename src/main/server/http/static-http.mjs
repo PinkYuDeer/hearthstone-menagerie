@@ -28,7 +28,7 @@ export function createStaticHttp({ staticDirectory, releaseRoot, roomWebDevRoot 
     if (/\.(?:br|gz)$/i.test(pathname)) throw missing();
     // Without a release root (the beta site) pages are served straight from dist.
     const name = pathname.replace(/^\/+/, '');
-    const devRoom = roomWebDevRoot && (roomDocument.test(name) || roomAsset.test(name));
+    const devRoom = roomWebDevRoot && (roomDocument.test(name) || roomAsset.test(name) || name === 'room-next/identity.js');
     if (roomSourcePath(relative(staticDirectory, resolve(staticDirectory, name)))) throw missing();
     const pointer = !devRoom && !request.zooPreview && releaseRoot && readReleasePointer(releaseRoot);
     const candidates = pointer ? [pointer.current] : [null];

@@ -87,36 +87,77 @@ test('history is paged separately from current rooms; links never treat a room r
   assert.equal(link.searchParams.has('token'), false);
 });
 
-test('identity chooser only: a logged-in account cannot type another name, select an uncertified referee or fetch the target room', async t => {
-  const dom = roomDom(t, 'http://localhost/arena?identity=choose&room=SHORT1');
+test('hall displays rooms immediately and shares the checked account with the identity dialog', async t => {
+  const dom = roomDom(t);
   const { ArenaHall } = await loadRoomModule(t, 'hall/arena-hall.tsx');
-  const pending = Promise.withResolvers(), calls = [], decided = Promise.withResolvers();
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    calls.push({ path, options });
-    if (path === '/api/auth/me') return { ok: true, json: async () => ({ enabled: true, account }) };
-    if (path === '/api/info?view=hall') return { ok: true, json: () => pending.promise };
-    if (path === '/api/session' && options.method === 'POST') {
-      return { ok: false, status: 403, json: () => decided.promise };
+  const { getHallContext } = await loadRoomModule(t, 'hall/api.ts');
+  const pending = Promise.withResolvers(), calls = [];
+  let openings = 0;
+  dom.window.ZooAccountResponse = pending.promise;
+  dom.window.addEventListener('zoo:choose-identity', () => { openings++; });
+  t.mock.method(globalThis, 'fetch', async path => {
+    calls.push(path);
+    if (path === '/api/rooms') return replies({ rooms: [] });
+    if (path === '/api/info?view=hall') return replies({ creationMode: 'judge' });
+    if (path === '/api/session') {
+      return replies({ ...identity, requiresBattleTag: true });
     }
     assert.fail(`unexpected hall request: ${path}`);
   });
-  sessionStorage.setItem('zoo_tab_identity', JSON.stringify({ name: '伪造#1', role: 'judge' }));
+  const { saveTabIdentity } = await loadRoomModule(t, 'identity.ts');
+  saveTabIdentity(identity);
   dom.mount(ArenaHall, { reference: 'SHORT1' });
-  await dom.act(async () => { pending.resolve({ creationMode: 'judge' }); await pending.promise; });
-  await new Promise(resolve => setImmediate(resolve));
-  await dom.act(async () => {});
+  assert.ok(dom.root.querySelector('[aria-label="当前房间"]'));
+  assert.doesNotMatch(dom.root.textContent, /正在核实/);
+  assert.equal(openings, 0);
+  assert.deepEqual(calls.toSorted(), ['/api/info?view=hall', '/api/rooms', '/api/session']);
+  const context = getHallContext();
+  await dom.act(async () => { pending.resolve({ enabled: true, account }); await context.access; });
+  assert.equal(openings, 1);
+  assert.equal((await context.access).account.name, account.name);
+  await dom.act(() => dom.window.dispatchEvent(new CustomEvent('zoo:identity-saved', { detail: identity })));
+  assert.deepEqual((await context.access).session, identity);
+  const toggle = [...dom.root.querySelectorAll('button')].find(button => button.textContent.includes(identity.name));
+  assert.match(toggle.textContent, /选手/);
+  assert.equal(openings, 1);
+  await dom.act(() => toggle.click());
+  assert.equal(openings, 2);
+  assert.equal(calls.length, 3);
+  dom.unmount();
+  assert.equal(getHallContext(), null);
+});
+
+test('identity dialog preserves the account name and referee eligibility and retries a rejected choice', async t => {
+  const dom = roomDom(t);
+  const { IdentityPicker } = await loadRoomModule(t, 'hall/identity-picker.tsx');
+  const { hallApi } = await loadRoomModule(t, 'hall/api.ts');
+  const { tabRoomToken } = await loadRoomModule(t, 'identity.ts');
+  const calls = [], saved = [];
+  const api = hallApi(new AbortController().signal, async (path, options) => {
+    assert.equal(path, '/api/session');
+    assert.equal(options.method, 'POST');
+    calls.push(JSON.parse(options.body));
+    return calls.length === 1 ? Response.json({ error: '账户已变化，请重新验证' }, { status: 403 }) : replies(identity);
+  });
+  const access = { enabled: true, account: { name: account.name, judge: false, played: 2, required: 3, versions: {} } };
+  dom.mount(IdentityPicker, { access, api, reference: 'SHORT1', onSaved: value => saved.push(value) });
   const section = dom.root.querySelector('[aria-label="选择参赛身份"]');
-  assert.ok(section, dom.root.textContent);
   assert.match(section.textContent, /选手甲#123/);
   assert.equal(section.querySelector('[name="name"]'), null);
   const [player, judge] = section.querySelectorAll('[name="role"]');
   assert.equal(player.checked, true);
   assert.equal(judge.disabled, true);
-  assert.equal(dom.root.querySelector('[aria-label="创建赛事"], [aria-label="当前房间"], a[href$="?demo=judge"]'), null);
-  await dom.act(() => section.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })));
-  await dom.act(async () => { decided.resolve({ error: '账户已变化，请重新验证' }); await decided.promise; });
-  await dom.act(async () => {});
-  assert.deepEqual(calls.map(r => r.path), ['/api/auth/me', '/api/info?view=hall', '/api/session']);
-  assert.deepEqual(JSON.parse(calls.at(-1).options.body), { role: 'player' });
+  assert.equal(section.querySelector('a[href$="?demo=judge"]'), null);
+  const submit = () => dom.act(async () => {
+    section.querySelector('form').dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }));
+    await new Promise(resolve => setImmediate(resolve));
+  });
+  await submit();
   assert.match(section.textContent, /账户已变化，请重新验证/);
+  assert.deepEqual(saved, []);
+  assert.equal(tabRoomToken(), null);
+  await submit();
+  assert.deepEqual(calls, [{ role: 'player' }, { role: 'player' }]);
+  assert.deepEqual(saved, [identity]);
+  assert.equal(tabRoomToken(), identity.token);
 });

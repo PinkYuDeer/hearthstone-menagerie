@@ -10,6 +10,30 @@ const markup = `<section class="arena-loader" aria-busy="true"><p data-entry-cap
 <div class="arena-entry-curtain-right"><img src="/assets/forest-entry/curtain-right.webp" alt=""></div></div>
 <main id="room-app"><section data-screen="loading">正在读取房间…</section></main>`;
 
+test('a hall link visits the room in this document and browser history restores the hall', async t => {
+  const dom = shell(t);
+  const { installArenaNavigation } = await loadRoomModule(t, 'shell/arena-navigation.ts');
+  const visited = [];
+  installArenaNavigation(() => visited.push(dom.window.location.search));
+  dom.root.innerHTML = '<a href="/arena?room=ROOM01"><span>进入房间</span></a>';
+  const click = options => {
+    const event = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, ...options });
+    // Model the browser consuming a modified link without opening another test window.
+    dom.window.addEventListener('click', e => e.preventDefault(), { once: true });
+    let intercepted;
+    dom.document.addEventListener('click', e => { intercepted = e.defaultPrevented; }, { once: true });
+    dom.root.querySelector('span').dispatchEvent(event);
+    return intercepted;
+  };
+  assert.equal(click({ ctrlKey: true }), false);
+  assert.deepEqual(visited, []);
+  assert.equal(click({}), true);
+  assert.deepEqual(visited, ['?room=ROOM01']);
+  dom.window.history.replaceState(null, '', '/arena');
+  dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+  assert.deepEqual(visited, ['?room=ROOM01', '']);
+});
+
 function shell(t, { reduced = false } = {}) {
   const dom = roomDom(t);
   const media = query => ({ matches: query.includes('reduce') ? reduced : query.includes('fine'), addEventListener() {} });

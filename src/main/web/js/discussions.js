@@ -1160,7 +1160,11 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopCardView(); });
   window.addEventListener?.('pageshow', syncExpiryCountdown);
 
-  globalThis.ZooChooseIdentity=()=>{if(currentAccount())location.assign('/arena?identity=choose');else openIdentity();};
+  window.addEventListener?.('zoo:identity-saved', event => {
+    rememberSession(event.detail);
+    identityLabel();
+    void loadTopics();
+  });
   function readLocationState() {
     const params = new URLSearchParams(location.search);
     state.topicStatus = topicFilterStatus(params.get('status'));
