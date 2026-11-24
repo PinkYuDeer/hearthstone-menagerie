@@ -5,7 +5,6 @@ import { AnimalCard } from '../components/animal-card';
 import { CollectibleCard } from '../components/collectible-card';
 import { Observations, ObservedChoices, SeatObservation } from '../components/playing-observations';
 import { StageProgress } from '../components/stage-progress';
-import { MatchSteps } from '../components/match-steps';
 import { PlayingSkills } from '../components/playing-skills';
 import { Officials } from '../components/officials';
 import { BattleRecord } from '../components/battle-record';
@@ -106,12 +105,9 @@ function PlayingPage({ display, registrations, control, busy, submit, upload, in
   const jump = (row: PageRegistration) => setFocus({ id: row.id });
   return <div class="playing-page phase-page">
     <section class="playing-panel playing-overview" aria-label="本局进度">
-      <p class="playing-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / 游戏进行</p>
-      <h2>身份就位，比赛进行中。</h2>
-      <p>申报局中技能，回复必要的截图，并登记本局名次。全部完成后，由裁判确认完赛。</p>
-      <MatchSteps current="playing" />
-      <StageProgress label={progress} count={placed} total={people.length} state={remaining ? 'waiting' : 'pending'}
-        help={remaining ? `比赛进行中 · ${remaining} 人尚未登记名次` : '本局名次已齐'} />
+      <p class="playing-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
+      <h2>对局中</h2>
+      <StageProgress label={progress} count={placed} total={people.length} state={remaining ? 'waiting' : 'pending'} />
       <nav aria-label="对局中导航"><a href="#playing-lineup">本局动物身份</a><a href="#playing-work">技能与登记</a>
         {(!inRoomLayout || display.scores.length > 0 || display.history.length > 0) && <a href="#playing-scores">赛事积分</a>}
       </nav>
@@ -120,11 +116,13 @@ function PlayingPage({ display, registrations, control, busy, submit, upload, in
     </section>
     <section class="playing-panel" aria-label="本局选手" id="playing-lineup">
       <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span></div>
-      <p class="playing-help">{byPlace && ranked ? '按场上排名排列' : '按抽签序号排列'}。场上排名来自采集，不代替已登记的本局名次。</p>
-      {ranked && <div class="playing-order" role="group" aria-label="选手排列方式">
-        <button type="button" aria-pressed={!byPlace} onClick={() => setByPlace(false)}>抽签序号</button>
-        <button type="button" aria-pressed={byPlace} onClick={() => setByPlace(true)}>场上排名</button>
-      </div>}
+      {ranked && <>
+        <p class="playing-help">场上排名来自伴侣，最终名次以登记为准。</p>
+        <div class="playing-order" role="group" aria-label="选手排列方式">
+          <button type="button" aria-pressed={!byPlace} onClick={() => setByPlace(false)}>抽签序号</button>
+          <button type="button" aria-pressed={byPlace} onClick={() => setByPlace(true)}>场上排名</button>
+        </div>
+      </>}
       <ul class="playing-lineup-grid" ref={lineup}>{shown.map(person => <SeatCard key={person.id} person={person} display={display}
         entries={registrations} jump={jump} name={name} />)}</ul>
     </section>

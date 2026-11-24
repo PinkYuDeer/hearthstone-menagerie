@@ -42,12 +42,7 @@
 .room-header-sharing p {
   margin: 0;
 }
-.room-header-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.room-header-links a:hover, .room-invitation a:hover {
+.room-invitation a:hover {
   text-decoration: underline;
 }
 .room-button {

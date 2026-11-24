@@ -109,10 +109,9 @@ function DraftPage({ display, registrations, control, busy, submit, upload, inRo
   const title = stage ? '顺序选禁' : '众选';
   return <div class="phase-page draft-page">
     <section class="phase-panel draft-overview" aria-label={title}>
-      <p class="room-phase-kicker">THE DRAFT / ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
-      <h2>{stage ? '先选一个，再留下变数。' : '其余五人，一起选择。'}</h2>
-      <p>{stage ? '按本局顺序各选一个动物并禁用指定数量。锁定后轮到下一位。'
-        : '前三位的身份已锁定。其余五人同时选择，优先序靠前者可抢选。'}</p>
+      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
+      <h2>{title}</h2>
+      {!stage && <p>其余五位选手同时选择，优先序靠前者可抢选。</p>}
       <StageProgress label={stage ? '顺序选禁进度' : '众选准备进度'} count={confirmed} total={progress.length}
         state={confirmed === progress.length && confirmed > 0 ? 'ready' : 'waiting'}
         help={activeTurn ? `${name(activeTurn.playerId)} · 选 1 个动物，禁用 ${activeTurn.banCount} 个。` : undefined}>

@@ -8,7 +8,6 @@ import { RoomScores, ResultWarning } from '../components/results';
 import { RegistrationList } from '../registrations/list';
 import { PreparationSummary } from '../components/preparation-summary';
 import { KoiRoll } from '../components/koi-roll';
-import { MatchSteps } from '../components/match-steps';
 import { StageProgress } from '../components/stage-progress';
 import '../styles/postgame.css';
 
@@ -17,7 +16,7 @@ type Jump = (row: PageRegistration) => void;
 function LockedRolls({ rolls }: { rolls: NonNullable<PageDisplay['postgame']>['rolls'] }) {
   if (!rolls.length) return null;
   return <section class="phase-panel postgame-rolls" aria-label="公开骰点">
-    <h2>公开骰点</h2><p>点数已由服务器锁定。刷新页面不会重掷。</p>
+    <h2>公开骰点</h2>
     <div aria-live="polite" aria-relevant="additions"><ol class="postgame-roll-list">{rolls.map(roll => <li key={roll.id}>
       <span>服务器已锁定</span><ol class="postgame-faces" aria-label="锁定的骰点">{roll.dice.map((die, i) =>
         <li key={i} aria-label={`第 ${i + 1} 颗：${die} 点`}>{die}</li>)}
@@ -30,7 +29,6 @@ function RoundPlacements({ display, registrations, jump }: Pick<PhaseProps, 'dis
   const ordered = [...display.participants].sort((a, b) => (a.placement ?? Infinity) - (b.placement ?? Infinity));
   return <section id="postgame-placements" class="phase-panel" aria-label="本局名次">
     <div class="postgame-heading"><h2>本局动物身份与名次</h2><span>翻面查看技能</span></div>
-    <p class="phase-help">名次按当前登记展示，积分尚未结算。</p>
     <ol class="postgame-seats">{ordered.map(person => {
       const relevant = registrations.filter(row => row.subject.playerId === person.id && row.blocking
         && (row.status === 'required' || row.status === 'waiting'));
@@ -55,12 +53,9 @@ function PostgamePage({ display, registrations, control, busy, submit, upload, i
   const total = display.participants.length;
   return <div class="phase-page postgame-page">
     <section class="phase-panel postgame-intro" aria-label="局后核对">
-      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / 局后技能</p>
+      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
       <h2>局后核对</h2>
-      <p>炉石对局已结束。核对本局的名次、技能、战斗和证据；没有记录不等于没有触发。</p>
-      <MatchSteps current="postgame" />
-      <StageProgress label="本局名次登记" count={placed} total={total} state={placed === total ? 'ready' : 'waiting'}
-        help={placed === total ? '本局名次已齐，核对技能与证据后可进入结算。' : `还有 ${total - placed} 位选手的名次待登记。`} />
+      <StageProgress label="本局名次登记" count={placed} total={total} state={placed === total ? 'ready' : 'waiting'} />
       <nav aria-label="局后导航"><a href="#postgame-work">登记清单</a><a href="#postgame-placements">本局名次</a>
         <a href={inRoomLayout ? '#room-scoreboard' : '#postgame-results'}>赛事积分</a></nav>
       <ResultWarning conflicts={display.resultConflicts} name={name} workHref="#postgame-work" />

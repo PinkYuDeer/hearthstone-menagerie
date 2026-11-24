@@ -12,6 +12,7 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   const section = label => dom.root.querySelector(`[aria-label="${label}"]`);
   const seats = [...section('房间座位').querySelectorAll('li[data-seat]')];
   assert.equal(seats.length, 8);
+  assert.doesNotMatch(section('房间座位').textContent, /选择空位入座|你可以登记名单|先入座，才能参与|你已准备就绪/u);
   for (const { seat, playerId } of display.lobby.seats) {
     const tile = seats.find(item => Number(item.dataset.seat) === seat);
     assert.ok(tile);

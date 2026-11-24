@@ -11,10 +11,6 @@
 .lobby-intro h2, .lobby-invite h2 {
   margin-block: .35rem .6rem;
 }
-.lobby-description, .lobby-wait-note {
-  color: var(--muted);
-  font-size: 14px;
-}
 .lobby-seat-top {
   color: var(--lobby-accent);
   font-weight: 650;
@@ -186,11 +182,9 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button:hover:not(:disabled)
   display: grid;
   margin-top: .65rem;
 }
-.lobby-gate, .lobby-wait-note {
+.lobby-gate {
   border-block-start: 1px solid var(--line);
   padding-block-start: 16px;
-}
-.lobby-gate {
   display: grid;
   justify-items: end;
 }

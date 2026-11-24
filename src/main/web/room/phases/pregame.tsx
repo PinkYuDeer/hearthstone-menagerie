@@ -6,7 +6,6 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { CollectibleCard } from '../components/collectible-card';
 import { Officials } from '../components/officials';
 import { PreparationSummary } from '../components/preparation-summary';
-import { MatchSteps } from '../components/match-steps';
 import { PlayingSkills } from '../components/playing-skills';
 import { RoomScores } from '../components/results';
 import { RegistrationList } from '../registrations/list';
@@ -42,7 +41,6 @@ function Identities({ display, registrations, jump }: Pick<PhaseProps, 'display'
   const people = [...display.participants].sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity));
   return <section class="phase-panel" id="pregame-identities" aria-label="本局身份">
     <div class="playing-heading"><h2>本局动物身份</h2><span class="playing-tag">翻面查看技能</span></div>
-    <p class="phase-help">按抽签序号排列。展开动物卡可查阅公开技能，点击登记事项可打开对应表单。</p>
     <ol class="pregame-identities">{people.map(person => <IdentitySeat key={person.id} person={person} jump={jump}
       own={person.id === display.viewingAs.playerId} related={registrations.filter(row => row.subject.playerId === person.id
         && (row.kind === 'declaration' || row.kind === 'execution' || row.blocking))} />)}</ol>
@@ -81,10 +79,8 @@ function PregamePage({ display, registrations, control, busy, submit, upload, in
   const notices = registrations.filter(row => row.kind === 'execution');
   return <div class="phase-page pregame-page">
     <section class="phase-panel pregame-intro" aria-label="赛前准备">
-      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / 赛前准备</p>
-      <h2>先准备，再开局。</h2>
-      <p>选手先发起赛前技能，裁判确认目标与执行安排，再开始炉石游戏。</p>
-      <MatchSteps current="pregame" />
+      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
+      <h2>赛前准备</h2>
       <nav aria-label="赛前导航"><a href="#pregame-identities">本局身份</a><a href="#pregame-work">登记清单</a>
         <a href="#pregame-officials">裁判席</a></nav>
     </section>

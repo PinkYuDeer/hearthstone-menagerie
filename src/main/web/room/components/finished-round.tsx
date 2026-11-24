@@ -10,7 +10,7 @@ type Identity = NonNullable<Game['identities']>[number];
 export function IdentityCard({ person, name }: { person: Identity; name: (id: string) => string }) {
   return <li data-participant-id={person.id}>
     <h4>{name(person.id)}</h4>
-    <p>{person.kind === 'god' ? '上帝 · 共生' : '本局选手'}</p>
+    {person.kind === 'god' && <p>上帝</p>}
     {person.animalKey ? <div><strong>{person.kind === 'god' ? '借用动物' : '本局动物'}</strong>
       <AnimalCard animalKey={person.animalKey} /></div> : <p class="phase-help">未记录动物身份</p>}
     {person.formAnimalKey && <div><strong>确认形态</strong><AnimalCard animalKey={person.formAnimalKey} /></div>}
@@ -32,7 +32,7 @@ function ArchivedRow({ row, person, name }: { row: Game['scores'][number]; perso
     <th scope="row" class={starry.className ? 'identity-cell' : undefined}>
       {starry.ornament}<div><div class="result-name history-person"><strong>
         <IdentityName id={row.participantId} name={name(row.participantId)} />
-      </strong>{god && <small>上帝 · 共生名次</small>}</div>
+      </strong>{god && <small>上帝</small>}</div>
         <RoundAnimal person={person} boundName={person?.boundPlayerId ? name(person.boundPlayerId) : undefined} /></div>
     </th>
     <td>{number(row.base)}</td>

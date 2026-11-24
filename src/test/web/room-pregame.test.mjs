@@ -31,7 +31,7 @@ for (const role of ['judge', 'player', 'observer']) test(`pregame ${role}: roste
     assert.equal(shortcut, null);
     assert.ok(!work.textContent.includes(secret.title));
     const abilityLabel = secret.form.properties.animalKey.optionLabels[secret.values.animalKey];
-    assert.ok(!section('上帝与裁判席').textContent.includes(abilityLabel), 'a non-referee never sees the borrowed ability in the officials panel');
+    assert.ok(!section('裁判席').textContent.includes(abilityLabel), 'a non-referee never sees the borrowed ability in the officials panel');
     assert.equal(work.querySelector(`form[aria-label="${secret.title}"]`), null);
   }
   assert.deepEqual(sent, [], 'opening preparation work never chooses or starts automatically');

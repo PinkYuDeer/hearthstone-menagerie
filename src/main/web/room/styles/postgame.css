@@ -6,9 +6,6 @@
   display: grid;
   gap: 14px;
 }
-.postgame-intro > p:not(.room-phase-kicker) {
-  color: var(--muted);
-}
 .postgame-heading {
   display: flex;
   align-items: center;

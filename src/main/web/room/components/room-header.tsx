@@ -1,5 +1,4 @@
 import { useEffect } from 'preact/hooks';
-import { hallUrl, loginUrl } from '../hall/routes';
 import type { PageDisplay } from '../types';
 import { SeatInvitation } from './seat-invitation';
 import '../styles/room-header.css';
@@ -28,12 +27,10 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
     const status = document.getElementById('connection-status');
     if (status) status.textContent = isolated ? '演示房间 · 模拟选手' : connectionLabel;
   }, [connectionLabel, isolated]);
-  const observer = display.viewingAs.role === 'observer';
   const later = (display.gameNumber ?? 1) > 1 || display.stage === 'ban' || display.stage === 'pick';
   const steps = later ? laterGame : firstGame;
   const active = steps.indexOf(display.stage);
   const shortCode = display.lobby?.joinCode ?? (/^[A-Z0-9]{6}$/i.test(reference) ? reference.toUpperCase() : null);
-  const officials = display.referees.filter(person => person.name && person.name !== display.symbiosis?.name);
   return <header class="room-heading room-header">
     <div class="room-header-context">
       <div>
@@ -42,18 +39,11 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
             {display.plannedGames != null && ` / ${display.plannedGames} 局`}</span>}
         </p>
         <h1>{display.title || '赛事房间'}</h1>
-        <p class="room-header-identity">{display.symbiosis && <>上帝 {display.symbiosis.name} · </>}
-          {officials.length > 0 && <>裁判 {officials.map(person => person.name).join('、')} · </>}
-          {roomIdentity(display)}视角</p>
+        <p class="room-header-identity">{roomIdentity(display)}视角</p>
       </div>
       <div class="room-header-sharing">
-        {isolated ? <p>临时演示 · 不计入真实赛事</p> : <>
-          <nav class="room-header-links" aria-label="房间身份">
-            <a href={hallUrl(shortCode || display.roomId, true)}>选择参赛身份</a>
-            {observer && <a href={loginUrl(shortCode || display.roomId)}>账户登录</a>}
-          </nav>
-          <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />
-        </>}
+        {isolated ? <p>临时演示 · 不计入真实赛事</p>
+          : <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />}
       </div>
     </div>
     <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">

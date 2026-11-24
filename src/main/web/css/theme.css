@@ -212,9 +212,9 @@
   html[data-theme="dark"] :is(.turn-banner, .principle, .rule-note, .draft-mouse-guide, .pregame-check-group li) { background: #2d293c; border-color: var(--line); }
   html[data-theme="dark"] .draft-mouse-guide { color: #a5d9bc; background: #253b32; }
   html[data-theme="dark"] :is(.stepper, .room-header-steps, body.arena-body .room-screen > .stepper) { background: #272136e8; border-color: #c7b8ee24; }
-  html[data-theme="dark"] :is(.stepper, .room-header-steps, .match-substeps) li { color: #b1a4c3; border-color: #68587555; }
-  html[data-theme="dark"] :is(.stepper, .room-header-steps, .match-substeps) li:is(.current, [aria-current="step"]) { color: #f0d88f; background: #d2a96710; border-color: #d2af70; }
-  html[data-theme="dark"] :is(.stepper, .room-header-steps, .match-substeps) li.done { color: #c3c2df; border-color: #8d84ab; }
+  html[data-theme="dark"] :is(.stepper, .room-header-steps) li { color: #b1a4c3; border-color: #68587555; }
+  html[data-theme="dark"] :is(.stepper, .room-header-steps) li:is(.current, [aria-current="step"]) { color: #f0d88f; background: #d2a96710; border-color: #d2af70; }
+  html[data-theme="dark"] :is(.stepper, .room-header-steps) li.done { color: #c3c2df; border-color: #8d84ab; }
 
   /* Rich night pigments keep the animals distinct instead of washing them purple. */
   html[data-theme="dark"] :is(.animal-platform, .sky-card, .sky-god-card) {

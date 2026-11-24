@@ -115,16 +115,17 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
   const progress = complete ? '等待裁判确认' : canRetain ? '等待选手准备就绪' : '身份揭晓进度';
   return <div class="phase-page draw-page">
     <section class="phase-panel draw-intro" aria-label="首局抽签">
-      <p class="room-phase-kicker">THE DRAW / ROUND 01</p>
-      <h2>{canRetain ? '留住身份，或再试一次。' : revealed ? '本局身份已揭晓。' : '让新的身份落位。'}</h2>
+      <p class="room-phase-kicker">ROUND 01</p>
+      <h2>首局抽签</h2>
       {draw && <StageProgress label={progress} count={canRetain ? confirmed : visible} total={draw.seats.length}
-        state={complete ? 'ready' : 'waiting'} help={canRetain ? '准备后向全场公开本人的身份。' : '当前视角已公开的动物身份。'} />}
-      <p>首局不禁用动物。八名选手依次揭晓本局序号与动物。{canRetain && '准备就绪后，等待裁判进入赛前准备。'}</p>
+        state={complete ? 'ready' : 'waiting'}
+        help={canRetain && ready.some(row => row.subject.playerId === mine && row.command?.payload.ready === true)
+          ? '确认准备后公开你的动物身份。' : undefined} />}
       {draw?.nextChangeAt && <p class="phase-help" role="status">操作时机会在 <BeijingTime at={draw.nextChangeAt} /> 后更新，不会自动提交。</p>}
       {draw && <Results display={display} draw={draw} />}
-      <nav aria-label="抽签导航">
+      {(work.length > 0 || extras.length > 0) && <nav aria-label="抽签导航">
         {(work.length > 0 || god) && <a href="#draw-actions">查看抽签操作</a>}
-        {extras.length > 0 && <a href="#draw-work">其他登记</a>}</nav>
+        {extras.length > 0 && <a href="#draw-work">其他登记</a>}</nav>}
     </section>
     {draw?.refresh && <Wallet refresh={draw.refresh} />}
     {(work.length > 0 || god) && <section class="phase-panel draw-action-panel" id="draw-actions" aria-label="抽签操作">

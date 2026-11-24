@@ -19,7 +19,7 @@
   gap: .45rem 1rem;
   margin-block-start: .7rem;
 }
-.settlement-page .phase-panel > h2 + :not(.match-substeps), #settle-scores > h2 + * {
+.settlement-page .phase-panel > h2 + *, #settle-scores > h2 + * {
   margin-block-start: .5rem;
 }
 .settlement-page .phase-table-wrap {

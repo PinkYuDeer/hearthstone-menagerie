@@ -61,7 +61,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
       {own && <span class="tag gold-tag">我</span>}</div>
     <div class="player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
     <span class="lobby-seat-state seat-state">
-      {seat.testBot ? '测试人机' : person ? person.connected ? '已入座 · 在线' : '已入座 · 离线' : !seat.playerId && '准备好，一起开局'}
+      {seat.testBot ? '测试人机' : person && (person.connected ? '在线' : '离线')}
     </span>
     {copy.status}
     <div class="seat-actions"><SeatControls key={seat.playerId ?? 'empty'} {...props} rows={rows} seat={seat} /></div>
@@ -104,16 +104,12 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   return <div class="phase-page lobby-page">
     <section id="lobby-seats" class={`phase-panel lobby-intro seat-phase${ready ? ' is-roster-ready' : ''}`}
       aria-label="房间座位" data-ready={ready || undefined}>
-      <div><p class="room-phase-kicker">TAKE YOUR SEAT</p><h2>八个座位，一场好局。</h2></div>
+      <h2>房间座位</h2>
       <StageProgress label={ready ? '等待裁判开始游戏' : '等待选手入座'} count={seated} total={seats.length}
-        state={ready ? 'ready' : 'waiting'} help={ready ? '八名选手已入座，由裁判确认开始本局赛前流程。'
-          : '选手到齐后，由裁判确认开始本局流程。'} />
-      <p class="lobby-description">{judge ? '选手可用各自电脑加入，你可以登记名单、安排换座或移出选手。'
-        : '选择空位入座。入座后可换到空位、与他人互换，或主动离场。'}</p>
+        state={ready ? 'ready' : 'waiting'} />
       <ol class="lobby-seat-grid seat-grid">{seats.map(seat =>
         <Seat key={seat.seat} seat={seat} {...actionProps} rows={bySeat.get(seat.seat) ?? []} />)}</ol>
-      {judge ? <DrawGate control={control} busy={busy} submit={submit} />
-        : <p class="lobby-wait-note">{display.viewingAs.playerId ? '你已准备就绪，等待裁判抽签。' : '先入座，才能参与本次赛事。'}</p>}
+      {judge && <DrawGate control={control} busy={busy} submit={submit} />}
     </section>
     {ordinary.length > 0 && <section class="phase-panel" aria-label="参赛操作">
       <h2>参赛操作</h2><RosterActions {...actionProps} rows={ordinary} />

@@ -60,11 +60,10 @@ export function Leaderboard({ display }: { display: PageDisplay }) {
     <div class="room-scoreboard-title"><h2>积分榜</h2><span>{preview ? '含本局结算' : '累计积分'}</span></div>
     <p>已完成 {display.history.length} 局{preview && ` · 第 ${display.gameNumber} 局结算中`}
       {display.plannedGames != null && ` · BO${display.plannedGames}`}</p>
-    <p class="room-standing-rule">同分先比单局最高，再从末局逐局向前比较</p>
+    {scored && <p class="room-standing-rule">同分先比单局最高，再从末局逐局向前比较</p>}
     {rows.length > 0 ? <ol class="room-standings" aria-label="累计积分">{rows.map((row, index) =>
       <Standing key={row.id} display={display} row={row} rank={scored ? row.rank : index + 1}
         tied={scored && (rows[index - 1]?.rank === row.rank || rows[index + 1]?.rank === row.rank)} preview={!!preview} />
     )}</ol> : <p>选手入座后，积分榜会出现在这里。</p>}
-    {display.symbiosis && <p class="room-standing-rule">上帝同步共生者的完整结算积分，一同参与总榜与最终评定。</p>}
   </aside>;
 }

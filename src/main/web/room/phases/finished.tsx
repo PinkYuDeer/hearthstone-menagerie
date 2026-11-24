@@ -25,7 +25,7 @@ function TotalRow({ row, display, names }: { row: Standing; display: PageDisplay
     <td data-label="名次" class="final-place history-place-column"><HistoryPlace rank={row.rank} tied={tied} /></td>
     <th scope="row" class={starry.className ? 'final-name identity-cell' : 'final-name'}>
       {starry.ornament}<div class="history-person"><strong><IdentityName id={row.id} name={names.get(row.id) || '姓名未记录'} /></strong>
-        {god && <small class="god-history-label">上帝 · 共生</small>}</div>
+        {god && <small class="god-history-label">上帝</small>}</div>
     </th>
     {display.history.map(game => {
       const person = game.identities?.find(item => item.id === row.id);
@@ -73,8 +73,8 @@ export function Champion({ display, name, overtime }: { display: PageDisplay; na
         {i > 0 && <span> &amp; </span>}<IdentityName id={id} name={name(id)} /></strong>)}</h2>
       <p class="finished-score champion-score">{measure(display.standings.find(row => row.id === winners[0])?.total)}<span>总积分</span></p>
     </> : <p>{display.history.length ? '未公布获胜者。' : '没有已归档的分局成绩。'}</p>}
-    <p class="finished-outcome">完成 {display.history.length} 局 · 每一分，都是本局的故事。</p>
-    {overtime || <p class="waiting-note">裁判可在此增加加赛。</p>}
+    <p class="finished-outcome">完成 {display.history.length} 局</p>
+    {overtime}
   </section>;
 }
 
@@ -116,8 +116,7 @@ function History({ display, currentNames, visible, ...actions }: Pick<PhaseProps
   return <section class="panel history-panel score-audit-panel final-history-panel phase-panel finished-history" aria-label="赛事履历">
     <div class="panel-heading"><div><p class="eyebrow muted">THE TOURNAMENT STORIES</p><h2>赛事履历</h2></div>
       <span class="tag">{display.history.length} 局已结算</span></div>
-    <p class="panel-description">{game ? '本局动物、初始积分、技能加减分与裁判修正，完整留在这里。'
-      : '每局分数下方对应本局动物，从首局到最后一局完整保留。同分先比最高单局，再从末局逐局向前比较；全部相同才并列。'}</p>
+    {!game && <p class="panel-description">同分先比最高单局，再从末局逐局向前比较，全部相同则并列。</p>}
     <div aria-label="本局参与裁判">{(game ? [game] : display.history).map(round => <RoundReferees key={round.gameNumber} game={round} />)}</div>
     <div class="audit-round-tabs finished-tabs" role="tablist" aria-label="选择赛事总计或分局">{tabs.map((number, index) =>
       <button key={number ?? 'all'} id={tabId(number)} class={`audit-round-tab${active === number ? ' active' : ''}`}

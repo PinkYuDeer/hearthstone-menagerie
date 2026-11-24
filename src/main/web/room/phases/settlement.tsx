@@ -5,7 +5,6 @@ import type { PageDisplay, PageRegistration, PhaseControl } from '../types';
 import { Officials } from '../components/officials';
 import { IdentityCard } from '../components/finished-round';
 import { ResultWarning, ScoreSheet, StandingRow } from '../components/results';
-import { MatchSteps } from '../components/match-steps';
 import { StageProgress } from '../components/stage-progress';
 import { RegistrationList } from '../registrations/list';
 import { statuses } from '../registrations/types';
@@ -53,8 +52,7 @@ function ReviewQueue({ registrations, name, jump }: Pick<PhaseProps, 'registrati
       </li>)}</ul>
     </div>}
     {choices.length > 0 && <div class="settle-alternatives">
-      <h3>不按计划归档？</h3>
-      <p>这些操作与上方普通归档不同。先查看操作说明，再在对应表单中明确确认。</p>
+      <h3>其他操作</h3>
       <ul>{choices.map(row => <li key={row.id}>
         <button type="button" onClick={() => jump(row)}>查看：{row.title}</button><span>{row.confirmation}</span>
       </li>)}</ul>
@@ -66,7 +64,6 @@ function ArchiveHistory({ display, name }: { display: PageDisplay; name: NameFor
   return <section class="phase-panel" aria-label="已归档成绩" id="settle-history">
     <h2>已归档成绩</h2>
     {display.history.length ? <>
-      <p class="phase-help">只含此前已确认的对局，不含本局预览。</p>
       <Standings rows={display.standings} name={name} label="已归档累计积分" />
       {display.history.map(game => <details key={game.gameNumber} class="phase-disclosure">
         <summary>第 {game.gameNumber} 局 · 已确认成绩</summary>
@@ -93,10 +90,9 @@ function SettlementPage({ display, registrations, control, busy, submit, upload,
   const placed = display.participants.filter(person => person.placement != null).length;
   return <div class="phase-page settlement-page">
     <section class="phase-panel settle-intro" aria-label="积分结算" data-ready={!!control.command || undefined}>
-      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')} / SETTLEMENT</p>
-      <h2>把每一分，算清楚。</h2>
+      <p class="room-phase-kicker">ROUND {String(display.gameNumber ?? '—').padStart(2, '0')}</p>
+      <h2>积分结算</h2>
       <p class="phase-help">本局分数尚未归档，登记或裁判修正后会同步更新。</p>
-      <MatchSteps current="settlement" />
       <StageProgress label={control.blockers.length ? '等待裁判核对' : '等待裁判确认结算'} count={placed}
         total={display.participants.length} state={control.blockers.length ? 'waiting' : 'pending'} />
       <nav aria-label="结算导航"><a href="#settle-scores">本局成绩</a>
@@ -123,11 +119,10 @@ function SettlementPage({ display, registrations, control, busy, submit, upload,
     </section>
     {(display.settlement?.identities.length ?? 0) > 0 && <section class="phase-panel finished-identities" aria-label="本局身份公开">
       <h2>本局身份公开</h2>
-      <p class="phase-help">结算时公开每位选手的动物、确认的形态与复制的能力，以及上帝的共生对象。</p>
       <ul>{display.settlement?.identities.map(person => <IdentityCard key={person.id} person={person} name={name} />)}</ul>
     </section>}
     {!inRoomLayout && <section class="phase-panel settle-preview" id="settle-preview" aria-label="累计积分预览">
-      <h2>累计积分预览</h2><p class="phase-help">含本局尚未归档的成绩，排名以服务器给出的预览为准。</p>
+      <h2>累计积分预览</h2><p class="phase-help">含本局成绩。</p>
       {preview ? <Standings rows={preview} name={name} label="含本局的累计积分" /> : <p>累计排名待确认，暂不展示预估数值。</p>}
     </section>}
     <ReviewQueue registrations={registrations} name={name} jump={jump} />
