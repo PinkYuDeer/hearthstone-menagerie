@@ -11,14 +11,11 @@ import { animalDefinitionFor } from '#server/engine/rules/shared/animal-identity
 import { roomScope, integer } from '#server/engine/rules/facts/support/common.mjs';
 import { sameRuleFactScope } from '#server/engine/rules/facts/support/manual-facts.mjs';
 import { FACT_DEFINITIONS } from '#server/engine/rules/facts/catalog.mjs';
+import { manualUpgradeAffordability } from '#server/engine/rules/facts/tavern-affordability.mjs';
 import { declarationUses, declarationReview } from '#server/engine/rules/shared/declaration-records.mjs';
-import { resourceFields } from '#server/engine/rules/shared/observation-forms.mjs';
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const inputObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-/** @param {Record<string, unknown>} value
- * @returns {value is Record<string, unknown> & Record<typeof resourceFields[number], number>} */
-const hasResources = value => resourceFields.every(name => integer(value[name], 0, 1000));
 
 const clone = structuredClone;
 const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory'];
@@ -203,16 +200,11 @@ export const PLAYING_FACT_COMMANDS = [...generic,
     checkObservedRound(room, payload.gameRound);
     const value = payload.assessment;
     if (!inputObject(value)) fail('请填写真实资源观测');
-    const resources = hasResources(value);
-    const maximum = value.atMaximumTier === true && integer(value.tavernTier, 1, 7) && integer(value.maximumTavernTier, 1, 7)
-      && value.tavernTier >= value.maximumTavernTier;
-    if (!resources && !maximum && payload.acceptedCannotUpgrade !== true) fail('缺少完整资源原值或明确人工不能升本决定');
-    const shortfall = resources ? Math.max(0, value.upgradeCost - value.availableCoins - value.boardMinionCount - value.handMinionCount
-      - value.coinSpellCount - value.bloodCoinSpellCount - 2 * value.corruptedCoinSpellCount) : null;
-    const canUpgrade = !maximum && resources && shortfall === 0;
-    if (value.canUpgrade !== undefined && value.canUpgrade !== canUpgrade) fail('观测资源与是否可升本矛盾');
-    const result = factOperation(room, payload, ctx, { kind: 'tavern.affordability', key: { playerId: payload.playerId, gameRound: payload.gameRound },
-      value: { canUpgrade, exceptionAccepted: !canUpgrade && payload.acceptedCannotUpgrade === true, shortfall } });
+    const capacity = manualUpgradeAffordability(value, payload.acceptedCannotUpgrade);
+    if (!capacity) return fail('缺少完整资源原值或明确人工不能升本决定');
+    if (value.canUpgrade !== undefined && value.canUpgrade !== capacity.canUpgrade) fail('观测资源与是否可升本矛盾');
+    const key = { playerId: payload.playerId, gameRound: payload.gameRound };
+    const result = factOperation(room, payload, ctx, { kind: 'tavern.affordability', key, value: capacity });
     audit(room, payload, ctx, [result], { playerId: payload.playerId, gameRound: payload.gameRound,
       resources: clone(value), acceptedCannotUpgrade: payload.acceptedCannotUpgrade ?? null });
   }, ['judge'], ['playing', 'postgame', 'settlement']),

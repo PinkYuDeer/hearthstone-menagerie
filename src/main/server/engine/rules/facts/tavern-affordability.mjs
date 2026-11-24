@@ -22,6 +22,36 @@ const resourceCounts = ['boardMinionCount', 'handMinionCount', 'coinSpellCount',
 const capacityIssues = new Set(['coverage_gap', 'round_start_unobserved', 'player_definition_incomplete', 'spectator_perspective',
   'maximum_tavern_tier_conflicting', 'round_resource_reset_pending', 'round_temporary_resource_reset_pending', 'estimate_out_of_range']);
 const sameTurn = (a, b) => a.playerId === b.playerId && a.gameRound === b.gameRound;
+const reachedMaximumTier = row => integer(row.tavernTier, 1, 7) && integer(row.maximumTavernTier, 1, 7)
+  && row.tavernTier >= row.maximumTavernTier;
+
+function measureCapacity(row, maximum, countLimit = 1000) {
+  if (maximum) return { canUpgrade: false, shortfall: null };
+  if (!integer(row.upgradeCost, 0, 1000) || !integer(row.availableCoins, 0, 1000)
+    || resourceCounts.some(name => !integer(row[name], 0, countLimit))) return null;
+  const shortfall = row.upgradeCost - row.availableCoins - row.boardMinionCount - row.handMinionCount
+    - row.coinSpellCount - row.bloodCoinSpellCount - 2 * row.corruptedCoinSpellCount;
+  return { canUpgrade: shortfall <= 0, shortfall };
+}
+
+function factValue(capacity, acceptException) {
+  const { canUpgrade = false, shortfall = null } = capacity ?? {};
+  return { canUpgrade, exceptionAccepted: !canUpgrade && acceptException, shortfall: shortfall === null ? null : Math.max(0, shortfall) };
+}
+
+function recordedCapacity(row, maximum, decision, fallback = false) {
+  const capacity = measureCapacity(row, maximum);
+  return capacity || decision === true ? factValue(capacity, decision ?? fallback) : null;
+}
+
+/**
+ * @type {(assessment: Record<string, unknown>, acceptedCannotUpgrade?: unknown) =>
+ *   { canUpgrade: boolean, exceptionAccepted: boolean, shortfall: number | null } | null}
+ */
+export const manualUpgradeAffordability = (assessment, acceptedCannotUpgrade) => {
+  const maximum = assessment.atMaximumTier === true && reachedMaximumTier(assessment);
+  return recordedCapacity(assessment, maximum, maximum || acceptedCannotUpgrade === true);
+};
 
 const capacityBoundary = (record, gameRound) => record.phase === 'recruit' && record.value.playerId === record.playerId
   && (record.value.round == null || record.value.round === gameRound) && record.sourceContext.intervalId != null
@@ -32,23 +62,19 @@ function capacityValue(record, gameRound) {
   if (!capacityBoundary(record, gameRound) || !Array.isArray(v.evidence) || !v.evidence.length
     || v.evidence.some(issue => capacityIssues.has(issue))) return null;
   const missing = fields => (record.missing ?? []).some(issue => fields.some(field => issue.startsWith(`${field}:`)));
-  const maximum = v.quality === 'observed_maximum_tier' && v.evidence.includes('maximum_tavern_tier_observed')
-    && integer(v.tavernTier, 1, 7) && integer(v.maximumTavernTier, 1, 7) && v.tavernTier >= v.maximumTavernTier;
+  const maximum = v.quality === 'observed_maximum_tier' && v.evidence.includes('maximum_tavern_tier_observed') && reachedMaximumTier(v);
+  const capacity = measureCapacity(v, maximum, 100);
   if (maximum) return v.canUpgrade === false && !missing(['round', 'trigger', 'quality', 'evidence', 'canUpgrade',
-    'tavernTier', 'maximumTavernTier']) ? { canUpgrade: false, exceptionAccepted: true, shortfall: null } : null;
+    'tavernTier', 'maximumTavernTier']) ? factValue(capacity, true) : null;
   const proof = v.resourceProof;
-  if (v.quality !== 'observed_complete' || typeof v.canUpgrade !== 'boolean' || !integer(v.upgradeCost, 0, 1000)
-    || !integer(v.availableCoins, 0, 1000) || resourceCounts.some(name => !integer(v[name], 0, 100))
-    || v.boardComplete !== true || v.handComplete !== true || !Number.isSafeInteger(v.shortfall)
+  if (v.quality !== 'observed_complete' || !capacity || v.shortfall !== capacity.shortfall || v.canUpgrade !== capacity.canUpgrade
+    || v.boardComplete !== true || v.handComplete !== true
     || missing(['round', 'trigger', 'quality', 'evidence', 'canUpgrade', 'upgradeCost', 'availableCoins',
       ...resourceCounts, 'shortfall', 'boardComplete', 'handComplete', 'resourceProof'])) return null;
   if (proof?.version !== 1 || proof.validated !== true || proof.complete !== true || proof.playerId !== record.playerId
     || !Array.isArray(proof.missing) || proof.missing.length || !/^[a-f0-9]{64}$/.test(proof.inputDigest ?? '')
     || proof.inputProof?.eventId !== record.proof.eventId || resourceCounts.some(name => proof.counts?.[name] !== v[name])) return null;
-  const shortfall = v.upgradeCost - v.availableCoins - v.boardMinionCount - v.handMinionCount
-    - v.coinSpellCount - v.bloodCoinSpellCount - 2 * v.corruptedCoinSpellCount;
-  if (v.shortfall !== shortfall || v.canUpgrade !== (shortfall <= 0)) return null;
-  return { canUpgrade: v.canUpgrade, exceptionAccepted: !v.canUpgrade, shortfall: Math.max(0, shortfall) };
+  return factValue(capacity, true);
 }
 
 function selectedTrinketIds(row) {
@@ -141,17 +167,8 @@ function tavernAffordability(room, key) {
       || Array.isArray(row.evidenceFactIds) && row.evidenceFactIds.length > 0;
     if (!manual && (!commitment || !['round_start', 'trinket_selection_completed'].includes(row.trigger)
       || !['observed_complete', 'observed_maximum_tier'].includes(row.quality))) return null;
-    const maximum = row.atMaximumTier === true || integer(row.tavernTier, 1, 7)
-      && integer(row.maximumTavernTier, 1, 7) && row.tavernTier >= row.maximumTavernTier;
-    const resources = integer(row.upgradeCost, 0, 1000) && integer(row.availableCoins, 0, 1000)
-      && resourceCounts.every(name => integer(row[name], 0, 1000));
-    if (!maximum && !resources && decision !== true) return null;
-    const shortfall = maximum || !resources ? null : row.upgradeCost - row.availableCoins - row.boardMinionCount
-      - row.handMinionCount - row.coinSpellCount - row.bloodCoinSpellCount - 2 * row.corruptedCoinSpellCount;
-    const canUpgrade = !maximum && resources && shortfall <= 0;
-    return { playerId: factPlayerId(record), gameRound: factGameRound(record), canUpgrade,
-      shortfall: shortfall == null ? null : Math.max(0, shortfall),
-      exceptionAccepted: !canUpgrade && (decision ?? !manual) };
+    const capacity = recordedCapacity(row, row.atMaximumTier === true || reachedMaximumTier(row), decision, !manual);
+    return capacity && { playerId: factPlayerId(record), gameRound: factGameRound(record), ...capacity };
   };
   return mergeRows(rows, valueOf, 'formalUpgradeAssessments',
     { refs: row => sourceRefs(room, row, 'formalUpgradeAssessments') });

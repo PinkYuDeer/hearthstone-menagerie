@@ -162,6 +162,25 @@ test('manual affordability retains actual resources and independent cannot-upgra
   assert.equal(f.calls(), calls); assert.deepEqual(f.engine.serialize(), before);
 });
 
+for (const [description, decision] of [['省略裁判豁免选项', {}], ['裁判豁免选项为否', { acceptedCannotUpgrade: false }]]) {
+  test(`已确认满本时自动豁免未升本扣分（${description}）`, () => {
+    const f = setup('rabbit', { gameRound: 9, effectiveRound: 10 });
+    const key = { playerId: ids(f)[1], gameRound: 10 };
+    const assessment = { upgradeCost: 10, availableCoins: 1, boardMinionCount: 1, handMinionCount: 1, coinSpellCount: 0,
+      bloodCoinSpellCount: 0, corruptedCoinSpellCount: 0, atMaximumTier: true, tavernTier: 7, maximumTavernTier: 7 };
+    record(f, 'game.terminal', { kind: 'rules' }, { gameRound: 12 }, 'measurement-terminal-operation-01');
+    record(f, 'tavern.upgrade', key, { upgraded: false, fromTier: 7, toTier: 7, explicitEvent: false });
+    f.act(f.judge, 'record_upgrade_affordability', { requestId: 'measurement-use', ...key, assessment, ...decision });
+    const { decisions, live } = stored(f.raw());
+    const penalties = live.ruleProjection.executionPenalties.filter(row => row.active && row.requirement === 'upgrade_tavern');
+    assert.deepEqual(penalties.map(({ playerId, gameRound, delta }) => ({ playerId, gameRound, delta })), []);
+    assert.deepEqual(facts(f).get('tavern.affordability', key).value,
+      { ...key, canUpgrade: false, exceptionAccepted: true, shortfall: null });
+    assert.deepEqual(decisions.ruleHistory[0].observation.resources, assessment);
+    assert.equal(decisions.ruleHistory[0].observation.acceptedCannotUpgrade, decision.acceptedCannotUpgrade ?? null);
+  });
+}
+
 test('登记命令只接收定义中匹配该command的有效声明，不把另一项fact-record权限当通用许可', () => {
   const s = sourceScenario('fox', 'native');
   s.start();
