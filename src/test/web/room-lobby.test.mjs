@@ -32,9 +32,15 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   if (control.next) for (const why of control.blockers) assert.ok(gate.textContent.includes(why));
   else assert.equal(gate, null);
   if (role === 'judge') {
+    const settings = [...dom.root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent === '房间设置');
+    assert.ok(settings && !settings.open);
+    assert.ok(settings.textContent.includes('更改房间名称') && settings.textContent.includes('解散房间'));
+    assert.equal(settings.querySelector('[aria-label="确认操作"]'), null);
     const remove = registrations.find(row => row.command?.type === 'kick');
     const person = display.participants.find(row => row.id === remove.subject.playerId);
     const tile = seats.find(item => Number(item.dataset.seat) === person.seat);
+    await dom.act(() => tile.querySelector('[aria-haspopup="dialog"]').click());
+    assert.ok(tile.querySelector('dialog[open]'));
     const action = [...tile.querySelectorAll('button')].find(button => button.textContent === remove.title);
     await dom.act(() => action.click());
     const confirmation = tile.querySelector('[role="group"]');
@@ -48,4 +54,29 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
     assert.ok(options.every(row => !seats.some(seat => [...seat.querySelectorAll('button')].some(button => button.textContent === row.title))));
   }
   assert.deepEqual(sent, []);
+});
+
+test('judge can inspect room settings and cancel dissolution; only final confirmation voids the match', async t => {
+  const { display, registrations, control } = roomSample('lobby-display-judge');
+  const sent = [];
+  const dom = roomDom(t), { Lobby } = await loadRoomModule(t, 'phases/lobby.tsx');
+  dom.mount(Lobby, { display: { referees: [], ...display }, control, registrations, isolated: true,
+    submit: async command => { sent.push(command); } });
+  const form = dom.root.querySelector('form[aria-label="解散房间"]');
+  const settings = form.closest('.room-management');
+  await dom.act(() => settings.querySelector('summary').click());
+  await dom.act(() => form.closest('details').querySelector('summary').click());
+  assert.deepEqual(sent, []);
+  await dom.act(() => form.requestSubmit());
+  assert.deepEqual(sent, []);
+  assert.equal(form.querySelector('[aria-label="确认操作"]'), null);
+  await dom.act(() => form.querySelector('[name="voidMatchConfirmed"]').click());
+  await dom.act(() => form.requestSubmit());
+  const buttons = () => [...form.querySelectorAll('[aria-label="确认操作"] button')];
+  assert.ok(buttons().length);
+  await dom.act(() => buttons().find(button => button.textContent === '取消').click());
+  assert.deepEqual(sent, []);
+  await dom.act(() => form.requestSubmit());
+  await dom.act(() => buttons().find(button => button.textContent === '确认提交').click());
+  assert.deepEqual(sent, [{ type: 'dissolve_room', payload: { voidMatchConfirmed: true } }]);
 });

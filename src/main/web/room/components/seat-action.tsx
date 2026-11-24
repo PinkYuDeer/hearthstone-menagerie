@@ -19,7 +19,8 @@ function FixedAction({ row, busy, submit }: ActionProps) {
     <button type="button" disabled={busy} onClick={send}>确认提交</button>
     <button type="button" onClick={() => setChecking(false)}>取消</button>
   </div>;
-  return <button type="button" disabled={busy} onClick={() => row.confirmation ? setChecking(true) : send()}>{row.title}</button>;
+  return <button type="button" class="button outline small" disabled={busy}
+    onClick={() => row.confirmation ? setChecking(true) : send()}>{row.title}</button>;
 }
 
 export function SeatAction(props: ActionProps) {

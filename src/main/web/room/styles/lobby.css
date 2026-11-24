@@ -29,13 +29,14 @@
   padding: 0;
 }
 .lobby-seat {
+  position: relative;
+  box-sizing: border-box;
   min-width: 0;
-  min-height: 180px;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: .4rem;
-  padding: 16px;
+  height: 187px;
+  display: grid;
+  grid-template-rows: 23px minmax(30px, 1fr) 24px 38px;
+  gap: 5px;
+  padding: 17px;
   border: 1px solid var(--line);
   border-radius: 9px;
   overflow-wrap: anywhere;
@@ -89,8 +90,63 @@
 .lobby-seat-state {
   color: var(--muted, GrayText);
 }
-.lobby-seat h3 {
+.lobby-seat .player-name-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.lobby-seat .player-name {
+  min-width: 0;
+  margin: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 16px;
+}
+.lobby-seat .seat-state {
+  text-align: center;
+}
+.lobby-seat .seat-actions {
+  min-width: 0;
+  align-self: end;
+}
+.lobby-seat .seat-actions > button {
+  width: 100%;
+}
+.lobby-seat .battletag-status {
+  position: absolute;
+  z-index: 2;
+  top: 3rem;
+  left: .65rem;
+  right: .65rem;
+  background: var(--play-surface);
+  text-align: center;
+}
+.lobby-seat-dialog {
+  box-sizing: border-box;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: 85dvh;
+  margin: auto;
+  padding: 1.15rem;
+  background: var(--play-surface);
+  color: var(--play-ink);
+  border: 1px solid var(--play-line);
+  border-radius: 9px;
+  text-align: start;
+}
+.lobby-seat-dialog::backdrop {
+  background: #10152380;
+}
+.lobby-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.lobby-seat-dialog .lobby-operations {
+  display: grid;
+  margin-top: .65rem;
 }
 .lobby-gate, .lobby-wait-note {
   border-block-start: 1px solid var(--line);
@@ -139,7 +195,7 @@
   box-sizing: border-box;
   max-width: 100%;
 }
-.lobby-confirm, .lobby-caution {
+.lobby-confirm {
   border-inline-start: .2rem solid var(--lobby-accent);
   padding-inline-start: .7rem;
   margin-top: .4rem;
@@ -193,10 +249,19 @@
   }
 }
 @media (max-width: 34rem) {
-  .lobby-seat-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .lobby-seat {
+    height: 176px;
+    padding: 12px;
+  }
+  .lobby-seat .player-name {
+    font-size: 14px;
   }
   .lobby-invite-line input {
     flex: 1 1 100%;
+  }
+}
+@media (min-width: 75rem) {
+  .lobby-seat {
+    height: 216px;
   }
 }
