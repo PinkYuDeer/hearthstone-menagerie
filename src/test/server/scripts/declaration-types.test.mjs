@@ -44,6 +44,7 @@ async function declarationProgram() {
   const repository = path.join(root, 'src/main/server/ingest/integration/observation-repository-types.d.ts');
   files.set(canonical(repository), await fs.readFile(repository, 'utf8'));
   files.set(canonical(path.join(target, 'contracts.mjs')), await text('contracts.mjs'));
+  files.set(canonical(path.join(target, 'facts', 'definitions.mjs')), await text('facts/definitions.mjs'));
   return { files, sourceFiles };
 }
 
@@ -55,6 +56,8 @@ function diagnostics(files) {
   const host = ts.createCompilerHost(options), original = host.getSourceFile.bind(host);
   const exists = host.fileExists.bind(host), read = host.readFile.bind(host);
   host.fileExists = name => files.has(canonical(name)) || exists(name);
+  const directoryExists = host.directoryExists.bind(host);
+  host.directoryExists = name => [...files.keys()].some(file => file.startsWith(`${canonical(name)}/`)) || directoryExists(name);
   host.readFile = name => files.get(canonical(name)) ?? read(name);
   host.getSourceFile = (name, language, onError, fresh) => files.has(canonical(name))
     ? ts.createSourceFile(name, files.get(canonical(name)), language, true)
@@ -172,7 +175,7 @@ void [review, local, registration, unknownField, behavior, badProof, badIndex, c
     ['facts/armor-initial.mjs', '"visibility":"judge"', '"visibilty":"judge"', 2353],
     ['animals/koala.mjs', "observedRound: { type: 'integer', minimum:",
       "observedRound: { type: 'integer', minimun:", 2561],
-    ['facts/board-combat-start.mjs', "field('array', label, { maxItems: 7", "field('array', label, { maxItmes: 7", 2561],
+    ['facts/board-combat-start.mjs', "field('array', label, { maxItems: 7", "field('array', label, { maxItmes: 7", 2322],
     ['animals/rhino.mjs', 'constraints.map(row => row.rule)', 'constraints.map(row => row.ruel)', 2339],
     ['animals/koala.mjs', "'反弹豁免沉睡出牌限制', { exempt: true }", "'反弹豁免沉睡出牌限制', { exemptTypo: true }", 2353],
     ['animals/elephant.mjs', "copy: 'allowed'", 'copy: null', 2322],

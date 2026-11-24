@@ -6,7 +6,7 @@
 import { sourcesOf } from '#server/engine/rules/shared/source-inputs.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
-import { field } from '#server/engine/rules/facts/manual-input.mjs';
+import { field, ordinalField } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown } from '#server/engine/rules/facts/support/common.mjs';
@@ -92,7 +92,7 @@ export default defineFact({
   manual: manualInput({ title: '招募开始原子排行榜', key: { gameRound: roundField() },
     value: { players: field('array', '同一时点的全员排行榜', { minItems: 8, maxItems: 8,
       items: field('object', '选手状态', { fields: { playerId: playerField('选手'),
-        place: field('integer', '游戏真实榜位', { min: 1, max: 8 }),
+        place: ordinalField('游戏真实榜位', 1, 8),
         health: field('integer', '当前生命', { min: -1_000_000, max: 1_000_000 }) } }) }) },
     check: (_room, _key, value) => new Set(value.players.map(row => row.playerId)).size === 8
       && new Set(value.players.map(row => row.place)).size === 8,

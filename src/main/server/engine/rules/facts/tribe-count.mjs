@@ -88,7 +88,7 @@ export function tribeCount(room, key, context = {}) {
 export default defineFact({
   manual: manualInput({ title: '开战种族数量', key: { playerId: playerField('选手'), gameRound: roundField(),
       tribes: field('array', '种族集合', { minItems: 1, maxItems: 20, unique: true, unordered: true,
-        items: field('enum', '种族', { options: Object.keys(tribeNames) }) }) },
+        items: field('enum', '种族', { options: /** @type {(keyof typeof tribeNames)[]} */ (Object.keys(tribeNames)) }) }) },
     value: { opponentId: playerField('实际对手'), selfCount: countField('本人种族数量'), opponentCount: countField('对手种族数量') },
     check: (_room, key, value) => key.playerId !== value.opponentId,
     project: (value, key) => ({ ...value, ...key, id: JSON.stringify([key.playerId, value.opponentId, key.gameRound, key.tribes]) }) }),

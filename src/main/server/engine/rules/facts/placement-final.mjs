@@ -9,7 +9,7 @@ import { placementValues } from '#server/engine/rules/shared/fact-records.mjs';
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { rosterKeys } from '#server/engine/rules/facts/support/common.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
-import { field } from '#server/engine/rules/facts/manual-input.mjs';
+import { ordinalField } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { known } from '#server/engine/rules/facts/support/common.mjs';
 import { unknown } from '#server/engine/rules/facts/support/common.mjs';
@@ -245,7 +245,7 @@ function placement(room, key) {
 export default defineFact({
   automatic: { extract: automaticPlacements },
   manual: manualInput({ title: '最终名次', key: { playerId: playerField('选手') },
-    value: { rank: field('integer', '最终名次', { min: 1, max: 8 }) }, project: value => value.rank }),
+    value: { rank: ordinalField('最终名次', 1, 8) }, project: value => value.rank }),
   "kind":"placement.final","scope":"player","shape":{"rank":"integer"},"boundary":"gameEnd","coverage":null,"visibility":"public","sources":{"manual":{"formKey":"placement-final","authority":"judge"},"ingest":{"sections":["players","boundaries","continuity"]}},"merge":"humanOverAuto",
   read: placement, keys: rosterKeys, sourceModule: import.meta.url,
 });

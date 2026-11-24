@@ -9,12 +9,12 @@ const rules = path.join(root, 'src/main/server/engine/rules');
 const target = path.join(root, 'run/typechecks/rules');
 const callback = '__declarationCallback';
 const helpers = ['declaration-types.d.ts', 'define-animal.d.mts', 'facts/define.d.mts',
-  'facts/manual-input.d.mts', 'shared/constraint-animal.d.mts', 'constraints/define.d.mts', 'contracts.mjs',
-  'facts/kill-coverage.d.mts', 'facts/support/common.d.mts'];
+  'facts/manual-input.d.mts', 'facts/definitions.mjs', 'shared/constraint-animal.d.mts', 'constraints/define.d.mts', 'contracts.mjs',
+  'facts/support/common.d.mts'];
 const factories = new Map([
   ['define-animal.mjs', ['defineAnimal']], ['facts/define.mjs', ['defineFact']],
   ['constraints/define.mjs', ['defineConstraint']], ['shared/constraint-animal.mjs', ['integerParamsSchema', 'timedSchema']],
-  ['facts/manual-input.mjs', ['manualInput', 'field', 'playerField', 'roundField', 'countField']],
+  ['facts/manual-input.mjs', ['manualInput', 'field', 'ordinalField', 'playerField', 'roundField', 'countField']],
   ['facts/kill-coverage.mjs', ['metricCoverage']], ['facts/support/common.mjs', ['recordKeys']],
 ].map(([name, exports]) => [`#server/engine/rules/${name}`, new Set(exports)]));
 const unwrap = node => ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node;
@@ -151,7 +151,8 @@ export function projectDeclaration(source, filename, constructor) {
   for (const change of imports.reverse())
     source = source.slice(0, change.start) + change.text + source.slice(change.end);
   // Appending preserves every original diagnostic line number. This is a callable leaf, not declaration data.
-  return `${source}\n/** @returns {never} */\nfunction ${callback}() { throw new Error('Declaration-only callback'); }\n`;
+  return `${source}\n/** @param {...unknown} _args @returns {never} */\n`
+    + `function ${callback}(..._args) { throw new Error('Declaration-only callback'); }\n`;
 }
 
 export async function prepareDeclarations() {

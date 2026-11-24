@@ -1,6 +1,8 @@
 import { immutable } from '#server/engine/rules/shared/immutable.mjs';
 
 export const field = (type, label, options = {}) => ({ type, label, ...options });
+export const ordinalField = (label, min, max, options = {}) => field('integer', label,
+  { ...options, min, max, options: Array.from({ length: max - min + 1 }, (_, index) => min + index) });
 export const playerField = label => field('player', label);
 export const roundField = (label = '游戏回合') => field('integer', label, { min: 1, max: 100 });
 export const countField = label => field('integer', label, { min: 0, max: 1_000_000 });

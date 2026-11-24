@@ -6,7 +6,7 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
-import { field } from '#server/engine/rules/facts/manual-input.mjs';
+import { field, ordinalField } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown } from '#server/engine/rules/facts/support/common.mjs';
@@ -75,8 +75,8 @@ function automaticUpgrades(room, snapshot) {
 export default defineFact({
   automatic: { extract: automaticUpgrades },
   manual: manualInput({ title: '战斗开始酒馆升级', key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { upgraded: field('boolean', '是否发生升级'), fromTier: field('integer', '上回合等级', { min: 1, max: 7, nullable: true }),
-      toTier: field('integer', '当前等级', { min: 1, max: 7, nullable: true }),
+    value: { upgraded: field('boolean', '是否发生升级'), fromTier: ordinalField('上回合等级', 1, 7, { nullable: true }),
+      toTier: ordinalField('当前等级', 1, 7, { nullable: true }),
       explicitEvent: field('boolean', '是否有明确升级事件') },
     check: (_room, _key, value) => value.explicitEvent && value.upgraded
       || value.fromTier != null && value.toTier != null && value.upgraded === (value.toTier > value.fromTier),

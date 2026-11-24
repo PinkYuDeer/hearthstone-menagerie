@@ -6,13 +6,13 @@
  */
 /** R1.5 通用开战阵容。只保存同一原子开场的物理信息，不选择动物或种族集合。 */
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
-import { manualInput, field, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
+import { manualInput, field, ordinalField, playerField, roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { unknown, integer, canonicalFactKey } from '#server/engine/rules/facts/support/common.mjs';
 import { provenObservations, intervalInterrupted, primaryObservation, observationRef } from '#server/ingest/storage/continuity.mjs';
 import { isCombatStartObservation, observedOpponent } from '#server/engine/rules/facts/opponent-actual.mjs';
 
-const races = ['ABERRATION', 'ALL', 'BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL',
-  'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'TOTEM', 'UNDEAD'];
+const races = /** @type {const} */ (['ABERRATION', 'ALL', 'BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL',
+  'MURLOC', 'NAGA', 'PIRATE', 'QUILBOAR', 'TOTEM', 'UNDEAD']);
 const signature = value => JSON.stringify(canonicalFactKey(value));
 const sorted = values => values.toSorted((a, b) => signature(a).localeCompare(signature(b)));
 const sha = value => /^[a-f0-9]{64}$/.test(value ?? '');
@@ -157,7 +157,7 @@ const boardField = label => field('array', label, { maxItems: 7, unordered: true
   items: field('object', '随从', { fields: {
     tribes: field('array', '种族', { maxItems: races.length, unordered: true, unique: true,
       items: field('enum', '种族', { options: races }) }),
-    tavernTier: field('integer', '随从星级', { min: 1, max: 7, nullable: true }),
+    tavernTier: ordinalField('随从星级', 1, 7, { nullable: true }),
   } }) });
 
 export default defineFact({

@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
+import { factDefinitions } from '#server/engine/rules/facts/definitions.mjs';
 import { isVerifiedDocument } from '#server/protocol/documents.mjs';
 import { SNAPSHOT_SECTIONS, storedAnnotation, storedObservation } from '#server/protocol/snapshot.mjs';
 /** @import { SourceInputsDocument } from './source-input-types.js' */
+/** @import { ManualField } from '../../rules/declaration-types.js' */
 /** @typedef {(value: unknown) => boolean} Check */
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -23,7 +25,7 @@ const shape = (fields, required = []) => value => object(value) && required.ever
   && Object.keys(value).every(key => Object.hasOwn(fields, key) && fields[key](value[key]));
 /** @param {string} names @param {Check} check @returns {Record<string, Check>} */
 const fields = (names, check) => Object.fromEntries(names.split(' ').filter(Boolean).map(name => [name, check]));
-const strings = array(text), numbers = array(number), nt = nullable(text), nn = nullable(number), nb = nullable(boolean);
+const strings = array(text), nt = nullable(text), nn = nullable(number), nb = nullable(boolean);
 const scope = shape({ roomId: nonempty, roomRound: integer, attemptId: nt, gameUuid: nt }, ['roomId', 'roomRound', 'attemptId', 'gameUuid']);
 const rawRef = shape({ kind: one('sealed_snapshot', 'direct_companion', 'legacy_automatic', 'legacy_unique_formal'), documentHash: hash }, ['kind', 'documentHash']);
 const path = array(value => text(value) || integer(value));
@@ -86,39 +88,51 @@ const snapshot = shape({ version: one(1), roomId: nonempty, roomRound: integer, 
   rosterDigest: hash, sourceWatermarks: dictionary(integer), missing: array(issue), conflicts: array(issue), digest: hash,
   sources: array(shape({ sourceId: text, accountId: text, throughSeq: integer, rounds: array(snapshotRound) }, ['sourceId', 'accountId', 'throughSeq', 'rounds'])) },
 ['version', 'roomId', 'roomRound', 'gameUuid', 'attemptId', 'contextRevision', 'rosterDigest', 'sourceWatermarks', 'missing', 'conflicts', 'digest', 'sources']);
-const boardEntity = shape({ tribes: array(one('ABERRATION', 'ALL', 'BEAST', 'DEMON', 'DRAGON', 'ELEMENTAL', 'MECHANICAL', 'MURLOC',
-  'NAGA', 'PIRATE', 'QUILBOAR', 'TOTEM', 'UNDEAD')), tavernTier: one(1, 2, 3, 4, 5, 6, 7, null) }, ['tribes', 'tavernTier']);
-const physicalPlayerRound = { playerId: text, gameRound: number };
-/** The maps mirror finite ManualFactValues key/value pairs; optional means missing, not a default. */
-const physicalChecks = {
-  'placement.final': [shape({ playerId: text }), shape({ rank: one(1, 2, 3, 4, 5, 6, 7, 8) })],
-  eliminationRound: [shape({ playerId: text }), shape({ gameRound: number })],
-  kill: [shape({ victimId: text, gameRound: number }), shape({ killerId: text, lethal: boolean, alivePlayerIds: strings })],
-  damage: [shape({ ...physicalPlayerRound, occurrence: number }), shape({ killerId: text, damage: number, outcome })],
-  'battle.result': [shape(physicalPlayerRound), shape({ opponentId: text, outcome, corpse: boolean, lethal: boolean })],
-  'opponent.actual': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: boolean })],
-  'board.recruitStart': [shape({ gameRound: number }), shape({ players: array(shape({ playerId: text, place: one(1, 2, 3, 4, 5, 6, 7, 8), health: number }, ['playerId', 'place', 'health'])) })],
-  'armor.initial': [shape({}), shape({ initialArmorByPlayer: dictionary(number) })],
-  'armor.terminal': [shape(physicalPlayerRound), shape({ armor: number })],
-  'survival.killable': [shape(physicalPlayerRound), shape({ opponentId: text, killable: nb, survived: boolean, hasIceBlock: nb, corpse: boolean, healthArmor: nn })],
-  'survival.thresholdLoss': [shape({ ...physicalPlayerRound, occurrence: number }), shape({ cause: one('armor', 'ice_block') })],
-  'tribe.count': [shape({ ...physicalPlayerRound, tribes: array(one('野兽', '恶魔', '龙', '元素', '机械', '鱼人', '畸变怪', '海盗', '野猪人', '亡灵', '中立', '纳迦', '图腾')) }),
-    shape({ opponentId: text, selfCount: number, opponentCount: number })],
-  'tavern.upgrade': [shape(physicalPlayerRound), shape({ upgraded: boolean, fromTier: one(1, 2, 3, 4, 5, 6, 7, null), toTier: one(1, 2, 3, 4, 5, 6, 7, null), explicitEvent: boolean })],
-  'tavern.affordability': [shape(physicalPlayerRound), shape({ canUpgrade: boolean, exceptionAccepted: boolean, shortfall: nn })],
-  'darkGift.count': [shape(physicalPlayerRound), shape({ used: number })],
-  'board.minionCount': [shape(physicalPlayerRound), shape({ count: one(0, 1, 2, 3, 4, 5, 6, 7), cannotPlay: boolean })],
-  'game.terminal': [shape({ kind: one('rules') }), shape({ gameRound: number })],
-  'kill.coverage': [shape({ playerId: text, metric: one('kills', 'damage', 'battles', 'survival', 'courage', 'activities', 'selections'), fromRound: number, throughRound: number }),
-    shape({ closed: boolean, complete: boolean, noTrigger: boolean })],
-  'battle.courage': [shape(physicalPlayerRound), shape({ opponentId: text, selfHealth: number, opponentHealth: number, damage: number })],
-  'game.clock': [shape({}), shape({ gameRound: number, phase: one('recruit', 'combat', 'complete') })],
-  'opponent.next': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: boolean })],
-  'board.combatStart': [shape(physicalPlayerRound), shape({ opponentId: text, corpse: nb, friendlyBoard: array(boardEntity), opponentBoard: array(boardEntity) })],
-};
+/** Source measurements can be partial before the fact's full, room-aware validation.
+ * @param {Record<string, ManualField>} schema @param {boolean} [partial] @returns {Check} */
+function physicalFields(schema, partial = false) {
+  const entries = Object.entries(schema);
+  return shape(Object.fromEntries(entries.map(([name, spec]) => [name, physicalField(spec)])),
+    partial ? [] : entries.filter(([, spec]) => !spec.optional).map(([name]) => name));
+}
+/** @param {ManualField | undefined} spec @returns {Check} */
+function physicalField(spec) {
+  if (!spec) throw new TypeError('Missing physical measurement item schema');
+  let check;
+  switch (spec.type) {
+    case 'enum':
+      if (!spec.options) throw new TypeError(`Missing physical measurement enum options: ${spec.label}`);
+      check = one(...spec.options);
+      break;
+    case 'player': case 'text': check = text; break;
+    case 'integer': case 'number': check = spec.options ? one(...spec.options) : number; break;
+    case 'boolean': check = boolean; break;
+    case 'array': check = array(physicalField(spec.items)); break;
+    case 'playerRecord': check = dictionary(physicalField(spec.items)); break;
+    case 'object':
+      if (!spec.fields) throw new TypeError(`Missing physical measurement object fields: ${spec.label}`);
+      check = physicalFields(spec.fields);
+      break;
+    default: throw new TypeError(`Unsupported physical measurement field: ${spec.label}`);
+  }
+  return spec.nullable ? nullable(check) : check;
+}
+
+/** @type {Map<string, Check> | undefined} */
+let physicalChecks;
 /** @type {Check} */
-const physical = value => object(value) && typeof value.factKind === 'string' && Object.hasOwn(physicalChecks, value.factKind)
-  && shape({ factKind: text, key: physicalChecks[value.factKind][0], value: nullable(physicalChecks[value.factKind][1]) }, ['factKind', 'key'])(value);
+function physical(value) {
+  if (!object(value) || typeof value.factKind !== 'string') return false;
+  // Some facts read these records, so defer reading the fact registry until validation starts.
+  physicalChecks ??= new Map(factDefinitions().flatMap(fact => {
+    if (!fact.manual) return [];
+    const { key, value } = fact.manual.fields;
+    const check = shape({ factKind: text, key: physicalFields(key, true), value: nullable(physicalFields(value, true)) },
+      ['factKind', 'key']);
+    return [[fact.kind, check]];
+  }));
+  return physicalChecks.get(value.factKind)?.(value) ?? false;
+}
 /** @type {Record<string, Check>} */
 const dataChecks = {
   'physical-measurement': physical,

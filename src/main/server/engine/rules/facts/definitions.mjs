@@ -20,19 +20,20 @@ import fact19 from '#server/engine/rules/facts/battle-courage.mjs';
 import fact20 from '#server/engine/rules/facts/kill-cause.mjs';
 import fact21 from '#server/engine/rules/facts/kill-first.mjs';
 import fact23 from '#server/engine/rules/facts/execution-confirmed.mjs';
-import clock from '#server/engine/rules/facts/game-clock.mjs';
+import clock from './game-clock.mjs';
 import nextOpponent from '#server/engine/rules/facts/opponent-next.mjs';
 import darkGiftTotal from '#server/engine/rules/facts/dark-gift-total.mjs';
 import combatBoard from '#server/engine/rules/facts/board-combat-start.mjs';
 import coinCap from '#server/engine/rules/facts/coin-cap.mjs';
 import thresholdLoss from '#server/engine/rules/facts/survival-threshold-loss.mjs';
 
+const load = () => Object.freeze([fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9,
+  fact10, fact11, fact12, fact13, fact14, fact15, fact16, fact18, fact19, fact20, fact21, fact23,
+  clock, nextOpponent, darkGiftTotal, combatBoard, coinCap, thresholdLoss]);
+/** @type {ReturnType<typeof load> | undefined} */
 let definitions;
 
 /** Modules remain statically loaded; read their live bindings only after entry evaluation. */
 export function factDefinitions() {
-  definitions ??= Object.freeze([fact0, fact1, fact2, fact3, fact4, fact5, fact6, fact7, fact8, fact9,
-    fact10, fact11, fact12, fact13, fact14, fact15, fact16, fact18, fact19, fact20, fact21, fact23,
-    clock, nextOpponent, darkGiftTotal, combatBoard, coinCap, thresholdLoss]);
-  return definitions;
+  return definitions ??= load();
 }

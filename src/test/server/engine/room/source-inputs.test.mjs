@@ -420,12 +420,20 @@ test('direct physical measurements use mapped finite facts and authenticated raw
   const namedPlayers = structuredClone(value);
   namedPlayers.inputs[0].data = { factKind: 'armor.initial', key: {}, value: { initialArmorByPlayer: { source: 1, path: 2 } } };
   assert.deepEqual(finalizeSourceInputs(namedPlayers, options).payload.inputs[0].data, namedPlayers.inputs[0].data);
+  const coinCap = structuredClone(value);
+  coinCap.inputs[0].data = { factKind: 'coin.cap', key: { playerId: 'A' }, value: { coinCap: 14, final: true, gameRound: null } };
+  assert.deepEqual(finalizeSourceInputs(coinCap, options).payload.inputs[0].data, coinCap.inputs[0].data);
   const cached = structuredClone(value); cached.inputs[0].origin.path = ['payload', 'observations'];
   refuses(cached, options, /physical_origin_not_direct_raw/);
   const conversion = structuredClone(value); conversion.owner = { kind: 'conversion' }; conversion.legacySources = [];
   refuses(conversion, options, /physical_origin_not_direct_raw/);
   const wrongPair = structuredClone(value); wrongPair.inputs[0].data.value = { gameRound: 2 };
   refuses(wrongPair, options, /shape/);
+  const invalidRank = structuredClone(value); invalidRank.inputs[0].data.value = { rank: 2.5 };
+  refuses(invalidRank, options, /shape/);
+  const incompleteBoard = structuredClone(value);
+  incompleteBoard.inputs[0].data = { factKind: 'board.recruitStart', key: {}, value: { players: [{ playerId: 'A', place: 1 }] } };
+  refuses(incompleteBoard, options, /shape/);
   for (const leaf of ['known', 'state', 'final', 'cachedValue']) {
     const invalid = structuredClone(value); invalid.inputs[0].data[leaf] = true;
     refuses(invalid, options, /shape/);
@@ -464,8 +472,11 @@ const timing: SourceOwnershipInput['data'] = { category: 'eliminations', value: 
 // @ts-expect-error snapshot values are finite by section, not opaque JSON
 const bag: SourceSnapshot['sources'][number]['rounds'][number]['players'][number]['value'] = { finalTarget: 'cached' };
 const measured: PhysicalMeasurementInput['data'] = { factKind: 'damage', key: { playerId: 'A' }, value: { damage: 0 } };
+const coinCap: PhysicalMeasurementInput['data'] = { factKind: 'coin.cap', key: {}, value: { coinCap: 14, gameRound: null } };
 // @ts-expect-error fact kind and physical key/value remain correlated, not an open measurement bag
 const wrongPair: PhysicalMeasurementInput['data'] = { factKind: 'damage', key: {}, value: { rank: 2 } };
+// @ts-expect-error placement rank is one of the fact's eight ordinal values
+const invalidRank: PhysicalMeasurementInput['data'] = { factKind: 'placement.final', key: {}, value: { rank: 9 } };
 // @ts-expect-error assessment source scope shape is explicit even for an originally unscoped row
 const lostScope: ExecutionAssessmentInput['data'] = { requirement: 'play_minion' };
 // @ts-expect-error normalized inputs cannot recursively replace the immutable raw proof closure
@@ -500,10 +511,10 @@ const opaqueIterator: SourceTriggerEvidence = { manual: false, trigger: { aliveP
 const missingManual: SourceTriggerEvidence = { marker: null };
 // @ts-expect-error the original combat marker is an optional named shape, not a nullable marker
 const clearedCombatMarker: SourceTriggerEvidence = { manual: false, combatMarker: null };
-void [partial, old, authority, dispute, timing, bag, measured, wrongPair, lostScope, recursive, metadata, hiddenMetadata,
+void [partial, old, authority, dispute, timing, bag, measured, coinCap, wrongPair, invalidRank, lostScope, recursive, metadata, hiddenMetadata,
   scalarVictim, objectVictim, missingManifest, admissionManifest, lostTermination, lostContainer, names, clearedNames, invalidName, cachedName,
   triggerProof, stringTriggerProof, missingIterator, opaqueIterator, missingManual, clearedCombatMarker];`;
-  const options = { noEmit: true, strict: true, skipLibCheck: true, target: ts.ScriptTarget.ES2024,
+  const options = { allowJs: true, noEmit: true, strict: true, skipLibCheck: true, target: ts.ScriptTarget.ES2024,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, types: [] };
   const host = ts.createCompilerHost(options), read = host.readFile.bind(host), exists = host.fileExists.bind(host);
   host.readFile = name => path.resolve(name) === file ? source : read(name);

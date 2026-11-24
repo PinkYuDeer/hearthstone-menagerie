@@ -8,6 +8,7 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "jsxImportSource": "preact",
+    "allowJs": true,
     "allowImportingTsExtensions": true,
     "types": []
   },

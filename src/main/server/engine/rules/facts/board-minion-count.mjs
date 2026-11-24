@@ -6,7 +6,7 @@
 import { defineFact } from '#server/engine/rules/facts/define.mjs';
 import { metricCoverage } from '#server/engine/rules/facts/kill-coverage.mjs';
 import { manualInput } from '#server/engine/rules/facts/manual-input.mjs';
-import { field } from '#server/engine/rules/facts/manual-input.mjs';
+import { field, ordinalField } from '#server/engine/rules/facts/manual-input.mjs';
 import { playerField } from '#server/engine/rules/facts/manual-input.mjs';
 import { roundField } from '#server/engine/rules/facts/manual-input.mjs';
 import { integer } from '#server/engine/rules/facts/support/common.mjs';
@@ -48,7 +48,7 @@ function automaticCount(record, gameRound) {
 export default defineFact({
   automatic: { extract: (room, snapshot) => provenObservations(room, snapshot, 'combatOpenings', automaticCount) },
   manual: manualInput({ title: '完整开战阵容数量', key: { playerId: playerField('选手'), gameRound: roundField() },
-    value: { count: field('integer', '实际随从数', { min: 0, max: 7 }), cannotPlay: field('boolean', '是否客观无法上场') },
+    value: { count: ordinalField('实际随从数', 0, 7), cannotPlay: field('boolean', '是否客观无法上场') },
     project: (value, key) => ({ ...value, ...key, closed: true }) }),
   "kind":"board.minionCount","scope":"turnPlayer","shape":{"count":"integer","cannotPlay":"boolean"},"boundary":"combatStart","coverage":null,"visibility":"owner_private","sources":{"manual":{"formKey":"minion-board","authority":"judge"},"ingest":{"sections":["combatOpenings"]}},"merge":"humanOverAuto",
   read: () => unknown('fact_missing'), keys: () => [], sourceModule: import.meta.url, readCoverage: metricCoverage('activities'),
