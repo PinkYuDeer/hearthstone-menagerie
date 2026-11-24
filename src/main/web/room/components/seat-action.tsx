@@ -1,27 +1,42 @@
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PageRegistration } from '../types';
 import type { PhaseProps } from '../phase-props';
 import { SchemaForm } from './schema-form';
 
-type ActionProps = Pick<PhaseProps, 'busy' | 'display' | 'submit' | 'upload'> & { row: PageRegistration; buttonLabel?: string };
+type ActionProps = Pick<PhaseProps, 'busy' | 'display' | 'submit' | 'upload'> & {
+  row: PageRegistration; buttonLabel?: string; confirmInDialog?: boolean;
+};
 
-function FixedAction({ row, busy, submit, buttonLabel }: ActionProps) {
+function FixedAction({ row, busy, submit, buttonLabel, confirmInDialog }: ActionProps) {
   const command = row.command;
   const [checking, setChecking] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    if (checking && confirmInDialog) dialog.current?.showModal();
+  }, [checking, confirmInDialog]);
   if (!command) return null;
+  function cancel() {
+    if (dialog.current?.open) dialog.current.close();
+    else setChecking(false);
+  }
   function send() {
     if (!command || busy) return;
-    setChecking(false);
+    cancel();
     void submit(command).catch(() => undefined);
   }
-  if (checking && row.confirmation) return <div class="lobby-confirm" role="group" aria-label={`确认：${row.title}`}>
+  const prompt = checking && row.confirmation && <div class="lobby-confirm" role="group" aria-label={`确认：${row.title}`}>
     <strong>{row.title}</strong><p>{row.confirmation}</p>
     <button type="button" disabled={busy} onClick={send}>确认提交</button>
-    <button type="button" onClick={() => setChecking(false)}>取消</button>
+    <button type="button" autoFocus={confirmInDialog} onClick={cancel}>取消</button>
   </div>;
-  return <button type="button" class="button outline small" disabled={busy}
-    aria-label={buttonLabel && `${buttonLabel}（${row.title}）`}
-    onClick={() => row.confirmation ? setChecking(true) : send()}>{buttonLabel ?? row.title}</button>;
+  if (prompt && !confirmInDialog) return prompt;
+  return <>
+    <button type="button" class="button outline small" disabled={busy} data-seat-leave={command.type === 'leave' || undefined}
+      aria-label={buttonLabel && `${buttonLabel}（${row.title}）`} aria-haspopup={confirmInDialog && row.confirmation ? 'dialog' : undefined}
+      onClick={() => row.confirmation ? setChecking(true) : send()}>{buttonLabel ?? row.title}</button>
+    {prompt && <dialog ref={dialog} class="lobby-seat-dialog" aria-label={`确认：${row.title}`}
+      onClick={event => event.stopPropagation()} onClose={() => setChecking(false)}>{prompt}</dialog>}
+  </>;
 }
 
 export function SeatAction(props: ActionProps) {

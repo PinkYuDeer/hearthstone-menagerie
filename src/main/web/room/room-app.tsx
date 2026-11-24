@@ -76,9 +76,6 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
         {!finished && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}
       </div>
     </RoomCatalog>
-    {!isolated && <div class="room-exit-actions">
-      <a class="room-button" href={hallUrl('', false, finished)}>{finished ? '返回历史对局' : '返回赛事大厅'}</a>
-    </div>}
     {starry && <StarryTooltip root={shell} />}
     <RoomToasts toasts={toasts} />
   </div>;

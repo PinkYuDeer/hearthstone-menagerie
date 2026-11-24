@@ -160,7 +160,9 @@ test('identity dialog preserves the account name and referee eligibility and ret
   });
   const access = { enabled: true, account: { name: account.name, judge: false, played: 2, required: 3, versions: {} } };
   dom.mount(IdentityPicker, { access, api, reference: 'SHORT1', onSaved: value => saved.push(value) });
-  const section = dom.root.querySelector('[aria-label="选择参赛身份"]');
+  const section = dom.root.querySelector('[aria-label="切换身份"]');
+  assert.equal(section.querySelector('.picker-caption').textContent, '账户');
+  assert.equal(section.querySelector('legend').textContent, '身份');
   assert.match(section.textContent, /选手甲#123/);
   assert.equal(section.querySelector('[name="name"]'), null);
   const [player, judge] = section.querySelectorAll('[name="role"]');

@@ -124,9 +124,6 @@
 .room-standing-animal[data-current] {
   border-color: color-mix(in srgb, #ad9047 65%, var(--line));
 }
-.room-exit-actions {
-  margin-block-start: 22px;
-}
 @media (max-width: 980px) {
   .room-layout {
     grid-template-columns: minmax(0, 1fr);

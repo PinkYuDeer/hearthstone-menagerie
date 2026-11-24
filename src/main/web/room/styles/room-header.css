@@ -1,9 +1,9 @@
 .room-header-context {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
   overflow-wrap: anywhere;
 }
 .room-header-context h1 {
@@ -30,7 +30,7 @@
 .room-header-identity {
   margin-top: 8px;
 }
-.room-header-sharing, .room-invitation {
+.room-invitation {
   display: grid;
   justify-items: end;
   gap: 7px;
@@ -39,8 +39,21 @@
   text-align: end;
   font-size: 12px;
 }
-.room-header-sharing p {
+.room-header-sharing {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: start;
+  gap: 8px;
+  max-width: 50%;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: end;
+}
+.room-header-sharing p, p.room-header-sharing {
   margin: 0;
+}
+.room-return {
+  white-space: nowrap;
 }
 .room-invitation a:hover {
   text-decoration: underline;
@@ -65,27 +78,21 @@
 .room-header-steps {
   display: grid;
   grid-template-columns: repeat(var(--room-step-count), minmax(0, 1fr));
-  gap: 4px;
+  gap: 5px;
   padding: 0;
-  margin: 0 0 25px;
+  margin: 0 0 20px;
   list-style: none;
-  overflow-x: auto;
 }
 .room-header-steps li {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 11px 6px;
-  border-bottom: 2px solid var(--line);
+  padding: 6px 2px 5px;
+  border-top: 5px solid var(--line);
+  border-radius: 3px 3px 0 0;
   color: var(--muted);
   font-size: 14px;
   font-weight: 500;
-  white-space: nowrap;
-}
-.room-header-steps li > span {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
 }
 .room-header-steps li.done {
   color: var(--ink);
@@ -99,15 +106,22 @@
 }
 @media (max-width: 760px) {
   .room-header-context {
-    align-items: flex-start;
+    gap: 12px;
+  }
+  .room-header-sharing {
     flex-direction: column;
-    gap: 14px;
+    align-items: end;
   }
-  .room-header-sharing, .room-invitation {
-    justify-items: start;
-    text-align: start;
-  }
+}
+@media (max-width: 540px) {
   .room-header-steps {
-    grid-template-columns: repeat(var(--room-step-count), minmax(88px, 1fr));
+    gap: 3px;
+  }
+  .room-header-steps li {
+    font-size: 11px;
+  }
+  .room-header-sharing .room-button {
+    padding-inline: 8px;
+    font-size: 12px;
   }
 }

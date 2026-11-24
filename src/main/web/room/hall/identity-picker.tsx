@@ -33,16 +33,16 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
       setBusy(false);
     }
   }
-  return <div class="picker-body" aria-label="选择参赛身份">
+  return <div class="picker-body" aria-label="切换身份">
     {account && <div class="picker-account">
-      <div><span class="picker-caption">当前账户</span><strong>{account.name}</strong>
+      <div><span class="picker-caption">账户</span><strong>{account.name}</strong>
         <p class="picker-note" id="picker-qualification">{account.judge ? '裁判证有效。'
           : account.expired ? '裁判证已过期，请重新完成裁判教程认证。'
           : account.tutorial ? '尚未取得裁判证。完成裁判教程后即可登记裁判身份。'
           : `尚未取得裁判证。已确认选手成绩 ${account.played} / ${account.required} 局，满 ${account.required} 局可参加裁判教程。`}</p></div>
       <a href={loginUrl(reference, true)}>切换账户</a>
     </div>}
-    {access.enabled && !account ? <div class="picker-login"><p>请先登录网站账户，再选择参赛身份。</p>
+    {access.enabled && !account ? <div class="picker-login"><p>请先登录网站账户。</p>
       <a class="picker-primary" href={loginUrl(reference)}>登录或注册</a></div> :
       <form class="picker-form" onSubmit={e => {
         e.preventDefault();
@@ -52,7 +52,7 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
           <input name="name" required maxLength={24} placeholder="名称#数字" autoComplete="nickname"
           value={name} onInput={e => setName(e.currentTarget.value)} /></label>}
         <fieldset disabled={busy || repair} class="picker-roles">
-          <legend>本次身份</legend>
+          <legend>身份</legend>
           <div class="picker-role"><label><input type="radio" name="role" checked={role === 'player'} onChange={() => select('player')} />
             <span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
             <a href={`${hallPath}?demo=player`}>{tutorialLabel('player', account)}</a></div>

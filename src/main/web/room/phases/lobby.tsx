@@ -13,6 +13,7 @@ import '../styles/lobby.css';
 
 type ActionsProps = Pick<PhaseProps, 'busy' | 'display' | 'submit' | 'upload'>;
 type Slot = NonNullable<PageDisplay['lobby']>['seats'][number];
+const directLabels: Readonly<Record<string, string>> = { join: '在此入座', leave: '离席', move_seat: '换到此处' };
 
 function RosterActions({ rows, ...props }: ActionsProps & { rows: PageRegistration[] }) {
   return <div class="lobby-operations">{rows.map(row => <SeatAction key={row.id} {...props} row={row} />)}</div>;
@@ -26,8 +27,10 @@ function SeatControls({ rows, seat, ...props }: ActionsProps & { rows: PageRegis
     if (editing) dialog.current?.showModal();
   }, [editing]);
   if (!rows.length) return null;
-  const direct = rows.length === 1 && rows[0].command?.type === 'join' && !rows[0].confirmation;
-  if (direct) return <SeatAction row={rows[0]} buttonLabel="在此入座" {...props} />;
+  const action = rows.length === 1 ? rows[0] : undefined;
+  const directLabel = action?.command?.type === 'join' && action.confirmation
+    ? '继承席位' : action?.command && directLabels[action.command.type];
+  if (action && directLabel) return <SeatAction row={action} buttonLabel={directLabel} confirmInDialog {...props} />;
   const label = `${seat.seat} 号位操作`;
   return <>
     <button ref={trigger} type="button" class="button outline small" aria-label={label} aria-haspopup="dialog"
@@ -89,10 +92,25 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   const bySeat = new Map<number, PageRegistration[]>();
   const seatById = new Map(seats.map(seat => [seat.playerId, seat.seat]));
   const actions: PageRegistration[] = [];
+  const moving = display.viewingAs.role === 'player'
+    ? roster.find(row => row.command?.type === 'move_seat' && row.subject.playerId === display.viewingAs.playerId)
+    : undefined;
+  const moveCommand = moving?.command;
   for (const row of roster) {
+    if (row === moving) continue;
     const seat = row.subject.seat ?? (row.subject.playerId ? seatById.get(row.subject.playerId) : undefined);
-    if (seat === undefined) actions.push(row);
+    if (seat === undefined || display.viewingAs.role === 'player' && row.command?.type === 'rename') actions.push(row);
     else bySeat.set(seat, [...(bySeat.get(seat) ?? []), row]);
+  }
+  if (moving && moveCommand) {
+    for (const slot of seats) {
+      if (!moving.form.properties?.seat?.enum?.includes(slot.seat)) continue;
+      const title = `换到 ${slot.seat} 号位`;
+      const occupant = display.participants.find(person => person.id === slot.playerId);
+      const confirmation = slot.playerId ? `确认与 ${occupant?.name ?? '该选手'} 互换座位？` : undefined;
+      bySeat.set(slot.seat, [{ ...moving, title, confirmation, subject: { ...moving.subject, seat: slot.seat },
+        command: { ...moveCommand, payload: { ...moveCommand.payload, seat: slot.seat } } }]);
+    }
   }
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
   const seated = seats.filter(seat => seat.playerId !== null).length;

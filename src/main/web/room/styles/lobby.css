@@ -149,6 +149,24 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button:hover:not(:disabled)
   background: #3a334f;
   border-color: #a390c480;
 }
+.lobby-seat .seat-actions > .button[data-seat-leave] {
+  color: #8c283b;
+  background: #fbe8ec;
+  border-color: #d58796;
+}
+.lobby-seat .seat-actions > .button[data-seat-leave]:hover:not(:disabled) {
+  background: #f8d5de;
+  border-color: #b94e64;
+}
+html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave] {
+  color: #ffd8df;
+  background: #492934;
+  border-color: #985264;
+}
+html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hover:not(:disabled) {
+  background: #613444;
+  border-color: #c47789;
+}
 .lobby-seat .battletag-status {
   position: absolute;
   z-index: 2;

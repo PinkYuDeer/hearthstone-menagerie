@@ -1,4 +1,5 @@
 import { useEffect } from 'preact/hooks';
+import { hallUrl } from '../hall/routes';
 import type { PageDisplay } from '../types';
 import { SeatInvitation } from './seat-invitation';
 import '../styles/room-header.css';
@@ -30,6 +31,7 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
   const later = (display.gameNumber ?? 1) > 1 || display.stage === 'ban' || display.stage === 'pick';
   const steps = later ? laterGame : firstGame;
   const active = steps.indexOf(display.stage);
+  const finished = display.stage === 'finished';
   const shortCode = display.lobby?.joinCode ?? (/^[A-Z0-9]{6}$/i.test(reference) ? reference.toUpperCase() : null);
   return <header class="room-heading room-header">
     <div class="room-header-context">
@@ -41,14 +43,14 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
         <h1>{display.title || '赛事房间'}</h1>
         <p class="room-header-identity">{roomIdentity(display)}视角</p>
       </div>
-      <div class="room-header-sharing">
-        {isolated ? <p>临时演示 · 不计入真实赛事</p>
-          : <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />}
-      </div>
+      {isolated ? <p class="room-header-sharing">临时演示 · 不计入真实赛事</p> : <div class="room-header-sharing">
+        <a class="room-button room-return" href={hallUrl('', false, finished)}>{finished ? '返回历史对局' : '返回赛事大厅'}</a>
+        <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />
+      </div>}
     </div>
     <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
       {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
-        class={index < active ? 'done' : undefined}><span>{String(index + 1).padStart(2, '0')}</span>{roomStageLabels[stage]}</li>)}
+        class={index < active ? 'done' : undefined}>{roomStageLabels[stage]}</li>)}
     </ol>
   </header>;
 }
