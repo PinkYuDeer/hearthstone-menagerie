@@ -1,3 +1,4 @@
+import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 import { cloneObservationRoom } from '#server/engine/room/clone-observation-room.mjs';
 import { resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
@@ -5,7 +6,8 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { acceptIngestSnapshot } from '#server/ingest/integration/ingest-command-records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
 import { projectRoom } from '#server/engine/room/projection.mjs';
 import { createSourceReducer } from '#server/ingest/service/source-reducer.mjs';
@@ -51,7 +53,7 @@ function input({ manual = true, incomplete = false, combatPartial = false, sourc
 }
 function fixture(options) {
   const { value, observationRepository } = input(options);
-  return setup(INGEST_REVIEW_COMMANDS, { observationRepository, project(value, derivation) {
+  return setup([...INGEST_REVIEW_COMMANDS, ...animalRoomCommands(productionRuleSet())], { observationRepository, project(value, derivation) {
     const patch = projectRoom(value, derivation);
     patch['current.ruleProjection'] = { ...patch['current.ruleProjection'], ...projectIngestStates(value, derivation) };
     return patch;
@@ -126,7 +128,7 @@ test('ingest review stale candidate: digest/id/coordinate/source/scope changes â
   const f = fixture(), row = candidate(f);
   unchanged(f, () => f.act('review_ingest_lion', { ...body(row), evidenceDigest: '0'.repeat(64) }));
   unchanged(f, () => f.act('review_ingest_lion', { ...body(row), reviewId: 'old-candidate' }));
-  const command = INGEST_REVIEW_COMMANDS.find(item => item.type === 'review_ingest_lion');
+  const command = animalRoomCommands(productionRuleSet()).find(item => item.type === 'review_ingest_lion');
   const previous = current(f), payload = { type: command.type, revision: stored(previous).revision, ...body(row) };
   const ctx = { actor: { role: 'judge' }, projection: stored(previous).live.ruleProjection };
   const scopeChanged = cloneObservationRoom(previous);

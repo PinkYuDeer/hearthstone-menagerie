@@ -1,10 +1,11 @@
-import { battleCheck, battleFormChoices, battleRecordSource, battleDamageRevision, PLAYING_COMBAT_COMMANDS }
+import { battleCheck, battleFormChoices, battleRecordSource, battleDamageRevision, damageCommandType, PLAYING_COMBAT_COMMANDS }
   from '#server/engine/room/commands/playing-combat.mjs';
 import { factRecordRows, factInput, factId, factPlayerId, factGameRound, factRequestId, factReviewState, factSource, factWithdrawn }
   from '#server/engine/rules/shared/fact-records.mjs';
 import { isEffectiveCombatRecord } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { declarationUses } from '#server/engine/rules/shared/declaration-records.mjs';
 import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 
 /** @import {PageForm, PageRegistration, PageViewer} from './public-page.js' */
 /** @import {DraftRoom} from '../records/room-record-types.js' */
@@ -54,7 +55,6 @@ function makeForm(type, schema, extension, fixed, selected = null) {
 const collectionInfo = [
   ['combatClaims', 'record_combat', 'resolve_combat_report', 'remove_combat_report', '击杀登记', 'combatReports'],
   ['battleClaims', 'record_skill_battle', 'resolve_skill_battle', 'remove_skill_battle', '技能战报', 'battleReports'],
-  ['damageClaims', 'report_skunk_damage', 'resolve_skunk_damage', null, '伤害明细', 'damageReports'],
 ];
 function mayRead(record, viewer, uses) {
   if (viewer.role === 'judge') return true;
@@ -92,7 +92,11 @@ function addReports(rows, room, ctx, offer, open, can) {
   const visibleReportIds = new Set();
   const uses = new Map(declarationUses(room).map(use => [use.id, use]));
   const blocked = new Set(open.filter(row => row.kind === 'review').map(row => row.useId));
-  for (const [collection, create, resolve, remove, label, reviewCollection] of collectionInfo) {
+  const damageReport = damageCommandType(ctx.ruleSet, 'report');
+  const damageResolve = damageCommandType(ctx.ruleSet, 'resolve');
+  const damageRevise = damageCommandType(ctx.ruleSet, 'revise');
+  const collections = [...collectionInfo, ['damageClaims', damageReport, damageResolve, null, '伤害明细', 'damageReports']];
+  for (const [collection, create, resolve, remove, label, reviewCollection] of collections) {
     for (const record of factRecordRows(room, collection)) {
       if (!mayRead(record, ctx.actor, uses)) continue;
       if (collection !== 'battleClaims') visibleReportIds.add(factId(record));
@@ -112,14 +116,14 @@ function addReports(rows, room, ctx, offer, open, can) {
       rows.push({ ...base, kind: 'battle-record', status: pending ? 'waiting' : 'completed', title, command: null });
       for (const approved of [true, false]) {
         const payload = { reportId: id, approved };
-        if (!pending || !can(resolve, payload)) continue;
+        if (!pending || !resolve || !can(resolve, payload)) continue;
         rows.push({ id: base.id + ':resolve:' + approved, subject, blocking, kind: 'review', title: (approved ? '确认' : '退回') + label,
           status: approved ? 'required' : 'available', form: withNote, command: { type: resolve, payload } });
       }
       if (remove && can(remove, { reportId: id })) rows.push({ id: base.id + ':remove', subject, blocking: null,
         kind: 'battle-record', title: '撤回' + label, status: 'available', form: empty,
         command: { type: remove, payload: { reportId: id } } });
-      if (collection !== 'damageClaims' || !offer('revise_skunk_damage')) continue;
+      if (collection !== 'damageClaims' || !damageRevise || !offer(damageRevise)) continue;
       for (const decision of ['revise', 'withdraw']) {
         const payload = battleDamageRevision(room, record, ctx, decision);
         if (!payload) continue;
@@ -127,7 +131,7 @@ function addReports(rows, room, ctx, offer, open, can) {
         const form = edit ? { ...schema, required: [...schema.required, 'note'],
           properties: { ...schema.properties, ...changeReason.properties } } : changeReason;
         rows.push({ id: base.id + ':' + decision, subject, blocking: null, kind: 'review', title: (edit ? '更正' : '撤回') + label,
-          status: 'available', form, ...(edit && { values }), command: { type: 'revise_skunk_damage', payload } });
+          status: 'available', form, ...(edit && { values }), command: { type: damageRevise, payload } });
       }
     }
   }
@@ -179,8 +183,9 @@ export function battleRegistrations(room, viewer, offer, options = {}) {
   const open = Object.values(room.current.obligations ?? {}).filter(row => row.state === 'open'
     && row.blocks.some(edge => edge.startsWith(room.meta.phase + '->')));
   // These saved-record approval and removal validators are read-only. The original report is their complete input.
+  const commands = [...PLAYING_COMBAT_COMMANDS, ...animalRoomCommands(ctx.ruleSet)];
   const can = (type, payload) => offer(type, payload) && battleCheck(() => {
-    const registered = PLAYING_COMBAT_COMMANDS.find(command => command.type === type);
+    const registered = commands.find(command => command.type === type);
     if (!registered) return false;
     registered.validate(room, payload, ctx);
     return true;

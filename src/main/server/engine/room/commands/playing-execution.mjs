@@ -62,8 +62,8 @@ function requireDelivered(room, found) {
   if (found.some(row => !executionDelivered(room, row))) fail('本次要求尚未真实投递，不能确认收到或执行', 409);
 }
 function receiptWindow(state) {
-  if (state.receiptWindow?.kind === 'rabbit_upgrade' && state.receiptWindow.receiptRequired !== true)
-    fail('兔子回执窗口当前不要求确认，不能补造过期或未来回执', 409);
+  if (state.receiptWindow?.receiptRequired === false)
+    fail('当前回执窗口不要求确认，不能补造过期或未来回执', 409);
 }
 /** @param {DraftRoom} room */
 function owner(room, request, state, ctx) {

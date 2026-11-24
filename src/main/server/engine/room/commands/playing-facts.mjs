@@ -138,60 +138,21 @@ const generic = RULE_FACT_ACTIONS.map(type => command(type, (room, payload, ctx)
   applyRuleFactAction(room, payload, actor(ctx), fail, { now: () => ctx.at, id: ctx.id });
 }));
 
+export function animalObservationCommand(registration, authority) {
+  return command(registration.command, (room, payload, ctx) => {
+    const { fact, pending = false, detail } = registration.observe(payload, {
+      fields: allowed => fields(payload, allowed), request: () => request(room, payload, ctx),
+      subject: use => subject(room, use), effectRound, checkRound: gameRound => checkObservedRound(room, gameRound),
+      player: id => player(room, id), isOwner: observationOwner, actor: ctx.actor, fail,
+    });
+    const results = [];
+    if (fact) results.push(pending ? pendingArmor(room, payload, ctx, fact.value)
+      : factOperation(room, payload, ctx, { kind: registration.factKind, ...fact }));
+    audit(room, payload, ctx, results, detail);
+  }, authority, registration.phases);
+}
+
 export const PLAYING_FACT_COMMANDS = [...generic,
-  command('record_lion_survivor_board', (room, payload, ctx) => {
-    fields(payload, ['requestId', 'gameRound', 'players', 'confirmed', 'note']);
-    if (payload.confirmed !== true || typeof payload.note !== 'string') fail('请明确确认真实招募开始的完整榜并填写说明');
-    const use = request(room, payload, ctx); subject(room, use);
-    const gameRound = effectRound(use);
-    if (payload.gameRound !== gameRound) fail('存活榜必须对应声明的下一回合', 409);
-    checkObservedRound(room, gameRound);
-    const facts = [{ kind: 'board.recruitStart', key: { gameRound }, value: { players: clone(payload.players) } }];
-    const results = facts.map((fact, index) => factOperation(room, payload, ctx, fact, index));
-    audit(room, payload, ctx, results, { gameRound, players: payload.players });
-  }, ['judge'], ['playing', 'postgame', 'settlement']),
-  command('bind_fox_opponent', (room, payload, ctx) => {
-    fields(payload, ['requestId', 'targetId', 'gameRound', 'source', 'evidenceFactIds', 'corpse', 'note']);
-    if (payload.source !== undefined && payload.source !== 'manual') fail('人工补录不能冒充伴侣采集来源', 403);
-    const use = request(room, payload, ctx), playerId = subject(room, use), gameRound = effectRound(use);
-    if (payload.gameRound !== gameRound) fail('实际对手必须对应原声明生效回合', 409);
-    checkObservedRound(room, gameRound); const opponentId = player(room, payload.targetId);
-    if (opponentId === playerId) fail('请选择另一位真实对手');
-    if (payload.corpse !== undefined && typeof payload.corpse !== 'boolean') fail('打尸体标记须为布尔值');
-    if (payload.evidenceFactIds !== undefined && (!Array.isArray(payload.evidenceFactIds)
-      || payload.evidenceFactIds.some(id => typeof id !== 'string' || !id))) fail('证据编号无效');
-    const result = factOperation(room, payload, ctx, { kind: 'opponent.actual', key: { playerId, gameRound },
-      value: { opponentId, corpse: payload.corpse ?? false } });
-    audit(room, payload, ctx, [result], { playerId, gameRound, opponentId, corpse: payload.corpse ?? false,
-      evidenceFactIds: payload.evidenceFactIds ?? [] });
-  }, ['judge'], ['playing', 'postgame', 'settlement']),
-  command('declare_hawk_armor', (room, payload, ctx) => {
-    fields(payload, ['requestId', 'payload', 'note']);
-    const use = request(room, payload, ctx), playerId = subject(room, use);
-    if (ctx.actor.role !== 'judge' && !observationOwner(use, playerId, ctx.actor)) fail('只能登记自己的鹰眼初始护甲', 403);
-    if (!inputObject(payload.payload) || Object.keys(payload.payload).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
-    const value = { initialArmorByPlayer: payload.payload.initialArmorByPlayer };
-    const result = ctx.actor.role === 'judge' ? factOperation(room, payload, ctx, { kind: 'armor.initial', key: {}, value })
-      : pendingArmor(room, payload, ctx, value);
-    audit(room, payload, ctx, [result], { initialArmorByPlayer: payload.payload.initialArmorByPlayer });
-  }, ['judge', 'player'], ['playing', 'postgame', 'settlement']),
-  command('record_hawk_manual_evidence', (room, payload, ctx) => {
-    fields(payload, ['requestId', 'playerId', 'digest', 'fromRound', 'throughRound', 'used', 'windowClosed', 'terminalKind', 'thirdChoiceRound', 'note']);
-    request(room, payload, ctx); player(room, payload.playerId);
-    if (payload.digest !== undefined && (typeof payload.digest !== 'string' || !/^[a-f0-9]{64}$/.test(payload.digest))
-      || !integer(payload.fromRound) || !integer(payload.throughRound)
-      || payload.fromRound > payload.throughRound || !integer(payload.used, 0, 10000) || typeof payload.windowClosed !== 'boolean'
-      || typeof payload.terminalKind !== 'string' || !['none', 'player_eliminated', 'game_ended'].includes(payload.terminalKind)) fail('请填写实际完整窗口及主动使用次数');
-    if (payload.used > 2 && !integer(payload.thirdChoiceRound, payload.fromRound, payload.throughRound)
-      || payload.used <= 2 && payload.thirdChoiceRound != null) fail('第三次主动选择回合与实际次数不符');
-    checkObservedRound(room, payload.throughRound);
-    const results = payload.fromRound === payload.throughRound ? [factOperation(room, payload, ctx,
-      { kind: 'darkGift.count', key: { playerId: payload.playerId, gameRound: payload.fromRound }, value: { used: payload.used } })] : [];
-    // A cumulative manual observation is an audit input, never invented per-turn counts.
-    audit(room, payload, ctx, results, { playerId: payload.playerId, fromRound: payload.fromRound, throughRound: payload.throughRound,
-      used: payload.used, terminalKind: payload.terminalKind, windowClosed: payload.windowClosed,
-      thirdChoiceRound: payload.thirdChoiceRound ?? null, ...(payload.digest !== undefined && { evidenceDigest: payload.digest }) });
-  }, ['judge'], ['playing', 'postgame', 'settlement']),
   command('record_upgrade_affordability', (room, payload, ctx) => {
     fields(payload, ['requestId', 'playerId', 'gameRound', 'assessment', 'acceptedCannotUpgrade', 'note']);
     const use = request(room, payload, ctx);

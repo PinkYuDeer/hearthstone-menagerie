@@ -65,6 +65,7 @@ export const RULE_BOUNDARIES = Object.freeze({
   'B7-numeric-animal': 'Use animalKey; historical numeric animal mappings belong only in ruleset.mjs.',
   'C2-evidence': 'Animal modules consume qualified facts; evidence provenance belongs in fact readers.',
   'animal-key-location': 'Animal-key literals belong only in their own animal definition.',
+  'animal-command-location': 'Animal-specific room commands and projection fields belong to their animal definition.',
   'animal-key-indirection': 'Outside animals/, do not call animalKeyForModule or resolve individual animal files.',
   'animal-line-width': 'Animal source lines must not exceed 140 Unicode characters.',
   'animal-statements': 'Put separate statements on separate lines in animal definitions.',
@@ -420,6 +421,17 @@ export function analyzeRulesSource(source, { file = 'src/main/server/engine/rule
   return { file, findings, ok: findings.length === 0 };
 }
 
+// Stored room settings and trace fields retain their recorded names.
+const recordDomainNames = new Set(['skunkDamageMode', 'bearBlocks']);
+const commandVerb = /^(?:adjudicate|apply|bind|confirm|declare|record|remove|report|resolve|review|revise|submit|withdraw)_/;
+const sharedAnimalToken = (value, keys) => {
+  if (typeof value !== 'string' || recordDomainNames.has(value)) return false;
+  const words = value.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/);
+  const joined = `_${words.join('_')}_`;
+  return words.includes('hawk') || words.includes('duck')
+    || [...keys].some(name => joined.includes(`_${name.replaceAll('-', '_')}_`));
+};
+
 function sourcePolicyFindings(source, file, discoveredKeys) {
   const findings = [], declaration = isDeclarationSource(file);
   const relativeAnimal = file.startsWith(`${animalsDirectory}/`) ? file.slice(animalsDirectory.length + 1) : null;
@@ -427,6 +439,7 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
     ? relativeAnimal.slice(0, -4) : null;
   const conversion = file.startsWith('scripts/maintenance/room-record-conversion/');
   const checkLiterals = !conversion && !isConversionSource(file);
+  const sharedRoomSource = /^src\/main\/server\/engine\/(?:room\/(?!records\/)|rules\/kernel\/)/.test(file);
   const add = (node, rule) => findings.push({ file, rule, line: node.loc.start.line,
     column: node.loc.start.column + 1, message: RULE_BOUNDARIES[rule] });
   const checkKey = (node, value) => {
@@ -472,6 +485,15 @@ function sourcePolicyFindings(source, file, discoveredKeys) {
   };
   walk(ast, (node, ancestors) => {
     if ((node.type === 'Literal' || node.type === 'TemplateLiteral') && !pointerKind(node, ancestors.at(-1))) checkKey(node, literal(node));
+    if (sharedRoomSource) {
+      const value = literal(node);
+      const field = node.type === 'MemberExpression' ? key(node)
+        : ['Property', 'PropertyDefinition', 'TSPropertySignature'].includes(node.type) ? propertyKey(node) : undefined;
+      const memberPath = typeof value === 'string' && /^current\.[\w.]+$/.test(value) ? value.split('.').at(-1) : undefined;
+      if (typeof value === 'string' && commandVerb.test(value) && sharedAnimalToken(value, discoveredKeys)
+        || sharedAnimalToken(field, discoveredKeys) || sharedAnimalToken(memberPath, discoveredKeys))
+        add(node, 'animal-command-location');
+    }
     if (declaration && ['TSPropertySignature', 'TSMethodSignature', 'PropertyDefinition', 'MethodDefinition'].includes(node.type)
       && !node.computed && node.key?.type === 'Identifier') checkKey(node.key, propertyKey(node));
     // Older conversion exemptions apply only to literal data. Indirect identity

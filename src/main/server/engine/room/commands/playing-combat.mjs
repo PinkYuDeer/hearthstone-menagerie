@@ -23,7 +23,8 @@ const registrationsFor = (definition, command) => (definition.registrations ?? [
   .filter(row => row.kind === 'battle-record' && row.command === command);
 const combatType = 'record_combat';
 const battleType = 'record_skill_battle';
-const damageType = 'report_skunk_damage';
+export const damageCommandType = (rules, action) => (rules ?? productionRuleSet()).animals
+  .flatMap(animal => animal.registrations ?? []).find(registration => registration.damageAction === action)?.command;
 const live = row => ['pending', 'approved'].includes(factReviewState(row)) && !factWithdrawn(row);
 const activeUse = (room, row) => declarationReview(room, row)?.status === 'approved' && !row.withdrawal.active && row.kind !== 'copy';
 const binding = row => row.claim ?? factSource(row)?.binding ?? {};
@@ -255,13 +256,14 @@ function battle(room, payload, ctx, selected) {
 }
 /** @param {DraftRoom} room */
 function damageSource(room, payload, ctx) {
-  const selected = source(room, payload, ctx, damageType);
-  requireBattleRegistration(registrationFor(selected, damageType), room, selected, ctx.actor);
+  const command = damageCommandType(ctx.ruleSet, 'report');
+  const selected = source(room, payload, ctx, command);
+  requireBattleRegistration(registrationFor(selected, command), room, selected, ctx.actor);
   return selected;
 }
 /** @param {DraftRoom} room */
 function damageEntries(room, selected, entries, noTrigger) {
-  const registration = registrationFor(selected, 'report_skunk_damage');
+  const registration = selected.definition.registrations?.find(row => row.damageAction === 'report');
   return validateRegistration(registration, { entries, noTrigger }, room, selected).entries;
 }
 
@@ -532,7 +534,11 @@ export const PLAYING_COMBAT_COMMANDS = [
   command('remove_skill_battle', ['judge', 'player'], (room, payload, ctx) => {
     exact(payload, ['reportId']); own(room, ctx); requireWithdrawal(findReport(room, 'battleClaims', payload.reportId), ctx);
   }, (room, payload, ctx) => { withdrawReport(room, 'battleClaims', findReport(room, 'battleClaims', payload.reportId), ctx); }),
-  command('report_skunk_damage', ['judge', 'player'], (room, payload, ctx) => {
+
+];
+
+const damageHandlers = {
+  report: [ (room, payload, ctx) => {
     exact(payload, ['skillRequestId', 'playerId', 'actorType', 'ownerId', 'entries', 'noTrigger']);
     requireDamagePhase(room);
     const selected = damageSource(room, payload, ctx), noTrigger = bool(payload.noTrigger ?? false, '无触发确认');
@@ -544,22 +550,22 @@ export const PLAYING_COMBAT_COMMANDS = [
       entries: damageEntries(room, selected, payload.entries ?? [], noTrigger), eventIds: [], submittedBy: actor(ctx), createdAt: ctx.at };
     room.current.records.facts.damageClaims.push(input);
     Object.assign(review(room, 'damageClaims', input.id), { status: judge ? 'approved' : 'pending', resolvedAt: judge ? ctx.at : null, judgeNote: '' });
-  }),
-  command('resolve_skunk_damage', ['judge'], (room, payload, ctx) => {
+  }],
+  resolve: [ (room, payload, ctx) => {
     exact(payload, ['reportId', 'approved', 'note']); const record = pending(room, payload, 'damageClaims');
     if (room.meta?.phase === 'settlement') fail('当前阶段不能审批伤害申报', 409);
     const input = factInput(record);
-    if (payload.approved) damageEntries(room, reportSource(room, record, ctx, damageType), damageMeasurements(record), input.noTrigger);
+    if (payload.approved) damageEntries(room, reportSource(room, record, ctx, damageCommandType(ctx.ruleSet, 'report')), damageMeasurements(record), input.noTrigger);
   }, (room, payload, ctx) => {
     Object.assign(review(room, 'damageClaims', payload.reportId), { status: payload.approved ? 'approved' : 'rejected', resolvedAt: ctx.at, judgeNote: note(payload.note) });
-  }),
-  command('revise_skunk_damage', ['judge'], (room, payload, ctx) => {
+  }],
+  revise: [ (room, payload, ctx) => {
     exact(payload, ['reportId', 'reportRevision', 'decision', 'entries', 'noTrigger', 'note']);
     const record = findReport(room, 'damageClaims', payload.reportId);
     requireReviewedDamage(record);
     if (payload.reportRevision !== reportRevision(record) || !Number.isSafeInteger(payload.reportRevision)) fail('反甲登记已更新，请刷新后核对', 409);
     note(payload.note, true);
-    if (payload.decision === 'revise') damageEntries(room, reportSource(room, record, ctx, damageType), payload.entries, bool(payload.noTrigger, '无触发确认'));
+    if (payload.decision === 'revise') damageEntries(room, reportSource(room, record, ctx, damageCommandType(ctx.ruleSet, 'report')), payload.entries, bool(payload.noTrigger, '无触发确认'));
     else if (payload.decision !== 'withdraw' || payload.entries !== undefined || payload.noTrigger !== undefined) fail('撤回不填写新的伤害事实');
   }, (room, payload, ctx) => {
     const record = findReport(room, 'damageClaims', payload.reportId), decision = review(room, 'damageClaims', identity(record)), input = factInput(record);
@@ -586,11 +592,15 @@ export const PLAYING_COMBAT_COMMANDS = [
     record.claim.updatedAt = ctx.at; decision.resolvedAt = ctx.at; decision.judgeNote = note(payload.note);
     if (payload.decision === 'withdraw') Object.assign(decision, { status: 'withdrawn', withdrawnAt: ctx.at, withdrawnBy: actor(ctx) });
     else {
-      Object.assign(record.claim, { entries: damageEntries(room, reportSource(room, record, ctx, damageType), payload.entries, payload.noTrigger), noTrigger: payload.noTrigger });
+      Object.assign(record.claim, { entries: damageEntries(room, reportSource(room, record, ctx, damageCommandType(ctx.ruleSet, 'report')), payload.entries, payload.noTrigger), noTrigger: payload.noTrigger });
       decision.status = 'approved';
     }
-  }),
-];
+  }],
+};
+export function animalDamageCommand(registration, authority) {
+  const [validate, write] = damageHandlers[registration.damageAction];
+  return command(registration.command, authority, validate, write);
+}
 
 // Read-only counterparts: each choice uses the registered command's source and phase gates.
 // Approvals validate the actual saved measurement, never a fabricated field value.
@@ -604,7 +614,8 @@ export function* battleFormChoices(room, ctx) {
   if (judge && battleCheck(() => { reportPhase(room, combatSource(room, {}, ctx), combatType, ctx.ruleSet); return true; })) {
     yield { type: combatType, payload: {}, selected: null, registration: null, form: null };
   }
-  for (const type of [combatType, battleType, damageType]) {
+  const damageType = damageCommandType(ctx.ruleSet, 'report');
+  for (const type of [combatType, battleType, damageType].filter(Boolean)) {
     if (!battleCheck(() => { requireReportCapacity(room, type, ctx.actor.role); if (type === damageType) requireDamagePhase(room); return true; })) continue;
     for (const { id: playerId } of players) {
       const candidates = battleCheck(() => sourceCandidates(room, { playerId }, ctx, type)) ?? [];
@@ -630,13 +641,13 @@ export function* battleFormChoices(room, ctx) {
 }
 
 export function battleRecordSource(room, collection, record, ctx) {
-  const type = { combatClaims: combatType, battleClaims: battleType, damageClaims: damageType }[collection];
+  const type = { combatClaims: combatType, battleClaims: battleType, damageClaims: damageCommandType(ctx.ruleSet, 'report') }[collection];
   return type && battleCheck(() => reportSource(room, record, ctx, type));
 }
 export function battleDamageRevision(room, record, ctx, decision) {
   return battleCheck(() => {
     requireReviewedDamage(record);
-    if (decision === 'revise') reportSource(room, record, ctx, damageType);
+    if (decision === 'revise') reportSource(room, record, ctx, damageCommandType(ctx.ruleSet, 'report'));
     return { reportId: identity(record), reportRevision: reportRevision(record), decision };
   });
 }

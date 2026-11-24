@@ -189,7 +189,8 @@ function registrationErrors(registrations, errors) {
   }
   const ids = new Set();
   const fields = ['id', 'kind', 'actors', 'phases', 'command', 'factKind', 'metric', 'obligationSlot', 'schema', 'when',
-    'validate', 'authorize', 'participants', 'form', 'basis', 'visibility'];
+    'validate', 'authorize', 'participants', 'form', 'basis', 'visibility',
+    'observe', 'decisionAudit', 'targetConfirmationAudit', 'reviewCategory', 'damageAction', 'demoCompanionAction'];
   for (const [index, registration] of registrations.entries()) {
     const path = `registrations[${index}]`;
     if (!record(registration)) {
@@ -210,14 +211,23 @@ function registrationErrors(registrations, errors) {
       errors.push(`${path}.command must name one command`);
     }
     if (own(registration, 'factKind') && !factKind(registration.factKind)) errors.push(`${path}.factKind is invalid`);
-    for (const key of ['metric', 'obligationSlot']) {
+    for (const key of ['metric', 'obligationSlot', 'decisionAudit', 'targetConfirmationAudit', 'reviewCategory']) {
       if (own(registration, key) && !text(registration[key])) errors.push(`${path}.${key} must be text`);
     }
     if (own(registration, 'schema')) schemaErrors(registration.schema, `${path}.schema`, errors);
     if (own(registration, 'validate') && typeof registration.validate !== 'function') {
       errors.push(`${path}.validate must be a function`);
     }
-    for (const slot of ['authorize', 'participants', 'form', 'basis']) if (own(registration, slot)) {
+    const executable = ['observe', 'decisionAudit', 'targetConfirmationAudit', 'reviewCategory', 'damageAction'];
+    if (executable.filter(key => own(registration, key)).length > 1) errors.push(`${path} may define only one room command handler`);
+    if (own(registration, 'observe') && !factKind(registration.factKind)) errors.push(`${path}.observe requires a fact kind`);
+    if ((registration.decisionAudit || registration.targetConfirmationAudit) && typeof registration.validate !== 'function')
+      errors.push(`${path} requires a command validator`);
+    if (own(registration, 'damageAction') && !['report', 'resolve', 'revise'].includes(registration.damageAction))
+      errors.push(`${path}.damageAction is invalid`);
+    if (own(registration, 'demoCompanionAction') && typeof registration.demoCompanionAction !== 'boolean')
+      errors.push(`${path}.demoCompanionAction must be boolean`);
+    for (const slot of ['authorize', 'participants', 'form', 'basis', 'observe']) if (own(registration, slot)) {
       if (typeof registration[slot] !== 'function'
         || Object.prototype.toString.call(registration[slot]) !== '[object Function]')
         errors.push(`${path}.${slot} must be a synchronous function`);

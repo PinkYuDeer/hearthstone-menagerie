@@ -41,18 +41,20 @@ export function checkEarlyCandidate(room, payload, ctx) {
   return candidate;
 }
 /** @param {DraftRoom} room */
-function animalDecision(room, payload, ctx, commandType = 'adjudicate_panda') {
+function animalDecision(room, payload, ctx, commandType) {
   exact(payload, ['requestId', 'playerId', 'instanceId', 'payload', 'note']);
   const { use, review, grant, definition, registration, previous } = animalDecisionSource(room, payload, ctx, commandType);
   const data = payload.payload;
   if (!data || typeof data !== 'object' || Array.isArray(data) || !Object.keys(data).length) fail('请填写有效裁定');
   const result = registration.validate(data, { selected: { use, playerId: grant.subject }, players: room.roster.players,
     params: definition.params, previous, fail, note });
-  return { use, review, grant, ...result, note: note(payload.note) };
+  return { review, grant, definition, decision: result, auditKind: registration.decisionAudit, note: note(payload.note) };
 }
 /** @param {DraftRoom} room */
 export function animalDecisionSource(room, payload, ctx, commandType) {
-  const supports = definition => definition?.registrations?.find(row => row.command === commandType);
+  const rules = ctx.ruleSet ?? ctx.options?.ruleSet ?? productionRuleSet();
+  const animal = key => rules.animals.find(row => row.key === key);
+  const supports = definition => definition?.registrations?.find(row => row.command === commandType && row.decisionAudit);
   let use = null, review = null, identity = null;
   if (payload.requestId != null) {
     use = declarationUses(room).find(use => use.id === payload.requestId);
@@ -61,18 +63,18 @@ export function animalDecisionSource(room, payload, ctx, commandType) {
     if (!identity || review?.status !== 'approved' || use && (use.withdrawal.active || use.kind === 'copy'))
       fail('请选择当前有效技能来源', 409);
     let animalKey;
-    try { animalKey = use ? animalForUse(room, use) : identity.animalKey; } catch { fail('技能授予来源不明确', 409); }
-    if (!supports(productionRuleSet().animals.find(row => row.key === animalKey))) fail('当前技能不支持本项裁定', 409);
+    try { animalKey = use ? animalForUse(room, use, rules) : identity.animalKey; } catch { fail('技能授予来源不明确', 409); }
+    if (!supports(animal(animalKey))) fail('当前技能不支持本项裁定', 409);
   }
-  const grants = deriveGrants(room).filter(grant => supports(productionRuleSet().animals.find(row => row.key === grant.animalKey))
+  const grants = deriveGrants(room, rules).filter(grant => supports(animal(grant.animalKey))
     && grant.state === 'active' && (payload.instanceId == null || grant.instanceId === payload.instanceId)
     && (payload.playerId == null || grant.subject === payload.playerId)
     && (!identity || grant.owner === (identity.actorType === 'god' ? identity.ownerId : identity.playerId)
       && (grant.origin === 'symbiosis') === (identity.actorType === 'god')));
   if (grants.length !== 1) fail('请明确选择唯一实际技能来源', 409);
   const grant = grants[0];
-  const definition = productionRuleSet().animals.find(row => row.key === grant.animalKey), registration = supports(definition);
-  const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === 'panda_adjudication'
+  const definition = animal(grant.animalKey), registration = supports(definition);
+  const previous = (room.current.records.decisions.ruleHistory ?? []).findLast(row => row.kind === registration.decisionAudit
     && row.instanceId === grant.instanceId && sameScope(row.scope, ctx.scope));
   return { use, review, grant, definition, registration, previous };
 }
@@ -146,7 +148,8 @@ function affordability(room, payload) {
 /** @param {DraftRoom} room */
 export function affordabilityCandidate(room, payload) {
   const use = declarationUses(room).find(row => row.id === payload.requestId);
-  if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy') fail('请选择当前有效的小猫或兔子声明', 409);
+  if (!use || declarationReview(room, use)?.status !== 'approved' || use.withdrawal.active || use.kind === 'copy')
+    fail('请选择当前有效的升本技能声明', 409);
   let animalKey; try { animalKey = animalForUse(room, use); } catch { fail('升本技能授予来源不明确', 409); }
   const definition = productionRuleSet().animals.find(row => row.key === animalKey);
   if (!definition?.registrations?.some(row => row.command === payload.type)) fail('当前技能不支持升本能力复核', 409);
@@ -198,27 +201,6 @@ const commands = [
         'current.records.decisions.earlyEndGeneration': (room.current.records.decisions.earlyEndGeneration ?? 0) + (payload.decision === 'withdraw' ? 1 : 0) }
 );
     }),
-  definition('adjudicate_panda', ['judge'], ['current.records.decisions.declarationReviews', 'current.records.decisions.ruleHistory'],
-     animalDecision,
-    (room, payload, ctx, value) => {
-      const saved = { id: ctx.id(), kind: 'panda_adjudication', type: payload.type, instanceId: value.grant.instanceId,
-        scope: clone(ctx.scope), overrides: value.overrides, simultaneousPlayerIds: value.simultaneousPlayerIds,
-        at: ctx.at, actor: actor(ctx), note: value.note };
-      const reviews = clone(room.current.records.decisions.declarationReviews);
-      if (value.review) {
-        const use = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
-          (reviews.find(use => use.id === value.review.id));
-        use.payload = { ...use.payload, overrides: clone(value.overrides), simultaneousPlayerIds: clone(value.simultaneousPlayerIds) };
-        const audit = { id: saved.id, kind: saved.kind, payload: clone(use.payload),
-          createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note };
-        use.judgeUpdates = [...(use.judgeUpdates ?? []), audit];
-        Object.assign(use, recordAnimalReviewProof(use, audit, productionRuleSet().animals.find(row => row.key === value.grant.animalKey)));
-      }
-      return /** @satisfies {DraftRecordPatch} */ (
-{ 'current.records.decisions.declarationReviews': reviews,
-         'current.records.decisions.ruleHistory': [...(room.current.records.decisions.ruleHistory ?? []), saved] }
-);
-    }),
   definition('review_execution_penalty', ['judge'], ['current.records.decisions.executionPenaltyReviews'], penalty,
     (room, payload, ctx, value) => {
       const review = { id: ctx.id(), at: ctx.at, actorRole: 'judge', actorId: ctx.actor.id,
@@ -257,5 +239,28 @@ function settlement(room, payload, ctx) {
     'current.records.decisions.reportReviews': work.current.records.decisions.reportReviews,
     'current.records.receipts.settlementFactOperations': work.current.records.receipts.settlementFactOperations ?? [] }
 ) };
+}
+export function animalDecisionCommand(registration, authority) {
+  return definition(registration.command, authority, ['current.records.decisions.declarationReviews', 'current.records.decisions.ruleHistory'],
+    (room, payload, ctx) => animalDecision(room, payload, ctx, registration.command),
+    (room, payload, ctx, value) => {
+      const saved = { id: ctx.id(), kind: value.auditKind, type: payload.type, instanceId: value.grant.instanceId,
+        scope: clone(ctx.scope), ...value.decision,
+        at: ctx.at, actor: actor(ctx), note: value.note };
+      const reviews = clone(room.current.records.decisions.declarationReviews);
+      if (value.review) {
+        const use = /** @type {import('../records/decision-record-types.js').DeclarationReview} */
+          (reviews.find(use => use.id === value.review.id));
+        use.payload = { ...use.payload, ...clone(value.decision) };
+        const audit = { id: saved.id, kind: saved.kind, payload: clone(use.payload),
+          createdAt: ctx.at, scope: clone(ctx.scope), actor: actor(ctx), note: value.note };
+        use.judgeUpdates = [...(use.judgeUpdates ?? []), audit];
+        Object.assign(use, recordAnimalReviewProof(use, audit, value.definition));
+      }
+      return /** @satisfies {DraftRecordPatch} */ (
+{ 'current.records.decisions.declarationReviews': reviews,
+         'current.records.decisions.ruleHistory': [...(room.current.records.decisions.ruleHistory ?? []), saved] }
+);
+    }, registration.phases);
 }
 export const POSTGAME_DECISION_COMMANDS = commands;

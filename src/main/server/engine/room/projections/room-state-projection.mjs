@@ -8,13 +8,12 @@ const severity = rows => rows.some(row => row.state === 'conflict') ? 'conflict'
   : rows.some(row => row.state === 'unknown') ? 'unknown' : 'known';
 const activeInputs = derivation => new Set(derivation.activations.map(row => row.instance.instanceId));
 
-function duckProjection(derivation) {
-  const metadata = derivation.duckBindingProjection;
+function shareProjection(derivation) {
+  const metadata = derivation.shareBindingProjection;
   const active = activeInputs(derivation);
-  const ducks = derivation.instances.filter(row => row.definition.finalize?.slot === 'share'
+  const sharers = derivation.instances.filter(row => row.definition.finalize?.slot === 'share'
     && row.state !== 'revoked' && (active.has(row.instanceId) || row.state === 'pendingBinding'));
-  const effects = derivation.effects.flatMap(row => row.duckBindings ?? []);
-  const edges = metadata?.edges ?? effects;
+  const edges = metadata?.edges ?? [];
   const byPair = new Map();
   for (const edge of edges) {
     const playerIds = [edge.source, edge.target].toSorted((a, b) => String(a).localeCompare(String(b)));
@@ -23,10 +22,10 @@ function duckProjection(derivation) {
       .map(source => [JSON.stringify(source), source]));
     byPair.set(key, { playerIds, sources: [...sources.values()] });
   }
-  const pending = ducks.some(row => row.state === 'pendingBinding');
-  const state = pending ? 'unknown' : metadata?.state ?? (ducks.length ? 'unknown' : 'known');
-  return { duckBindings: [...byPair.values()].toSorted((a, b) => JSON.stringify(a.playerIds).localeCompare(JSON.stringify(b.playerIds))),
-    duckBindingsState: state };
+  const pending = sharers.some(row => row.state === 'pendingBinding');
+  const state = pending ? 'unknown' : metadata?.state ?? (sharers.length ? 'unknown' : 'known');
+  return { shareBindings: [...byPair.values()].toSorted((a, b) => JSON.stringify(a.playerIds).localeCompare(JSON.stringify(b.playerIds))),
+    shareBindingsState: state };
 }
 
 function immunityProjection(derivation) {
@@ -66,5 +65,5 @@ export function projectRoomStates(room, derivation) {
         boundAtGameRound: godBinding.boundAtGameRound ?? null, bindingSource: godBinding.bindingSource ?? null,
         alivePlayerIds: godBinding.alivePlayerIds ?? null, rankingsAtBinding: godBinding.rankingsAtBinding ?? null } : null,
       pendingEvidence: godBindingPendingEvidence(room, derivation) },
-    ...duckProjection(derivation), ...immunityProjection(derivation) });
+    ...shareProjection(derivation), ...immunityProjection(derivation) });
 }

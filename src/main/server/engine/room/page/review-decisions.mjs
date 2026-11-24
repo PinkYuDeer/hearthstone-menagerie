@@ -72,7 +72,7 @@ export function decisionRows(room, ctx, offer, rules) {
     const animal = rules.animals.find(animal => animal.key === row.content.animalKey);
     for (const reg of animal?.registrations ?? []) {
       // The animal defines its own form and validation; the page never dispatches by animal key.
-      if (reg.kind !== 'review' || !reg.form || !reg.validate || !reg.phases.includes(room.meta.phase)) continue;
+      if (!reg.decisionAudit || !reg.form || !reg.validate || !reg.phases.includes(room.meta.phase)) continue;
       const fixed = { instanceId: row.instanceId, ...(row.useId && { requestId: row.useId }) };
       if (!offer(reg.command, fixed)) continue;
       const source = admitted(() => animalDecisionSource(room, fixed, ctx, reg.command));

@@ -78,7 +78,7 @@ function ingestRows(room, ctx, rules, offer) {
   const rows = [], active = room.current.ruleProjection?.ingestReviews ?? [];
   const manual = kind => rules.facts.find(fact => fact.kind === kind)?.manual;
   for (const candidate of active) {
-    const { category, id, digest, key, kind } = candidate, type = ingestReviewType(category);
+    const { category, id, digest, key, kind } = candidate, type = ingestReviewType(category, rules);
     const fixed = { reviewId: id, [category === 'board' ? 'evidenceDigest' : 'digest']: digest };
     if (!offer(type, fixed)) continue;
     const choices = Object.keys(reviewChoices).filter(decision => admitted(() => checkedIngestReview(room, { ...fixed, type, decision }, ctx, category)));
@@ -109,8 +109,10 @@ function ingestRows(room, ctx, rules, offer) {
  * @returns {import('./public-page.js').PageRegistration[]} */
 export function reviewRegistrations(room, viewer, offer, options = {}) {
   if (viewer.role === 'observer' || !['playing', 'postgame', 'settlement'].includes(room.meta.phase)) return [];
-  const ctx = { actor: viewer, scope: observationScope(room), projection: room.current.ruleProjection, obligations: room.current.obligations };
-  const rules = options.ruleSet ?? productionRuleSet(), rows = combatRows(room, viewer, ctx, offer);
+  const rules = options.ruleSet ?? productionRuleSet();
+  const ctx = { actor: viewer, scope: observationScope(room), projection: room.current.ruleProjection,
+    obligations: room.current.obligations, ruleSet: rules };
+  const rows = combatRows(room, viewer, ctx, offer);
   if (viewer.role === 'judge') rows.push(...coverageRows(room, ctx, offer), ...ingestRows(room, ctx, rules, offer),
     ...decisionRows(room, ctx, offer, rules));
   return structuredClone(rows);

@@ -4,7 +4,9 @@ import { createObservationRepository } from '#server/ingest/integration/observat
 import { finalizeSourceInputs } from '#server/engine/room/records/source-inputs.mjs';
 import { resolveObservationInputs } from '#server/engine/room/records/observation-resolution.mjs';
 import { PLAYING_COMBAT_COMMANDS } from '#server/engine/room/commands/playing-combat.mjs';
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import { SETTLEMENT_COMMANDS } from '#server/engine/room/commands/settlement.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
 import { room, setup, at } from '#test/server/engine/room/support/fixture.mjs';
 import { deathRoundOf, deathRounds } from '#server/tournament/demo-rules.mjs';
@@ -157,7 +159,8 @@ test('typed damage revision uses reportRevision rather than reference.version an
   const source = authored(input, [{ kind: 'damage-report', raw, binding: bind('A', 'hedgehog'), version: 91,
     data: { entries: entries.map(entry => ({ ...entry, reference: { identity: { entry: 0 }, key: {} } })),
       noTrigger: false, eventIds: [], reportRevision: 3 } }]);
-  const f = start(input, source), payload = { reportId: raw.id, decision: 'revise', entries: [
+  const f = start(input, source, [...PLAYING_COMBAT_COMMANDS, ...animalRoomCommands(productionRuleSet())]);
+  const payload = { reportId: raw.id, decision: 'revise', entries: [
     { gameRound: 6, killerId: 'B', damage: 9, outcome: 'loss' }], noTrigger: false, note: '核对原登记后修正' };
   refuses(f, () => f.act('revise_skunk_damage', { ...payload, reportRevision: 91 }), /已更新/);
   f.act('revise_skunk_damage', { ...payload, reportRevision: 3 });

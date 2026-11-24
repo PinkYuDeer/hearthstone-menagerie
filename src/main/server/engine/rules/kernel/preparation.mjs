@@ -59,8 +59,8 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
   };
   const combatChecks = combatAll.filter(visible).map(checkDTO);
   const armorChecks = armorAll.filter(visible).map(checkDTO);
-  const pandas = all.filter(row => row.kind === 'decide');
-  const pandaReviews = pandas.filter(visible).map(row => {
+  const decisions = all.filter(row => row.kind === 'decide');
+  const decisionReviews = decisions.filter(visible).map(row => {
     const owner = derivation.instances.find(instance => instance.instanceId === row.instanceId)?.owner;
     const person = participants.find(person => person.id === owner);
     return { id: owner, name: person?.name ?? '', kind: person?.kind ?? 'player', requestId: row.useId };
@@ -70,7 +70,7 @@ export function projectPreparation(room, derivation, stage, viewer = {}) {
     combatWaitingIds: combatChecks.filter(row => row.status === 'waiting').map(row => row.skillRequestId),
     combatPendingCount: combatChecks.filter(row => row.status === 'pending').length,
     combatReady: combatAll.every(row => row.state === 'completed'), armorChecks,
-    armorReady: armorAll.every(row => row.state === 'completed'), pandaReviews, pandaReviewCount: pandaReviews.length,
+    armorReady: armorAll.every(row => row.state === 'completed'), decisionReviews, decisionReviewCount: decisionReviews.length,
     settlementPendingCount, settlementReady: settlementPendingCount === 0,
     hasPostgame: hasPostgameObligations(derivation), ready: !waitingIds.length && !pendingCount && !settlementPendingCount });
 }

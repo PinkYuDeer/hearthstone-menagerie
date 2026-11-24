@@ -87,12 +87,12 @@ function reviewCandidates(room, scope) {
 /** @returns {IngestProjection} */
 export function projectIngestStates(room, derivation) {
   const scope = roomScope(room);
-  /** @type {IngestProjection['viperTargetConflicts']} */
-  const viperTargetConflicts = [];
-  if (!sameScope(derivation.game.scope, scope)) return immutable(/** @satisfies {IngestProjection} */ ({ viperTargetConflicts, ingestReviews: [] }));
+  /** @type {IngestProjection['targetBindingConflicts']} */
+  const targetBindingConflicts = [];
+  if (!sameScope(derivation.game.scope, scope)) return immutable(/** @satisfies {IngestProjection} */ ({ targetBindingConflicts, ingestReviews: [] }));
   for (const { source, resolution: outcome } of derivation.resolvedActivations) {
     const activation = derivation.activations.find(row => row.instance.instanceId === source.instanceId && row.use?.id === source.useId);
-    if (!activation?.instance.definition.registrations?.some(row => row.command === 'confirm_viper_target') || outcome.state !== 'bound') continue;
+    if (!activation?.instance.definition.registrations?.some(row => row.targetConfirmationAudit) || outcome.state !== 'bound') continue;
     const resolution = outcome.value;
     if (resolution?.targetAuthority !== 'human' || resolution.targetId == null
       || !integer(resolution.gameRound) || !integer(resolution.targetRank, 1, 8)) continue;
@@ -100,12 +100,12 @@ export function projectIngestStates(room, derivation) {
     if (!completeBoard(room, observed)) continue;
     const target = observed.value.players.find(row => row.place === resolution.targetRank);
     if (!target || target.playerId === resolution.targetId) continue;
-    viperTargetConflicts.push({ requestId: source.useId, hitIndex: 0,
+    targetBindingConflicts.push({ requestId: source.useId, hitIndex: 0,
       instanceId: source.instanceId, gameRound: resolution.gameRound, targetRank: resolution.targetRank,
       confirmedTargetId: resolution.targetId, observedTargetId: target.playerId, state: 'mismatch',
       reason: 'confirmed_target_differs_from_trusted_board', scope,
       snapshotDigest: automaticFactPool(room)?.snapshotDigest,
       refs: uniqueRefs([...(resolution.refs ?? []), ...(observed.refs ?? [])]) });
   }
-  return immutable(/** @satisfies {IngestProjection} */ ({ viperTargetConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: coinCapStates(room) }));
+  return immutable(/** @satisfies {IngestProjection} */ ({ targetBindingConflicts, ingestReviews: reviewCandidates(room, scope), coinCaps: coinCapStates(room) }));
 }

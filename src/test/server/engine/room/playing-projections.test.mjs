@@ -57,7 +57,7 @@ test('native duck binding is projected without a terminal score effect and remai
   const input = room(); declare(input, 'mandarin-duck', 'A', { targetId: 'B' });
   const f = create(input), partners = token => f.engine.getRoomPage('room', token).display.playing.seats
     .filter(seat => seat.partners.length).map(seat => [seat.playerId, seat.partners]);
-  assert.equal(stored(f.raw()).live.duckBindingsState, 'known');
+  assert.equal(stored(f.raw()).live.shareBindingsState, 'known');
   assert.deepEqual(partners('judge'), [['A', ['B']], ['B', ['A']]]);
   assert.deepEqual(partners('player-A'), partners('judge'));
   assert.deepEqual(partners('player-C'), []);

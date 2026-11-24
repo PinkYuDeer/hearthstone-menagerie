@@ -25,6 +25,7 @@ import { ROOM_COMMANDS } from '#server/engine/room/commands/rooms.mjs';
 import { DRAFT_COMMANDS } from '#server/engine/room/commands/draft.mjs';
 import { PREGAME_COMMANDS } from '#server/engine/room/commands/pregame.mjs';
 import { ANIMAL_INPUT_COMMANDS } from '#server/engine/room/commands/animal-inputs.mjs';
+import { animalRoomCommands } from "#server/engine/room/commands/animal-commands.mjs";
 import { ABILITY_SELECTION_COMMANDS } from '#server/engine/room/commands/ability-selection.mjs';
 import { SUPPRESSION_COMMANDS } from '#server/engine/room/commands/suppression.mjs';
 import { PLAYING_COMMANDS } from '#server/engine/room/commands/playing.mjs';
@@ -456,7 +457,8 @@ export function initializeEngine(engine, options = {}) {
       || new Set(Object.values(capabilities)).size !== Object.keys(capabilities).length) throw new TypeError('Capabilities must be unique server symbols');
   const commands = new Map();
   for (const command of options.commands === undefined ? [...ROOM_COMMANDS, ...DRAFT_COMMANDS, ...PREGAME_COMMANDS, ...ANIMAL_INPUT_COMMANDS, ...ABILITY_SELECTION_COMMANDS,
-    ...SUPPRESSION_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS] : options.commands) {
+    ...SUPPRESSION_COMMANDS, ...PLAYING_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_COMMANDS, ...SETTLEMENT_COMMANDS,
+    ...animalRoomCommands(options.ruleSet ?? productionRuleSet())] : options.commands) {
     if (!command.type || commands.has(command.type) || !Array.isArray(command.authority)
         || !Array.isArray(command.recordPaths) || command.recordPaths.some(path => !writablePath(command, path))
         || command.appendArchives !== undefined && (command.appendArchives !== true || !ARCHIVE_COMMANDS.includes(command.type))

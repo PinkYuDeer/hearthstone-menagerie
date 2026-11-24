@@ -1,3 +1,4 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 import { observationInputRoom, authorAutomaticField, resolvedObservationRoom } from '#test/server/support/observation-inputs.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
@@ -11,7 +12,6 @@ import parrot from '#server/engine/rules/animals/parrot.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import viper from '#server/engine/rules/animals/viper.mjs';
 import { runPipeline } from '#server/engine/rules/kernel/pipeline.mjs';
 import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
@@ -27,7 +27,7 @@ const ruleSet = scoringRuleSet(viper);
 const rulesFor = (opponents = []) => scoringRuleSet(viper, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2, opponents = []) => scenario({ id: 'viper-score', matchRound,
   ruleSet: rulesFor(opponents),
-  commandDefinitions: INGEST_COMMANDS.filter(row => row.type === 'confirm_viper_target') })
+  commandDefinitions: animalRoomCommands(ruleSet).filter(row => row.type === 'confirm_viper_target') })
   .players(roster).pick('A', 'viper').rankings(roster);
 const confirmed = (builder, actor, gameRound, targetRank, targetId, id, mode = {}) => builder
   .request(actor, { gameRound, targetRank, ...mode }, { id, stage: 'pre' })
@@ -209,7 +209,7 @@ test('viper 毒液: an old declaration with two hits or an invalid round → rej
 });
 
 test('viper 毒液: real pregame declaration then judge confirmation → numbers stay fixed and score follows the new target', () => {
-  const s = scenario({ ruleSet, commandDefinitions: INGEST_COMMANDS.filter(row => row.type === 'confirm_viper_target') })
+  const s = scenario({ ruleSet, commandDefinitions: animalRoomCommands(ruleSet) })
     .players(ids).pick('A', 'viper');
   const game = { ids, judge: 'judge', room: () => s.productRoom(), start() {},
     declare(index, payload) { s.request(ids[index], payload, { id: 'real-viper', stage: 'pre' }); return 'real-viper'; },
@@ -232,7 +232,7 @@ test('viper 毒液: real pregame declaration then judge confirmation → numbers
 for (const source of ['native', 'copy', 'god']) {
   test(`animal source score viper/${source}: validated declarations and facts → settlement`, () => {
     const rules = rulesFor(source === 'copy' ? [parrot] : []);
-    const s = scenario({ ruleSet: rules, commandDefinitions: INGEST_COMMANDS.filter(row => row.type === 'confirm_viper_target') })
+    const s = scenario({ ruleSet: rules, commandDefinitions: animalRoomCommands(rules) })
       .players(ids);
     if (source === 'native') s.pick('A', 'viper');
     else if (source === 'copy') {

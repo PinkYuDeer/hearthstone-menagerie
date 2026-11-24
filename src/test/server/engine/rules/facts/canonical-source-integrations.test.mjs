@@ -14,7 +14,8 @@ import { projectRoomLiveStage } from '#server/ingest/integration/ingest-live-sta
 import { projectRoomMatchmaking } from '#server/ingest/integration/ingest-matchmaking.mjs';
 import { sourceActiveCombatEvents, effectiveCombatEvents, combatEliminationTiming } from '#server/ingest/combat/ingest-combat-state.mjs';
 import { gameNameEvidence, validateGameNameChoice } from '#server/tournament/room-game-names.mjs';
-import { INGEST_REVIEW_COMMANDS } from '#server/engine/room/commands/ingest-reviews.mjs';
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { projectIngestStates } from '#server/engine/room/projections/ingest-state-projection.mjs';
 import { automaticFactPool } from '#server/engine/rules/automatic-observations.mjs';
 
@@ -186,7 +187,7 @@ test('review validates the actual automatic-only pool, preserves callable bounda
   const projection = projectIngestStates(value, { game: { scope }, activations: [], resolvedActivations: [] });
   const candidate = projection.ingestReviews.find(row => row.kind === 'board.recruitStart');
   assert.ok(candidate); assert.equal(candidate.currentValue.players.find(row => row.place === 1).playerId, 'C');
-  const cmd = INGEST_REVIEW_COMMANDS.find(row => row.type === 'review_ingest_lion');
+  const cmd = animalRoomCommands(productionRuleSet()).find(row => row.type === 'review_ingest_lion');
   const payload = { type: cmd.type, reviewId: candidate.id, evidenceDigest: candidate.digest, decision: 'use_current', note: '' };
   let counter = 0;
   const ctx = { actor: { role: 'judge', id: 'judge', name: 'Judge' }, session: { name: 'Judge' }, at,

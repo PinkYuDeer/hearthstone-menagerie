@@ -83,7 +83,7 @@ const registrations = [
   { id: 'terminal', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'game.terminal' },
   { id: 'simultaneous-ruling', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'adjudicate_panda', form({ players, playerId }) {
+    command: 'adjudicate_panda', decisionAudit: 'panda_adjudication', form({ players, playerId }) {
        const choice = ids => ({ type: 'string', enum: ids.map(row => row.id),
          optionLabels: Object.fromEntries(ids.map(row => [row.id, row.name])) });
        return { type: 'object', title: '团宠同时淘汰裁定', required: ['simultaneousPlayerIds', 'overrides'], properties: {

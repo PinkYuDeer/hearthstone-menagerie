@@ -1,3 +1,4 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadRuleSet } from '#server/engine/rules/bootstrap.mjs';
@@ -5,12 +6,11 @@ import { deriveScores } from '#server/engine/rules/kernel/derive.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
 import { evaluateConstraint } from '#server/engine/rules/constraints/define.mjs';
 import { CONSTRAINT_DEFINITIONS } from '#server/engine/rules/constraints/catalog.mjs';
-import { INGEST_COMMANDS } from '#server/engine/room/commands/ingest.mjs';
 import { fixture as sourceFixture, ids, order } from '#test/server/engine/rules/support/source-fixture.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
 const rules = loadRuleSet();
-const commandDefinitions = INGEST_COMMANDS.filter(command => command.type === 'confirm_viper_target');
+const commandDefinitions = animalRoomCommands(rules).filter(command => command.type === 'confirm_viper_target');
 const fixture = (key, source, options = {}) => sourceFixture(key, source, { ...options, ruleSet: rules, commandDefinitions });
 
 // R1.5 on the rules layer (stage 08b task 5): declarations through the production

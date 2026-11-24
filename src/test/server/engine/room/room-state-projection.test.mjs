@@ -55,12 +55,12 @@ function terminalConflict(value) {
 
 test('04房间投影：无相关记录时输出已知空集合，不读取旧公开cache', () => {
   const value = room(); Object.assign(stored(value).live, { timingRequiredPlayerIds: ['old'], timingMissingPlayerIds: ['old'],
-    duckBindings: [{ playerIds: ['old', 'other'] }], skillTargetImmunity: [{ playerId: 'old', fromRound: 1 }] });
+    shareBindings: [{ playerIds: ['old', 'other'] }], skillTargetImmunity: [{ playerId: 'old', fromRound: 1 }] });
   const result = read(value);
   assert.deepEqual(result.timingRequiredPlayerIds, []);
   assert.deepEqual(result.timingMissingPlayerIds, []);
-  assert.deepEqual(result.duckBindings, []);
-  assert.equal(result.duckBindingsState, 'known');
+  assert.deepEqual(result.shareBindings, []);
+  assert.equal(result.shareBindingsState, 'known');
   assert.deepEqual(result.skillTargetImmunity, []);
   assert.equal(result.skillTargetImmunityState, 'known');
 });
@@ -92,19 +92,19 @@ test('04房间投影：鸭真实finalize边去重保source，公开原技能不�
     .request('B', { mode: 'use', targetId: 'A' }, { id: 'use:B', stage: 'pre' });
   fact(value, 'game.terminal', { kind: 'rules' }, { gameRound: 12 });
   const before = structuredClone(value), d = derive(value), result = projectRoomStates(value, d);
-  assert.equal(result.duckBindingsState, 'known');
-  assert.equal(result.duckBindings.length, 1);
-  assert.deepEqual(new Set(result.duckBindings[0].playerIds), new Set(['A', 'B']));
-  assert.deepEqual(result.duckBindings[0].sources.map(row => row.useId).sort(), ['use:A', 'use:B']);
+  assert.equal(result.shareBindingsState, 'known');
+  assert.equal(result.shareBindings.length, 1);
+  assert.deepEqual(new Set(result.shareBindings[0].playerIds), new Set(['A', 'B']));
+  assert.deepEqual(result.shareBindings[0].sources.map(row => row.useId).sort(), ['use:A', 'use:B']);
   assert.deepEqual(value, before);
 });
 
 test('04房间投影：鸭缺终局保unknown，独立终局冲突保conflict不伪已知无边', () => {
   const value = firstGod('mandarin-duck');
   author(value).request('god', { targetId: 'B' }, { id: 'use:god', stage: 'pre' });
-  assert.equal(read(value).duckBindingsState, 'unknown');
+  assert.equal(read(value).shareBindingsState, 'unknown');
   terminalConflict(value);
-  assert.equal(read(value).duckBindingsState, 'conflict');
+  assert.equal(read(value).shareBindingsState, 'conflict');
 });
 
 test('04房间投影：原生与复制熊按各自grant来源给真实窗口，不造被动skills', () => {

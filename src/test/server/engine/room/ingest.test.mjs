@@ -105,7 +105,7 @@ test('viper pending target: complete physical source board resolves transiently,
 test('viper consistent board: judge confirmation counts normally, no mismatch marker appears', () => {
   const f = fixture({ viper: true }); ingestFacts(f);
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
-  assert.deepEqual(stored(f.raw()).live.ruleProjection.viperTargetConflicts, []);
+  assert.deepEqual(stored(f.raw()).live.ruleProjection.targetBindingConflicts, []);
   const score = stored(f.raw()).live.skillResults.find(row => row.playerId === 'B'); assert.equal(score.skillScore, -2);
 });
 
@@ -113,14 +113,14 @@ test('viper conflicting board: judge B still loses two, source says rank-two A, 
   const f = fixture({ viper: true });
   ingestFacts(f, boardSnapshot(f, ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H']));
   f.act('confirm_viper_target', { requestId: 'viper-use', payload: { targetId: 'B' } });
-  const [conflict] = stored(f.raw()).live.ruleProjection.viperTargetConflicts;
+  const [conflict] = stored(f.raw()).live.ruleProjection.targetBindingConflicts;
   assert.equal(conflict.confirmedTargetId, 'B'); assert.equal(conflict.observedTargetId, 'A');
   assert.equal(conflict.state, 'mismatch'); assert.equal(conflict.gameRound, 4);
   assert.equal(stored(f.raw()).live.skillResults.find(row => row.playerId === 'B').skillScore, -2);
   assert.equal(createRoomFacts(f.raw()).get('board.recruitStart', { gameRound: 4 }).value.players.find(row => row.place === 2).playerId, 'A');
   for (const token of ['player-A', 'player-B', 'observer', null]) {
     const page = JSON.stringify(f.engine.getRoomPage('room', token));
-    const hidden = ['viperTargetConflicts', 'ingestReviews', 'ingestEvidence', 'ingestReviewDecisions', 'ingestFactPool',
+    const hidden = ['targetBindingConflicts', 'ingestReviews', 'ingestEvidence', 'ingestReviewDecisions', 'ingestFactPool',
       'observedTargetId'];
     for (const key of hidden) {
       assert.equal(page.includes(key), false, `${token}: ${key}`);

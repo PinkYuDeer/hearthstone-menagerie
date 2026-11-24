@@ -1,3 +1,4 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -11,7 +12,8 @@ import { bindExecutionPenalty } from '#server/engine/rules/kernel/execution-pena
 import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 
-const commandSet = POSTGAME_DECISION_COMMANDS;
+const animalCommands = animalRoomCommands(productionRuleSet());
+const commandSet = [...POSTGAME_DECISION_COMMANDS, ...animalCommands];
 const init = (input = room({ phase: 'postgame' }), options = {}) => setup(commandSet, options, input);
 const raw = f => f.engine.getPrivateRoom('room');
 const snapshot = f => f.engine.serialize();
@@ -141,7 +143,7 @@ test('unbound legacy penalties and foreign scopes cannot be silently rebound dur
 
 // Both replacements below use only public judge commands over synthetic room
 // inputs: no sealed companion snapshot, no fabricated ingest evidence.
-const manualCommands = [...POSTGAME_DECISION_COMMANDS, ...PLAYING_FACT_COMMANDS, ...INGEST_COMMANDS];
+const manualCommands = [...POSTGAME_DECISION_COMMANDS, ...PLAYING_FACT_COMMANDS, ...INGEST_COMMANDS, ...animalCommands];
 const manual = (input, options = {}) => setup(manualCommands, options, input);
 function rabbitRoom() {
   const input = room({ phase: 'playing' });

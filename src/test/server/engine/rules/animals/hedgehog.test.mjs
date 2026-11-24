@@ -1,3 +1,4 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import { stored } from '#test/server/support/room-builder.mjs';
 import bear from '#server/engine/rules/animals/bear.mjs';
 import turtle from '#server/engine/rules/animals/turtle.mjs';
@@ -22,7 +23,7 @@ const ruleSet = scoringRuleSet(hedgehog);
 const declarationRules = scoringRuleSet(hedgehog, { opponents: [parrot, mouse] });
 const rulesFor = (opponents = []) => scoringRuleSet(hedgehog, { opponents, facts: ruleSet.facts });
 const base = (matchRound = 2) => scenario({ id: 'hedgehog-score', matchRound,
-  ruleSet: declarationRules, commandDefinitions: PLAYING_COMMANDS }).players(roster).rankings(roster)
+  ruleSet: declarationRules, commandDefinitions: [...PLAYING_COMMANDS, ...animalRoomCommands(declarationRules)] }).players(roster).rankings(roster)
   .record('game.terminal', { kind: 'rules' }, { gameRound: 20 }, { id: 'terminal' });
 const damage = (builder, { subject = 'A', attacker = 'B', gameRound = 4, amount = hedgehog.params.minDamage,
   outcome = 'loss', id = 'hit', occurrence = 1 } = {}) => builder.record('damage', { playerId: subject, gameRound, occurrence },

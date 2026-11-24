@@ -61,17 +61,18 @@ const companion = { type: 'apply_companion_observation', authority: ['capability
     const accepted = acceptCompanionObservation(room, payload.observation, { at: ctx.at, id: ctx.id, observationSources: ctx.observationSources });
     return { ...accepted, result: { changed: accepted.changed } };
   } };
-function confirmedTargetUse(room, payload, ctx) {
+function confirmedTargetUse(room, payload, ctx, commandType) {
   exact(payload, ['requestId', 'payload']);
-  const { use, definition, registration } = requireObservationSource(room, payload.requestId, viper.type, ctx.ruleSet);
+  const { use, definition, registration } = requireObservationSource(room, payload.requestId, commandType, ctx.ruleSet);
   if (!registration.validate) reject('当前技能不支持本项目标确认', 409);
-  return { use, definition, ...registration.validate(payload, { selected: { use }, players: room.roster.players, fail: reject }) };
+  return { use, definition, auditKind: registration.targetConfirmationAudit, ...registration.validate(payload, { selected: { use }, players: room.roster.players, fail: reject }) };
 }
-const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
+export function animalTargetConfirmationCommand(registration, authority) {
+  return { type: registration.command, authority, phases: registration.phases,
   recordPaths: ['current.records.decisions.declarationReviews', 'current.records.declarations.uses'],
-  validate(room, payload, ctx) { confirmedTargetUse(room, payload, ctx); },
+  validate(room, payload, ctx) { confirmedTargetUse(room, payload, ctx, registration.command); },
   write(room, payload, ctx) {
-    const { use, targetId, definition } = confirmedTargetUse(room, payload, ctx),
+    const { use, targetId, definition, auditKind } = confirmedTargetUse(room, payload, ctx, registration.command),
        skills = structuredClone(room.current.records.decisions.declarationReviews);
     const uses = structuredClone(declarationUses(room)), declaration = uses[declarationUses(room).indexOf(use)];
     const previousTargetId = declarationReview(room, use)?.payload?.targetId ?? null;
@@ -79,7 +80,7 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
     next.payload = { ...next.payload, targetId };
     declaration.revision += 1;
     next.evidenceRevision = (next.evidenceRevision ?? 0) + 1;
-    const audit = { id: ctx.id(), kind: 'viper_target_confirmation', createdAt: ctx.at,
+    const audit = { id: ctx.id(), kind: auditKind, createdAt: ctx.at,
       payload: { targetId }, actor: { role: 'judge', id: ctx.actor.id }, previousTargetId };
     (next.judgeUpdates ??= []).push(audit);
     Object.assign(next, recordAnimalReviewProof(next, audit, definition));
@@ -87,4 +88,5 @@ const viper = { type: 'confirm_viper_target', authority: ['judge'], phases,
 { 'current.records.decisions.declarationReviews': skills, 'current.records.declarations.uses': uses }
 ) };
   } };
-export const INGEST_COMMANDS = [reconcile, companion, viper, ...INGEST_REVIEW_COMMANDS];
+}
+export const INGEST_COMMANDS = [reconcile, companion, ...INGEST_REVIEW_COMMANDS];

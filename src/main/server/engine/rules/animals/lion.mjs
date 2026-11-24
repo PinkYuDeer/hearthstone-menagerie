@@ -109,6 +109,17 @@ const registrations = [
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'survivor-board', kind: 'fact-record', actors: ['judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'record_lion_survivor_board', factKind: 'board.recruitStart',
+    observe(payload, { fields, request, subject, effectRound, checkRound, fail }) {
+      fields(['requestId', 'gameRound', 'players', 'confirmed', 'note']);
+      if (payload.confirmed !== true || typeof payload.note !== 'string') fail('请明确确认真实招募开始的完整榜并填写说明');
+      const use = request();
+      subject(use);
+      const gameRound = effectRound(use);
+      if (payload.gameRound !== gameRound) fail('存活榜必须对应声明的下一回合', 409);
+      checkRound(gameRound);
+      return { fact: { key: { gameRound }, value: { players: structuredClone(payload.players) } },
+        detail: { gameRound, players: payload.players } };
+    },
     basis: ({ effectiveRound: gameRound, players }) => players.length === 8 ? [{ key: { gameRound }, fixed: { gameRound }, gameRound,
       recordValues: value => ({ players: value.players }) }] : [],
     form: ({ players }) => objectFields('登记招募开始时的完整存活榜', {
@@ -116,6 +127,8 @@ const registrations = [
         items: objectFields('榜单行', { playerId: playerChoice('选手', players), place: integerField('榜位', 1, 8),
           health: integerField('生命值', -1_000_000, 1_000_000) }) },
       confirmed: { type: 'boolean', title: '已核实完整榜单', enum: [true] }, note: observationNote }) },
+  { id: 'survivor-board-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
+    command: 'review_ingest_lion', reviewCategory: 'board', demoCompanionAction: true },
 ];
 
 // 归档读取：只解释已确认记录的目标与执行展示，不运行规则重算已存分数。

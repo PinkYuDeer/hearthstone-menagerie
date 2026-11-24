@@ -283,13 +283,13 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
       total: baseScore + skillScore + adjustment.amount, exactTotal };
   });
   const exactShares = new Map(), finalDerivedKeys = new Set();
-  let duckBindingProjection = { state: 'known', edges: [] };
+  let shareBindingProjection = { state: 'known', edges: [] };
   for (const hook of batchHooks(activations.filter(activation => terminal.state !== 'known' || terminal.value >= activation.window.from), 'finalize')) {
     const result = hook.apply(immutable({ activations: hook.activations, totals: totals(), effects: uniqueEffects(processed),
       placements, terminal, facts: projectedFacts, contextFor, interactions }));
     if (!result || !Array.isArray(result.effects) || !Array.isArray(result.needs)) throw new TypeError('Finalize hook must return effects and needs');
     needs.push(...result.needs);
-    if (result.duckBindingProjection) duckBindingProjection = result.duckBindingProjection;
+    if (result.shareBindingProjection) shareBindingProjection = result.shareBindingProjection;
     const raw = result.effects.map(effect => accept(effect)).filter(Boolean);
     const finalEffects = result.intercepted === true ? raw : intercept(raw);
     result.triggered?.forEach(key => triggered.add(key));
@@ -298,7 +298,7 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
       const original = raw.find(effect => effect.key === share.effectKey && effect.recipient === share.playerId && effect.tags.includes('final'));
       const applied = finalEffects.find(effect => effect.key === share.effectKey);
       if ((!original && result.intercepted !== true) || !Number.isFinite(share.total)) throw new TypeError('Invalid exact final share');
-      if (result.intercepted === true || applied?.delta === original.delta && !applied.immune && !applied.turtleAdjusted)
+      if (result.intercepted === true || applied?.delta === original.delta && !applied.immune && !applied.armorSources?.length)
         exactShares.set(share.playerId, { total: share.total, complete: result.intercepted === true });
     }
     processed.push(...finalEffects);
@@ -332,6 +332,6 @@ export function runPipeline({ ruleSet, instances, records, links, facts, game, o
     effectiveInstanceStates: instances.map(({ instanceId, state }) => ({ instanceId, state })),
     activations, runtimeState: prepared.runtimeState, records,
     effects: ordered, needs: unmet, diagnostics, placements, eliminations, terminal, blasts, blastCandidates,
-    obligations, obligationState: reconcileObligations(obligations, recordedObligations), executionGroups: execution.groups, duckBindingProjection, coverageInputs, penalties,
+    obligations, obligationState: reconcileObligations(obligations, recordedObligations), executionGroups: execution.groups, shareBindingProjection, coverageInputs, penalties,
     settlement: { state, results: state === 'ready' ? preview : null, preview, trace } });
 }

@@ -57,7 +57,7 @@ const allowed = new Set(['current.obligations', 'current.notices', 'current.prep
   'current.rankings', 'current.skillResults', 'current.skillTrace', 'current.godResult', 'current.ruleProjection',
   'current.god.boundPlayerId', 'current.god.effectStartRound', 'totals', 'winnerIds',
   'current.banOrder', 'current.pickOrder', 'current.draftTurnId', 'current.lockedPickIds', 'current.animalRefreshOpensAt',
-  'current.timingRequiredPlayerIds', 'current.timingMissingPlayerIds', 'current.duckBindings', 'current.duckBindingsState',
+  'current.timingRequiredPlayerIds', 'current.timingMissingPlayerIds', 'current.shareBindings', 'current.shareBindingsState',
   'current.skillTargetImmunity', 'current.skillTargetImmunityState', 'current.skillTargetImmunityOutcomes',
   'current.god.bindingNotRequired', 'current.combatCoverageRequirements', 'current.earlyGameEndConfirmation',
   'current.postgameSkipped']);
@@ -185,7 +185,7 @@ export function projectRoom(room, derivation) {
   return { ...draftProjection(room, totals), totals,
     'current.timingRequiredPlayerIds': roomStates.timingRequiredPlayerIds,
     'current.timingMissingPlayerIds': roomStates.timingMissingPlayerIds,
-    'current.duckBindings': roomStates.duckBindings, 'current.duckBindingsState': roomStates.duckBindingsState,
+    'current.shareBindings': roomStates.shareBindings, 'current.shareBindingsState': roomStates.shareBindingsState,
     'current.skillTargetImmunity': roomStates.skillTargetImmunity,
     'current.skillTargetImmunityState': roomStates.skillTargetImmunityState,
     'current.skillTargetImmunityOutcomes': roomStates.skillTargetImmunityOutcomes,

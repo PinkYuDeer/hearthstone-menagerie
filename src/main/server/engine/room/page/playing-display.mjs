@@ -4,7 +4,7 @@ import { projectHeroSelectionVisibility } from '#server/engine/hero-selection-vi
 import { currentIngestGameClock } from '#server/ingest/integration/ingest-game-clock.mjs';
 import { readGameClock } from '#server/engine/rules/facts/game-clock.mjs';
 import { createRoomFacts } from '#server/engine/rules/kernel/fact-query.mjs';
-import { skillDisplayInputs, publicSkillStates, visibleDuckBindings, publicCopiedAnimalKey, canReadPlayingNotice } from '#server/engine/room/ability-display.mjs';
+import { skillDisplayInputs, publicSkillStates, visibleShareBindings, publicCopiedAnimalKey, canReadPlayingNotice } from '#server/engine/room/ability-display.mjs';
 
 const number = value => Number.isFinite(value) ? value : null;
 const text = value => typeof value === 'string' && value ? value : null;
@@ -67,7 +67,7 @@ export function playingDisplay(room, actor, options) {
     status: row.status, gameRound: row.gameRound, candidates: row.candidates.map(card => card.name), selected: row.selected.map(card => card.name),
     cards: choiceCards(row) }));
   const inputs = skillDisplayInputs(room), states = publicSkillStates(room, viewer, false, rules, inputs);
-  const links = visibleDuckBindings(room, viewer, false, rules, inputs);
+  const links = visibleShareBindings(room, viewer, false, rules, inputs);
   const board = latestBoards(room, viewer);
   const openings = viewer.isJudge || viewer.playerId ? projectIngestOpenings(room) : new Map();
   const judgedClock = viewer.isJudge ? readGameClock(room) : null;

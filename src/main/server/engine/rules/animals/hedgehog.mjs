@@ -71,7 +71,8 @@ const interactions = { targeting: 'notDirected', immunity: 'perRecipient', refle
 /** @satisfies {import('../declaration-types.js').AnimalDefinition['registrations']} */
 const registrations = [
   { id: 'damage', kind: 'battle-record', actors: ['owner', 'judge'], phases: ['playing', 'postgame'],
-    command: 'report_skunk_damage', factKind: 'damage' , schema: { type: 'object', required: ['entries', 'noTrigger'], properties: {
+    command: 'report_skunk_damage', factKind: 'damage', damageAction: 'report',
+    schema: { type: 'object', required: ['entries', 'noTrigger'], properties: {
       noTrigger: { type: 'boolean' }, entries: { type: 'array', maxItems: 100, title: '伤害明细', items: {
         type: 'object', additionalProperties: false, properties: {
           gameRound: { type: ['integer', 'null'], minimum: 1, maximum: 100, title: '实际游戏回合' },
@@ -103,9 +104,9 @@ const registrations = [
       }) };
     }},
   { id: 'damage-review', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame'],
-    command: 'resolve_skunk_damage', factKind: 'damage' },
+    command: 'resolve_skunk_damage', factKind: 'damage', damageAction: 'resolve' },
   { id: 'damage-revision', kind: 'review', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],
-    command: 'revise_skunk_damage', factKind: 'damage' },
+    command: 'revise_skunk_damage', factKind: 'damage', damageAction: 'revise' },
   { id: 'damage-fact', kind: 'fact-record', actors: ['judge'], phases: ['pregame', 'playing', 'postgame', 'settlement'],
     command: 'record_rule_fact', factKind: 'damage' },
   { id: 'damage-coverage', kind: 'fact-record', actors: ['judge'], phases: ['playing', 'postgame', 'settlement'],

@@ -4,6 +4,7 @@ import { declarationReview } from '#server/engine/rules/shared/declaration-recor
  * 依据：图鉴、主站规则 1107（议题 1014，赛前选择高于或低于）；最后确认：2026-11-21。 */
 import { objectFields, integerField, observationNote } from '#server/engine/rules/shared/observation-forms.mjs';
 import { defineAnimal } from '#server/engine/rules/define-animal.mjs';
+import { integer } from '#server/engine/rules/facts/support/common.mjs';
 import { CONSTRAINT_INTERACTIONS, continuousConstraints, waiting } from '#server/engine/rules/shared/constraint-animal.mjs';
 
 // 图鉴：完整保留原公开条目与照片署名，文字、版本与身份不变。
@@ -119,12 +120,41 @@ const registrations = [
     phases: ['pregame', 'playing', 'postgame', 'settlement'], command: 'complete_skill_collaboration' },
   { id: 'initial-armor', kind: 'fact-record', actors: ['owner', 'judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'declare_hawk_armor', factKind: 'armor.initial',
+    observe(payload, { fields, request, subject, isOwner, actor, fail }) {
+      fields(['requestId', 'payload', 'note']);
+      const use = request(), playerId = subject(use), pending = actor.role !== 'judge';
+      if (pending && !isOwner(use, playerId, actor)) fail('只能登记自己的鹰眼初始护甲', 403);
+      const input = payload.payload;
+      if (input === null || typeof input !== 'object' || Array.isArray(input)
+        || Object.keys(input).some(key => key !== 'initialArmorByPlayer')) fail('请填写规范全员初始护甲');
+      const value = { initialArmorByPlayer: input.initialArmorByPlayer };
+      return { fact: { key: {}, value }, pending, detail: value };
+    },
     basis: ({ players }) => players.length === 8 ? [{ key: {}, recordValues: value => ({ payload: value }) }] : [],
     form: ({ players }) => objectFields('登记全员初始护甲', { payload: objectFields('开局护甲', {
       initialArmorByPlayer: objectFields('全员初始护甲', Object.fromEntries(players.map(({ id, name }) =>
         [id, integerField(name, 0, 1_000_000)]))) }), note: observationNote }, ['payload']) },
   { id: 'gift-window', kind: 'fact-record', actors: ['judge'],
     phases: ['playing', 'postgame', 'settlement'], command: 'record_hawk_manual_evidence', factKind: 'darkGift.count',
+    demoCompanionAction: true,
+    observe(payload, { fields, request, player, checkRound, fail }) {
+      fields(['requestId', 'playerId', 'digest', 'fromRound', 'throughRound', 'used',
+        'windowClosed', 'terminalKind', 'thirdChoiceRound', 'note']);
+      request();
+      const { playerId, fromRound, throughRound, used, terminalKind, windowClosed, thirdChoiceRound, digest } = payload;
+      player(playerId);
+      if (digest !== undefined && (typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest))
+        || !integer(fromRound) || !integer(throughRound) || fromRound > throughRound || !integer(used, 0, 10000)
+        || typeof windowClosed !== 'boolean' || !['none', 'player_eliminated', 'game_ended'].includes(terminalKind))
+        fail('请填写实际完整窗口及主动使用次数');
+      if (used > 2 && !integer(thirdChoiceRound, fromRound, throughRound) || used <= 2 && thirdChoiceRound != null)
+        fail('第三次主动选择回合与实际次数不符');
+      checkRound(throughRound);
+      // A cumulative observation is an audit input. Only a single observed turn supplies its count.
+      return { ...(fromRound === throughRound && { fact: { key: { playerId, gameRound: fromRound }, value: { used } } }),
+        detail: { playerId, fromRound, throughRound, used, terminalKind, windowClosed,
+          thirdChoiceRound: thirdChoiceRound ?? null, ...(digest !== undefined && { evidenceDigest: digest }) } };
+    },
     participants: ({ state }) => (state?.targetIds ?? []).map(id => ({ kind: 'player', id })), basis: giftWindows, form: giftWindowForm },
 ];
 

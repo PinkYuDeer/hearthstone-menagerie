@@ -105,7 +105,7 @@ function publicSkillStates(room, viewer = {}, revealed = false, options = {}, in
   return result;
 }
 
-function visibleDuckBindings(room, viewer, revealed, options = {}, inputs = skillDisplayInputs(room)) {
+function visibleShareBindings(room, viewer, revealed, options = {}, inputs = skillDisplayInputs(room)) {
   const playerIds = new Set(room.roster.players.map(player => player.id));
   const seen = new Set();
   const result = [];
@@ -116,8 +116,8 @@ function visibleDuckBindings(room, viewer, revealed, options = {}, inputs = skil
     try {
       if (definitionForRole(pageRole(room, request, options), options)?.finalize?.slot !== 'share') continue;
       if (request.actorType === 'god' && room.current.god?.boundPlayerId !== sourceId) continue;
-      if (room.current.duckBindings == null) continue;
-      if (!room.current.duckBindings.some(binding => binding.playerIds.includes(sourceId) && binding.playerIds.includes(targetId))) continue;
+      if (room.current.shareBindings == null) continue;
+      if (!room.current.shareBindings.some(binding => binding.playerIds.includes(sourceId) && binding.playerIds.includes(targetId))) continue;
     } catch { continue; }
     if (!viewer.isJudge && !revealed && viewer.playerId !== sourceId && viewer.playerId !== targetId) continue;
     const key = JSON.stringify([sourceId, targetId].sort());
@@ -125,7 +125,7 @@ function visibleDuckBindings(room, viewer, revealed, options = {}, inputs = skil
     seen.add(key);
     result.push({ playerIds: [sourceId, targetId] });
   }
-  // Duck pairings are a current-round visual effect. Once settlement confirms
+  // Sharing links are a current-round visual effect. Once settlement confirms
   // the round, nextRound() clears declaration receipts and the old pairing must not
   // leak into the following ban, pick, or pregame screens.
   return result;
@@ -145,7 +145,7 @@ function pageRole(room, request, options = {}) {
   return resolved.identity.animalKey;
 }
 
-export { abilitySource, publicCopiedAnimalKey, publicSkillStates, visibleDuckBindings };
+export { abilitySource, publicCopiedAnimalKey, publicSkillStates, visibleShareBindings };
 
 // Recipients of a general instruction only receive its personal, delivered registration prompt.
 // A live notice itself is visible to judges, its actual owner, or an explicitly addressed blast survivor.

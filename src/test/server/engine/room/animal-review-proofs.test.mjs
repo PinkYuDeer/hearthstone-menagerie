@@ -1,3 +1,4 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { recordAnimalReviewProof } from '#server/engine/room/records/animal-review-proofs.mjs';
@@ -253,7 +254,7 @@ for (const origin of ['declaration', 'registration']) {
   });
 }
 
-const commands = [...PREGAME_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_DECISION_COMMANDS];
+const commands = [...PREGAME_COMMANDS, ...INGEST_COMMANDS, ...POSTGAME_DECISION_COMMANDS, ...animalRoomCommands(productionRuleSet())];
 const raw = f => f.engine.getPrivateRoom('room');
 // The proofs are internal review records: no page shows them, and reading the pages changes nothing.
 function assertPublicProofBoundary(f, requestId) {

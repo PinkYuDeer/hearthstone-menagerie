@@ -1,5 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { RoomError } from '#server/engine/room/engine.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { canSubmitSkillEvidence, canViewAttachment } from '#server/engine/room/attachment-access.mjs';
 import { declarationUses, declarationReview, declarationReviews } from '#server/engine/rules/shared/declaration-records.mjs';
 import { DemoController, DemoEngine } from './demo.mjs';
@@ -10,11 +11,11 @@ import { DEMO_MODES, demoPage } from './demo-page.mjs';
 import { definitionFor, openingRefreshRole } from './demo-rules.mjs';
 
 /** Demo-only formal-record panel actions retired with engine/formal. */
-const DEMO_PANEL_ACTIONS = new Set(['record_manual_rule_evidence', 'record_hawk_manual_evidence',
+const DEMO_PANEL_ACTIONS = new Set(['record_manual_rule_evidence',
   'review_combat_manual_scope', 'review_early_game_end', 'review_upgrade_affordability',
   'review_execution_penalty', 'review_formal_fox_penalty', 'review_formal_execution_evidence',
   'review_formal_target_conflict', 'review_ingest_combat', 'review_ingest_battle', 'review_ingest_rule',
-  'review_ingest_settlement', 'review_ingest_lion', 'review_ingest_combat_evidence',
+  'review_ingest_settlement', 'review_ingest_combat_evidence',
   'record_ingest_pangolin_exception']);
 
 /** Viewer identity of an authenticated session; private rooms carry session tokens. */
@@ -251,7 +252,8 @@ export class DemoRooms {
     }
     // The formal-record panel actions have no new-layer command: the isolated
     // demo carries no capture evidence, so they must never fabricate one.
-    if (DEMO_PANEL_ACTIONS.has(payload.type)) return this.companion(id, token, payload, accountId);
+    if (DEMO_PANEL_ACTIONS.has(payload.type) || productionRuleSet().animals.some(animal => animal.registrations
+      ?.some(registration => registration.demoCompanionAction && registration.command === payload.type))) return this.companion(id, token, payload, accountId);
     if (payload.type === 'demo_mode') {
       if (!DEMO_MODES.includes(payload.mode)) throw new RoomError('请选择一种演示视角');
       if (entry.mode && entry.engine.storedRoom(id).meta?.phase !== 'lobby') throw new RoomError('重新演示后可以选择其他视角', 409);

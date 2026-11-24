@@ -41,7 +41,7 @@ export interface IngestReviewCandidate {
 }
 export interface IngestProjection {
   ingestReviews: IngestReviewCandidate[];
-  viperTargetConflicts: { requestId: string; hitIndex: number; instanceId: string; gameRound: number; targetRank: number;
+  targetBindingConflicts: { requestId: string; hitIndex: number; instanceId: string; gameRound: number; targetRank: number;
     confirmedTargetId: string; observedTargetId: string; state: 'mismatch'; reason: string; scope: FactScope;
     snapshotDigest?: string; refs: JsonValue[] }[];
   coinCaps?: { playerId: string; coinCap: number | null; gameRound: number | null; final: boolean;

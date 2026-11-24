@@ -93,6 +93,14 @@ export interface Registration {
   phases: readonly RegistrationPhase[];
   command: string;
   factKind?: string;
+  /** Prepare a human observation at this registration's fact coordinates. */
+  observe?: RuleCallback;
+  /** History kind for a judge ruling or confirmation of a declaration target. */
+  decisionAudit?: string;
+  targetConfirmationAudit?: string;
+  reviewCategory?: string;
+  damageAction?: 'report' | 'resolve' | 'revise';
+  demoCompanionAction?: boolean;
   obligationSlot?: string;
   metric?: string;
   schema?: Schema;

@@ -16,7 +16,7 @@ const same = (left, right) => isDeepStrictEqual(canonicalFactKey(left), canonica
 const phases = ['playing', 'postgame', 'settlement'];
 const recordPaths = ['current.records.facts.entries', 'current.records.receipts.ruleFactOperations', 'current.records.decisions.ruleHistory',
    'current.records.decisions.observationReviews'];
-const categories = ['rule', 'combat', 'battle', 'settlement', 'board', 'combat_evidence'];
+const categories = ['rule', 'combat', 'battle', 'settlement', 'combat_evidence'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 /** @param {DraftRoom} room */
 export function checkedIngestReview(room, payload, ctx, category) {
@@ -85,9 +85,10 @@ function mutate(work, payload, ctx, category) {
   work.current.records.decisions.ruleHistory = [...(work.current.records.decisions.ruleHistory ?? []), { ...clone(recorded),
      source: 'judge' }];
 }
-export const ingestReviewType = category => category === 'board' ? 'review_ingest_lion' : `review_ingest_${category}`;
-function command(category) {
-  return { type: ingestReviewType(category), authority: ['judge'], phases, recordPaths,
+export const ingestReviewType = (category, rules) => rules.animals.flatMap(animal => animal.registrations ?? [])
+  .find(registration => registration.reviewCategory === category)?.command ?? `review_ingest_${category}`;
+function command(category, type = `review_ingest_${category}`, authority = ['judge'], allowedPhases = phases) {
+  return { type, authority, phases: allowedPhases, recordPaths,
 /** @param {DraftRoom} room */
     validate(room, payload, ctx) { checkedIngestReview(room, payload, ctx, category); },
 /** @param {DraftRoom} room */
@@ -96,4 +97,7 @@ function command(category) {
       return { patch: Object.fromEntries(recordPaths.map(path => [path, path.split('.').reduce((value, key) => value?.[key], work) ?? []])) };
     } };
 }
-export const INGEST_REVIEW_COMMANDS = categories.map(command);
+export const INGEST_REVIEW_COMMANDS = categories.map(category => command(category));
+export const animalIngestReviewCommand = (registration, authority) => command(registration.reviewCategory,
+  registration.command, authority, registration.phases);
+export const boardIngestReviewCommand = () => command('board');

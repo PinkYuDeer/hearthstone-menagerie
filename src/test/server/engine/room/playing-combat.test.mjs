@@ -1,3 +1,5 @@
+import { animalRoomCommands } from '#server/engine/room/commands/animal-commands.mjs';
+import { productionRuleSet } from '#server/engine/rules/bootstrap.mjs';
 import { createObservationRepository } from '#server/ingest/integration/observation-repository.mjs';
 import { authorAutomaticField } from '#test/server/support/observation-inputs.mjs';
 import { submittedUse } from '#test/server/support/declaration-fixtures.mjs';
@@ -21,7 +23,7 @@ function use(input, id, animalKey, payload) {
   stored(input).decisions.declarationReviews.push({ id: `${animalKey}-${id}`, status: 'approved', reviewAuthority: 'human', approvedAt: at, judgeUpdates: [] });
   return `${animalKey}-${id}`;
 }
-const start = (input, options = {}) => setup(PLAYING_COMBAT_COMMANDS, options, input);
+const start = (input, options = {}) => setup([...PLAYING_COMBAT_COMMANDS, ...animalRoomCommands(options.ruleSet ?? productionRuleSet())], options, input);
 const snapshot = f => f.engine.getPrivateRoom('room');
 // Saved reports read by name: the participant claim with the judge decision recorded against it.
 const reports = (f, collection) => stored(snapshot(f)).reports(collection);

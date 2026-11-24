@@ -62,7 +62,7 @@ const score = d => d.effects.find(effect => effect.source.animalKey === 'viper' 
 test('05蝮蛇投影：裁判目标与可信完整榜一致无冲突，实际仍对确认者扣2分', () => {
   const value = room(); evidence(value);
   const d = derive(value), before = structuredClone(value);
-  assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, []);
+  assert.deepEqual(projectIngestStates(value, d).targetBindingConflicts, []);
   assert.deepEqual([score(d).recipient, score(d).delta], ['B', -2]);
   assert.deepEqual(value, before);
 });
@@ -70,7 +70,7 @@ test('05蝮蛇投影：裁判目标与可信完整榜一致无冲突，实际仍
 test('05蝮蛇投影：可信第2名A但裁判确认B，保双方来源并仅生成不符标记不改分数', () => {
   const value = room(), snapshot = evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
   const d = derive(value), before = structuredClone(value), originalEffects = structuredClone(d.effects);
-  const [conflict] = projectIngestStates(value, d).viperTargetConflicts;
+  const [conflict] = projectIngestStates(value, d).targetBindingConflicts;
   assert.deepEqual([conflict.requestId, conflict.hitIndex, conflict.gameRound, conflict.targetRank,
     conflict.confirmedTargetId, conflict.observedTargetId, conflict.state, conflict.reason],
   ['viper-use', 0, 4, 2, 'B', 'A', 'mismatch', 'confirmed_target_differs_from_trusted_board']);
@@ -90,7 +90,7 @@ test('05蝮蛇投影：人工榜覆盖自动查询不掩盖可信自动原榜，
     key: { gameRound: 4 }, value: { players: ids.map((playerId, index) => ({ playerId, place: index + 1, health: 30 })) } });
   const d = derive(value);
   assert.equal(d.facts.get('board.recruitStart', { gameRound: 4 }).value.players.find(row => row.place === 2).playerId, 'B');
-  assert.equal(projectIngestStates(value, d).viperTargetConflicts[0].observedTargetId, 'A');
+  assert.equal(projectIngestStates(value, d).targetBindingConflicts[0].observedTargetId, 'A');
   assert.deepEqual([score(d).recipient, score(d).delta], ['B', -2]);
 });
 
@@ -102,18 +102,18 @@ test('05蝮蛇投影：旧room/round/attempt/game scope与过时推导不能生�
     else if (name === 'roomRound') setStored(value, 'game', 2);
     else if (name === 'attemptId') stored(value).observations.attempt.id = 'other';
     else stored(value).observations.scope = { ...stored(value).observations.scope, gameUuid: 'other' };
-    assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, [], name);
+    assert.deepEqual(projectIngestStates(value, d).targetBindingConflicts, [], name);
   }
   const value = room(); evidence(value, [{ order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]);
   const d = derive(value); stored(value).observations.attempt = { id: 'next-attempt' };
-  assert.deepEqual(projectIngestStates(value, d).viperTargetConflicts, []);
+  assert.deepEqual(projectIngestStates(value, d).targetBindingConflicts, []);
 });
 
 test('05蝮蛇投影：缺少/不完整/互相矛盾或不同回合的自动榜都不伪造mismatch', () => {
   for (const options of [null, [{ incomplete: true }], [{ gameRound: 5 }],
     [{}, { sourceId: 'other', order: ['C', 'A', 'B', 'D', 'E', 'F', 'G', 'H'] }]]) {
     const value = room(); if (options) evidence(value, options);
-    assert.deepEqual(projectIngestStates(value, derive(value)).viperTargetConflicts, []);
+    assert.deepEqual(projectIngestStates(value, derive(value)).targetBindingConflicts, []);
   }
 });
 
@@ -170,8 +170,8 @@ test('05蝮蛇投影：已撤回或未确认目标不标记，重复只读查询
   const first = projectIngestStates(value, d), second = projectIngestStates(value, d);
   assert.deepEqual(first, second); assert.equal(calls, 0); assert.deepEqual(value, before);
   stored(value).declarations.uses[0].withdrawal.active = true;
-  assert.deepEqual(projectIngestStates(value, derive(value)).viperTargetConflicts, []);
+  assert.deepEqual(projectIngestStates(value, derive(value)).targetBindingConflicts, []);
   stored(value).declarations.uses[0].withdrawal.active = false;
   delete stored(value).decisions.declarationReviews[0].payload.targetId;
-  assert.deepEqual(projectIngestStates(value, derive(value)).viperTargetConflicts, []);
+  assert.deepEqual(projectIngestStates(value, derive(value)).targetBindingConflicts, []);
 });

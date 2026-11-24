@@ -96,7 +96,7 @@ const registrations = [
     },
     form: ({ players, use }) => objectFields(`确认第${use.payload.gameRound}回合第${use.payload.targetRank}名的实际目标`,
       { payload: objectFields('实际命中', { targetId: playerChoice('选手', players) }) }),
-    command: 'confirm_viper_target', validate(payload, { selected, players, fail }) {
+    command: 'confirm_viper_target', targetConfirmationAudit: 'viper_target_confirmation', validate(payload, { selected, players, fail }) {
       if (!payload.payload || Object.keys(payload.payload).some(key => !['targetId', 'hits'].includes(key)))
         fail('毒液只补充实际目标');
       const declared = selected.use.payload?.hits ?? [selected.use.payload];
