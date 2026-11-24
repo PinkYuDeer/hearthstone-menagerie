@@ -73,16 +73,23 @@
   });
   const label = document.getElementById('remembered-identity-label') || document.getElementById('session-identity-label');
   if (!label) return;
+  const identityForm = () => globalThis.ZooIdentityForm ?? import('/room-next/identity.js');
+  const prepareIdentity = () => {
+    void Promise.resolve(identityForm()).then(module => module.prepareIdentityForm()).catch(() => {});
+  };
   function chooseIdentity() {
     if (document.querySelector('.arena-identity-dialog[open]')) return;
     const dialog = document.createElement('dialog');
+    dialog.id = 'arena-identity-dialog';
     dialog.className = 'arena-identity-dialog';
-    dialog.setAttribute('aria-label', '选择参赛身份');
-    dialog.innerHTML = '<button class="identity-dialog-close" type="button" aria-label="关闭身份选择">×</button><div class="identity-dialog-content" aria-live="polite">正在载入身份选项…</div>';
-    const body = dialog.lastElementChild;
+    dialog.setAttribute('aria-labelledby', 'arena-identity-heading');
+    dialog.innerHTML = '<div class="identity-dialog-header"><h2 id="arena-identity-heading">选择参赛身份</h2><button class="identity-dialog-close" type="button" aria-label="关闭身份选择">×</button></div><div class="identity-dialog-status" role="status" hidden></div><div class="identity-dialog-content"></div>';
+    const body = dialog.querySelector('.identity-dialog-content'), status = dialog.querySelector('[role="status"]');
     const opener = document.activeElement;
-    dialog.firstElementChild.addEventListener('click', () => dialog.close());
+    let timer;
+    dialog.querySelector('.identity-dialog-close').addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => {
+      clearTimeout(timer);
       dialog.remove();
       const target = opener?.closest('.nav-account-menu') ? document.getElementById(label.id) : opener;
       if (target?.isConnected) target.focus?.({ preventScroll: true });
@@ -91,9 +98,33 @@
     dialog.showModal();
     const params = new URLSearchParams(location.search);
     const reference = location.pathname === '/arena' || location.pathname === '/' ? params.get('room') || params.get('r') || '' : '';
-    import('/room-next/identity.js').then(module => dialog.open && module.showIdentityForm(dialog, body, reference)).catch(() => {
-      if (dialog.open) body.textContent = '身份选项暂时无法载入，请关闭后重试。';
-    });
+    async function load(retry = false) {
+      status.replaceChildren();
+      status.hidden = true;
+      body.setAttribute('aria-busy', 'true');
+      timer = setTimeout(() => {
+        status.textContent = '正在载入身份选项…';
+        status.hidden = false;
+      }, 200);
+      try {
+        const module = await identityForm();
+        if (dialog.open) await module.showIdentityForm(dialog, body, reference, retry);
+        status.hidden = true;
+        status.replaceChildren();
+      } catch {
+        if (!dialog.open) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = '重试';
+        button.addEventListener('click', () => void load(true), { once: true });
+        status.replaceChildren('身份选项暂时无法载入。', button);
+        status.hidden = false;
+      } finally {
+        clearTimeout(timer);
+        body.removeAttribute('aria-busy');
+      }
+    }
+    void load();
   }
   globalThis.ZooChooseIdentity = chooseIdentity;
   addEventListener('zoo:choose-identity', chooseIdentity);
@@ -157,6 +188,14 @@
     loadDivineOffice(account);
     const wrapper = label.closest('.nav-identity');
     if (!wrapper) return account;
+    if (document.getElementById('homepage-loader')) {
+      const warm = () => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(prepareIdentity);
+        else setTimeout(prepareIdentity, 0);
+      };
+      if (document.readyState === 'complete') warm();
+      else window.addEventListener('load', warm, { once: true });
+    }
     const trigger = label.tagName === 'BUTTON' ? label : document.createElement('button');
     if (trigger !== label) {
       trigger.type = 'button';
@@ -178,6 +217,7 @@
     let menuOpen = false;
     let hoverOnly = false;
     function setOpen(open) {
+      if (open && !menuOpen) prepareIdentity();
       menuOpen = open;
       if (!open) hoverOnly = false;
       wrapper.classList.toggle('is-open', open);

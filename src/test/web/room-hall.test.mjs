@@ -127,6 +127,25 @@ test('hall displays rooms immediately and shares the checked account with the id
   assert.equal(getHallContext(), null);
 });
 
+test('opening a prepared identity dialog shares the pending session check and skips room settings', async t => {
+  const dom = roomDom(t);
+  const { prepareIdentityForm, showIdentityForm } = await loadRoomModule(t, 'identity-dialog.tsx');
+  const { saveTabIdentity } = await loadRoomModule(t, 'identity.ts');
+  saveTabIdentity(identity);
+  dom.window.ZooAccountResponse = Promise.resolve({ enabled: true, account });
+  const pending = Promise.withResolvers(), requests = [];
+  t.mock.method(globalThis, 'fetch', url => { requests.push(url); return pending.promise; });
+  const prepared = prepareIdentityForm();
+  const dialog = dom.window.document.createElement('dialog');
+  dialog.open = true;
+  const opened = showIdentityForm(dialog, dom.root, '');
+  pending.resolve(replies(identity));
+  await dom.act(() => opened);
+  assert.equal(prepareIdentityForm(), prepared);
+  assert.deepEqual(requests, ['/api/session']);
+  assert.ok(dom.root.querySelector('[name="role"]:checked'));
+});
+
 test('identity dialog preserves the account name and referee eligibility and retries a rejected choice', async t => {
   const dom = roomDom(t);
   const { IdentityPicker } = await loadRoomModule(t, 'hall/identity-picker.tsx');

@@ -73,12 +73,12 @@ export function hallApi(signal: AbortSignal, request: typeof fetch = fetch) {
     return data;
   }
   return {
-    async access(): Promise<HallAccess> {
+    async access(view: 'hall' | 'identity' = 'hall'): Promise<HallAccess> {
       const saved = tabRoomToken();
       const shared = (window as Window & { ZooAccountResponse?: Promise<{ enabled: boolean; account: unknown }> }).ZooAccountResponse;
       const accountResponse = shared ? shared.catch(() => call('/api/auth/me')) : call('/api/auth/me');
       const [accountResult, settings, verification] = await Promise.allSettled([
-        accountResponse, call('/api/info?view=hall'), saved ? call('/api/session', undefined, saved) : null,
+        accountResponse, view === 'hall' ? call('/api/info?view=hall') : null, saved ? call('/api/session', undefined, saved) : null,
       ]);
       if (accountResult.status === 'rejected') throw accountResult.reason;
       const me = accountResult.value;
@@ -88,7 +88,7 @@ export function hallApi(signal: AbortSignal, request: typeof fetch = fetch) {
       if (me.enabled && !account) return access;
       if (settings.status === 'rejected') throw settings.reason;
       const info = settings.value;
-      if (info.creationMode === 'automatic' || info.creationMode === 'companion-test') access.creation = info.creationMode;
+      if (info?.creationMode === 'automatic' || info?.creationMode === 'companion-test') access.creation = info.creationMode;
       if (!saved) return access;
       try {
         if (verification.status === 'rejected') throw verification.reason;

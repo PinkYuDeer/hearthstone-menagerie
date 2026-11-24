@@ -14,14 +14,17 @@ import './styles/arena-entry.css';
 import { startArenaEntry } from './shell/arena-entry';
 import { startArenaWorld } from './shell/arena-world';
 import { installArenaNavigation } from './shell/arena-navigation';
+import * as identityForm from './identity-dialog';
 
 const mount = document.getElementById('room-app');
 if (!mount) throw new Error('房间页面缺少挂载位置');
+Object.assign(window, { ZooIdentityForm: identityForm });
 startArenaEntry();
 startArenaWorld();
 
 let closeVisit: (() => void) | undefined;
 function openPage() {
+  if (document.querySelector('.arena-hall')) void identityForm.prepareIdentityForm().catch(() => undefined);
   document.querySelector<HTMLDialogElement>('.arena-identity-dialog[open]')?.close();
   closeVisit?.();
   const search = new URLSearchParams(location.search);
@@ -48,7 +51,9 @@ function openPage() {
   const client = createRoomClient();
   closeVisit = client.close;
   render(<RoomApp key={location.search} client={client} reference={roomReference} />, mount!);
-  if (roomReference) void client.open(roomReference, tabRoomToken()).catch(() => undefined);
+  if (roomReference) {
+    void client.open(roomReference, tabRoomToken()).then(() => identityForm.prepareIdentityForm()).catch(() => undefined);
+  }
   if (chooseIdentity) window.dispatchEvent(new Event('zoo:choose-identity'));
 }
 

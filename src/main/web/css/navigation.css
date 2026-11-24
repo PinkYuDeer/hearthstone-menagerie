@@ -8,36 +8,174 @@
 .nav-identity > .nav-identity-label:hover { border-color: #edcb7060; background: #edcb7010; color: #edcb70; }
 .nav-identity > .nav-identity-label:focus-visible { outline: 2px solid #edcb70; outline-offset: 4px; }
 .nav-identity { position: relative; }
-.arena-identity-dialog {
-  --picker-ink: #eae6f0; --picker-muted: #c2bbcb; --picker-line: #655a6c; --picker-accent: #e6c578;
-  box-sizing: border-box; width: min(440px, calc(100% - 28px)); max-height: calc(100dvh - 40px); margin: auto;
-  padding: 26px; color: var(--picker-ink); background: #282532; border: 1px solid var(--picker-line); border-radius: 12px;
-  box-shadow: 0 16px 70px #0005; text-align: start; overscroll-behavior: contain;
+/* The shared dialog lives in the page's top layer, outside each scene's navigation. */
+#arena-identity-dialog {
+  --picker-paper: #faf8fc;
+  --picker-ink: #35334a;
+  --picker-muted: #665d72;
+  --picker-line: #c6bdcf;
+  --picker-soft: #f2ecdf;
+  --picker-accent: #806020;
+  --picker-on-accent: #fff;
+  --picker-pad: clamp(18px, 4vw, 32px);
+  box-sizing: border-box;
+  width: min(454px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color-scheme: light;
+  color: var(--picker-ink);
+  background: var(--picker-paper);
+  border: 1px solid var(--picker-line);
+  border-radius: 3px;
+  box-shadow: 0 10px 44px #30224933;
+  font: 400 15px/1.55 Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  text-align: start;
+  letter-spacing: normal;
 }
-html[data-theme="light"] .arena-identity-dialog {
-  --picker-ink: #302e38; --picker-muted: #655e6a; --picker-line: #c9bfca; --picker-accent: #795b20; background: #fffdf7;
+html[data-theme="dark"] #arena-identity-dialog {
+  --picker-paper: #282235;
+  --picker-ink: #f0e9f7;
+  --picker-muted: #c5b9d2;
+  --picker-line: #60566e;
+  --picker-soft: #38303c;
+  --picker-accent: #dec38c;
+  --picker-on-accent: #282235;
+  color-scheme: dark;
 }
-.arena-identity-dialog::backdrop { background: #13102399; }
-.arena-identity-dialog .identity-dialog-close {
-  float: right; position: relative; z-index: 1; width: 36px; height: 36px; padding: 0; border: 0;
-  background: transparent; color: var(--picker-ink); font: 26px/1 system-ui; cursor: pointer;
+#arena-identity-dialog::backdrop { background: #100c1b91; }
+#arena-identity-dialog * { box-sizing: border-box; }
+#arena-identity-dialog :is(div, form, fieldset, label, legend, h2, p, button, input, header) {
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  box-shadow: none;
 }
-.arena-identity-dialog .entry-card { color: var(--picker-ink); background: transparent; padding: 0; border: 0; box-shadow: none; }
-.arena-identity-dialog h2 { color: var(--picker-ink); margin: 0 40px 14px 0; font-size: 24px; }
-.arena-identity-dialog p, .arena-identity-dialog legend { color: var(--picker-muted); font-size: 14px; line-height: 1.55; }
-.arena-identity-dialog a { color: var(--picker-accent); }
-.arena-identity-dialog .identity-options { border: 0; padding: 0; margin: 14px 0; }
-.arena-identity-dialog .identity-option {
-  display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px;
-  border: 1px solid var(--picker-line); border-radius: 6px; cursor: pointer;
+#arena-identity-dialog .identity-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 19px var(--picker-pad) 16px;
+  border-bottom: 2px solid var(--picker-accent);
 }
-.arena-identity-dialog .identity-option:has(:checked) { border-color: var(--picker-accent); }
-.arena-identity-dialog .identity-option strong, .arena-identity-dialog .identity-option small { display: block; }
-.arena-identity-dialog .identity-option small { color: var(--picker-muted); }
-.arena-identity-dialog button[type="submit"] {
-  width: 100%; min-height: 42px; background: #e4c577; color: #302918; border: 0; border-radius: 6px; font-weight: 650; cursor: pointer;
+#arena-identity-dialog .identity-dialog-header h2 {
+  font-size: 26px;
+  font-weight: 720;
+  line-height: 1.25;
+  letter-spacing: 0;
 }
-.arena-identity-dialog .demo-entry { margin-top: 16px; }
+#arena-identity-dialog .identity-dialog-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: -10px;
+  cursor: pointer;
+  font: 400 28px/1 Inter, "Segoe UI", sans-serif;
+}
+#arena-identity-dialog .identity-dialog-close:hover { background: var(--picker-soft); }
+#arena-identity-dialog .identity-dialog-content,
+#arena-identity-dialog > .identity-dialog-status { padding: 22px var(--picker-pad); }
+#arena-identity-dialog .identity-dialog-content:empty { padding: 0; }
+#arena-identity-dialog .identity-dialog-status button { margin-inline-start: 8px; }
+#arena-identity-dialog [hidden] { display: none !important; }
+#arena-identity-dialog .picker-body,
+#arena-identity-dialog .picker-form,
+#arena-identity-dialog .picker-login { display: grid; gap: 14px; }
+#arena-identity-dialog .picker-account { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+#arena-identity-dialog :is(.picker-caption, .picker-field, legend) {
+  display: block;
+  color: var(--picker-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+#arena-identity-dialog .picker-account strong { display: block; font-size: 19px; overflow-wrap: anywhere; }
+#arena-identity-dialog a,
+#arena-identity-dialog .identity-dialog-status button {
+  color: var(--picker-ink);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: .24em;
+  text-decoration-thickness: 1px;
+  cursor: pointer;
+}
+#arena-identity-dialog a:hover,
+#arena-identity-dialog .identity-dialog-status button:hover { color: var(--picker-accent); }
+#arena-identity-dialog .picker-account a { flex: none; }
+#arena-identity-dialog .picker-field input {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  margin-block-start: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--picker-line);
+  background: var(--picker-paper);
+  color: var(--picker-ink);
+  font-size: 16px;
+}
+#arena-identity-dialog .picker-field input::placeholder { color: var(--picker-muted); }
+#arena-identity-dialog .picker-roles { display: block; width: 100%; }
+#arena-identity-dialog legend { margin-block-end: 6px; }
+#arena-identity-dialog .picker-role {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--picker-line);
+  cursor: pointer;
+}
+#arena-identity-dialog .picker-role + .picker-role { margin-block-start: 6px; }
+#arena-identity-dialog .picker-role:has(input:checked) { border-color: var(--picker-accent); background: var(--picker-soft); }
+#arena-identity-dialog .picker-role:has(input:disabled) { color: var(--picker-muted); cursor: default; }
+#arena-identity-dialog .picker-role input {
+  position: static;
+  appearance: auto;
+  display: block;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  opacity: 1;
+  accent-color: var(--picker-accent);
+}
+#arena-identity-dialog .picker-role strong { display: block; font-size: 16px; }
+#arena-identity-dialog .picker-role small,
+#arena-identity-dialog .picker-note { display: block; color: var(--picker-muted); font-size: 13px; line-height: 1.55; }
+#arena-identity-dialog :is(a, button).picker-primary {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 14px;
+  background: var(--picker-accent);
+  color: var(--picker-on-accent);
+  font-size: 15px;
+  font-weight: 680;
+  text-decoration: none;
+  cursor: pointer;
+}
+#arena-identity-dialog .picker-primary:hover:not(:disabled) { filter: brightness(.92); }
+#arena-identity-dialog .picker-primary:disabled { opacity: .65; cursor: wait; }
+#arena-identity-dialog .picker-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding-block-start: 8px;
+  border-top: 1px solid var(--picker-line);
+}
+#arena-identity-dialog .picker-links a { padding-block: 5px; }
+#arena-identity-dialog [role="alert"] { color: var(--picker-accent); }
+#arena-identity-dialog :focus-visible { outline: 2px solid var(--picker-accent); outline-offset: 2px; }
 .nav-identity > .nav-account-menu {
   --account-menu-ink: #e4deef;
   --account-menu-line: #c9b8ed20;
