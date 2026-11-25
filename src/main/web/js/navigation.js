@@ -83,7 +83,7 @@
     dialog.id = 'arena-identity-dialog';
     dialog.className = 'arena-identity-dialog';
     dialog.setAttribute('aria-labelledby', 'arena-identity-heading');
-    dialog.innerHTML = '<div class="identity-dialog-header"><div class="identity-dialog-title"><p class="identity-dialog-eyebrow">THE ZOO · YOUR IDENTITY</p><h2 id="arena-identity-heading">切换身份</h2><p class="identity-dialog-lede">每一局，都是新的身份。</p></div><button class="identity-dialog-close" type="button" aria-label="关闭身份选择">×</button></div><div class="identity-dialog-status" role="status" hidden></div><div class="identity-dialog-content"></div>';
+    dialog.innerHTML = '<div class="identity-dialog-header"><div class="identity-dialog-title"><p class="identity-dialog-eyebrow">THE ZOO · YOUR IDENTITY</p><h2 id="arena-identity-heading">切换身份</h2><p class="identity-dialog-lede">这一次，选择你的身份</p></div><button class="identity-dialog-close" type="button" aria-label="关闭身份选择">×</button></div><div class="identity-dialog-status" role="status" hidden></div><div class="identity-dialog-content"></div>';
     const body = dialog.querySelector('.identity-dialog-content'), status = dialog.querySelector('[role="status"]');
     const opener = document.activeElement;
     let timer;

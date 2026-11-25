@@ -38,9 +38,16 @@
 .lobby-seat:nth-child(6) { --seat-tint: #6ea4b7; }
 .lobby-seat:nth-child(7) { --seat-tint: #b7a267; }
 .lobby-seat:nth-child(8) { --seat-tint: #8592cf; }
+/* Master vacant seat: a warm dashed outline over a soft paper gradient. */
 .lobby-seat[data-occupied="false"]:not(.dimensional-identity) {
-  border-style: dashed;
-  background: color-mix(in srgb, var(--play-surface), var(--play-soft));
+  border: 1px dashed #d8c9a8;
+  background: linear-gradient(145deg, #fffdf7, #f5f7fb);
+  box-shadow: inset 0 1px 0 #fff, 0 3px 12px #80652a12;
+}
+html[data-theme="dark"] .lobby-seat[data-occupied="false"]:not(.dimensional-identity) {
+  border-color: #a88f5e;
+  background: linear-gradient(145deg, #302b37, #272433);
+  box-shadow: inset 0 1px 0 #ffffff08, 0 5px 18px #0005;
 }
 .lobby-seat[data-occupied="true"]:not(.dimensional-identity) {
   border-color: color-mix(in srgb, var(--seat-tint) 34%, var(--play-line));
@@ -52,7 +59,10 @@
 }
 .lobby-seat[data-occupied="false"] .player-name {
   font-weight: 500;
-  color: var(--muted);
+  color: #7e6b45;
+}
+html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
+  color: #ead3a0;
 }
 .lobby-seat-top {
   display: flex;
@@ -99,18 +109,43 @@
   min-width: 0;
   align-self: end;
 }
+/* Desktop: the seat state and its hidden controls share the last row, so a hidden button leaves no empty band.
+   Hovering or focusing the seat cross-fades the state out and eases the button in; leaving eases it back out. */
 @media (hover: hover) and (pointer: fine) {
+  .lobby-seat {
+    min-height: 140px;
+    grid-template-rows: 22px 26px minmax(36px, 1fr);
+  }
+  .lobby-seat > .lobby-seat-state, .lobby-seat > .seat-actions {
+    grid-row: 3;
+    grid-column: 1;
+    align-self: end;
+  }
+  .lobby-seat > .lobby-seat-state {
+    padding-bottom: 7px;
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, .7, .2, 1);
+  }
   .lobby-seat .seat-actions[data-reveal-on-hover] {
     opacity: 0;
+    visibility: hidden;
+    transform: translateY(6px);
     pointer-events: none;
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, .7, .2, 1), visibility 0s linear 260ms;
   }
   .lobby-seat:is(:hover, :focus-within) .seat-actions[data-reveal-on-hover] {
     opacity: 1;
+    visibility: visible;
+    transform: none;
     pointer-events: auto;
+    transition: opacity 220ms ease 40ms, transform 260ms cubic-bezier(.2, .7, .2, 1) 40ms, visibility 0s;
+  }
+  .lobby-seat:has(> .seat-actions[data-reveal-on-hover]):is(:hover, :focus-within) > .lobby-seat-state {
+    opacity: 0;
+    transform: translateY(-4px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-seat { transition: none; }
+  .lobby-seat, .lobby-seat > .lobby-seat-state, .lobby-seat .seat-actions[data-reveal-on-hover] { transition: none; }
 }
 .lobby-seat .seat-actions > .button {
   width: 100%;

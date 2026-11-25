@@ -112,12 +112,9 @@ test('a seated player can leave, move to an empty seat or confirm a swap from th
   assert.deepEqual(sent, [{ type: 'move_seat', payload: { playerId: own.id, seat: 3 } }]);
   const prompt = () => dom.root.querySelector('dialog[open]');
   const choose = label => [...prompt().querySelectorAll('button')].find(item => item.textContent === label).click();
+  // Swapping with a seated player is one click; only leaving still asks.
   await dom.act(() => button(2).click());
-  assert.match(prompt().textContent, /同场选手#2/u);
-  await dom.act(() => choose('取消'));
-  assert.equal(sent.length, 1);
-  await dom.act(() => button(2).click());
-  await dom.act(() => choose('确认提交'));
+  assert.equal(prompt(), null);
   await dom.act(() => button(1).click());
   assert.match(prompt().textContent, /确认让本人离开当前席位/u);
   await dom.act(() => choose('确认提交'));

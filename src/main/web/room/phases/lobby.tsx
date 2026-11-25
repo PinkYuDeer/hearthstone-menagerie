@@ -108,10 +108,9 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   if (moving && moveCommand) {
     for (const slot of seats) {
       if (!moving.form.properties?.seat?.enum?.includes(slot.seat)) continue;
-      const title = `换到 ${slot.seat} 号位`;
-      const occupant = display.participants.find(person => person.id === slot.playerId);
-      const confirmation = slot.playerId ? `确认与 ${occupant?.name ?? '该选手'} 互换座位？` : undefined;
-      bySeat.set(slot.seat, [{ ...moving, title, confirmation, subject: { ...moving.subject, seat: slot.seat },
+      // Swapping is one click: the seat itself names the move, so no second confirmation dialog.
+      const title = slot.playerId ? `与 ${slot.seat} 号位互换` : `换到 ${slot.seat} 号位`;
+      bySeat.set(slot.seat, [{ ...moving, title, confirmation: undefined, subject: { ...moving.subject, seat: slot.seat },
         command: { ...moveCommand, payload: { ...moveCommand.payload, seat: slot.seat } } }]);
     }
   }

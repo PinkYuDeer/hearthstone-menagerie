@@ -3,6 +3,10 @@ import { saveTabIdentity, type ArenaIdentity } from '../identity';
 import { hallPath, hallUrl, loginUrl } from './routes';
 import type { HallAccess, HallApi } from './api';
 
+/** The participation certificates' marks (achievement-renderer tutorialIcons): a person for players, scales for judges. */
+const playerMark = <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></svg>;
+const judgeMark = <svg viewBox="0 0 24 24"><path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z" /></svg>;
+
 function tutorialLabel(role: ArenaIdentity['role'], account: HallAccess['account']) {
   const version = account?.versions[role];
   return `${role === 'judge' ? '裁判' : '选手'}教程${version ? ` V${version}` : ''}`;
@@ -54,11 +58,13 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
         <fieldset disabled={busy || repair} class="picker-roles">
           <legend>身份</legend>
           <div class="picker-role"><label><input type="radio" name="role" checked={role === 'player'} onChange={() => select('player')} />
-            <span class="picker-role-mark" aria-hidden="true">✦</span><span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
+            <span class="picker-role-mark" aria-hidden="true">{playerMark}</span>
+            <span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
             <a href={`${hallPath}?demo=player`}>{tutorialLabel('player', account)}</a></div>
           <div class="picker-role"><label><input type="radio" name="role" disabled={!judge} checked={role === 'judge'}
             onChange={() => select('judge')} aria-describedby={account && !judge ? 'picker-qualification' : undefined} />
-            <span class="picker-role-mark" aria-hidden="true">⚖</span><span><strong>裁判</strong><small>创建赛事、确认技能与结算</small></span></label>
+            <span class="picker-role-mark" aria-hidden="true">{judgeMark}</span>
+            <span><strong>裁判</strong><small>创建赛事、确认技能与结算</small></span></label>
             {(!access.enabled || account?.tutorial) && <a href={`${hallPath}?demo=judge`}>{tutorialLabel('judge', account)}</a>}</div>
         </fieldset>
         {error && <p role="alert">{error}</p>}

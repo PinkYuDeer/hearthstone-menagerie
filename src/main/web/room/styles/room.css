@@ -74,9 +74,11 @@ body.arena-body:has(.room-shell) {
   --room-line: #cbddeb;
   --room-accent: #216798;
   --room-wash: #eaf4fc;
-  --room-hero: #24567c;
-  --room-sky-tint: #57afe535;
-  --room-sky-image: url("/assets/backgrounds/cloud-world.webp");
+  /* Real jungle photos (assets/backgrounds/NOTICE.md): a misty daytime canopy, unlike the cloud page backdrop. */
+  --room-hero: #2d5a52;
+  --room-sky-tint: #c9e6dc1f;
+  --room-sky-image: url("/assets/backgrounds/jungle-day.jpg");
+  --room-sky-position: 50% 38%;
   --room-cloud-opacity: .15;
   --room-display-font: "Noto Serif SC", "Songti SC", SimSun, Georgia, serif;
   --room-mono: "IBM Plex Mono", Consolas, monospace;
@@ -97,9 +99,10 @@ html[data-theme="dark"] body.arena-body:has(.room-shell) {
   --room-line: #4b425d;
   --room-accent: #c2a9f5;
   --room-wash: #362f48;
-  --room-hero: #362d57;
-  --room-sky-tint: #4c277666;
-  --room-sky-image: url("/assets/backgrounds/cloud-reference-expanded-v3.webp");
+  --room-hero: #171a22;
+  --room-sky-tint: #2a1f4a2e;
+  --room-sky-image: url("/assets/backgrounds/jungle-night.jpg");
+  --room-sky-position: 50% 45%;
   --room-cloud-opacity: .26;
   background: var(--room-paper);
 }

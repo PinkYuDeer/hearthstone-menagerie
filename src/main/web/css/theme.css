@@ -354,10 +354,10 @@
   html[data-theme="dark"] :is(.pregame-attention.is-pending, .pregame-check-group.is-pending) { color: #bfcefa; background: #293953ed; border-color: #94afd373; }
   html[data-theme="dark"] .pregame-attention.is-pending p { color: #adbee0; }
   html[data-theme="dark"] .pregame-attention.is-pending .button { color: #d1dfff; background: #354d73; border-color: #92adde5c; }
-  html[data-theme="dark"] :is(.stage-progress, .room-stage-progress) { --progress-ink: #cdc2e1; --progress-muted: #ada0bf; --progress-border: #74628455; --progress-fill: #a08dbe; --progress-track: #61507444; --progress-surface: #2b243b; background: linear-gradient(120deg, var(--progress-surface), #211b2aab); }
-  html[data-theme="dark"] :is(.stage-progress.is-waiting, .room-stage-progress[data-state="waiting"]) { --progress-ink: #f0d7a1; --progress-muted: #c5b291; --progress-border: #b6975f4d; --progress-fill: #d9b879; --progress-track: #96784733; --progress-surface: #3b302c; }
-  html[data-theme="dark"] :is(.stage-progress.is-pending, .room-stage-progress[data-state="pending"]) { --progress-ink: #bdd1ff; --progress-muted: #a6b8d8; --progress-border: #7894bc55; --progress-fill: #99b8f3; --progress-track: #6484b033; --progress-surface: #28324b; }
-  html[data-theme="dark"] :is(.stage-progress:is(.is-ready, .is-complete), .room-stage-progress[data-state="ready"]) { --progress-ink: #a4dcbe; --progress-muted: #a4c1b1; --progress-border: #639b7b55; --progress-fill: #8cc6a6; --progress-track: #46735944; --progress-surface: #25372f; }
+  html[data-theme="dark"] .stage-progress { --progress-ink: #cdc2e1; --progress-muted: #ada0bf; --progress-border: #74628455; --progress-fill: #a08dbe; --progress-track: #61507444; --progress-surface: #2b243b; background: linear-gradient(120deg, var(--progress-surface), #211b2aab); }
+  html[data-theme="dark"] .stage-progress.is-waiting { --progress-ink: #f0d7a1; --progress-muted: #c5b291; --progress-border: #b6975f4d; --progress-fill: #d9b879; --progress-track: #96784733; --progress-surface: #3b302c; }
+  html[data-theme="dark"] .stage-progress.is-pending { --progress-ink: #bdd1ff; --progress-muted: #a6b8d8; --progress-border: #7894bc55; --progress-fill: #99b8f3; --progress-track: #6484b033; --progress-surface: #28324b; }
+  html[data-theme="dark"] .stage-progress:is(.is-ready, .is-complete) { --progress-ink: #a4dcbe; --progress-muted: #a4c1b1; --progress-border: #639b7b55; --progress-fill: #8cc6a6; --progress-track: #46735944; --progress-surface: #25372f; }
   html[data-theme="dark"] :is(.form-error, .toast-error) { color: #ffc4cd; background: #5d2e43; border-color: #d7839955; }
   html[data-theme="dark"] .toast:not(.toast-error) { color: #eee6fa; background: #352b48; border-color: #aa95c34d; }
 

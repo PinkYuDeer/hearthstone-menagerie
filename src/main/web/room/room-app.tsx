@@ -18,7 +18,8 @@ import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
 import { IdentityEffects, StarryTooltip } from './components/identity-effect';
 import { RoomToasts, useRoomToasts } from './components/room-toasts';
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { ProgressSlot } from './components/stage-progress';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 import './styles/reveal.css';
@@ -41,6 +42,7 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   const reminder = useWorkReminder(display, client.registrations.value);
   const toasts = useRoomToasts(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);
+  const [progress, setProgress] = useState<HTMLDivElement | null>(null);
   if (!reference) return <ArenaHall />;
   if (!display || !control) return <section aria-live="polite" data-screen={error ? undefined : 'loading'}>
     <h1>赛事房间</h1>
@@ -60,7 +62,9 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   // The starry identity uses the old room's violet palette and eight-second Kepler period.
   return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"
     style={{ '--dimension-period': '8s', '--dimension-intensity': '1' }}>
-    <RoomHeader display={display} reference={reference} connectionLabel={connections[client.connection.value]} isolated={isolated} />
+    <ProgressSlot.Provider value={progress}>
+    <RoomHeader display={display} reference={reference} connectionLabel={connections[client.connection.value]} isolated={isolated}
+      progressSlot={setProgress} />
     {error && <p role="alert">{error}</p>}
     <WorkReminder display={display} reminder={reminder} />
     <RoomCatalog>
@@ -76,6 +80,7 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
         {!finished && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}
       </div>
     </RoomCatalog>
+    </ProgressSlot.Provider>
     {starry && <StarryTooltip root={shell} />}
     <RoomToasts toasts={toasts} />
   </div>;

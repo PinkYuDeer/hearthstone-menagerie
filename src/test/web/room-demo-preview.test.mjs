@@ -93,7 +93,6 @@ test('演示席位操作随当前选手或裁判刷新，跨视角查看同一�
   await click(seatButton(7, '换'));
   assert.equal(own(), '7');
   await click(seatButton(2, '换'));
-  await click(confirm());
   assert.equal(own(), '2');
   assert.ok(slot(7).textContent.includes('青禾'));
   await click(seatButton(2, '离席'));

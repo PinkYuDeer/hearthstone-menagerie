@@ -21,9 +21,13 @@ function roomIdentity({ viewingAs, participants }: PageDisplay) {
   return person?.name ? `${seat} · ${person.name}` : seat;
 }
 
-interface HeaderProps { display: PageDisplay; reference: string; connectionLabel: string; isolated?: boolean }
+interface HeaderProps {
+  display: PageDisplay; reference: string; connectionLabel: string; isolated?: boolean;
+  /** Receives the slot under the stage steps where the phase's sub-progress renders. */
+  progressSlot?: (element: HTMLDivElement | null) => void;
+}
 
-export function RoomHeader({ display, reference, connectionLabel, isolated }: HeaderProps) {
+export function RoomHeader({ display, reference, connectionLabel, isolated, progressSlot }: HeaderProps) {
   useEffect(() => {
     const status = document.getElementById('connection-status');
     if (status) status.textContent = isolated ? '演示房间 · 模拟选手' : connectionLabel;
@@ -45,7 +49,8 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
         </p>
       </div>
       {isolated ? <p class="room-header-sharing">临时演示 · 不计入真实赛事</p> : <div class="room-header-sharing">
-        <a class="room-button room-return" href={hallUrl('', false, finished)}>{finished ? '返回历史对局' : '返回赛事大厅'}</a>
+        <a class="room-close" href={hallUrl('', false, finished)} aria-label={finished ? '返回历史对局' : '返回赛事大厅'}
+          title={finished ? '返回历史对局' : '返回赛事大厅'}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></a>
         <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />
       </div>}
     </div>
@@ -53,5 +58,6 @@ export function RoomHeader({ display, reference, connectionLabel, isolated }: He
       {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
         class={index < active ? 'done' : undefined}>{roomStageLabels[stage]}</li>)}
     </ol>
+    <div class="room-header-progress" ref={progressSlot} aria-label={`${roomStageLabels[display.stage]}进度`} role="group" />
   </header>;
 }

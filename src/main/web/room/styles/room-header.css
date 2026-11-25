@@ -25,7 +25,7 @@
   inset: 0;
   background: linear-gradient(90deg, var(--room-hero) 4%, color-mix(in srgb, var(--room-hero) 93%, transparent) 25%, transparent 72%),
     linear-gradient(var(--room-sky-tint), var(--room-sky-tint)),
-    var(--room-sky-image) 75% 43% / cover;
+    var(--room-sky-image) var(--room-sky-position, 75% 43%) / cover;
 }
 .room-header-info {
   align-self: center;
@@ -73,6 +73,33 @@
 .room-header-sharing {
   max-width: min(34%, 320px);
   align-self: flex-start;
+}
+/* Leaving the room is a quiet close mark in the corner, not a highlighted button. */
+#room-app .room-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px 2px 0;
+  border-radius: 50%;
+  color: #ffffffb8;
+  transition: background-color .16s ease, color .16s ease;
+}
+#room-app .room-close:hover {
+  color: #fff;
+  background: #ffffff1f;
+}
+#room-app .room-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.room-close svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
 }
 p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
   padding: 3px 9px;
@@ -153,6 +180,17 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
 .room-header-steps [aria-current]::after {
   outline: 2px solid var(--room-accent);
   outline-offset: 2px;
+}
+/* Each phase's sub-progress sits right under the stage steps, on the same line-and-dot design. */
+.room-header-progress {
+  display: grid;
+  gap: 12px;
+  margin: 0 clamp(12px, 2.3vw, 32px);
+  padding: 12px 0 16px;
+  border-top: 1px dashed var(--room-line);
+}
+.room-header-progress:empty {
+  display: none;
 }
 @media (max-width: 680px) {
   .room-header { margin-bottom: 15px; }

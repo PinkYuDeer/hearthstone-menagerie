@@ -1,4 +1,5 @@
-/* The master stage progress: label and large count on one line, a thin track, a quiet help line. */
+/* A stage's sub-progress shares the stage steps' language: the same 2px line, 8px dots, filled when done and ringed when
+   next. The room header shows it right under the steps; without a header it renders in place with the same look. */
 .room-phase-kicker {
   color: var(--muted);
   font-size: 12px;
@@ -6,99 +7,130 @@
   letter-spacing: .14em;
 }
 .room-stage-progress {
-  --progress-ink: #577aab;
-  --progress-muted: #7b92b0;
-  --progress-border: #cddcf0;
-  --progress-fill: #8cace0;
-  --progress-track: #dfe9f7;
-  --progress-surface: #f0f5fd;
+  --progress-accent: var(--room-accent, var(--play-accent));
+  --progress-line: var(--room-line, var(--line));
   display: flex;
   align-items: center;
   gap: 18px;
   min-width: 0;
-  max-width: 100%;
-  padding: 14px 17px;
-  border: 1px solid var(--progress-border);
-  border-radius: 10px;
-  color: var(--progress-ink);
-  background: linear-gradient(120deg, var(--progress-surface), #ffffffa6);
-}
-.room-stage-progress[data-state="waiting"] {
-  --progress-ink: #987833;
-  --progress-muted: #9c8b69;
-  --progress-border: #eadab7;
-  --progress-fill: #d4b569;
-  --progress-track: #eee4cf;
-  --progress-surface: #fffaef;
-}
-.room-stage-progress[data-state="ready"] {
-  --progress-ink: #477d64;
-  --progress-muted: #758f80;
-  --progress-border: #c5ddcf;
-  --progress-fill: #78a88f;
-  --progress-track: #dfede5;
-  --progress-surface: #f2faf5;
 }
 .room-stage-progress-main {
+  display: grid;
+  grid-template-columns: minmax(9rem, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 20px;
   flex: 1;
   min-width: 0;
 }
 .room-stage-progress-heading {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: 6px 10px;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
   line-height: 1.5;
 }
 .room-stage-progress-heading > span {
+  color: var(--ink);
   font-size: 13px;
   font-weight: 650;
 }
+.room-stage-progress[data-state="ready"] .room-stage-progress-heading > span::after {
+  content: " ✓";
+  color: var(--progress-accent);
+}
 .room-stage-progress-heading strong {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  font-size: 23px;
-  font-weight: 650;
-  line-height: 1.15;
+  color: var(--progress-accent);
+  font-size: 15px;
+  font-weight: 700;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .room-stage-progress-heading small {
-  color: var(--progress-muted);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 500;
 }
-.room-stage-progress progress {
-  display: block;
-  appearance: none;
-  width: 100%;
-  max-width: 520px;
-  height: 4px;
-  margin: 9px 0 0;
-  border: 0;
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--progress-track);
+.room-stage-progress-track {
+  position: relative;
+  min-width: 0;
+  height: 12px;
 }
-.room-stage-progress progress::-webkit-progress-bar {
-  background: transparent;
+.room-stage-progress-track > ol {
+  display: grid;
+  grid-template-columns: repeat(var(--progress-count), minmax(0, 1fr));
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.room-stage-progress progress::-webkit-progress-value {
-  border-radius: 5px;
-  background: var(--progress-fill);
+.room-stage-progress-track li {
+  position: relative;
+}
+.room-stage-progress-track li::before, .room-stage-progress-track li::after {
+  content: "";
+  position: absolute;
+  background: var(--progress-line);
+}
+.room-stage-progress-track li::before {
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+.room-stage-progress-track li:first-child::before { left: 50%; }
+.room-stage-progress-track li:last-child::before { right: 50%; }
+.room-stage-progress-track li::after {
+  top: 2px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  transition: background-color .3s ease;
+}
+.room-stage-progress-track li.done::before, .room-stage-progress-track li.done::after,
+.room-stage-progress-track li.current::after {
+  background: var(--progress-accent);
+}
+.room-stage-progress-track li.current::before {
+  background: linear-gradient(90deg, var(--progress-accent) 50%, var(--progress-line) 50%);
+}
+.room-stage-progress-track li.current::after {
+  outline: 2px solid var(--progress-accent);
+  outline-offset: 2px;
+}
+/* Large totals: a continuous line filled to the ratio, with a dot at its head. */
+.room-stage-progress-track:not([data-dots])::before, .room-stage-progress-track:not([data-dots])::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px;
+}
+.room-stage-progress-track:not([data-dots])::before {
+  right: 0;
+  background: var(--progress-line);
+}
+.room-stage-progress-track:not([data-dots])::after {
+  width: calc(var(--progress-ratio) * 100%);
+  background: var(--progress-accent);
   transition: width .3s ease;
 }
-.room-stage-progress progress::-moz-progress-bar {
-  border-radius: 5px;
-  background: var(--progress-fill);
+.room-stage-progress-track > progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .room-stage-progress-main > p {
-  margin: 7px 0 0;
-  color: var(--progress-muted);
+  grid-column: 2;
+  margin: 2px 0 0;
+  color: var(--muted);
   font-size: 11px;
-  line-height: 1.7;
+  line-height: 1.6;
 }
 .room-stage-progress-actions {
   display: flex;
@@ -112,14 +144,13 @@
   .room-stage-progress {
     flex-direction: column;
     align-items: stretch;
-    gap: 12px;
-    padding: 12px 14px;
+    gap: 10px;
   }
-  .room-stage-progress-heading strong {
-    font-size: 22px;
+  .room-stage-progress-main {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .room-stage-progress progress {
-    max-width: none;
+  .room-stage-progress-main > p {
+    grid-column: 1;
   }
   .room-stage-progress-actions {
     justify-content: stretch;
@@ -129,7 +160,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .room-stage-progress progress::-webkit-progress-value {
+  .room-stage-progress-track li::after, .room-stage-progress-track:not([data-dots])::after {
     transition: none;
   }
 }
