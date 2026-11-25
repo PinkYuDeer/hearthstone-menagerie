@@ -100,7 +100,7 @@ html[data-theme="dark"] .official-level[data-rarity="legendary"] { --rarity-ink:
 .official-god {
   position: relative;
   grid-column: 1 / -1;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
   overflow: hidden;
   padding: 14px 18px;
   border-color: var(--official-god-line);
@@ -109,16 +109,25 @@ html[data-theme="dark"] .official-level[data-rarity="legendary"] { --rarity-ink:
     linear-gradient(135deg, var(--official-god-wash), var(--official-paper));
   box-shadow: inset 3px 0 0 var(--official-gold);
 }
-.official-god .official-mark {
-  width: 48px;
-  height: 48px;
-  border-color: color-mix(in srgb, var(--official-gold) 55%, transparent);
+/* The God's seal matches the 神明调度局 directory: the tier's compass, or a ringed ✧ before the first tier. */
+.god-service-seal {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
   color: var(--official-gold);
-  background: radial-gradient(circle, color-mix(in srgb, var(--official-gold) 16%, transparent), transparent 70%);
 }
-.official-god .official-mark svg {
-  width: 26px;
-  height: 26px;
+.god-service-seal svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.god-service-seal-empty {
+  border: 1px solid var(--official-god-line);
+  border-radius: 50%;
+  color: var(--muted, GrayText);
+  font-size: 22px;
+  font-weight: 300;
 }
 .official-god .official-role {
   color: var(--official-gold);

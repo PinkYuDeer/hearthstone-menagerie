@@ -1,0 +1,144 @@
+/* The 上帝 service compass seal, shared by profile cards, header medals, the 神明调度局 directory and the room referee
+   seat. Each tier sets the --god-* palette; account.css imports this file so prestige cards keep the same palette. */
+.account-prestige-god-service,.account-god-service-compass{
+ --god-ink:#735125;--god-muted:#7b6747;--god-line:#b48b4d91;--god-accent:#ac8143;--god-secondary:#98602a;
+ --god-metal:#f4dfaa;--god-face:#fff6dc;--god-jewel:#aa6e2b;--god-glint:#fff9e4;--god-shadow:#a9893b24;
+ --god-fill-start:#f9f0d7;--god-fill-end:#eddbb1;--god-nebula:#e5b34b40;
+}
+.account-prestige-god-service-apprentice,.account-god-service-compass[data-god-service-tier="apprentice"]{
+ --god-ink:#315f58;--god-muted:#4a7168;--god-line:#6a9d8d91;--god-accent:#598d7e;--god-secondary:#2c7b6a;
+ --god-metal:#bfdacf;--god-face:#edf8ef;--god-jewel:#397c6b;--god-glint:#effff4;--god-shadow:#4f937d1e;
+ --god-fill-start:#eff7ec;--god-fill-end:#cce5dc;--god-nebula:#72c7a62e;
+}
+.account-prestige-god-service-junior,.account-god-service-compass[data-god-service-tier="junior"]{
+ --god-ink:#345c85;--god-muted:#536e8a;--god-line:#7395bb91;--god-accent:#628cbb;--god-secondary:#557caf;
+ --god-metal:#c8daee;--god-face:#f1f7ff;--god-jewel:#4374ad;--god-glint:#f6fbff;--god-shadow:#5682b32b;
+ --god-fill-start:#eef4fc;--god-fill-end:#d2e0f0;--god-nebula:#76b8ec30;
+}
+.account-prestige-god-service-senior,.account-god-service-compass[data-god-service-tier="senior"]{
+ --god-ink:#6b4484;--god-muted:#7b618b;--god-line:#a283b891;--god-accent:#a27abe;--god-secondary:#a75c9b;
+ --god-metal:#decaed;--god-face:#fcf2ff;--god-jewel:#8b52a5;--god-glint:#fff7ff;--god-shadow:#a270bf2c;
+ --god-fill-start:#f7effb;--god-fill-end:#e5d3ef;--god-nebula:#cc7edb30;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service,.account-god-service-compass){
+ --god-ink:#f4d99d;--god-muted:#d2c09d;--god-line:#c8a4658f;--god-accent:#d7b477;--god-secondary:#f3bd75;
+ --god-metal:#ad8752;--god-face:#352f27;--god-jewel:#eec677;--god-glint:#fff3ca;--god-shadow:#b88d382e;
+ --god-fill-start:#3d352b;--god-fill-end:#292b30;--god-nebula:#d0a85a24;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-apprentice,.account-god-service-compass[data-god-service-tier="apprentice"]){
+ --god-ink:#b7e2cd;--god-muted:#a1c4b5;--god-line:#7cbca58f;--god-accent:#92cbb6;--god-secondary:#83dfc3;
+ --god-metal:#648d7d;--god-face:#233e35;--god-jewel:#c3f4db;--god-glint:#ecfff3;--god-shadow:#57a18724;
+ --god-fill-start:#2b4338;--god-fill-end:#242f31;--god-nebula:#76c9a21e;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-junior,.account-god-service-compass[data-god-service-tier="junior"]){
+ --god-ink:#c0dcfa;--god-muted:#a7bed9;--god-line:#84acd48f;--god-accent:#9cbfe5;--god-secondary:#90c8ff;
+ --god-metal:#6e8bb1;--god-face:#293a51;--god-jewel:#c9e6ff;--god-glint:#f3faff;--god-shadow:#699acc2b;
+ --god-fill-start:#2d3e56;--god-fill-end:#252c3a;--god-nebula:#82b6e824;
+}
+html[data-theme="dark"] :is(.account-prestige-god-service-senior,.account-god-service-compass[data-god-service-tier="senior"]){
+ --god-ink:#e2caf4;--god-muted:#c7b0da;--god-line:#b494d38f;--god-accent:#c4a0e1;--god-secondary:#f0b2e7;
+ --god-metal:#a184ba;--god-face:#422d52;--god-jewel:#edd0ff;--god-glint:#fff1ff;--god-shadow:#ad76d12c;
+ --god-fill-start:#42304f;--god-fill-end:#2e293d;--god-nebula:#cb8fe428;
+}
+.account-god-service-compass {
+  fill: none;
+  stroke: var(--god-accent);
+  stroke-width: .9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.account-god-compass-frame {
+  fill: var(--god-metal);
+  stroke: var(--god-accent);
+  stroke-width: .8;
+}
+.account-god-compass-face {
+  fill: var(--god-face);
+  stroke: var(--god-accent);
+  stroke-width: .8;
+}
+.account-god-compass-ticks {
+  fill: none;
+  stroke: var(--god-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: .7 4.8;
+  opacity: .85;
+}
+.account-god-compass-facet {
+  fill: var(--god-glint);
+  stroke: none;
+  opacity: .28;
+}
+.account-god-compass-orbit {
+  fill: none;
+  stroke: var(--god-accent);
+  stroke-width: .8;
+  opacity: .8;
+  transform-origin: 32px 32px;
+  animation: account-god-orbit-turn 42s linear infinite;
+}
+.account-god-compass-satellite {
+  fill: var(--god-jewel);
+  stroke: var(--god-glint);
+  stroke-width: .8;
+}
+.account-god-compass-inner {
+  stroke: var(--god-accent);
+  stroke-width: .55;
+  stroke-dasharray: 11 3;
+  opacity: .65;
+}
+.account-god-compass-engraving {
+  stroke: var(--god-glint);
+  stroke-width: 1;
+  opacity: .9;
+}
+.account-god-compass-secondary {
+  fill: var(--god-metal);
+  stroke: var(--god-accent);
+  stroke-width: .6;
+}
+.account-god-compass-axis {
+  stroke: var(--god-accent);
+  stroke-width: 1.1;
+}
+.account-god-compass-rose {
+  fill: var(--god-glint);
+  stroke: var(--god-accent);
+  stroke-width: .75;
+}
+.account-god-compass-needle {
+  fill: var(--god-accent);
+  stroke: none;
+}
+.account-god-compass-jewel {
+  fill: var(--god-jewel);
+  stroke: var(--god-glint);
+  stroke-width: .8;
+}
+.account-god-compass-jewel-glint {
+  fill: var(--god-glint);
+  stroke: none;
+}
+.account-god-compass-stars {
+  fill: var(--god-glint);
+  stroke: var(--god-accent);
+  stroke-width: .55;
+  animation: account-god-star-breathe 7s ease-in-out -2s infinite;
+}
+@keyframes account-god-orbit-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes account-god-star-breathe {
+  0%, 100% { opacity: .3; }
+  45%, 60% { opacity: .95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-god-compass-orbit, .account-god-compass-stars {
+    animation: none;
+  }
+  .account-god-compass-stars {
+    opacity: .8;
+  }
+}

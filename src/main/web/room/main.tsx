@@ -1,5 +1,6 @@
 import './styles/base.css';
 import '../css/animal-cards.css';
+import '../css/god-service-compass.css';
 import { render } from 'preact';
 import { tabRoomToken } from './identity';
 import { hallUrl } from './hall/routes';
