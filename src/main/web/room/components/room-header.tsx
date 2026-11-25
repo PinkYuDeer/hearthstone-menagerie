@@ -57,7 +57,8 @@ function SatelliteRings({ rings }: { rings: readonly OrbitRing[] }) {
         const [startX, startY] = ellipsePoint(rx, ry, Math.PI);
         const [headX, headY] = ellipsePoint(rx, ry, Math.PI - 2 * Math.PI * share);
         const arc = `M${startX} ${startY}A${rx} ${ry} 0 ${share > .5 ? 1 : 0} 0 ${headX} ${headY}`;
-        return <g key={index} class="room-satellite-ring" data-tone={ring.tone}>
+        return <g key={index} class="room-satellite-ring" data-tone={ring.tone}
+          data-complete={share >= 1 || undefined}>
           <ellipse class="room-satellite-rest" rx={rx} ry={ry} />
           {share >= 1 ? <ellipse class="room-satellite-done" rx={rx} ry={ry} />
             : share > 0 && <path class="room-satellite-done" d={arc} />}
@@ -111,7 +112,7 @@ export function RoomHeader({ display, reference, connectionLabel, isolated, prog
         <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />
       </div>}
     </div>
-    <div class="room-header-orbit">
+    <div class="room-header-orbit" data-complete={finished || undefined}>
       <StageOrbit count={steps.length} active={active} />
       <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
         {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}

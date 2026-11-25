@@ -90,7 +90,7 @@ test('judge can inspect room settings and cancel dissolution; only final confirm
   assert.deepEqual(sent, [{ type: 'dissolve_room', payload: { voidMatchConfirmed: true } }]);
 });
 
-test('a seated player can leave, move to an empty seat or confirm a swap from the seat cards', async t => {
+test('a seated player leaves, moves to an empty seat or swaps from the seat cards in one click each', async t => {
   const { display, registrations, control } = roomSample('lobby-display-judge');
   const own = display.participants[0];
   const other = { ...own, id: 'other', name: '同场选手#2', seat: 2 };
@@ -98,7 +98,7 @@ test('a seated player can leave, move to an empty seat or confirm a swap from th
   const model = { ...display, lobby, viewingAs: { role: 'player', playerId: own.id }, participants: [own, other] };
   const move = registrations.find(row => row.command?.type === 'move_seat' && row.subject.playerId === own.id);
   const leave = { ...move, id: 'roster:leave', command: { type: 'leave', payload: { playerId: own.id } },
-    title: '本人离席', confirmation: '确认让本人离开当前席位？', form: { type: 'object', properties: {} } };
+    title: '本人离席', confirmation: undefined, form: { type: 'object', properties: {} } };
   const dom = roomDom(t), { Lobby } = await loadRoomModule(t, 'phases/lobby.tsx');
   const sent = [];
   dom.mount(Lobby, { display: model, registrations: [move, leave], control, busy: false, isolated: true,
@@ -111,12 +111,10 @@ test('a seated player can leave, move to an empty seat or confirm a swap from th
   await dom.act(() => button(3).click());
   assert.deepEqual(sent, [{ type: 'move_seat', payload: { playerId: own.id, seat: 3 } }]);
   const prompt = () => dom.root.querySelector('dialog[open]');
-  const choose = label => [...prompt().querySelectorAll('button')].find(item => item.textContent === label).click();
-  // Swapping with a seated player is one click; only leaving still asks.
+  // Swapping with a seated player and leaving are one click each: no confirmation dialog opens.
   await dom.act(() => button(2).click());
-  assert.equal(prompt(), null);
+  assert.ok(!prompt(), 'swapping opens no dialog');
   await dom.act(() => button(1).click());
-  assert.match(prompt().textContent, /确认让本人离开当前席位/u);
-  await dom.act(() => choose('确认提交'));
+  assert.ok(!prompt(), 'leaving opens no dialog');
   assert.deepEqual(sent.slice(1), [{ type: 'move_seat', payload: { playerId: own.id, seat: 2 } }, leave.command]);
 });

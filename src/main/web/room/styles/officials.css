@@ -7,7 +7,7 @@
   --official-god-line: #dccfe9;
   --official-god-wash: #f5f1fbe6;
   --official-gold: #b4873a;
-  --official-symbiosis: linear-gradient(135deg, #f4efdd, #f0eef6 60%, #e8eef7);
+  --official-symbiosis: linear-gradient(135deg, #ebe2cc, #e4dcf1 60%, #d9e2f1);
 }
 html[data-theme="dark"] .officials {
   --official-line: #3a3f52;
@@ -16,7 +16,7 @@ html[data-theme="dark"] .officials {
   --official-god-line: #574a78;
   --official-god-wash: #2a2340e6;
   --official-gold: #e0b866;
-  --official-symbiosis: linear-gradient(135deg, #3e332e, #30243e 60%, #242a41);
+  --official-symbiosis: linear-gradient(135deg, #2b2231, #221a32 60%, #191d33);
 }
 .official-list {
   display: grid;
@@ -78,7 +78,7 @@ html[data-theme="dark"] .officials {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The tier chip wears the catalog's 上帝·共生 wash (the God card and guide), inked in the tier's rarity colour. */
+/* The tier chip wears a deeper take on the catalog's 上帝·共生 wash (the God card and guide), inked in the tier's rarity colour. */
 .official-level {
   padding: 1px 8px;
   border: 1px solid color-mix(in srgb, var(--rarity-ink) 35%, transparent);

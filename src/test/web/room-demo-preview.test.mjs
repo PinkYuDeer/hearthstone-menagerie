@@ -95,8 +95,9 @@ test('演示席位操作随当前选手或裁判刷新，跨视角查看同一�
   await click(seatButton(2, '换'));
   assert.equal(own(), '2');
   assert.ok(slot(7).textContent.includes('青禾'));
+  // Leaving is one click, like swapping; only the judge's removal still asks.
   await click(seatButton(2, '离席'));
-  await click(confirm());
+  assert.ok(!root.querySelector('dialog[open]'), 'leaving opens no dialog');
   assert.equal(own(), undefined);
   await click(seatButton(8, '入座'));
   assert.equal(own(), '8');

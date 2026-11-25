@@ -132,11 +132,13 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
    (a star in a closed ring), the current one a twinkling star circled by its sub-progresses as satellite rings, and the
    stages ahead hollow points on the faint rail. Under it one line of notes repeats each ring's progress in its colour. */
 .room-header {
+  --orbit-done: #2f8a57;
   --orbit-tone-0: #a8741c;
   --orbit-tone-1: #1d8574;
   --orbit-tone-2: #b04670;
 }
 html[data-theme="dark"] .room-header {
+  --orbit-done: #7ad49b;
   --orbit-tone-0: #e6c27a;
   --orbit-tone-1: #6fd3c2;
   --orbit-tone-2: #f09bb8;
@@ -144,6 +146,9 @@ html[data-theme="dark"] .room-header {
 .room-header [data-tone="0"] { --orbit-tone: var(--orbit-tone-0); }
 .room-header [data-tone="1"] { --orbit-tone: var(--orbit-tone-1); }
 .room-header [data-tone="2"] { --orbit-tone: var(--orbit-tone-2); }
+/* Green is the finished state: a full satellite ring and its note, and the whole track once the match is over. */
+.room-header [data-tone][data-complete] { --orbit-tone: var(--orbit-done); }
+.room-header-orbit[data-complete] { --room-accent: var(--orbit-done); }
 .room-header-orbit {
   position: relative;
   margin: 13px clamp(12px, 2.3vw, 32px) 12px;

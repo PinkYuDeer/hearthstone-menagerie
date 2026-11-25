@@ -59,7 +59,8 @@ export function rosterRegistrations(room, viewer, offer, options = {}) {
         ...(inherit && { confirmInheritance: true, inheritPlayerId: plan.previousId }) }, { suffix: String(seat), subject: { seat },
         ...(inherit && { confirmation: `确认继承 ${plan.previous?.name ?? plan.vacant?.name ?? '前任选手'} 的 ${seat} 号位及其赛事成绩？` }) });
     }
-    if (own) add('leave', '本人离席', { playerId: own.id }, { subject: { playerId: own.id }, confirmation: '确认让本人离开当前席位？' });
+    // Leaving is one click, like swapping: the player can sit down again while the roster is open.
+    if (own) add('leave', '本人离席', { playerId: own.id }, { subject: { playerId: own.id } });
   }
   if (!judge && !own) return rows;
   for (const p of judge ? players : [own]) {

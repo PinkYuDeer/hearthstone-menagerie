@@ -23,7 +23,7 @@ function availableSeats(people: Person[], visitor: Person, viewer: Viewer) {
       enum: choices, optionLabels: Object.fromEntries(choices.map(seat => [seat, `${seat} 号位`])) } } };
     rows.push(action('move_seat', `移动 ${p.name} 的座位`, player, player, form, `请核对 ${p.name} 的目标座位，如已有人将交换座位。`));
     if (viewer === 'judge') rows.push(action('kick', `移出 ${p.name}`, player, player, undefined, `确定从本场赛事移出 ${p.name}？`));
-    else rows.push(action('leave', '本人离席', player, player, undefined, '确认让本人离开当前席位？'));
+    else rows.push(action('leave', '本人离席', player, player));
   }
   for (const seat of seatNumbers.filter(n => !people.some(p => p.seat === n))) {
     if (viewer === 'judge') rows.push(action('set_seat', `代 ${seat} 号位登记选手`, { seat }, { seat, expectedPlayerId: null }, nameForm));

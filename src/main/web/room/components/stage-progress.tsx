@@ -45,7 +45,9 @@ export function StageProgress({ label, count, total, help, state = 'pending', to
   useLayoutEffect(() => host?.ring(key, { label, count, total, state, tone }), [host, key, label, count, total, state, tone]);
   useLayoutEffect(() => () => host?.ring(key, null), [host, key]);
   const meter = total > 0 && <progress aria-label={label} value={count} max={total} />;
-  if (host?.slot) return createPortal(<div class="room-orbit-note" data-tone={tone} data-state={state}>
+  const complete = total > 0 && count >= total;
+  if (host?.slot) return createPortal(<div class="room-orbit-note" data-tone={tone} data-state={state}
+    data-complete={complete || undefined}>
     <span class="room-orbit-note-label">{label}</span><strong>{count}<small> / {total}</small></strong>
     {help && <span class="room-orbit-note-help">{help}</span>}
     {meter}
