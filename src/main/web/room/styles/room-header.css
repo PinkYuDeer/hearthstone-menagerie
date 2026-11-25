@@ -128,8 +128,22 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
   font-size: 13px;
 }
 #room-app .room-header-sharing .room-button:hover { background: color-mix(in srgb, var(--room-hero) 80%, black); }
-/* The stage steps are a star orbit: an arc through every stage whose travelled part is a comet trail. Passed stages are
-   small stars, the current one a twinkling star in a halo, and the stages ahead hollow points on the faint rail. */
+/* One star track: an arc through every stage whose travelled part is a comet trail. Passed stages are small star systems
+   (a star in a closed ring), the current one a twinkling star circled by its sub-progresses as satellite rings, and the
+   stages ahead hollow points on the faint rail. Under it one line of notes repeats each ring's progress in its colour. */
+.room-header {
+  --orbit-tone-0: #a8741c;
+  --orbit-tone-1: #1d8574;
+  --orbit-tone-2: #b04670;
+}
+html[data-theme="dark"] .room-header {
+  --orbit-tone-0: #e6c27a;
+  --orbit-tone-1: #6fd3c2;
+  --orbit-tone-2: #f09bb8;
+}
+.room-header [data-tone="0"] { --orbit-tone: var(--orbit-tone-0); }
+.room-header [data-tone="1"] { --orbit-tone: var(--orbit-tone-1); }
+.room-header [data-tone="2"] { --orbit-tone: var(--orbit-tone-2); }
 .room-header-orbit {
   position: relative;
   margin: 13px clamp(12px, 2.3vw, 32px) 12px;
@@ -219,9 +233,45 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
   top: 5px;
   width: 26px;
   height: 26px;
-  border: 1px solid color-mix(in srgb, var(--room-accent) 42%, transparent);
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--room-accent) 26%, transparent), transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--room-accent) 30%, transparent), transparent 68%);
+}
+/* A passed stage is a finished system: its star inside one closed ring. */
+.room-header-steps li.done::before {
+  top: 14px;
+  width: 26px;
+  height: 8px;
+  border: 1px solid color-mix(in srgb, var(--room-accent) 50%, transparent);
+  border-radius: 50%;
+  rotate: -16deg;
+}
+.room-satellites {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  width: 120px;
+  height: 60px;
+  overflow: visible;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.room-satellite-ring ellipse, .room-satellite-ring path {
+  fill: none;
+  stroke: var(--orbit-tone);
+  stroke-linecap: round;
+}
+.room-satellite-rest {
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  opacity: .55;
+}
+.room-satellite-done {
+  stroke-width: 1.8;
+}
+.room-satellite {
+  fill: var(--orbit-tone);
+  stroke: var(--room-surface);
+  stroke-width: 1.2;
 }
 #room-app .room-header-steps li[aria-current="step"] {
   color: var(--room-accent);
@@ -241,13 +291,71 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
     opacity: .6;
   }
 }
-/* Each phase's sub-progress sits right under the orbit and echoes it: the same stars and comet trail on a straight line. */
+/* The notes line: each sub-progress in its ring's colour, side by side, with its actions after it. */
 .room-header-progress {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px 26px;
   margin: 0 clamp(12px, 2.3vw, 32px);
-  padding: 12px 0 16px;
-  border-top: 1px dashed var(--room-line);
+  padding: 0 0 15px;
+}
+.room-orbit-note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  color: var(--orbit-tone);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.room-orbit-note::before {
+  content: "";
+  align-self: center;
+  width: 12px;
+  height: 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  rotate: -16deg;
+}
+.room-orbit-note-label {
+  font-weight: 650;
+}
+.room-orbit-note[data-state="ready"] .room-orbit-note-label::after {
+  content: " ✓";
+}
+.room-orbit-note strong {
+  font-size: 14px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.room-orbit-note small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.room-orbit-note-help {
+  color: var(--muted);
+  font-size: 12px;
+}
+.room-orbit-note-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12.5px;
+}
+#room-app .room-orbit-note-actions a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.room-orbit-note > progress {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .room-header-progress:empty {
   display: none;
@@ -277,5 +385,7 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
     text-overflow: ellipsis;
   }
   .room-header-orbit { margin: 11px 5px 10px; }
+  .room-satellites { scale: .72; }
+  .room-header-steps li.done::before { width: 20px; }
   #room-app .room-header-steps > li { font-size: 11px; }
 }

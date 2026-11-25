@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { hallUrl } from '../hall/routes';
 import type { PageDisplay } from '../types';
 import { SeatInvitation } from './seat-invitation';
+import type { OrbitRing } from './stage-progress';
 import '../styles/room-header.css';
 
 type Stage = PageDisplay['stage'];
@@ -40,6 +41,33 @@ function StageOrbit({ count, active }: { count: number; active: number }) {
   </svg>;
 }
 
+/** A point on an origin-centred ellipse at parameter angle theta. */
+const ellipsePoint = (rx: number, ry: number, theta: number) => [fixed(rx * Math.cos(theta)), fixed(ry * Math.sin(theta))] as const;
+
+/**
+ * The current stage's sub-progresses as satellite rings around its star, one colour per ring. A ring starts at its left end
+ * and runs through the front: the travelled part is solid with the satellite at its head, the rest stays dashed.
+ */
+function SatelliteRings({ rings }: { rings: readonly OrbitRing[] }) {
+  return <svg class="room-satellites" viewBox="-60 -30 120 60" aria-hidden="true">
+    <g transform="rotate(-16)">
+      {[...rings].sort((a, b) => a.tone - b.tone).map((ring, index) => {
+        const rx = 22 + index * 9, ry = fixed(rx * .36);
+        const share = ring.total > 0 ? Math.min(1, Math.max(0, ring.count / ring.total)) : 0;
+        const [startX, startY] = ellipsePoint(rx, ry, Math.PI);
+        const [headX, headY] = ellipsePoint(rx, ry, Math.PI - 2 * Math.PI * share);
+        const arc = `M${startX} ${startY}A${rx} ${ry} 0 ${share > .5 ? 1 : 0} 0 ${headX} ${headY}`;
+        return <g key={index} class="room-satellite-ring" data-tone={ring.tone}>
+          <ellipse class="room-satellite-rest" rx={rx} ry={ry} />
+          {share >= 1 ? <ellipse class="room-satellite-done" rx={rx} ry={ry} />
+            : share > 0 && <path class="room-satellite-done" d={arc} />}
+          <circle class="room-satellite" cx={headX} cy={headY} r="2.8" />
+        </g>;
+      })}
+    </g>
+  </svg>;
+}
+
 function roomIdentity({ viewingAs, participants }: PageDisplay) {
   if (viewingAs.role === 'judge') return '裁判';
   if (viewingAs.role === 'observer') return '观战者';
@@ -50,11 +78,13 @@ function roomIdentity({ viewingAs, participants }: PageDisplay) {
 
 interface HeaderProps {
   display: PageDisplay; reference: string; connectionLabel: string; isolated?: boolean;
-  /** Receives the slot under the stage steps where the phase's sub-progress renders. */
+  /** Receives the line under the stage track where the phase's sub-progress notes render. */
   progressSlot?: (element: HTMLDivElement | null) => void;
+  /** The phase's sub-progresses, drawn as satellite rings around the current stage. */
+  rings?: readonly OrbitRing[];
 }
 
-export function RoomHeader({ display, reference, connectionLabel, isolated, progressSlot }: HeaderProps) {
+export function RoomHeader({ display, reference, connectionLabel, isolated, progressSlot, rings = [] }: HeaderProps) {
   useEffect(() => {
     const status = document.getElementById('connection-status');
     if (status) status.textContent = isolated ? '演示房间 · 模拟选手' : connectionLabel;
@@ -86,7 +116,7 @@ export function RoomHeader({ display, reference, connectionLabel, isolated, prog
       <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
         {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
           class={index < active ? 'done' : undefined} style={{ '--orbit-lift': `${orbitLiftAt(index, steps.length)}px` }}>
-          {roomStageLabels[stage]}</li>)}
+          {index === active && rings.length > 0 && <SatelliteRings rings={rings} />}{roomStageLabels[stage]}</li>)}
       </ol>
     </div>
     <div class="room-header-progress" ref={progressSlot} aria-label={`${roomStageLabels[display.stage]}进度`} role="group" />

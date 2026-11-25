@@ -1,5 +1,5 @@
-/* A stage's sub-progress echoes the stage orbit on a straight line: done items are small stars on a comet trail, the next
-   one is ringed. The room header shows it right under the orbit; without a header it renders in place with the same look. */
+/* A sub-progress rendered in place, outside the room header (which draws it as a satellite ring instead): done items are
+   small stars on a comet trail, the next one is ringed and the rest are hollow points. */
 .room-phase-kicker {
   color: var(--muted);
   font-size: 12px;

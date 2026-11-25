@@ -18,8 +18,8 @@ import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
 import { IdentityEffects, StarryTooltip } from './components/identity-effect';
 import { RoomToasts, useRoomToasts } from './components/room-toasts';
-import { useRef, useState } from 'preact/hooks';
-import { ProgressSlot } from './components/stage-progress';
+import { useMemo, useRef, useState } from 'preact/hooks';
+import { ProgressSlot, type OrbitRing, type ProgressHost } from './components/stage-progress';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 import './styles/reveal.css';
@@ -43,6 +43,14 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   const toasts = useRoomToasts(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);
   const [progress, setProgress] = useState<HTMLDivElement | null>(null);
+  // Each sub-progress the phase shows registers its ring here; the header draws them around the current stage.
+  const [rings, setRings] = useState<ReadonlyMap<object, OrbitRing>>(new Map());
+  const host = useMemo<ProgressHost>(() => ({ slot: progress, ring: (key, ring) => setRings(current => {
+    const next = new Map(current);
+    if (ring) next.set(key, ring);
+    else next.delete(key);
+    return next;
+  }) }), [progress]);
   if (!reference) return <ArenaHall />;
   if (!display || !control) return <section aria-live="polite" data-screen={error ? undefined : 'loading'}>
     <h1>赛事房间</h1>
@@ -62,9 +70,9 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   // The starry identity uses the old room's violet palette and eight-second Kepler period.
   return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"
     style={{ '--dimension-period': '8s', '--dimension-intensity': '1' }}>
-    <ProgressSlot.Provider value={progress}>
+    <ProgressSlot.Provider value={host}>
     <RoomHeader display={display} reference={reference} connectionLabel={connections[client.connection.value]} isolated={isolated}
-      progressSlot={setProgress} />
+      progressSlot={setProgress} rings={[...rings.values()]} />
     {error && <p role="alert">{error}</p>}
     <WorkReminder display={display} reminder={reminder} />
     <RoomCatalog>
