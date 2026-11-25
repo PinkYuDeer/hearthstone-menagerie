@@ -35,12 +35,15 @@ test('first draw: revelation enables a personal receipt and an offline proxy rec
     const page = mount(actor);
     const row = page.registrations.find(item => receipt(item) && item.subject.playerId === who);
     assert.ok(row, `no public ready command for ${who}`);
-    const region = dom.root.querySelector('[aria-label="抽签操作"]'), previous = writes.length;
-    await click(button(region, row.title));
+    // 准备 is the bottom-right button of that player's own card; a stand-in confirmation still asks in a dialog.
+    const card = dom.root.querySelector(`li[data-player-id="${who}"]`), previous = writes.length;
+    await click([...card.querySelectorAll('.collectible-action button')]
+      .find(el => el.getAttribute('aria-label')?.includes(row.title)));
     if (row.confirmation) {
       assert.equal(writes.length, previous);
-      assert.ok(region.textContent.includes(row.confirmation));
-      await click(button(region, '确认提交'));
+      const dialog = dom.root.querySelector('dialog[open]');
+      assert.ok(dialog?.textContent.includes(row.confirmation));
+      await click(button(dialog, '确认提交'));
     }
     assert.deepEqual(writes.slice(previous), [row.command]);
   }

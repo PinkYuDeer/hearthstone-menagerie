@@ -1,8 +1,8 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import type { PageDisplay } from '../types';
 import { useCatalogAnimal } from './animal-card';
-import { DraftAnimalCard } from './animal-choice';
+import { CollectibleCard } from './collectible-card';
 import '../styles/draw-reveal.css';
 
 type Participant = PageDisplay['participants'][number];
@@ -109,9 +109,17 @@ function useDrawTime(draw: PageDisplay['draw']) {
   return time;
 }
 
-interface RevealProps { display: PageDisplay; participant: Participant; heading?: ComponentChildren }
+interface RevealProps {
+  display: PageDisplay; participant: Participant;
+  /** The player line beside the number chip. */
+  heading?: ComponentChildren;
+  /** The card's top-right corner (the refresh-coin button) and its footer status and bottom-right action (准备). */
+  corner?: ComponentChildren; status?: ComponentChildren; action?: ComponentChildren;
+  /** Attributes for the seat element itself (data, battletag copy, stagger). */
+  seat?: JSX.HTMLAttributes<HTMLLIElement>;
+}
 
-function Reveal({ display, participant, heading }: RevealProps) {
+function Reveal({ display, participant, heading, corner, status, action, seat = {} }: RevealProps) {
   const draw = display.draw;
   const start = draw?.startedAt ?? '';
   const ids = JSON.stringify(display.participants.map(person => person.id).sort());
@@ -138,27 +146,42 @@ function Reveal({ display, participant, heading }: RevealProps) {
   const pool = draw?.pool ?? [];
   const candidate = rolling && rolling.step > 0 && pool.length ? pool[(rolling.step * 7 + rolling.salt) % pool.length] : null;
   const card = useCatalogAnimal(candidate);
+  // The platform takes its animal colour only once the card has landed, so the roll never hints at the result.
+  const landed = useCatalogAnimal(rolling ? null : participant.animalKey);
   if (display.stage !== 'draw') return null;
   const text = current ? '刷新进行中' : '抽签进行中';
   const number = rolling && !current ? rolling.step ? (rolling.step * 3 + rolling.salt) % 8 + 1 : null : participant.number;
   const numberLabel = number == null ? '序号未公开' : `序号 ${number}`;
-  return <div class={`draw-reveal ${rolling ? 'draw-reveal-rolling' : 'draw-reveal-final'}`} aria-label={rolling ? text : undefined}>
-    <div class="draw-seat-heading">
-      <span class="draw-reveal-number" title={rolling ? text : numberLabel} aria-hidden={rolling ? true : undefined}>
+  // Actions wait for the card to land; a rolling card only says it is rolling.
+  const footer = rolling ? <div class="collectible-footer">
+    <span class="lineup-skill-status skill-state drawing">{current ? '刷新中…' : '抽签中…'}</span>
+  </div> : <div class="collectible-footer">{status}{action && <span class="collectible-action">{action}</span>}</div>;
+  const classes = ['lineup-card', 'animal-platform', 'draw-reveal', rolling ? 'draw-reveal-rolling' : 'draw-reveal-final', seat.class];
+  return <li {...seat} class={classes.filter(Boolean).join(' ')} data-animal={landed ? String(landed.id) : undefined}>
+    <header class="lineup-card-heading draw-seat-heading">
+      <span class="number-chip draw-reveal-number" title={rolling ? text : numberLabel} aria-hidden={rolling ? true : undefined}>
         <span class="draw-sr-only">{number == null ? '序号未公开' : '序号 '}</span>{number ?? '—'}
-      </span>{heading}
-    </div>
-    {rolling ? <div class="draw-reveal-pending"><span>{text}</span>
+      </span>
+      <div class="lineup-player">{heading}</div>
+      {corner && !rolling && <span class="draw-corner">{corner}</span>}
+    </header>
+    {rolling ? <div class="draw-reveal-pending" aria-label={text}>
+      <span class="animal-face-label">你的新身份即将落位</span>
       <div key={rolling.step} aria-hidden="true" class="draw-reveal-frame" style={{ animationDuration: `${rolling.fade}ms` }}>
         <strong>{card?.name ?? '正在翻牌'}</strong>
-        {card?.skill && <small>{card.skill}</small>}
+        <small>{card?.skill ?? '随机抽取剩余动物'}</small>
       </div>
-    </div> : participant.animalKey ? <DraftAnimalCard animalKey={participant.animalKey} label="图鉴资料加载中" mode="pick" />
-      : <strong class="draw-unpublished">身份未公开</strong>}
-  </div>;
+      <p class="draw-roulette-note">每一次停下，都是新的可能。</p>
+    </div> : participant.animalKey ? <CollectibleCard embedded animalKey={participant.animalKey} status={status} action={action} />
+      : <div class="draw-unpublished"><strong>身份未公开</strong></div>}
+    {(rolling || !participant.animalKey) && footer}
+  </li>;
 }
 
-/** No commands or callbacks: motion can only delay showing fields already released to this viewer. */
+/**
+ * One draw seat as the master lineup card: the number chip and player on top, then the rolling roulette or the landed
+ * identity card. No commands or callbacks of its own: motion can only delay showing fields already released to this viewer.
+ */
 export function DrawReveal(props: RevealProps) {
   const { display, participant } = props;
   const scope = [display.roomId, display.gameNumber, participant.id, display.viewingAs.role, display.viewingAs.playerId];

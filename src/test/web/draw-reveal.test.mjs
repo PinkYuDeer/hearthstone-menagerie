@@ -51,15 +51,15 @@ test('an old snapshot, live reconnection and reduced motion never replay a finis
   mount(d, foreign);
   assert.match(dom.root.textContent, /身份未公开/);
   assert.match(dom.root.textContent, /序号未公开/);
-  assert.equal(dom.root.querySelector('.draft-choice-card'), null);
+  assert.equal(dom.root.querySelector('.collectible-card'), null);
   const refresh = { ...d, draw: { ...draw, serverNow: iso(7100), seats: [{ playerId: owner.id, refreshedAt: iso(7100) }] } };
   mount(refresh, own);
   assert.ok(dom.root.querySelector('[aria-label="刷新进行中"]'));
-  assert.equal(dom.root.querySelector('.draft-choice-card'), null);
+  assert.equal(dom.root.querySelector('.collectible-card'), null);
   await tick(2799);
   assert.ok(dom.root.querySelector('[aria-label="刷新进行中"]'));
   await tick(1);
-  assert.ok(dom.root.querySelector('.draw-reveal-final .draft-choice-card'), 'the refreshed identity can be inspected');
+  assert.ok(dom.root.querySelector('.draw-reveal-final :is(.collectible-card, .collectible-missing)'), 'the refreshed identity lands');
   const second = { ...d, draw: { ...draw, startedAt: iso(10000), serverNow: iso(10000), revealAt: iso(17200) } };
   mount(second, own);
   assert.ok(dom.root.querySelector('[aria-label="抽签进行中"]'));

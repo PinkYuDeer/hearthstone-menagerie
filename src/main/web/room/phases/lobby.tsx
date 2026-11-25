@@ -8,6 +8,7 @@ import { Officials } from '../components/officials';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
+import { presenceLabel } from '../components/presence';
 import '../styles/phase-results.css';
 import '../styles/lobby.css';
 
@@ -64,7 +65,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
       {own && <span class="tag gold-tag">我</span>}</div>
     <div class="player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
     <span class="lobby-seat-state seat-state">
-      {seat.testBot ? '测试人机' : person && (person.connected ? '在线' : '离线')}
+      {seat.testBot ? '测试人机' : person && presenceLabel(display.stage, person.connected)}
     </span>
     {copy.status}
     {rows.length > 0 && <div class="seat-actions"
@@ -87,11 +88,11 @@ function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submi
   </div>;
 }
 
-function LobbyPage({ display, registrations, control, busy, submit, upload, isolated, inRoomLayout }: PhaseProps) {
-  const { lobby } = display;
-  const seats = lobby?.seats ?? [];
-  const roster = registrations.filter(row => row.id.startsWith('roster:'));
-  const others = registrations.filter(row => !row.id.startsWith('roster:'));
+/**
+ * Splits the roster rows between the seats they act on and the rest. A player's move offer becomes one click on every seat it
+ * can reach (换到此处, or a swap with whoever sits there).
+ */
+function seatRows(display: PageDisplay, seats: Slot[], roster: PageRegistration[]) {
   const bySeat = new Map<number, PageRegistration[]>();
   const seatById = new Map(seats.map(seat => [seat.playerId, seat.seat]));
   const actions: PageRegistration[] = [];
@@ -114,6 +115,45 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
         command: { ...moveCommand, payload: { ...moveCommand.payload, seat: slot.seat } } }]);
     }
   }
+  return { bySeat, actions };
+}
+
+function SeatGrid({ seats, bySeat, ...props }: ActionsProps & { seats: Slot[]; bySeat: Map<number, PageRegistration[]> }) {
+  return <ol class="lobby-seat-grid seat-grid">{seats.map(seat =>
+    <Seat key={seat.seat} seat={seat} {...props} rows={bySeat.get(seat.seat) ?? []} />)}</ol>;
+}
+
+const seatNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/**
+ * 房间席位 after the lobby: the lobby's seat cards and their actions (在此入座, 离席, 换到此处, 管理席位) for the rest of the
+ * match. A player who closed the page keeps the seat, shown as 暂时离线, and reopening the room reconnects it.
+ */
+export function RoomSeats({ rows, isolated, ...props }: ActionsProps & { rows: PageRegistration[]; isolated?: boolean }) {
+  const { display } = props;
+  const seats = display.lobby?.seats ?? seatNumbers.map(seat => ({ seat, testBot: false,
+    playerId: display.participants.find(person => person.seat === seat)?.id ?? null }));
+  const { bySeat, actions } = seatRows(display, seats, rows);
+  const management = actions.filter(row => row.command?.type === 'rename_room' || row.command?.type === 'dissolve_room');
+  const ordinary = actions.filter(row => !management.includes(row));
+  return <IdentityEffects display={display} profiles={!isolated}>
+    <section class="phase-panel room-seats seat-phase" aria-label="房间席位">
+      <h2>房间席位</h2>
+      <SeatGrid {...props} seats={seats} bySeat={bySeat} />
+      {ordinary.length > 0 && <RosterActions {...props} rows={ordinary} />}
+      {management.length > 0 && <details class="room-management">
+        <summary>房间设置</summary><RosterActions {...props} rows={management} />
+      </details>}
+    </section>
+  </IdentityEffects>;
+}
+
+function LobbyPage({ display, registrations, control, busy, submit, upload, isolated, inRoomLayout }: PhaseProps) {
+  const { lobby } = display;
+  const seats = lobby?.seats ?? [];
+  const roster = registrations.filter(row => row.id.startsWith('roster:'));
+  const others = registrations.filter(row => !row.id.startsWith('roster:'));
+  const { bySeat, actions } = seatRows(display, seats, roster);
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
   const seated = seats.filter(seat => seat.playerId !== null).length;
   const actionProps = { display, busy, submit, upload };
@@ -127,8 +167,7 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
       <h2>房间座位</h2>
       <StageProgress label={ready ? '等待裁判开始游戏' : '等待选手入座'} count={seated} total={seats.length}
         state={ready ? 'ready' : 'waiting'} />
-      <ol class="lobby-seat-grid seat-grid">{seats.map(seat =>
-        <Seat key={seat.seat} seat={seat} {...actionProps} rows={bySeat.get(seat.seat) ?? []} />)}</ol>
+      <SeatGrid {...actionProps} seats={seats} bySeat={bySeat} />
       {judge && <DrawGate control={control} busy={busy} submit={submit} />}
     </section>
     {ordinary.length > 0 && <section class="phase-panel" aria-label="参赛操作">

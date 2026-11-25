@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { presenceLabel } from '../components/presence';
 import { IdentityEffects } from '../components/identity-effect';
 import type { PageDisplay, PageRegistration } from '../types';
 import { DraftName, DraftPool, type AnimalNameMap } from '../components/draft-pool';
@@ -45,7 +46,7 @@ function TurnOrder({ display, labels, name }: { display: PageDisplay; labels: An
         <span class="draft-number" aria-label={`优先序 ${turn.priority}`}>{turn.priority}</span>
         {seat?.number != null && <small>序号 {seat.number}</small>}
         <strong>{name(turn.playerId)}{mine && '（我）'}</strong>
-        <span>{state}{seat?.connected === false && ' · 房间离线'}</span>
+        <span>{state}{seat?.connected === false && ` · ${presenceLabel('pick', false)}`}</span>
         {stage && !deferred && <small>本轮禁用名额：{turn.banCount}</small>}
         {seat?.animalKey && <p>已选：<DraftName value={seat.animalKey} labels={labels} /></p>}
         {!!seat?.bans.length && <p>已禁：{seat.bans.map((key, i) => <span key={key}>

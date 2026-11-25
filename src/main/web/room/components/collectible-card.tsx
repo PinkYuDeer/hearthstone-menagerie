@@ -6,19 +6,25 @@ import '../styles/collectible-card.css';
 /**
  * The master lineup card face: the front shows the public animal (or the registered placement), the back its full skill
  * text. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable by assistive
- * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform.
+ * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform. An action (the
+ * draw's 准备 button) sits in the footer's bottom-right corner, after 详情.
  */
-export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status }: {
+export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status, action }: {
   animalKey: string | null; label?: string; placement?: number | null; effectiveKey?: string | null;
-  embedded?: boolean; status?: ComponentChildren;
+  embedded?: boolean; status?: ComponentChildren; action?: ComponentChildren;
 }) {
   const card = useCatalogAnimal(animalKey);
   const copied = useCatalogAnimal(effectiveKey && effectiveKey !== animalKey ? effectiveKey : null);
   const id = useId();
   const [pinned, pin] = useState(false);
   const [hovered, hover] = useState(false);
-  if (!animalKey) return <span class="collectible-missing">身份未公开</span>;
-  if (!card) return <span class="collectible-missing">图鉴资料加载中</span>;
+  if (!animalKey || !card) {
+    const missing = <span class="collectible-missing">{animalKey ? '图鉴资料加载中' : '身份未公开'}</span>;
+    // A status or action (准备) must stay reachable while the catalog loads.
+    if (!status && !action) return missing;
+    return <div class="collectible-card collectible-card-pending">{missing}
+      <div class="collectible-footer">{status}{action && <span class="collectible-action">{action}</span>}</div></div>;
+  }
   const flipped = pinned || hovered;
   const shown = copied ?? card;
   const placed = placement != null;
@@ -58,6 +64,7 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
           pin(!flipped);
           hover(false);
         }}><span>{flipped ? '收起' : '详情'}</span><span aria-hidden="true">↻</span></button>
+      {action && <span class="collectible-action">{action}</span>}
     </div>
   </div>;
 }

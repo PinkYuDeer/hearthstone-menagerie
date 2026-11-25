@@ -2,8 +2,7 @@ import { Finished } from './phases/finished';
 import { Draw } from './phases/draw';
 import { ArenaHall } from './hall/arena-hall';
 import { hallUrl } from './hall/routes';
-import { Lobby } from './phases/lobby';
-import { SeatAction } from './components/seat-action';
+import { Lobby, RoomSeats } from './phases/lobby';
 import { Draft } from './phases/draft';
 import { RoomHeader } from './components/room-header';
 import { Leaderboard } from './components/leaderboard';
@@ -79,10 +78,7 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
       <div class="room-layout" data-finished={finished || undefined}>
         <div class="room-main">
           <Phase key={scope} {...props} inRoomLayout />
-          {seatWork.length > 0 && <details class="room-management" key={'seats:' + scope}>
-            <summary>房间与席位管理</summary>
-            {seatWork.map(row => <SeatAction key={row.id} row={row} {...props} />)}
-          </details>}
+          {seatWork.length > 0 && <RoomSeats key={'seats:' + scope} rows={seatWork} {...props} />}
           <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
         </div>
         {!finished && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}

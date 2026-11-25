@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { presenceLabel } from '../components/presence';
 import { IdentityEffects, IdentityName } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
 import type { PageDisplay, PageRegistration } from '../types';
@@ -25,7 +26,7 @@ function IdentitySeat({ person, own, related, jump }: {
     {copy.hint}
     <h3><IdentityName id={person.id} name={person.name} />{own && <small>我</small>}</h3>
     <span class="pregame-seat">{person.number !== null && `序号 ${person.number} · `}
-      {person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '房间在线' : '房间离线'}</span>
+      {person.seat !== null && `${person.seat} 号位 · `}{presenceLabel('pregame', person.connected)}</span>
     {copy.status}
     <CollectibleCard animalKey={person.animalKey} />
     {related.length > 0 && <details class="pregame-related">

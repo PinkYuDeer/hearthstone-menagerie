@@ -37,12 +37,19 @@ function previewClient(scene: Scene, viewer: Viewer, lobby: ReturnType<typeof pr
       state.show(lobby.apply(viewer, command));
       return;
     }
-    const row = state.registrations.peek().find(item => item.command?.type === command.type);
+    // Several seats can offer the same command (the judge's stand-in 准备), so the player in the payload picks the row.
+    const row = state.registrations.peek().find(item => item.command?.type === command.type
+      && item.command.payload.playerId === command.payload.playerId);
     if (!row) throw new Error('当前场景没有此操作');
     const current = state.display.peek()!;
-    const display = command.type === 'preview_review' ? { ...current, resultConflicts: [] } : current;
+    const readied = command.type === 'confirm_draw_animal' && current.draw ? { ...current, draw: { ...current.draw,
+      seats: current.draw.seats.map(seat => seat.playerId === command.payload.playerId ? { ...seat, confirmed: true } : seat) } } : current;
+    const display = command.type === 'preview_review' ? { ...current, resultConflicts: [] } : readied;
     const returned = command.type === 'preview_verdict' && command.payload.verdict === 'returned';
-    state.show({ ...page, display, registrations: state.registrations.peek().map(item => {
+    // Once ready, the room stops offering that player a refresh, as the server does.
+    const offered = state.registrations.peek().filter(item => readied === current
+      || item.id !== `draw:refresh:${String(command.payload.playerId)}`);
+    state.show({ ...page, display, registrations: offered.map(item => {
       if (item === row) return { ...item, status: 'completed', values: command.payload, command: null };
       if (returned && item.id === 'preview:execution:proof') return { ...item, status: 'waiting' };
       return item;

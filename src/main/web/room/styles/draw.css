@@ -13,62 +13,52 @@
 .draw-intro .room-stage-progress {
   margin-block: 1rem;
 }
+/* The seats are the master lineup cards (lineup-card.css): number chip and player on top, then the roulette or the
+   landed identity. A player's own refresh coin sits in the top-right corner and 准备 in the bottom-right. */
 .draw-seats {
-  list-style: none;
-  padding: 0;
-  margin: .85rem 0 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .7rem;
+  margin-top: .85rem;
 }
-.draw-seats > li {
-  position: relative;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-width: 0;
-  padding: .8rem;
-  border-radius: .65rem;
-  border: 1px solid var(--play-line);
-  background: var(--play-surface);
-  color: var(--ink);
+.draw-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
 }
-.draw-seats > li[data-own] { border-color: var(--draw-accent); }
-.draw-seat-heading {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  align-items: center;
-  gap: .5rem;
-  min-width: 0;
-  padding-bottom: .55rem;
-  border-bottom: 1px solid var(--play-line);
+.lineup-card-heading:has(> .draw-corner) .lineup-presence {
+  display: none;
 }
-.draw-seat-heading h3 {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: .94rem;
-  line-height: 1.55;
+.lineup-card-heading:has(> .draw-corner) .lineup-player {
+  padding-inline-end: 66px;
 }
-.draw-seat-heading h3 small {
-  margin-left: .3rem;
-  color: var(--draw-accent);
-  font-size: .72rem;
+.collectible-footer:has(> .collectible-action) > .collectible-flip {
+  margin-inline-start: auto;
 }
-.draw-seat-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .4rem;
-  padding-top: .55rem;
-  margin-top: .5rem;
-  border-top: 1px solid var(--play-line);
+.collectible-footer > .collectible-action:only-child, .collectible-footer > .lineup-skill-status + .collectible-action {
+  margin-inline-start: auto;
 }
-.draw-seats li[data-confirmed="true"] .draw-seat-status { color: var(--draw-accent); }
+#room-app .draw-seats :is(.draw-corner, .collectible-action) .button {
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--animal-accent) 45%, transparent);
+  border-radius: 4px;
+  color: color-mix(in srgb, var(--animal-accent) 70%, var(--ink));
+  background: color-mix(in srgb, var(--animal-accent) 12%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+#room-app .draw-seats :is(.draw-corner, .collectible-action) .button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--animal-accent) 22%, transparent);
+}
+#room-app .draw-seats .collectible-action > .button:not([aria-label^="取消"]) {
+  border-color: var(--animal-accent);
+  color: #fff;
+  background: var(--animal-accent);
+}
 .draw-seats .battletag-status {
   position: absolute;
-  top: 3rem;
-  inset-inline: .7rem;
-  background: var(--play-surface);
+  top: 2.4rem;
+  inset-inline: 0;
 }
 .draw-wallet dl {
   display: flex;
@@ -111,60 +101,4 @@
 }
 .draw-page button:disabled {
   opacity: .65;
-}
-@media (max-width: 58rem) {
-  .draw-seats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 36rem) {
-  .draw-seats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.draw-intro .draft-choice-card {
-  padding: 0;
-  gap: .35rem;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.draw-intro .draft-choice-card header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .5rem;
-  min-height: 2.6rem;
-  font: 650 1.4rem/1.35 var(--room-display-font, serif);
-}
-.draw-intro .draft-choice-photo {
-  width: 2.6rem;
-  height: 2.6rem;
-  grid-column: 2;
-  grid-row: 1;
-}
-.draw-intro .draft-choice-card header strong {
-  grid-column: 1;
-  grid-row: 1;
-}
-#room-app .draw-intro .draft-choice-face {
-  padding: 0;
-  text-align: start;
-  background: transparent;
-}
-.draw-intro :is(.draft-choice-front, .draft-choice-back):not([hidden]) {
-  height: 5.2rem;
-  font-size: .82rem;
-  line-height: 1.55;
-}
-.draw-intro .draft-choice-front > small { display: none; }
-#room-app .draw-intro .draft-choice-toggle {
-  min-height: 2rem;
-  padding: .2rem .55rem;
-  border-color: var(--play-line);
-  color: var(--draw-accent);
-  background: var(--play-soft);
-  font-size: .76rem;
 }

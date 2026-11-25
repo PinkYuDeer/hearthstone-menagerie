@@ -118,3 +118,25 @@ test('a seated player leaves, moves to an empty seat or swaps from the seat card
   assert.ok(!prompt(), 'leaving opens no dialog');
   assert.deepEqual(sent.slice(1), [{ type: 'move_seat', payload: { playerId: own.id, seat: 2 } }, leave.command]);
 });
+
+test('after the lobby, 房间席位 keeps the seat cards: one-click moves, and a closed page reads 暂时离线', async t => {
+  const { display, registrations } = roomSample('lobby-display-judge');
+  const own = display.participants[0];
+  const away = { ...own, id: 'away', name: '暂离选手#3', seat: 3, connected: false };
+  const model = { ...display, stage: 'playing', lobby: undefined, viewingAs: { role: 'player', playerId: own.id },
+    participants: [own, away] };
+  const move = registrations.find(row => row.command?.type === 'move_seat' && row.subject.playerId === own.id);
+  const dom = roomDom(t), { RoomSeats } = await loadRoomModule(t, 'phases/lobby.tsx');
+  const sent = [];
+  dom.mount(RoomSeats, { display: model, rows: [move], busy: false, isolated: true, upload: async () => [],
+    submit: async command => { sent.push(command); } });
+  const panel = dom.root.querySelector('[aria-label="房间席位"]');
+  assert.equal(panel.querySelector('h2').textContent, '房间席位');
+  assert.equal(panel.querySelectorAll('li[data-seat]').length, 8, 'all eight seats, built from the participants');
+  const seat = number => panel.querySelector(`li[data-seat="${number}"]`);
+  assert.ok(seat(3).textContent.includes('暂时离线'), 'a closed page keeps the seat after the lobby');
+  assert.equal(seat(2).querySelector('.seat-actions > button').textContent, '换到此处');
+  await dom.act(() => seat(2).querySelector('.seat-actions > button').click());
+  assert.ok(!dom.root.querySelector('dialog[open]'), 'moving opens no dialog');
+  assert.deepEqual(sent, [{ type: 'move_seat', payload: { playerId: own.id, seat: 2 } }]);
+});

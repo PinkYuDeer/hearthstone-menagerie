@@ -5,7 +5,6 @@
   animation: phase-enter 260ms var(--ease, ease) both;
 }
 .draw-reveal-final .draw-reveal-number {
-  display: inline-block;
   animation: number-reveal 260ms var(--ease, ease) both;
   animation-delay: calc(var(--i, 0) * 42ms);
 }

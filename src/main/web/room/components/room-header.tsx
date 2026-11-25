@@ -44,25 +44,41 @@ function StageOrbit({ count, active }: { count: number; active: number }) {
 /** A point on an origin-centred ellipse at parameter angle theta. */
 const ellipsePoint = (rx: number, ry: number, theta: number) => [fixed(rx * Math.cos(theta)), fixed(ry * Math.sin(theta))] as const;
 
+/** One lap of the satellites, in seconds. */
+const satelliteLap = 9;
+const stillMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
- * The current stage's sub-progresses as satellite rings around its star, one colour per ring. A ring starts at its left end
- * and runs through the front: the travelled part is solid with the satellite at its head, the rest stays dashed.
+ * The current stage's sub-progresses as satellite rings around its star, one colour per ring. Each satellite keeps circling
+ * its ring (left end, through the front, round the back) trailing a solid tail as long as its progress: a fuller progress
+ * draws a longer tail, and a finished one closes the ring. With reduced motion the satellite rests at the head of its tail.
  */
 function SatelliteRings({ rings }: { rings: readonly OrbitRing[] }) {
+  const still = stillMotion();
   return <svg class="room-satellites" viewBox="-60 -30 120 60" aria-hidden="true">
     <g transform="rotate(-16)">
       {[...rings].sort((a, b) => a.tone - b.tone).map((ring, index) => {
         const rx = 22 + index * 9, ry = fixed(rx * .36);
         const share = ring.total > 0 ? Math.min(1, Math.max(0, ring.count / ring.total)) : 0;
-        const [startX, startY] = ellipsePoint(rx, ry, Math.PI);
+        const [startX] = ellipsePoint(rx, ry, Math.PI);
+        // One closed lap measured as 100 units, so the tail's dash is its share of the ring and wraps cleanly past the start.
+        const lap = `M${startX} 0A${rx} ${ry} 0 0 0 ${-startX} 0A${rx} ${ry} 0 0 0 ${startX} 0Z`;
+        const tail = fixed(share * 100), head = fixed(share), turn = fixed(1 - share);
         const [headX, headY] = ellipsePoint(rx, ry, Math.PI - 2 * Math.PI * share);
-        const arc = `M${startX} ${startY}A${rx} ${ry} 0 ${share > .5 ? 1 : 0} 0 ${headX} ${headY}`;
+        const id = `room-satellite-lap-${index}`;
         return <g key={index} class="room-satellite-ring" data-tone={ring.tone}
           data-complete={share >= 1 || undefined}>
           <ellipse class="room-satellite-rest" rx={rx} ry={ry} />
-          {share >= 1 ? <ellipse class="room-satellite-done" rx={rx} ry={ry} />
-            : share > 0 && <path class="room-satellite-done" d={arc} />}
-          <circle class="room-satellite" cx={headX} cy={headY} r="2.8" />
+          <path id={id} class="room-satellite-done" d={lap} pathLength={100} stroke-dasharray={`${tail} ${fixed(100 - tail)}`}
+            visibility={share > 0 ? undefined : 'hidden'}>
+            {!still && <animate attributeName="stroke-dashoffset" from="0" to="-100" dur={`${satelliteLap}s`}
+              repeatCount="indefinite" />}
+          </path>
+          {still ? <circle class="room-satellite" cx={headX} cy={headY} r="2.8" />
+            : <circle class="room-satellite" r="2.8">
+              <animateMotion dur={`${satelliteLap}s`} repeatCount="indefinite" calcMode="linear"
+                keyPoints={`${head};1;0;${head}`} keyTimes={`0;${turn};${turn};1`}><mpath href={`#${id}`} /></animateMotion>
+            </circle>}
         </g>;
       })}
     </g>

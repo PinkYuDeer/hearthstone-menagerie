@@ -1,22 +1,3 @@
-.draw-reveal {
-  display: grid;
-  align-content: start;
-  grid-template-rows: auto minmax(10.5rem, 1fr);
-  gap: .65rem;
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-.draw-reveal-number {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: .45rem;
-  background: var(--play-soft);
-  color: var(--draw-accent);
-  font: 600 1rem/1 var(--room-mono, monospace);
-  font-variant-numeric: tabular-nums;
-}
 .draw-sr-only {
   position: absolute;
   width: 1px;
@@ -24,24 +5,53 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+/* The master roulette face ("你的新身份即将落位"), the same height as the identity face it lands on. */
 .draw-reveal-pending, .draw-unpublished {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: .35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 174px;
+  margin-top: 10px;
+  padding: 12px 10px;
+  border-radius: 7px;
   color: var(--muted);
-  border-radius: .35rem;
-  background: var(--play-soft);
-  font-size: .85rem;
+  text-align: center;
+}
+.draw-reveal-pending .animal-face-label {
+  color: var(--animal-accent);
+  font-size: 10px;
+  letter-spacing: .12em;
 }
 .draw-reveal-frame {
   display: grid;
-  gap: .3rem;
-  text-align: center;
+  gap: 3px;
 }
-.draw-reveal-frame strong {
-  font-size: 1.2rem;
-  color: var(--play-ink);
+.draw-reveal-frame strong, .draw-unpublished strong {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -.7px;
+  line-height: 1.35;
+}
+.draw-unpublished strong {
+  color: var(--muted);
+  font-size: 20px;
+}
+.draw-reveal-frame small {
+  color: color-mix(in srgb, var(--animal-accent) 65%, var(--ink));
+  font-size: 12px;
+  line-height: 1.6;
+}
+.draw-roulette-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.draw-reveal .collectible-footer > .lineup-skill-status.drawing {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--animal-accent) 12%, transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   .draw-reveal-frame {

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { presenceLabel } from '../components/presence';
 import type { PageDisplay, PageRegistration } from '../types';
 import { useCatalogAnimal } from '../components/animal-card';
 import { CollectibleCard } from '../components/collectible-card';
@@ -55,7 +56,7 @@ function SeatCard({ person, display, entries, jump }: {
     : sighted ? '伴侣显示已出局 · 待登记名次' : '仍在场上';
   const classes = ['lineup-card', 'animal-platform', 'is-live-lineup', state === 'out' ? 'is-lineup-eliminated' : 'is-lineup-alive',
     state === 'winner' && 'is-lineup-winner', own && 'is-me', starry.className].filter(Boolean).join(' ');
-  const where = `${person.seat !== null ? `${person.seat} 号位 · ` : ''}${person.connected ? '房间在线' : '房间离线'}`;
+  const where = `${person.seat !== null ? `${person.seat} 号位 · ` : ''}${presenceLabel(display.stage, person.connected)}`;
   return <li class={classes} data-animal={animal ? String(animal.id) : undefined} data-own={own || undefined} data-state={state}
     data-participant-id={person.id}>
     {starry.ornament}

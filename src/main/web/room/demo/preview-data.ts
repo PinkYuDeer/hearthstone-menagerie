@@ -33,8 +33,27 @@ function registration(kind: PageRegistration['kind'], title: string, seat: numbe
     subject: { playerId: id(seat), animalKey: animals[seat - 1] } };
 }
 
+/** The draw's seat actions, as the room offers them: your own 准备 and refresh coin, or the judge's stand-ins and redraw. */
+function drawWork(viewer: Viewer): PageRegistration[] {
+  const empty = { type: 'object', properties: {} } as const;
+  const ready = (seat: number, own: boolean): PageRegistration => ({ id: `draw:ready:${id(seat)}`, kind: 'declaration',
+    title: own ? '确认本人准备就绪' : `代 ${names[seat - 1]} 确认准备`, status: 'available', blocking: null, form: empty,
+    subject: { playerId: id(seat) },
+    command: { type: 'confirm_draw_animal', payload: { playerId: id(seat), expectedAnimalKey: animals[seat - 1], ready: true } },
+    ...(!own && { confirmation: `确认代离线的 ${names[seat - 1]} 准备就绪并公开本次抽签结果？` }) });
+  if (viewer === 'player') return [ready(1, true), { id: `draw:refresh:${id(1)}`, kind: 'declaration', title: '刷新本人动物',
+    status: 'available', blocking: null, form: empty, subject: { playerId: id(1) },
+    command: { type: 'refresh_animal', payload: { expectedAnimalKey: animals[0] } },
+    confirmation: '确认消耗 1 枚模拟币，随机更换本局动物？本次不能撤销。' }];
+  if (viewer !== 'judge') return [];
+  return [{ id: 'draw:redraw', kind: 'declaration', title: '重新抽签', status: 'available', blocking: null, form: empty, subject: {},
+    confirmation: '确认重新抽签？本次分配的动物、序号和上帝选角都会被重置。', command: { type: 'draw', payload: {} } },
+  ...[5, 6, 7, 8].map(seat => ready(seat, false))];
+}
+
 function work(scene: Scene, viewer: Viewer): PageRegistration[] {
   if (scene === 'evidence') return evidenceWork(viewer);
+  if (scene === 'draw') return drawWork(viewer);
   if (scene === 'pregame') return [registration('declaration', '赛前声明 · 共生伙伴', 3),
     registration('execution', '确认收到共生通知', 1, 'waiting')];
   if (scene === 'playing') return [registration('declaration', '技能声明 · 下一回合魅惑', 1),
@@ -85,7 +104,9 @@ export function previewPage(scene: Scene, viewer: Viewer): PublicRoomPage {
   if (stage === 'lobby') display.lobby = { joinCode: null, seats: names.map((_, i) => ({ seat: i + 1,
     playerId: participants[i]?.id ?? null, testBot: !!participants[i] })) };
   if (stage === 'draw') display.draw = { startedAt: clock, serverNow: clock, revealAt: '2026-11-24T12:00:07.200Z', nextChangeAt: null,
-    pool, readinessRequired: true, seats: participants.map((p, i) => ({ playerId: p.id, confirmed: i < 4, refreshedAt: null })),
+    // The player's own seat (1) starts unready, so its 准备 and refresh coin show.
+    pool, readinessRequired: true, seats: participants.map((p, i) => ({ playerId: p.id,
+      confirmed: i < 4 && (i > 0 || viewer !== 'player'), refreshedAt: null })),
     refresh: viewer === 'player' ? { balance: 5, remaining: 3, opensAt: null, reason: null, simulated: true } : null };
   if (stage === 'pick' || stage === 'ban') display.draft = { pool, turnId: stage === 'ban' ? id(6) : null,
     order: [...participants].reverse().map((p, i) => ({ playerId: p.id, priority: i + 1, banCount: i < 3 ? 1 : 0,

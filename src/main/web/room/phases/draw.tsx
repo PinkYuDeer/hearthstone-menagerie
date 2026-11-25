@@ -1,8 +1,10 @@
 import { BeijingTime } from '../components/beijing-time';
 import { useEffect, useState } from 'preact/hooks';
 import type { PhaseProps } from '../phase-props';
+import { presenceLabel } from '../components/presence';
 import { IdentityEffects, IdentityName } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
+import type { JSX } from 'preact';
 import type { PageDisplay, PageRegistration } from '../types';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
@@ -10,6 +12,7 @@ import { StageProgress } from '../components/stage-progress';
 import { RoomScores } from '../components/results';
 import { SeatAction } from '../components/seat-action';
 import { RegistrationList } from '../registrations/list';
+import '../styles/lineup-card.css';
 import '../styles/draw.css';
 
 type DrawState = NonNullable<PageDisplay['draw']>;
@@ -38,36 +41,41 @@ function ActionGroup({ rows, title, ...props }: ActionProps & { rows: PageRegist
   </div>;
 }
 
-function DrawSeat({ display, draw, person, index }: {
-  display: PageDisplay;
+/** The seat's own draw actions, on its card: 准备 (or the judge's stand-in confirmation) and the refresh coin. */
+interface SeatRows { ready?: PageRegistration; refresh?: PageRegistration }
+
+function DrawSeat({ display, draw, person, index, rows, ...actions }: ActionProps & {
   draw: DrawState;
   person: PageDisplay['participants'][number];
   index: number;
+  rows: SeatRows;
 }) {
   const state = draw.seats.find(row => row.playerId === person.id);
   const own = display.viewingAs.playerId === person.id;
   const copy = useBattleTagCopy(person.name);
+  const where = `${person.seat !== null ? `${person.seat} 号位 · ` : ''}${presenceLabel(display.stage, person.connected)}`;
+  const readiness = draw.readinessRequired && state ? state.confirmed ? '已就绪' : '待就绪' : '身份已揭晓';
+  // A row whose command is gone (already done) leaves its corner empty.
+  const ready = rows.ready?.command ? rows.ready : undefined, refresh = rows.refresh?.command ? rows.refresh : undefined;
+  const readyLabel = ready && (ready.command?.payload.ready === false ? '取消准备' : own ? '准备' : '代确认');
   // --i staggers the old number reveal seat by seat.
-  return <li data-player-id={person.id} data-confirmed={state?.confirmed}
-    data-own={own || undefined} style={{ '--i': String(index) }}
-    {...copy.card}>
-    {copy.hint}
-    <DrawReveal display={display} participant={person} heading={<h3 title={person.name}>
-      <IdentityName id={person.id} name={person.name} />{own && <small>我</small>}
-    </h3>} />
-    <div class="draw-seat-meta">
-      <small>{person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '在线' : '离线'}</small>
-      {draw.readinessRequired && state && <small class="draw-seat-status">{state.confirmed ? '已就绪' : '待就绪'}</small>}
-    </div>
-    {copy.status}
-  </li>;
+  return <DrawReveal display={display} participant={person}
+    seat={{ class: own ? 'is-me' : undefined, style: { '--i': String(index) }, ...copy.card, 'data-player-id': person.id,
+      'data-confirmed': state?.confirmed, 'data-own': own || undefined } as JSX.HTMLAttributes<HTMLLIElement>}
+    heading={<>{copy.hint}<strong title={person.name}><IdentityName id={person.id} name={person.name} /></strong>
+      {own && <small class="lineup-own">我</small>}
+      <i class="lineup-presence" data-online={person.connected || undefined} title={where} aria-label={where} />{copy.status}</>}
+    corner={refresh && <span title={draw.refresh?.balance == null ? undefined : `刷新币余额 ${draw.refresh.balance} 枚`}>
+      <SeatAction row={refresh} buttonLabel="↻ 刷新" confirmInDialog display={display} {...actions} /></span>}
+    status={<span class={`lineup-skill-status skill-state ${state?.confirmed ? 'approved' : 'idle'}`}>{readiness}</span>}
+    action={ready && readyLabel && <SeatAction row={ready} buttonLabel={readyLabel} confirmInDialog display={display} {...actions} />} />;
 }
 
-function Results({ display, draw }: { display: PageDisplay; draw: DrawState }) {
-  const people = [...display.participants].sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
+function Results({ draw, rows, ...actions }: ActionProps & { draw: DrawState; rows: Map<string, SeatRows> }) {
+  const people = [...actions.display.participants].sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
   return <div id="draw-results" role="region" aria-label="抽签结果">
-    <ol class="draw-seats">{people.map((person, index) => <DrawSeat key={person.id} display={display} draw={draw}
-      person={person} index={index} />)}</ol>
+    <ol class="draw-seats playing-lineup-grid">{people.map((person, index) => <DrawSeat key={person.id} {...actions} draw={draw}
+      person={person} index={index} rows={rows.get(person.id) ?? {}} />)}</ol>
   </div>;
 }
 
@@ -89,9 +97,14 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
   const mine = display.viewingAs.playerId;
   const work = registrations.filter(row => row.id.startsWith('draw:'));
   const ready = work.filter(row => row.id.startsWith('draw:ready:'));
-  const personal = ready.filter(row => mine !== null && row.subject.playerId === mine);
-  const delegated = ready.filter(row => !personal.includes(row));
-  const changes = work.filter(row => !ready.includes(row));
+  // Readiness and the refresh coin live on each player's card; only the judge's redraw stays in a panel.
+  const seatRows = new Map<string, SeatRows>();
+  for (const row of work) {
+    const kind = row.id.startsWith('draw:ready:') ? 'ready' : row.id.startsWith('draw:refresh:') ? 'refresh' : null;
+    const playerId = row.subject.playerId;
+    if (kind && playerId) seatRows.set(playerId, { ...seatRows.get(playerId), [kind]: row });
+  }
+  const redraw = work.filter(row => row.id === 'draw:redraw');
   const extras = registrations.filter(row => !work.includes(row));
   const god = extras.find(row => row.id === 'setup:god-role');
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
@@ -119,17 +132,15 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
         help={canRetain && ready.some(row => row.subject.playerId === mine && row.command?.payload.ready === true)
           ? '确认准备后公开你的动物身份。' : undefined} />}
       {draw?.nextChangeAt && <p class="phase-help" role="status">操作时机会在 <BeijingTime at={draw.nextChangeAt} /> 后更新，不会自动提交。</p>}
-      {draw && <Results display={display} draw={draw} />}
-      {(work.length > 0 || extras.length > 0) && <nav aria-label="抽签导航">
-        {(work.length > 0 || god) && <a href="#draw-actions">查看抽签操作</a>}
+      {draw && <Results {...actions} draw={draw} rows={seatRows} />}
+      {(redraw.length > 0 || extras.length > 0) && <nav aria-label="抽签导航">
+        {(redraw.length > 0 || god) && <a href="#draw-actions">裁判操作</a>}
         {extras.length > 0 && <a href="#draw-work">其他登记</a>}</nav>}
     </section>
     {draw?.refresh && <Wallet refresh={draw.refresh} />}
-    {(work.length > 0 || god) && <section class="phase-panel draw-action-panel" id="draw-actions" aria-label="抽签操作">
-      <h2>抽签操作</h2>
-      <ActionGroup {...actions} rows={personal} title="我的准备" />
-      <ActionGroup {...actions} rows={delegated} title="离线选手代确认" />
-      <ActionGroup {...actions} rows={changes} title={mine ? '刷新本局动物' : '重新抽签'} />
+    {(redraw.length > 0 || god) && <section class="phase-panel draw-action-panel" id="draw-actions" aria-label="裁判操作">
+      <h2>裁判操作</h2>
+      <ActionGroup {...actions} rows={redraw} title="重新抽签" />
       {god && <div class="draw-action-group"><h3>上帝能力选择</h3>
         <button type="button" aria-label="查看上帝能力选择" onClick={() => setFocus({ id: god.id })}>{god.title}</button></div>}
     </section>}

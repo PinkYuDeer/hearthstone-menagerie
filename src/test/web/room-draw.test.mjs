@@ -27,17 +27,22 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
       assert.equal(slot.querySelector('img'), null, 'hidden faces never leak an image reference');
     } else assert.ok(!slot.textContent.includes('身份未公开'), 'a disclosed identity is not shown as hidden');
   }
+  // Readiness sits on each player's own card (bottom-right); players get no separate draw panel.
   for (const row of registrations.filter(item => item.command?.type === 'confirm_draw_animal')) {
-    assert.ok([...region('抽签操作').querySelectorAll('button')].some(item => item.textContent === row.title), row.title);
+    const card = seats.find(item => item.dataset.playerId === row.subject.playerId);
+    assert.ok([...card.querySelectorAll('.collectible-action button')].some(item => item.getAttribute('aria-label')?.includes(row.title)),
+      row.title);
   }
+  if (role !== 'judge') assert.equal(region('裁判操作'), null);
   assert.equal(Boolean(region('我的刷新币')), Boolean(display.draw.refresh), 'private balance and refresh history are not global status');
   const refresh = registrations.find(row => row.command?.type === 'refresh_animal');
   if (refresh) {
-    const actions = region('抽签操作');
-    const open = [...actions.querySelectorAll('button')].find(b => b.textContent === refresh.title);
-    await dom.act(() => open.click());
-    assert.ok(actions.textContent.includes(refresh.confirmation));
-    await dom.act(() => [...actions.querySelectorAll('button')].find(b => b.textContent === '取消').click());
+    // The refresh coin is the top-right button of the player's own card, and spending it still asks first.
+    const card = seats.find(item => item.dataset.playerId === refresh.subject.playerId);
+    await dom.act(() => card.querySelector('.draw-corner button').click());
+    const dialog = dom.root.querySelector('dialog[open]');
+    assert.ok(dialog?.textContent.includes(refresh.confirmation));
+    await dom.act(() => [...dialog.querySelectorAll('button')].find(b => b.textContent === '取消').click());
   }
   if (role === 'observer') assert.equal(region('阶段推进'), null);
   assert.deepEqual(sent, [], 'reading the results does not confirm for anyone');
