@@ -13,6 +13,8 @@ export interface PageScore {
   details: { label: string; delta: number; sourceId?: string; animalKey?: string }[]; note: string;
   correctionNote?: string; penalties?: { label: string; gameRound: number | null; delta: number }[];
 }
+/** A referee's earned 上帝 service tier, lowest to highest. */
+export type JudgeLevel = 'apprentice' | 'junior' | 'senior' | 'master';
 export type { ResultConflict } from '../records/rule-projection-types.js';
 import type { ResultConflict } from '../records/rule-projection-types.js';
 /** A catalog card the page can show; `cardId` is null when the catalog lacks the observed card. */
@@ -57,9 +59,9 @@ export interface PageDisplay {
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;
   participants: { id: string; name: string; seat: number | null; number: number | null; connected: boolean; animalKey: string | null;
     bans: string[]; placement: number | null; total: number; identityEffect?: 'starry' }[];
-  referees: { id: string; name: string }[];
+  referees: { id: string; name: string; judgeLevel?: JudgeLevel }[];
   symbiosis: { id: string; name: string; animalKey: string | null; boundPlayerId: string | null; total: number;
-    identityEffect?: 'starry' } | null;
+    identityEffect?: 'starry'; judgeLevel?: JudgeLevel } | null;
   scores: PageScore[]; history: { gameNumber: number; scores: PageScore[]; identities?: ArchiveIdentity[];
     referees?: { name: string; role: 'god' | 'auxiliary' | null }[] }[];
 }

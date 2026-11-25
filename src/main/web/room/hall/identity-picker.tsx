@@ -67,11 +67,12 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
             <span><strong>裁判</strong><small>创建赛事、确认技能与结算</small></span></label>
             {(!access.enabled || account?.tutorial) && <a href={`${hallPath}?demo=judge`}>{tutorialLabel('judge', account)}</a>}</div>
         </fieldset>
+        <i class="picker-divider" aria-hidden="true" />
         {error && <p role="alert">{error}</p>}
         <button class="picker-primary" type="submit" disabled={busy}>{busy ? '正在登记…' : repair ? '保存战网 ID' : '登记身份'}</button>
       </form>}
-    <nav class="picker-links" aria-label="演示入口"><a class="picker-demo" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
-      {(!access.enabled || account?.demo) && <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a>}</nav>
+    {(!access.enabled || account?.demo) && <nav class="picker-links" aria-label="演示入口">
+      <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a></nav>}
   </div>;
 }
 

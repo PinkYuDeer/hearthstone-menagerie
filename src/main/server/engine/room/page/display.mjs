@@ -36,6 +36,14 @@ function identityEffect(options, person) {
   return effect === 'starry' ? { identityEffect: effect } : {};
 }
 
+const judgeLevels = new Set(['apprentice', 'junior', 'senior', 'master']);
+/** A referee's earned 上帝 service tier, public on the referee seat; unknown names and levels get none.
+ * @returns {{ judgeLevel?: 'apprentice' | 'junior' | 'senior' | 'master' }} */
+function judgeLevel(options, person) {
+  const level = person && typeof person.name === 'string' ? options.pageJudgeLevel?.(person.name) : null;
+  return judgeLevels.has(level) ? { judgeLevel: level } : {};
+}
+
 /** Confirmation of a crowd pick applies only to that game and that exact pick. */
 function visibleDraft(draft, stage, gameNumber, id, privileged, archived) {
   if (!draft || stage === 'lobby') return { animalKey: null, bans: [] };
@@ -88,7 +96,7 @@ function resultConflicts(rows = []) {
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
  * @param {{ruleSet?:{animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[]},
- *   pageIdentityEffect?: (name: string) => string | null}} [options]
+ *   pageIdentityEffect?: (name: string) => string | null, pageJudgeLevel?: (name: string) => string | null}} [options]
  * @returns {PageDisplay} */
 export function pageDisplay(room, viewer, options = {}) {
   const { meta, roster, current } = room;
@@ -144,7 +152,7 @@ export function pageDisplay(room, viewer, options = {}) {
     ...(stage === 'settlement' && { settlement: settlementDisplay(room, options.ruleSet) }),
     resultConflicts: judge ? resultConflicts(current.ruleProjection?.lifecycle?.physicalConflicts) : [],
     participants,
-    referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '' })),
+    referees: (roster.judges ?? []).map(referee => ({ id: referee.id, name: referee.name ?? '', ...judgeLevel(options, referee) })),
     symbiosis: god ? {
       id: god.id,
       name: god.name ?? '',
@@ -152,6 +160,7 @@ export function pageDisplay(room, viewer, options = {}) {
       boundPlayerId: showPrivate ? text(finished ? archive?.godResult?.boundPlayerId : current.god?.boundPlayerId) : null,
       total: number(room.totals?.[god.id]) ?? 0,
       ...identityEffect(options, god),
+      ...judgeLevel(options, god),
     } : null,
     scores,
     history,

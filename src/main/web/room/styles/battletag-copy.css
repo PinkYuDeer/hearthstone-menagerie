@@ -3,8 +3,18 @@
   position: relative;
   cursor: copy;
 }
-[data-copy-battletag] :is(button, a, input, select, textarea, label, summary) {
+/* Controls inside a copyable card keep their own cursor; 'auto' would turn a revealed button into an arrow. */
+[data-copy-battletag] dialog {
   cursor: auto;
+}
+[data-copy-battletag] :is(button, a, label, summary, select) {
+  cursor: pointer;
+}
+[data-copy-battletag] :is(input, textarea) {
+  cursor: text;
+}
+[data-copy-battletag] :is(button, select, input, textarea):disabled {
+  cursor: not-allowed;
 }
 [data-copy-battletag]:focus-visible {
   outline: 2px solid currentColor;

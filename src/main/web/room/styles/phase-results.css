@@ -72,12 +72,6 @@
 .phase-table th:first-child {
   min-width: 9rem;
 }
-.phase-official > h3 + * {
-  margin-top: .55rem;
-}
-.phase-official {
-  margin-top: .85rem;
-}
 .phase-panel {
   padding: clamp(1rem, 2vw, 1.65rem);
   border: 1px solid var(--play-line);

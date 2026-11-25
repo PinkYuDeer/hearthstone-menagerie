@@ -20,7 +20,7 @@ import { createRoomAttachments } from '#server/http/room-attachments.mjs';
 import { createRoomHttp } from '#server/http/routes/rooms.mjs';
 import { DiscussionStore } from "#server/community/discussions.mjs";
 import { AccountStore } from "#server/accounts/accounts.mjs";
-import { createIdentityEffects } from "#server/accounts/identity-effects.mjs";
+import { createIdentityEffects, createJudgeLevels } from "#server/accounts/identity-effects.mjs";
 import { SkinCodeStore } from "#server/accounts/skin-codes.mjs";
 import { AccountSkinStore } from "#server/accounts/account-skins.mjs";
 import { RefreshCoinStore } from "#server/accounts/refresh-coins.mjs";
@@ -123,6 +123,7 @@ export async function createServer(options = {}) {
     pagePresence: (room, viewer) => pagePresence(room, viewer),
     pageAccountNameProtected: name => authEnabled && Boolean(accounts.findByName(name)),
     pageIdentityEffect: name => authEnabled ? identityEffect(name) : null,
+    pageJudgeLevel: name => authEnabled ? judgeLevel(name) : null,
     getVerifiedCardCatalog: options.engineOptions?.getVerifiedCardCatalog ?? options.getVerifiedCardCatalog
       ?? cardCatalogRegistry.getVerifiedCardCatalog,
     refreshAnimalEnabled: refreshCoinsEnabled, fullCompanionTestOnly: false, testRoomsEnabled });
@@ -151,6 +152,7 @@ export async function createServer(options = {}) {
     onAchievement: event => {
       // A sponsor identity unlocks the starry skin; startup reconciliation below catches any missed unlock.
       if (event.achievement.id === 'sponsor') skins?.grant(event.accountId, 'sponsor', event.achievement.earnedAt);
+      if (event.achievement.id?.startsWith('god_service_')) judgeLevel.clear();
       return notifications.create(achievementNotification(event));
     },
   });
@@ -162,6 +164,7 @@ export async function createServer(options = {}) {
   });
   const animalCatalog = new AnimalCatalogStore(discussionDb, animalCatalogSeed, { identities: communityIdentities });
   const identityEffect = createIdentityEffects(name => skins.equipped(name));
+  const judgeLevel = createJudgeLevels(name => accounts.godServiceLevel(name));
   skins = new AccountSkinStore(discussionDb, { onChange: () => identityEffect.clear() });
   const skinCodes = new SkinCodeStore(discussionDb, { skins });
   const notifications = new NotificationStore(discussionDb, { projectText: (text, row) => accounts.lifecycle.hideSignatures(text, { at: row.created_at }) });

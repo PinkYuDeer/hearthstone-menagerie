@@ -1319,6 +1319,15 @@ export class AccountStore {
     return row ? this.#public(row) : null;
   }
 
+  /** The highest 上帝 service tier an account has earned, as its short key (apprentice … master); null without one. */
+  godServiceLevel(name) {
+    const account = this.findByName(name);
+    if (!account) return null;
+    const earned = new Set(this.db.prepare('SELECT tier FROM account_achievements WHERE account_id = ?').all(account.id).map(row => row.tier));
+    const tier = Object.values(GOD_SERVICE_ACHIEVEMENTS).findLast(candidate => earned.has(candidate.id));
+    return tier ? tier.id.replace(/^god_service_/, '') : null;
+  }
+
   /** Public profile fields only; invitation and account security data stay private. */
   publicProfile(name) {
     const account = this.findByName(name);

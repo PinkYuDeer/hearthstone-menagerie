@@ -1,0 +1,140 @@
+/* Referee seat: one card per referee with the 上帝 service tier they have earned, in the master referee-seat material.
+   This match's God spans the row in a violet-and-gold card that also carries the symbiosis status and borrowed ability. */
+.officials {
+  --official-line: #e4e7ef;
+  --official-paper: #ffffffa6;
+  --official-ink: #6b5aa0;
+  --official-god-line: #dccfe9;
+  --official-god-wash: #f5f1fbe6;
+  --official-gold: #b4873a;
+}
+html[data-theme="dark"] .officials {
+  --official-line: #3a3f52;
+  --official-paper: #1f2230b8;
+  --official-ink: #c3b2f2;
+  --official-god-line: #574a78;
+  --official-god-wash: #2a2340e6;
+  --official-gold: #e0b866;
+}
+.official-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 10px;
+  margin: .85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.official-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--official-line);
+  border-radius: 8px;
+  background: var(--official-paper);
+}
+.official-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--official-ink) 28%, transparent);
+  border-radius: 50%;
+  color: var(--official-ink);
+  background: color-mix(in srgb, var(--official-ink) 8%, transparent);
+}
+.official-mark svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Role on top; the name and its tier chip sit together on one line and wrap only when the card is narrow. */
+.official-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  min-width: 0;
+}
+.official-identity .official-role {
+  flex: 1 0 100%;
+  color: var(--muted, GrayText);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+.official-identity h3 {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.official-level {
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--rarity-ink) 35%, transparent);
+  border-radius: 999px;
+  color: var(--rarity-ink);
+  background: color-mix(in srgb, var(--rarity-ink) 9%, transparent);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* Rarity inks follow the account achievement palette, so a tier reads the same as on the profile. */
+.official-level[data-rarity="common"] { --rarity-ink: #6a7584; }
+.official-level[data-rarity="uncommon"] { --rarity-ink: #166a48; }
+.official-level[data-rarity="rare"] { --rarity-ink: #2354a0; }
+.official-level[data-rarity="epic"] { --rarity-ink: #7542ab; }
+.official-level[data-rarity="legendary"] { --rarity-ink: #935008; }
+html[data-theme="dark"] .official-level[data-rarity="common"] { --rarity-ink: #a4aebd; }
+html[data-theme="dark"] .official-level[data-rarity="uncommon"] { --rarity-ink: #71d8a4; }
+html[data-theme="dark"] .official-level[data-rarity="rare"] { --rarity-ink: #7db5fa; }
+html[data-theme="dark"] .official-level[data-rarity="epic"] { --rarity-ink: #c594f4; }
+html[data-theme="dark"] .official-level[data-rarity="legendary"] { --rarity-ink: #efb65a; }
+.official-god {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-template-columns: 48px minmax(0, 1fr);
+  overflow: hidden;
+  padding: 14px 18px;
+  border-color: var(--official-god-line);
+  background:
+    radial-gradient(circle at 100% 0, color-mix(in srgb, var(--official-gold) 16%, transparent), transparent 42%),
+    linear-gradient(135deg, var(--official-god-wash), var(--official-paper));
+  box-shadow: inset 3px 0 0 var(--official-gold);
+}
+.official-god .official-mark {
+  width: 48px;
+  height: 48px;
+  border-color: color-mix(in srgb, var(--official-gold) 55%, transparent);
+  color: var(--official-gold);
+  background: radial-gradient(circle, color-mix(in srgb, var(--official-gold) 16%, transparent), transparent 70%);
+}
+.official-god .official-mark svg {
+  width: 26px;
+  height: 26px;
+}
+.official-god .official-role {
+  color: var(--official-gold);
+}
+.official-god h3 {
+  font-size: 17px;
+}
+.official-detail {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--official-god-line);
+}
+.official-detail .official-status {
+  color: var(--official-ink);
+  font-weight: 600;
+}

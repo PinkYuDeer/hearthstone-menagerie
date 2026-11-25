@@ -78,8 +78,9 @@ export function previewPage(scene: Scene, viewer: Viewer): PublicRoomPage {
   for (const row of standings) row.rank = standings.findIndex(other => other.total === row.total) + 1;
   const display: PageDisplay = { roomId: 'preview01', title: '林间邀请赛', stage, gameNumber: first ? 1 : 2, plannedGames: 2,
     revision: 1, viewingAs: { role: viewer, playerId: viewer === 'player' ? id(1) : null }, participants,
-    referees: [{ id: 'judge-1', name: '林间' }, { id: 'judge-2', name: '向晚' }], symbiosis: first ? null : {
-      id: 'judge-1', name: '林间', animalKey: cast.godAnimalKey, boundPlayerId: id(8), total: 0 },
+    referees: [{ id: 'judge-1', name: '林间', judgeLevel: 'senior' }, { id: 'judge-2', name: '向晚' }],
+    symbiosis: first ? null : { id: 'judge-1', name: '林间', animalKey: cast.godAnimalKey, boundPlayerId: id(8), total: 0,
+      judgeLevel: 'senior' },
     scores: results ? after : [], history, standings, resultConflicts: [] };
   if (stage === 'lobby') display.lobby = { joinCode: null, seats: names.map((_, i) => ({ seat: i + 1,
     playerId: participants[i]?.id ?? null, testBot: !!participants[i] })) };

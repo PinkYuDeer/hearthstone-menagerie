@@ -82,6 +82,20 @@ test('身份特效由账户身份成就给出：每个视角看到同一份公�
   }
 });
 
+test('裁判席等级由账户上帝服务成就给出：上帝与辅助裁判各带一档，未知等级不公开', () => {
+  const level = name => name === 'GuardJudge#1001' ? 'senior' : 'legendary';
+  const s = contractRoom({}, { pageJudgeLevel: level });
+  s.act('draw');
+  s.act('advance');
+  s.act('choose_god_role', { animalKey: 'bear' });
+  for (const actor of [s.judge, s.players[0], null]) {
+    const { referees, symbiosis, participants } = s.engine.getRoomPage(s.roomId, actor?.token).display;
+    assert.equal(symbiosis.judgeLevel, 'senior');
+    assert.ok(referees.every(person => person.name === 'GuardJudge#1001' ? person.judgeLevel === 'senior' : !('judgeLevel' in person)));
+    assert.ok(participants.every(person => !('judgeLevel' in person)), 'players never carry a referee tier');
+  }
+});
+
 test('disbanding → the judge must tick “我确认作废此次对局”; without it the room stays', () => {
   const f = fixture(), row = f.find(f.judge, 'dissolve_room');
   assert.deepEqual(row.form.required, ['voidMatchConfirmed']);
