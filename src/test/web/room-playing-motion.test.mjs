@@ -5,7 +5,7 @@ import { loadRoomModule, roomDom, roomSample } from '#test/web/support/room-dom.
 
 const props = (display, control) => ({ display: { referees: [], symbiosis: null, scores: [], history: [], ...display }, control,
   registrations: [], busy: false, submit: async () => assert.fail('viewing is not submitting') });
-const seatOf = (dom, id) => dom.root.querySelector(`[aria-label="本局选手"] li[data-participant-id="${id}"]`);
+const seatOf = (dom, id) => dom.root.querySelector(`[aria-label="对局事实"] li[data-participant-id="${id}"]`);
 function reduceMotion(t, reduce) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
   globalThis.matchMedia = query => ({ matches: reduce && query.includes('reduce') });
@@ -51,7 +51,9 @@ for (const reduce of [false, true]) test(`playing: the lineup can follow the liv
   dom.act(() => byPlace.click());
   assert.deepEqual(order(), ['C', 'B', 'A']);
   assert.equal(byPlace.getAttribute('aria-pressed'), 'true');
-  assert.deepEqual(moves, reduce ? [] : [['C', 'translate(0px, 200px)'], ['A', 'translate(0px, -200px)']]);
+  // The lineup and the facts board slide together.
+  const slide = [['C', 'translate(0px, 200px)'], ['A', 'translate(0px, -200px)']];
+  assert.deepEqual(moves, reduce ? [] : [...slide, ...slide]);
   dom.act(() => byNumber.click());
   assert.deepEqual(order(), ['A', 'B', 'C']);
 });

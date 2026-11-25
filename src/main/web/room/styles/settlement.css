@@ -5,9 +5,6 @@
   display: grid;
   gap: 12px;
 }
-.settle-intro[data-ready] .room-stage-progress {
-  --progress-color: #78a88f;
-}
 .settle-archive {
   margin-block-start: 10px;
   padding-block-start: 18px;

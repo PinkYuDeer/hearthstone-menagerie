@@ -1,50 +1,63 @@
+import type { ComponentChildren } from 'preact';
 import { useId, useState } from 'preact/hooks';
 import { useCatalogAnimal } from './animal-card';
 import '../styles/collectible-card.css';
 
 /**
- * The old lineup's collectible card: the front shows the public animal, the back its full skill text. A mouse hover turns it,
- * the 详情 button pins it for touch and keyboard, and only the face in view is reachable by assistive technology.
+ * The master lineup card face: the front shows the public animal (or the registered placement), the back its full skill
+ * text. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable by assistive
+ * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform.
  */
-export function CollectibleCard({ animalKey, label = '本局身份', placement }: {
-  animalKey: string | null; label?: string; placement?: number | null;
+export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status }: {
+  animalKey: string | null; label?: string; placement?: number | null; effectiveKey?: string | null;
+  embedded?: boolean; status?: ComponentChildren;
 }) {
   const card = useCatalogAnimal(animalKey);
+  const copied = useCatalogAnimal(effectiveKey && effectiveKey !== animalKey ? effectiveKey : null);
   const id = useId();
   const [pinned, pin] = useState(false);
   const [hovered, hover] = useState(false);
-  if (!animalKey) return <span>身份未公开</span>;
-  if (!card) return <span>图鉴资料加载中</span>;
+  if (!animalKey) return <span class="collectible-missing">身份未公开</span>;
+  if (!card) return <span class="collectible-missing">图鉴资料加载中</span>;
   const flipped = pinned || hovered;
-  return <div class="collectible-card animal-platform" data-animal={String(card.id)}
-    data-placed={placement != null || undefined} data-winner={placement === 1 || undefined} data-flipped={flipped || undefined}
+  const shown = copied ?? card;
+  const placed = placement != null;
+  return <div class={`collectible-card${embedded ? '' : ' animal-platform'}`} data-animal={embedded ? undefined : String(card.id)}
+    data-placed={placed || undefined} data-winner={placement === 1 || undefined} data-flipped={flipped || undefined}
     onPointerEnter={event => { if (event.pointerType === 'mouse') hover(true); }} onPointerLeave={() => hover(false)}>
     <div class="collectible-stage">
       <div class="collectible-turn">
         <div class="collectible-face collectible-front" aria-hidden={flipped} inert={flipped}>
-          {card.photo && <img class="collectible-photo" src={'/' + card.photo.src} style={{ objectPosition: card.photo.position }}
-            loading="lazy" decoding="async" alt="" />}
-          <span class="collectible-label">{placement == null ? label : placement === 1 ? '本局胜者' : '出局名次'}</span>
-          {placement != null && <span class="collectible-placement" aria-label={`第 ${placement} 名`}>
-            {String(placement).padStart(2, '0')}
-          </span>}
-          <strong class="collectible-name">{card.name}</strong>
-          <small class="collectible-skill">{card.skill}</small>
-          {placement == null && <p class="collectible-brief">{card.effect || card.brief}</p>}
+          {card.photo && !placed && <img class="collectible-photo" src={'/' + card.photo.src}
+            style={{ objectPosition: card.photo.position }} loading="lazy" decoding="async" alt="" />}
+          {placed ? <div class="collectible-placement-face">
+            <span class="collectible-label animal-face-label">{placement === 1 ? '本局名次' : '出局名次'}</span>
+            <strong class="collectible-placement" aria-label={`第 ${placement} 名`}>{String(placement).padStart(2, '0')}</strong>
+            <span class="collectible-placement-state">{placement === 1 ? '本局胜者' : '已出局'}</span>
+            <small class="collectible-placement-animal">{card.name}{copied && ` · 生效 ${copied.name}`}</small>
+          </div> : <>
+            <span class="collectible-label animal-face-label">{label}</span>
+            <strong class="collectible-name">{card.name}</strong>
+            <small class="collectible-skill lineup-animal-skill">{card.skill}{copied && ` · 生效 ${copied.name}`}</small>
+            <p class="collectible-brief">{shown.effect || shown.brief}</p>
+          </>}
         </div>
         <div id={id} class="collectible-face collectible-back" aria-hidden={!flipped} inert={!flipped}>
           <div class="collectible-scroll" tabIndex={flipped ? 0 : -1}>
-            <strong>{card.name} · {card.skill}</strong>
-            <p>{card.rules || card.brief}</p>
-            {card.note && <small>{card.note}</small>}
+            <strong>{shown.name} · {shown.skill}</strong>
+            <p>{shown.rules || shown.brief}</p>
+            {shown.note && <small>{shown.note}</small>}
           </div>
         </div>
       </div>
     </div>
-    <button type="button" class="collectible-flip" aria-controls={id} aria-expanded={flipped}
-      aria-label={`${flipped ? '收起' : '查看'}${card.name}的技能`} onClick={() => {
-        pin(!flipped);
-        hover(false);
-      }}><span>{flipped ? '收起' : '详情'}</span><span aria-hidden="true">↻</span></button>
+    <div class="collectible-footer">
+      {status}
+      <button type="button" class="collectible-flip arena-flip-button" aria-controls={id} aria-expanded={flipped}
+        aria-label={`${flipped ? '收起' : '查看'}${shown.name}的技能`} onClick={() => {
+          pin(!flipped);
+          hover(false);
+        }}><span>{flipped ? '收起' : '详情'}</span><span aria-hidden="true">↻</span></button>
+    </div>
   </div>;
 }

@@ -14,26 +14,23 @@ const members: Record<string, string> = { leader: '房主', joined: '已加入',
 const categories: Record<string, string> = {
   hero_selection: '英雄', trinket: '饰品', dark_gift_discover: '黑暗赠礼', hero_power: '英雄技能', quest_reward: '任务奖励', quest: '任务',
 };
-export function SeatObservation({ seat, name }: { seat?: Seat; name: NameFor }) {
+/** One player's collected facts as a single horizontal strip of labelled values (the facts board's middle column). */
+export function SeatObservation({ seat }: { seat?: Seat }) {
   if (!seat) return null;
-  const { board, partners, health, armor, tavernTier, place, companionConnected, skill, coinCap } = seat;
-  return <>
-    {skill && <p class="playing-skill">{skill}</p>}
-    {partners.length > 0 && <p class="playing-partners">关联选手：{partners.map(name).join('、')}</p>}
-    <dl class="playing-seat-values">
-      {health !== null && <div><dt>生命</dt><dd>{health}</dd></div>}
-      {armor !== null && <div><dt>护甲</dt><dd>{armor}</dd></div>}
-      {tavernTier !== null && <div><dt>酒馆等级</dt><dd>{tavernTier}</dd></div>}
-      {place !== null && <div><dt>场上排名</dt><dd>{place}</dd></div>}
-      {coinCap && <div><dt>{coinCap.final ? '最终铸币上限' : '当前铸币上限'}</dt>
-        <dd>{coinCap.amount ?? (coinCap.state === 'conflict' ? '待核对' : '未确认')}
-          {coinCap.gameRound !== null && <small> · 第 {coinCap.gameRound} 回合</small>}</dd>
-      </div>}
-    </dl>
-    {board && <p class="playing-help">第 {board.gameRound} 回合开战 · {board.state === 'known' && board.count !== null
-      ? `${board.count} 个随从` : board.state === 'conflict' ? '随从数量待核对' : '随从数量尚未确认'}</p>}
-    {companionConnected !== null && <p class="playing-help">伴侣{companionConnected ? '已连接' : '未连接'}</p>}
-  </>;
+  const { board, health, armor, tavernTier, place, coinCap } = seat;
+  const boardText = board && (board.state === 'known' && board.count !== null ? String(board.count)
+    : board.state === 'conflict' ? '待核对' : '未确认');
+  const coinRound = coinCap?.gameRound != null ? `第 ${coinCap.gameRound} 回合` : undefined;
+  return <dl class="seat-fact-values">
+    {health !== null && <div data-fact="health"><dt>生命</dt><dd>{health}</dd></div>}
+    {armor !== null && <div data-fact="armor"><dt>护甲</dt><dd>{armor}</dd></div>}
+    {tavernTier !== null && <div data-fact="tier"><dt>酒馆等级</dt><dd>{tavernTier}</dd></div>}
+    {place !== null && <div data-fact="place"><dt>排名</dt><dd>{place}</dd></div>}
+    {coinCap && <div data-fact="coins" title={coinRound}><dt>{coinCap.final ? '最终铸币上限' : '当前铸币上限'}</dt>
+      <dd>{coinCap.amount ?? (coinCap.state === 'conflict' ? '待核对' : '未确认')}</dd>
+    </div>}
+    {board && <div data-fact="board" title={`第 ${board.gameRound} 回合开战`}><dt>开战随从</dt><dd>{boardText}</dd></div>}
+  </dl>;
 }
 
 export function ObservedChoices({ choices }: { choices: Live['choices'] }) {

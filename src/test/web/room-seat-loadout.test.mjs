@@ -7,10 +7,10 @@ async function mount(t, name) {
   const dom = roomDom(t), { Playing } = await loadRoomModule(t, 'phases/playing.tsx');
   dom.mount(Playing, { display: { referees: [], symbiosis: null, scores: [], history: [], ...display }, control, registrations: [],
     busy: false, submit: async () => assert.fail('viewing is not submitting') });
-  return id => dom.root.querySelector(`[aria-label="本局选手"] li[data-participant-id="${id}"] [aria-label="阵容"]`);
+  return id => dom.root.querySelector(`[aria-label="对局事实"] li[data-participant-id="${id}"] [aria-label="阵容"]`);
 }
 
-test('playing judge: the seat card shows the hero portrait, hero power, trinkets, triples, tribe and dark gifts', async t => {
+test('playing judge: the facts row shows the hero portrait, hero power, trinkets, triples, tribe and dark gifts', async t => {
   const seat = await mount(t, 'playing-loadout-judge');
   const a = seat('A');
   assert.ok(a);
@@ -24,7 +24,7 @@ test('playing judge: the seat card shows the hero portrait, hero power, trinkets
   const gift = a.querySelector('.seat-loadout-gift');
   assert.equal(gift.querySelector('.seat-loadout-gift-keyword').textContent, '✦进攻献祭 ×2');
   assert.match(gift.querySelector('.seat-loadout-tip').textContent, /亡语/);
-  assert.equal(a.closest('ul').querySelectorAll('.seat-loadout-gift').length, 1, 'no other seat has a known board');
+  assert.equal(a.closest('ol').querySelectorAll('.seat-loadout-gift').length, 1, 'no other seat has a known board');
 });
 
 test('playing judge: a seat whose hero is still being chosen keeps the default portrait and no loadout', async t => {

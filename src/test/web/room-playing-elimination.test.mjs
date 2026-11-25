@@ -18,7 +18,7 @@ for (const role of ['judge', 'player', 'observer']) test(`playing ${role}: the w
     assert.equal(seat(winner.id).dataset.state, 'winner');
     assert.doesNotMatch(seat(winner.id).textContent, /回合淘汰/);
     assert.equal(seat(other.id).dataset.state, 'alive');
-    assert.match(seat(other.id).textContent, /尚未登记名次/);
+    assert.match(seat(other.id).textContent, /仍在场上/);
   });
 
 test('playing: a registered elimination greys the seat and names the accepted round; a companion marker waits for registration',
@@ -30,7 +30,7 @@ test('playing: a registered elimination greys the seat and names the accepted ro
       : { ...row, eliminated: true, eliminationRound: null });
     const seat = await mount(t, { ...display, participants, playing: { ...display.playing, seats } }, control);
     assert.equal(seat(first.id).dataset.state, 'out');
-    assert.match(seat(first.id).querySelector('.playing-placement').textContent, /^第 8 名 · 已出局 · 第 6 回合淘汰$/);
+    assert.match(seat(first.id).querySelector('.lineup-result-state').textContent, /^第 8 名 · 已出局 · 第 6 回合淘汰$/);
     assert.equal(seat(second.id).dataset.state, 'out');
-    assert.equal(seat(second.id).querySelector('.playing-placement').textContent, '伴侣显示已出局 · 待登记名次');
+    assert.equal(seat(second.id).querySelector('.lineup-result-state').textContent, '伴侣显示已出局 · 待登记名次');
   });

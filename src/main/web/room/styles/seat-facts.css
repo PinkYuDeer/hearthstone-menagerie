@@ -1,0 +1,264 @@
+/* The facts board: one horizontal row per player. Columns line up across rows; records open below their row. */
+.seat-facts-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.seat-fact {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(7rem, 8.5rem) minmax(13rem, 1fr) auto minmax(6.5rem, auto);
+  grid-template-areas: "who loadout values records" "offer offer offer offer";
+  align-items: center;
+  gap: 0 18px;
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--play-line);
+  border-radius: 10px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--play-accent) 6%, var(--play-surface)), var(--play-surface) 45%);
+}
+.seat-fact[data-own] {
+  border-color: color-mix(in srgb, var(--play-accent) 55%, var(--play-line));
+  box-shadow: inset 3px 0 0 var(--play-accent);
+}
+.seat-fact[data-state="out"] {
+  background: color-mix(in srgb, var(--play-ink) 4%, var(--play-surface));
+}
+.seat-fact[data-state="out"] > :not(.seat-fact-who, .seat-fact-records) {
+  opacity: .72;
+}
+.seat-fact[data-state="winner"] {
+  border-color: #d9bd7d;
+  box-shadow: inset 3px 0 0 #d4b569;
+}
+.seat-fact-who {
+  grid-area: who;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.seat-fact-who > div {
+  display: grid;
+  min-width: 0;
+  line-height: 1.45;
+}
+.seat-fact-who strong {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.seat-fact-number {
+  flex: none;
+  color: var(--play-accent);
+  font: italic 400 26px/1 "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  letter-spacing: -.05em;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.seat-fact-own {
+  margin-inline-start: 5px;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--play-surface);
+  background: var(--play-accent);
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: 2px;
+}
+.seat-fact-state, .seat-fact-partners, .seat-fact-empty {
+  color: var(--muted);
+  font-size: 11px;
+}
+.seat-fact[data-state="winner"] .seat-fact-state {
+  color: #b38c3a;
+  font-weight: 600;
+}
+.seat-fact-loadout {
+  grid-area: loadout;
+  min-width: 0;
+}
+/* The loadout reads left to right: portrait and hero, then hero power, trinkets and gifts. */
+.seat-fact .seat-loadout-current, .seat-fact .seat-loadout-previous {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.seat-fact .seat-loadout-portrait {
+  flex-basis: 3.2rem;
+  width: 3.2rem;
+}
+.seat-fact .seat-loadout-head {
+  gap: 8px;
+}
+.seat-fact .seat-loadout-summary {
+  gap: 0 8px;
+}
+.seat-fact .seat-loadout-hero {
+  flex-basis: auto;
+}
+.seat-fact .seat-loadout-hero strong {
+  font-size: 13px;
+}
+.seat-fact .seat-loadout-equipment {
+  gap: 6px;
+}
+.seat-fact .seat-loadout-card {
+  max-width: 2.6rem;
+}
+.seat-fact .seat-loadout-card .seat-loadout-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.seat-fact .seat-loadout-counter {
+  width: 1.8rem;
+  height: 1.7rem;
+}
+.seat-fact .seat-loadout-tribe {
+  font-size: 12px;
+}
+.seat-fact .seat-loadout-tribe small {
+  display: none;
+}
+.seat-fact .seat-loadout-current > * {
+  flex: none;
+}
+.seat-fact .seat-loadout-head {
+  max-width: 100%;
+}
+/* Collected values: one chip per fact, laid out in a single line that wraps only when the row runs out of room. */
+.seat-fact-values {
+  grid-area: values;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+}
+.seat-fact-values > div {
+  display: grid;
+  min-width: 3rem;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--play-line) 80%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--play-soft) 70%, transparent);
+  line-height: 1.35;
+}
+.seat-fact-values dt {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: .06em;
+}
+.seat-fact-values dd {
+  margin: 0;
+  color: var(--play-ink);
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.seat-fact-values dd small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+.seat-fact-values [data-fact="health"] dd {
+  color: #c65b67;
+}
+.seat-fact-values [data-fact="armor"] dd {
+  color: #6f86a6;
+}
+.seat-fact-values [data-fact="tier"] dd {
+  color: #a77d2f;
+}
+html[data-theme="dark"] .seat-fact-values [data-fact="health"] dd { color: #f2a4ad; }
+html[data-theme="dark"] .seat-fact-values [data-fact="armor"] dd { color: #b6c8e8; }
+html[data-theme="dark"] .seat-fact-values [data-fact="tier"] dd { color: #f0d7a1; }
+.seat-fact-records {
+  grid-area: records;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+.seat-fact-records .playing-disclosure {
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+}
+.seat-fact-records summary {
+  color: var(--play-accent);
+  white-space: nowrap;
+}
+/* An opened record takes the whole row below, so a battle sheet is never squeezed into the last column. */
+.seat-fact:has(.seat-fact-records details[open]) {
+  grid-template-areas: "who loadout values values" "records records records records" "offer offer offer offer";
+}
+.seat-fact-records:has(details[open]) {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px 24px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--play-line);
+}
+.seat-fact-records details[open] {
+  flex: 1 1 18rem;
+}
+.seat-fact > .selection-preview {
+  grid-area: offer;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--play-line);
+}
+.seat-fact .seat-notice {
+  inset-block-start: -.6rem;
+  inset-inline-end: 1rem;
+}
+@media (max-width: 72rem) {
+  .seat-fact, .seat-fact:has(.seat-fact-records details[open]) {
+    grid-template-columns: minmax(9rem, .8fr) minmax(0, 1.6fr);
+    grid-template-areas: "who loadout" "values values" "records records" "offer offer";
+    gap: 10px 16px;
+  }
+  .seat-fact-values {
+    flex-wrap: wrap;
+  }
+  .seat-fact-records {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 6px 20px;
+  }
+}
+@media (max-width: 36rem) {
+  .seat-fact, .seat-fact:has(.seat-fact-records details[open]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "who" "loadout" "values" "records" "offer";
+    padding: 12px;
+  }
+}
+.seat-fact-companion {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  vertical-align: 2px;
+}
+.seat-fact-companion[data-online] {
+  background: #63b58a;
+  box-shadow: 0 0 0 3px #63b58a2b;
+}

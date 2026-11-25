@@ -54,18 +54,18 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
         <fieldset disabled={busy || repair} class="picker-roles">
           <legend>身份</legend>
           <div class="picker-role"><label><input type="radio" name="role" checked={role === 'player'} onChange={() => select('player')} />
-            <span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
+            <span class="picker-role-mark" aria-hidden="true">✦</span><span><strong>选手</strong><small>入座、选角、发起技能</small></span></label>
             <a href={`${hallPath}?demo=player`}>{tutorialLabel('player', account)}</a></div>
           <div class="picker-role"><label><input type="radio" name="role" disabled={!judge} checked={role === 'judge'}
             onChange={() => select('judge')} aria-describedby={account && !judge ? 'picker-qualification' : undefined} />
-            <span><strong>裁判</strong><small>创建赛事、确认技能与结算</small></span></label>
+            <span class="picker-role-mark" aria-hidden="true">⚖</span><span><strong>裁判</strong><small>创建赛事、确认技能与结算</small></span></label>
             {(!access.enabled || account?.tutorial) && <a href={`${hallPath}?demo=judge`}>{tutorialLabel('judge', account)}</a>}</div>
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <button class="picker-primary" type="submit" disabled={busy}>{busy ? '正在登记…' : repair ? '保存战网 ID' : '登记身份'}</button>
       </form>}
-    <a class="picker-demo" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
-    {(!access.enabled || account?.demo) && <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a>}
+    <nav class="picker-links" aria-label="演示入口"><a class="picker-demo" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
+      {(!access.enabled || account?.demo) && <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a>}</nav>
   </div>;
 }
 

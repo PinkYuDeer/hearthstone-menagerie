@@ -94,7 +94,7 @@ function SettlementPage({ display, registrations, control, busy, submit, upload,
       <h2>积分结算</h2>
       <p class="phase-help">本局分数尚未归档，登记或裁判修正后会同步更新。</p>
       <StageProgress label={control.blockers.length ? '等待裁判核对' : '等待裁判确认结算'} count={placed}
-        total={display.participants.length} state={control.blockers.length ? 'waiting' : 'pending'} />
+        total={display.participants.length} state={control.blockers.length ? 'waiting' : control.command ? 'ready' : 'pending'} />
       <nav aria-label="结算导航"><a href="#settle-scores">本局成绩</a>
         <a href={inRoomLayout ? '#room-scoreboard' : '#settle-preview'}>累计积分</a>
         <a href="#settle-work">登记清单</a><a href="#settle-history">历史成绩</a></nav>

@@ -20,8 +20,8 @@ test('对战演示直接进入实况，切换阶段或视角只更换模拟房�
     });
   };
   const click = async selector => dom.act(() => find(selector).click());
-  assert.equal(dom.root.querySelectorAll('.playing-seat').length, 8);
-  assert.equal(dom.root.querySelectorAll('.playing-seat-values dt').length > 32, true);
+  assert.equal(dom.root.querySelectorAll('.lineup-card').length, 8);
+  assert.equal(dom.root.querySelectorAll('.seat-facts-list > li').length === 8 && dom.root.querySelectorAll('.seat-fact-values dt').length > 32, true);
   await click('.preview-event');
   assert.ok(find('.room-toast').textContent.includes('第 13 回合'));
   await click('.preview-views button:nth-child(2)');

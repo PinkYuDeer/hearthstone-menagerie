@@ -38,7 +38,7 @@
   filter: drop-shadow(0 4px 8px #0b173266);
   pointer-events: none;
 }
-.playing-seat[data-state="out"] :is(.seat-loadout-portrait, .seat-loadout-art) {
+.seat-fact[data-state="out"] :is(.seat-loadout-portrait, .seat-loadout-art) {
   filter: grayscale(1);
   opacity: .6;
 }
@@ -202,7 +202,7 @@
   transform: none;
   transition-delay: 0s;
 }
-.playing-seat:has(:is(.seat-loadout-card, .seat-loadout-gift):is(:hover, :focus-visible, :focus-within)) {
+.seat-fact:has(:is(.seat-loadout-card, .seat-loadout-gift):is(:hover, :focus-visible, :focus-within)) {
   z-index: 5;
 }
 /* A changed loadout: the previous copy fades out over the new one, which fades in. */

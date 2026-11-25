@@ -1,0 +1,278 @@
+/* The master in-game lineup (tournament.css .playing-lineup / .lineup-card.animal-platform), ported for the room.
+   Dark pigments, the number chip and status pills follow css/theme.css, which already styles these master classes. */
+.playing-overview > .room-stage-progress {
+  margin-top: 14px;
+}
+.playing-lineup-help {
+  margin: -2px 0 0;
+  color: #8090a5;
+  font-size: 12px;
+  line-height: 1.8;
+}
+html[data-theme="dark"] .playing-lineup-help {
+  color: var(--muted);
+}
+.playing-lineup-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 14px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.arena-body .playing-lineup-grid > .lineup-card.animal-platform {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 0;
+  padding: 15px;
+  border: 0;
+  border-radius: 11px;
+  overflow: visible;
+  z-index: 0;
+  background: var(--platform-surface);
+}
+.arena-body .playing-lineup-grid > .lineup-card.animal-platform:is(:hover, :focus-within) {
+  z-index: 1;
+}
+.arena-body .lineup-card.animal-platform.is-live-lineup.is-lineup-alive {
+  --platform-shadow: var(--platform-shadow-raised);
+  --platform-face-lighting: var(--platform-face-raised);
+}
+.arena-body .lineup-card.animal-platform.is-live-lineup.is-lineup-eliminated {
+  --animal-bg: #e4e7eb;
+  --animal-shadow: #b5bec8;
+  --animal-accent: #718091;
+  --platform-shadow: var(--platform-shadow-rest);
+  --platform-face-lighting: var(--platform-face-rest);
+}
+.lineup-card.is-lineup-eliminated .collectible-stage {
+  opacity: .73;
+}
+.lineup-card.is-lineup-eliminated .collectible-photo {
+  filter: grayscale(1);
+}
+.lineup-card.is-lineup-winner {
+  outline: 1px solid color-mix(in srgb, var(--animal-accent) 60%, #e8c877);
+  outline-offset: 3px;
+}
+.lineup-card-heading {
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+  min-height: 34px;
+}
+.lineup-card-heading > .number-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--animal-accent);
+  background: color-mix(in srgb, var(--animal-accent) 11%, var(--animal-bg));
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.lineup-card.is-me .lineup-card-heading > .number-chip {
+  color: #fff;
+  background: var(--animal-accent);
+}
+.lineup-player {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  min-height: 26px;
+  padding-inline: 32px;
+}
+.lineup-player > strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineup-own {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: #fff;
+  background: color-mix(in srgb, var(--animal-accent) 85%, #000);
+  font-size: 10px;
+  line-height: 1.7;
+}
+.lineup-presence {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--animal-accent) 30%, #b9bfc8);
+}
+.lineup-presence[data-online] {
+  background: #63b58a;
+  box-shadow: 0 0 0 3px #63b58a2b;
+}
+.lineup-card .collectible-footer {
+  order: 3;
+}
+.lineup-card > .lineup-elimination {
+  order: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 29px;
+  margin-top: 7px;
+  padding-top: 8px;
+  border-top: 1px solid #ffffff68;
+}
+html[data-theme="dark"] .lineup-card > .lineup-elimination {
+  border-top-color: #ffffff1f;
+}
+/* The embedded card hands its footer to the seat, so the result line sits between the face and the footer. */
+.lineup-card > .collectible-card {
+  display: contents;
+}
+.lineup-card > .collectible-card > .collectible-stage {
+  order: 1;
+}
+.lineup-card .lineup-result-state {
+  color: color-mix(in srgb, var(--animal-accent) 70%, #718091);
+  font-size: 10px;
+  line-height: 1.7;
+}
+.lineup-card .lineup-result-state[data-placed] {
+  font-weight: 600;
+}
+html[data-theme="dark"] .lineup-card .lineup-result-state {
+  color: #ddd4e4;
+}
+.lineup-total {
+  color: color-mix(in srgb, var(--animal-accent) 60%, #718091);
+  font-size: 10px;
+}
+.lineup-total strong {
+  margin-inline: 2px;
+  color: var(--ink);
+  font: 500 15px/1 "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+html[data-theme="dark"] .lineup-total {
+  color: #ddd4e4;
+}
+.lineup-card .playing-shortcuts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+}
+#room-app .lineup-eliminate-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 25px;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 4px;
+  color: #977b80;
+  background: transparent;
+  font-size: 10px;
+  line-height: 1.7;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease;
+}
+#room-app .lineup-eliminate-button:hover {
+  color: #b3566e;
+  background: #fff5f65c;
+}
+#room-app .lineup-eliminate-button:focus-visible {
+  outline: 2px solid #ce7188;
+  outline-offset: 2px;
+}
+html[data-theme="dark"] #room-app .lineup-eliminate-button {
+  color: #e8b9c4;
+}
+html[data-theme="dark"] #room-app .lineup-eliminate-button:hover {
+  color: #ffd3dc;
+  background: #ff9fb51a;
+}
+.lineup-card:has(.lineup-eliminate-button)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  box-shadow: inset 0 0 20px 3px #e54b5f40, inset 0 0 52px -12px #df435740;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.lineup-card:has(.lineup-eliminate-button):is(:hover, :focus-within)::after {
+  opacity: 1;
+}
+.lineup-card .collectible-footer > .lineup-skill-status {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: normal;
+}
+.lineup-card .collectible-footer > .lineup-skill-status.idle {
+  color: #5f6b79;
+  background: #ffffff65;
+}
+.lineup-card .collectible-footer > .lineup-skill-status.approved {
+  color: #387958;
+  background: #edf7f0;
+}
+.lineup-card.is-lineup-eliminated:not(:hover, :focus-within) .collectible-footer > .lineup-skill-status {
+  visibility: hidden;
+}
+@media (max-width: 72rem) {
+  .playing-lineup-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 56rem) {
+  .playing-lineup-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 11px;
+  }
+  .arena-body .playing-lineup-grid > .lineup-card.animal-platform {
+    padding: 11px;
+  }
+  .lineup-player > strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 30rem) {
+  .playing-lineup-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lineup-card:has(.lineup-eliminate-button)::after, #room-app .lineup-eliminate-button {
+    transition: none;
+  }
+}

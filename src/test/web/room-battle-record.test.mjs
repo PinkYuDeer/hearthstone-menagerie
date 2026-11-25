@@ -6,11 +6,11 @@ async function mount(t, display, control) {
   const dom = roomDom(t), { Playing } = await loadRoomModule(t, 'phases/playing.tsx');
   dom.mount(Playing, { display: { referees: [], symbiosis: null, scores: [], history: [], ...display }, control, registrations: [],
     busy: false, submit: async () => assert.fail('viewing is not submitting') });
-  return id => dom.root.querySelector(`[aria-label="本局选手"] li[data-participant-id="${id}"] .battle-record`);
+  return id => dom.root.querySelector(`[aria-label="对局事实"] li[data-participant-id="${id}"] .battle-record`);
 }
 const rows = record => [...record.querySelectorAll('.battle-record-row')].map(row => row.getAttribute('aria-label'));
 
-test('playing judge: the seat card lists every known battle newest first, then the next pairing, with the win streak', async t => {
+test('playing judge: the facts row lists every known battle newest first, then the next pairing, with the win streak', async t => {
   const { display, control } = roomSample('playing-battles-judge');
   const record = (await mount(t, display, control))('A');
   assert.ok(record);

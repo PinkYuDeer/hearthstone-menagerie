@@ -26,12 +26,6 @@
   color: var(--muted, GrayText);
   font-size: .875rem;
 }
-.playing-progress-head {
-  display: grid;
-  grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr);
-  gap: .75rem 1.75rem;
-  align-items: center;
-}
 .playing-panel.playing-overview {
   padding-block: .85rem;
 }
@@ -99,7 +93,7 @@
   margin: 0;
   font-size: .85rem;
 }
-.playing-panel ul:not(.playing-lineup-grid, .seat-loadout-gifts, .selection-preview-grid) {
+.playing-panel ul:not(.playing-lineup-grid, .seat-facts-list, .seat-loadout-gifts, .selection-preview-grid, .battle-record-list) {
   padding-inline-start: 1.3rem;
   margin: .4rem 0;
 }
@@ -139,123 +133,6 @@
   color: var(--play-accent);
   font-weight: 650;
 }
-.playing-lineup-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: .75rem;
-  padding: 0;
-  margin: 1rem 0 0;
-  list-style: none;
-}
-.playing-seat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: .55rem;
-  padding: .9rem;
-  border: 1px solid var(--play-line);
-  border-radius: .56rem;
-}
-.playing-seat:not(.dimensional-identity) {
-  background: var(--play-surface);
-}
-.playing-seat[data-own]:not(.dimensional-identity) {
-  border-color: var(--play-accent);
-}
-.playing-seat[data-state="out"]:not(.dimensional-identity) {
-  background: color-mix(in srgb, var(--play-ink) 6%, transparent);
-}
-.playing-seat[data-state="out"] :is(.room-animal-card, .collectible-stage) {
-  opacity: .73;
-  filter: grayscale(.6);
-}
-.playing-seat[data-state="winner"]:not(.dimensional-identity) {
-  border-color: var(--play-accent);
-}
-.playing-seat-heading {
-  display: flex;
-  align-items: start;
-  gap: .6rem;
-}
-.playing-seat-heading h3 small {
-  margin-inline-start: .4rem;
-  color: var(--play-accent);
-}
-.playing-number {
-  color: var(--play-accent);
-  font: 400 1.9rem/1 Georgia, serif;
-  letter-spacing: -.06em;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.playing-placement {
-  display: flex;
-  align-items: baseline;
-  gap: .4rem;
-  color: var(--muted);
-  font-size: .76rem;
-  line-height: 1.5;
-}
-.playing-placement::before {
-  content: "";
-  width: .42rem;
-  height: .42rem;
-  flex: none;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-}
-.playing-placement[data-placed]::before {
-  background: currentColor;
-}
-.playing-seat[data-state="winner"] .playing-placement {
-  color: var(--play-accent);
-  font-weight: 650;
-}
-.playing-skill, .playing-partners {
-  font-size: .88rem;
-}
-.playing-seat-values {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .35rem;
-}
-.playing-seat-values:empty {
-  display: none;
-}
-.playing-seat-values div {
-  padding: .4rem .5rem;
-  border-radius: .3rem;
-  background: var(--play-soft);
-}
-.playing-seat-values dt {
-  font-size: .8rem;
-  color: var(--muted);
-}
-.playing-seat-values dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.playing-page .playing-seat-total {
-  margin-block-start: auto;
-  padding-block-start: .55rem;
-  border-top: 1px solid var(--play-line);
-  color: var(--muted);
-  font-size: .8rem;
-}
-.playing-seat-total strong {
-  margin-inline: .25rem;
-  color: var(--play-ink);
-  font: 500 1.5rem/1 Georgia, serif;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.playing-shortcuts button {
-  border: 1px solid var(--play-line);
-  background: var(--play-soft);
-  color: var(--play-ink);
-  border-radius: .4rem;
-  font-size: .85rem;
-}
 .playing-disclosure {
   padding-block: .5rem;
   border-top: 1px solid var(--play-line);
@@ -271,35 +148,7 @@
   outline: .18rem solid Highlight;
   outline-offset: .2rem;
 }
-@media (max-width: 60rem) {
-  .playing-lineup-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 36rem) {
-  .playing-progress-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .playing-lineup-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
-@media (prefers-reduced-motion: no-preference) {
-  .playing-placement[data-placed] {
-    animation: playing-placement-in 180ms ease-out;
-  }
-  @keyframes playing-placement-in {
-    from {
-      transform: translateY(.2rem);
-      opacity: .75;
-    }
-    to {
-      transform: translateY(0);
-      opacity: 1;
-    }
-  }
-}
 
 .seat-notice {
   position: absolute;
@@ -338,16 +187,3 @@
   }
 }
 
-@media (min-width: 64rem) {
-  .playing-overview {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 1rem;
-  }
-  .playing-progress-head, .playing-overview .phase-warning { grid-column: 1 / -1; }
-  .playing-overview .playing-observations {
-    border-top: 0;
-    padding-top: 0;
-  }
-  .playing-overview .playing-overview-actions { justify-content: flex-end; }
-}

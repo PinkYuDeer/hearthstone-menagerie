@@ -31,14 +31,17 @@ for (const [role, work] of roleSamples) test(`playing ${role}: actual live measu
   assert.ok(live, 'playing has its own live status area');
   if (display.playing.clock) assert.match(live.textContent, new RegExp(`第\\s*${display.playing.clock.gameRound}\\s*回合`));
   const roster = dom.root.querySelector('[aria-label="本局选手"]');
+  const facts = dom.root.querySelector('[aria-label="对局事实"]');
   for (const person of display.participants) {
-    const seat = [...roster.querySelectorAll('li')].find(item => item.querySelector('h3')?.textContent.includes(person.name));
-    assert.ok(seat, `visible participant: ${person.name}`);
+    const seat = roster.querySelector(`li[data-participant-id="${person.id}"]`);
+    assert.ok(seat?.querySelector('.lineup-player').textContent.includes(person.name), `visible participant: ${person.name}`);
+    const row = facts.querySelector(`li[data-participant-id="${person.id}"]`);
+    assert.ok(row?.textContent.includes(person.name), `one facts row per participant: ${person.name}`);
     if (typeof person.placement === 'number') assert.ok(seat.textContent.includes(`第 ${person.placement} 名`));
     const observation = display.playing.seats.find(item => item.playerId === person.id);
     if (!observation) continue;
-    if (observation.hero) assert.ok(seat.textContent.includes(observation.hero));
-    const measures = new Map([...seat.querySelectorAll('dt')].map(key => [key.textContent, key.nextElementSibling.textContent]));
+    if (observation.hero) assert.ok(row.textContent.includes(observation.hero));
+    const measures = new Map([...row.querySelectorAll('dt')].map(key => [key.textContent, key.nextElementSibling.textContent]));
     for (const [label, value] of [['生命', observation.health], ['护甲', observation.armor], ['酒馆等级', observation.tavernTier]]) {
       if (value !== undefined) assert.equal(measures.get(label), value === null ? undefined : String(value), person.name + ' / ' + label);
     }

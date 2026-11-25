@@ -1,3 +1,4 @@
+/* The master stage progress: label and large count on one line, a thin track, a quiet help line. */
 .room-phase-kicker {
   color: var(--muted);
   font-size: 12px;
@@ -5,22 +6,38 @@
   letter-spacing: .14em;
 }
 .room-stage-progress {
-  --progress-color: #6f9fd8;
-  --room-progress-track: var(--progress-track, color-mix(in srgb, var(--progress-color) 27%, var(--white)));
+  --progress-ink: #577aab;
+  --progress-muted: #7b92b0;
+  --progress-border: #cddcf0;
+  --progress-fill: #8cace0;
+  --progress-track: #dfe9f7;
+  --progress-surface: #f0f5fd;
   display: flex;
   align-items: center;
   gap: 18px;
   min-width: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--progress-border, color-mix(in srgb, var(--progress-color) 45%, var(--line)));
+  max-width: 100%;
+  padding: 14px 17px;
+  border: 1px solid var(--progress-border);
   border-radius: 10px;
-  background: linear-gradient(120deg, color-mix(in srgb, var(--progress-color) 13%, var(--white)), var(--white));
+  color: var(--progress-ink);
+  background: linear-gradient(120deg, var(--progress-surface), #ffffffa6);
 }
 .room-stage-progress[data-state="waiting"] {
-  --progress-color: #c5a456;
+  --progress-ink: #987833;
+  --progress-muted: #9c8b69;
+  --progress-border: #eadab7;
+  --progress-fill: #d4b569;
+  --progress-track: #eee4cf;
+  --progress-surface: #fffaef;
 }
 .room-stage-progress[data-state="ready"] {
-  --progress-color: #78a88f;
+  --progress-ink: #477d64;
+  --progress-muted: #758f80;
+  --progress-border: #c5ddcf;
+  --progress-fill: #78a88f;
+  --progress-track: #dfede5;
+  --progress-surface: #f2faf5;
 }
 .room-stage-progress-main {
   flex: 1;
@@ -29,59 +46,86 @@
 .room-stage-progress-heading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  line-height: 1.5;
 }
 .room-stage-progress-heading > span {
-  color: var(--progress-ink, var(--ink));
   font-size: 13px;
   font-weight: 650;
 }
 .room-stage-progress-heading strong {
-  color: var(--progress-ink, var(--ink));
-  font-size: 16px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 23px;
+  font-weight: 650;
+  line-height: 1.15;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.room-stage-progress-heading small, .room-stage-progress-main > p {
-  color: var(--progress-muted, var(--muted));
+.room-stage-progress-heading small {
+  color: var(--progress-muted);
   font-size: 12px;
-}
-.room-stage-progress-main > p {
-  margin: 5px 0 0;
+  font-weight: 500;
 }
 .room-stage-progress progress {
   display: block;
   appearance: none;
   width: 100%;
-  height: 6px;
-  margin: 5px 0 0;
+  max-width: 520px;
+  height: 4px;
+  margin: 9px 0 0;
   border: 0;
   border-radius: 5px;
   overflow: hidden;
-  background: var(--room-progress-track);
+  background: var(--progress-track);
 }
 .room-stage-progress progress::-webkit-progress-bar {
   background: transparent;
 }
 .room-stage-progress progress::-webkit-progress-value {
-  background: var(--progress-fill, var(--progress-color));
+  border-radius: 5px;
+  background: var(--progress-fill);
   transition: width .3s ease;
 }
 .room-stage-progress progress::-moz-progress-bar {
-  background: var(--progress-fill, var(--progress-color));
+  border-radius: 5px;
+  background: var(--progress-fill);
+}
+.room-stage-progress-main > p {
+  margin: 7px 0 0;
+  color: var(--progress-muted);
+  font-size: 11px;
+  line-height: 1.7;
 }
 .room-stage-progress-actions {
   display: flex;
-  justify-content: end;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
 }
-@media (max-width: 540px) {
+@media (max-width: 640px) {
   .room-stage-progress {
-    align-items: stretch;
     flex-direction: column;
-    gap: 8px;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+  .room-stage-progress-heading strong {
+    font-size: 22px;
+  }
+  .room-stage-progress progress {
+    max-width: none;
+  }
+  .room-stage-progress-actions {
+    justify-content: stretch;
+  }
+  .room-stage-progress-actions > * {
+    flex: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
