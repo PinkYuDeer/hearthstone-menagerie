@@ -13,6 +13,33 @@ const commonSteps: Stage[] = ['pregame', 'playing', 'postgame', 'settlement', 'f
 const firstGame: Stage[] = ['lobby', 'draw', ...commonSteps];
 const laterGame: Stage[] = ['ban', 'pick', ...commonSteps];
 
+/** Stage stars sit on a gentle arc: the end stars on the baseline, the middle one lifted by `orbitLift` pixels. */
+const orbitBase = 18, orbitLift = 8;
+const fixed = (value: number) => Number(value.toFixed(2));
+const orbitLiftAt = (index: number, count: number) => {
+  const t = count > 1 ? index / (count - 1) : .5;
+  return fixed(4 * orbitLift * t * (1 - t));
+};
+
+/**
+ * The star orbit behind the stage steps, one quadratic arc through every stage centre (x in percent, y in pixels). Its
+ * travelled part, split off the same arc, is a comet trail that brightens towards the current stage.
+ */
+function StageOrbit({ count, active }: { count: number; active: number }) {
+  const start = 50 / count, end = 100 - start, control = orbitBase - 2 * orbitLift;
+  const rail = `M${fixed(start)} ${orbitBase}Q50 ${control} ${fixed(end)} ${orbitBase}`;
+  const s = count > 1 ? active / (count - 1) : 1;
+  const headX = fixed((1 - s) ** 2 * start + 2 * s * (1 - s) * 50 + s * s * end);
+  const bend = `${fixed(start + s * (50 - start))} ${fixed(orbitBase + s * (control - orbitBase))}`;
+  const trail = active > 0 && `M${fixed(start)} ${orbitBase}Q${bend} ${headX} ${fixed(orbitBase - 4 * orbitLift * s * (1 - s))}`;
+  return <svg class="room-orbit" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="room-orbit-trail" gradientUnits="userSpaceOnUse" x1={fixed(start)} y1="0" x2={headX} y2="0">
+      <stop class="room-orbit-tail" offset="0" /><stop class="room-orbit-head" offset="1" /></linearGradient></defs>
+    <path class="room-orbit-rail" d={rail} vector-effect="non-scaling-stroke" />
+    {trail && <path class="room-orbit-trail" d={trail} vector-effect="non-scaling-stroke" />}
+  </svg>;
+}
+
 function roomIdentity({ viewingAs, participants }: PageDisplay) {
   if (viewingAs.role === 'judge') return '裁判';
   if (viewingAs.role === 'observer') return '观战者';
@@ -54,10 +81,14 @@ export function RoomHeader({ display, reference, connectionLabel, isolated, prog
         <SeatInvitation roomId={display.roomId} joinCode={shortCode} compact />
       </div>}
     </div>
-    <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
-      {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
-        class={index < active ? 'done' : undefined}>{roomStageLabels[stage]}</li>)}
-    </ol>
+    <div class="room-header-orbit">
+      <StageOrbit count={steps.length} active={active} />
+      <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
+        {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
+          class={index < active ? 'done' : undefined} style={{ '--orbit-lift': `${orbitLiftAt(index, steps.length)}px` }}>
+          {roomStageLabels[stage]}</li>)}
+      </ol>
+    </div>
     <div class="room-header-progress" ref={progressSlot} aria-label={`${roomStageLabels[display.stage]}进度`} role="group" />
   </header>;
 }

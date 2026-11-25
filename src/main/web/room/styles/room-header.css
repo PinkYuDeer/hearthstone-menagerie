@@ -128,16 +128,53 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
   font-size: 13px;
 }
 #room-app .room-header-sharing .room-button:hover { background: color-mix(in srgb, var(--room-hero) 80%, black); }
+/* The stage steps are a star orbit: an arc through every stage whose travelled part is a comet trail. Passed stages are
+   small stars, the current one a twinkling star in a halo, and the stages ahead hollow points on the faint rail. */
+.room-header-orbit {
+  position: relative;
+  margin: 13px clamp(12px, 2.3vw, 32px) 12px;
+}
+.room-orbit {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 28px;
+  overflow: visible;
+  pointer-events: none;
+}
+.room-orbit path {
+  fill: none;
+  stroke-linecap: round;
+}
+.room-orbit-rail {
+  stroke: var(--room-line);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+}
+.room-orbit-trail {
+  stroke: url(#room-orbit-trail);
+  stroke-width: 2.5;
+}
+.room-orbit-tail {
+  stop-color: var(--room-accent);
+  stop-opacity: .12;
+}
+.room-orbit-head {
+  stop-color: var(--room-accent);
+}
 .room-header-steps {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(var(--room-step-count), minmax(0, 1fr));
-  padding: 15px clamp(12px, 2.3vw, 32px) 12px;
   margin: 0;
+  padding: 0;
   list-style: none;
 }
+/* Each label rides the arc with its star. */
 #room-app .room-header-steps > li {
   position: relative;
-  padding-top: 15px;
+  padding-top: 31px;
   color: var(--muted);
   border: 0;
   background: none;
@@ -145,43 +182,66 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
   font-weight: 500;
   text-align: center;
   line-height: 1.45;
+  transform: translateY(calc(-1 * var(--orbit-lift, 0px)));
 }
 .room-header-steps li::before, .room-header-steps li::after {
   content: "";
   position: absolute;
-  background: var(--room-line);
-}
-.room-header-steps li::before {
-  top: 5px;
-  left: 0;
-  right: 0;
-  height: 2px;
-}
-.room-header-steps li:first-child::before { left: 50%; }
-.room-header-steps li:last-child::before { right: 50%; }
-.room-header-steps li::after {
-  top: 2px;
   left: 50%;
+  translate: -50% 0;
+}
+.room-header-steps li::after {
+  top: 14px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  transform: translateX(-50%);
+  background: var(--room-surface);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--room-line) 70%, var(--muted));
 }
-.room-header-steps li.done::before, .room-header-steps li.done::after,
-.room-header-steps [aria-current]::after { background: var(--room-accent); }
+.room-header-steps li:is(.done, [aria-current])::after {
+  border-radius: 0;
+  background: var(--room-accent);
+  box-shadow: none;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+.room-header-steps li.done::after {
+  top: 12px;
+  width: 12px;
+  height: 12px;
+  opacity: .78;
+}
+.room-header-steps [aria-current]::after {
+  top: 8px;
+  width: 20px;
+  height: 20px;
+}
 .room-header-steps [aria-current]::before {
-  background: linear-gradient(90deg, var(--room-accent) 50%, var(--room-line) 50%);
+  top: 5px;
+  width: 26px;
+  height: 26px;
+  border: 1px solid color-mix(in srgb, var(--room-accent) 42%, transparent);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--room-accent) 26%, transparent), transparent 68%);
 }
 #room-app .room-header-steps li[aria-current="step"] {
   color: var(--room-accent);
   background: none;
   font-weight: 750;
 }
-.room-header-steps [aria-current]::after {
-  outline: 2px solid var(--room-accent);
-  outline-offset: 2px;
+@media (prefers-reduced-motion: no-preference) {
+  .room-header-steps [aria-current]::after { animation: room-star-twinkle 2.8s ease-in-out infinite; }
+  .room-header-steps [aria-current]::before { animation: room-star-halo 2.8s ease-in-out infinite; }
 }
-/* Each phase's sub-progress sits right under the stage steps, on the same line-and-dot design. */
+@keyframes room-star-twinkle {
+  50% { scale: .84; }
+}
+@keyframes room-star-halo {
+  50% {
+    scale: 1.12;
+    opacity: .6;
+  }
+}
+/* Each phase's sub-progress sits right under the orbit and echoes it: the same stars and comet trail on a straight line. */
 .room-header-progress {
   display: grid;
   gap: 12px;
@@ -216,6 +276,6 @@ p.room-header-sharing, .room-invitation a, .room-invitation [role="status"] {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .room-header-steps { padding: 13px 5px 10px; }
+  .room-header-orbit { margin: 11px 5px 10px; }
   #room-app .room-header-steps > li { font-size: 11px; }
 }

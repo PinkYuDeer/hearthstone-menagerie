@@ -1,5 +1,5 @@
-/* A stage's sub-progress shares the stage steps' language: the same 2px line, 8px dots, filled when done and ringed when
-   next. The room header shows it right under the steps; without a header it renders in place with the same look. */
+/* A stage's sub-progress echoes the stage orbit on a straight line: done items are small stars on a comet trail, the next
+   one is ringed. The room header shows it right under the orbit; without a header it renders in place with the same look. */
 .room-phase-kicker {
   color: var(--muted);
   font-size: 12px;
@@ -85,15 +85,27 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  background: var(--room-surface, var(--white, #fff));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--progress-line) 70%, var(--muted));
   transform: translateX(-50%);
   transition: background-color .3s ease;
 }
-.room-stage-progress-track li.done::before, .room-stage-progress-track li.done::after,
-.room-stage-progress-track li.current::after {
+.room-stage-progress-track li.done::before {
+  background: color-mix(in srgb, var(--progress-accent) 55%, transparent);
+}
+.room-stage-progress-track li.done::after, .room-stage-progress-track li.current::after {
   background: var(--progress-accent);
+  box-shadow: none;
+}
+.room-stage-progress-track li.done::after {
+  top: 1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
 }
 .room-stage-progress-track li.current::before {
-  background: linear-gradient(90deg, var(--progress-accent) 50%, var(--progress-line) 50%);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--progress-accent) 55%, transparent) 50%, var(--progress-line) 50%);
 }
 .room-stage-progress-track li.current::after {
   outline: 2px solid var(--progress-accent);
@@ -114,7 +126,7 @@
 }
 .room-stage-progress-track:not([data-dots])::after {
   width: calc(var(--progress-ratio) * 100%);
-  background: var(--progress-accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--progress-accent) 12%, transparent), var(--progress-accent));
   transition: width .3s ease;
 }
 .room-stage-progress-track > progress {
