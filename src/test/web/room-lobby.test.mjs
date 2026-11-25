@@ -23,8 +23,11 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
       assert.doesNotMatch(tile.textContent, /等待选手入座/u);
     }
     const join = registrations.find(row => row.command?.type === 'join' && row.command.payload.seat === seat);
-    if (join) assert.ok([...tile.querySelectorAll('button:not([disabled])')].some(button =>
-      button.textContent === '在此入座' && button.getAttribute('aria-label') === `在此入座（${join.title}）`), `join seat ${seat}`);
+    if (join) {
+      assert.ok([...tile.querySelectorAll('button:not([disabled])')].some(button =>
+        button.textContent === '在此入座' && button.getAttribute('aria-label') === `在此入座（${join.title}）`), `join seat ${seat}`);
+      assert.equal(tile.querySelector('.seat-actions').hasAttribute('data-reveal-on-hover'), false);
+    }
   }
   const invitation = section('房间邀请');
   assert.ok(invitation);
@@ -44,6 +47,7 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
     const remove = registrations.find(row => row.command?.type === 'kick');
     const person = display.participants.find(row => row.id === remove.subject.playerId);
     const tile = seats.find(item => Number(item.dataset.seat) === person.seat);
+    assert.ok(tile.querySelector('.seat-actions[data-reveal-on-hover]'));
     await dom.act(() => tile.querySelector('[aria-haspopup="dialog"]').click());
     assert.ok(tile.querySelector('dialog[open]'));
     const action = [...tile.querySelectorAll('button')].find(button => button.textContent === remove.title);
@@ -103,6 +107,7 @@ test('a seated player can leave, move to an empty seat or confirm a swap from th
   assert.equal(button(1).textContent, '离席');
   assert.equal(button(2).textContent, '换到此处');
   assert.equal(button(3).textContent, '换到此处');
+  assert.equal(dom.root.querySelectorAll('.seat-actions[data-reveal-on-hover]').length, 8);
   await dom.act(() => button(3).click());
   assert.deepEqual(sent, [{ type: 'move_seat', payload: { playerId: own.id, seat: 3 } }]);
   const prompt = () => dom.root.querySelector('dialog[open]');

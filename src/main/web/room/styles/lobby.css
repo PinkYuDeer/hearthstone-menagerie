@@ -1,6 +1,3 @@
-.lobby-page {
-  --lobby-accent: var(--play-accent);
-}
 .lobby-page .phase-panel {
   min-width: 0;
 }
@@ -11,11 +8,6 @@
 .lobby-intro h2, .lobby-invite h2 {
   margin-block: .35rem .6rem;
 }
-.lobby-seat-top {
-  color: var(--lobby-accent);
-  font-weight: 650;
-  font-size: .875rem;
-}
 .lobby-seat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -25,28 +17,38 @@
   padding: 0;
 }
 .lobby-seat {
+  --seat-tint: var(--play-accent);
   position: relative;
   box-sizing: border-box;
   min-width: 0;
   min-height: 180px;
   display: grid;
-  grid-template-rows: 38px 28px 22px 1fr;
-  gap: 6px;
+  grid-template-rows: 22px 26px 20px 1fr;
+  row-gap: 7px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 9px;
   overflow-wrap: anywhere;
+  transition: background-color 180ms var(--ease), border-color 180ms var(--ease);
 }
+.lobby-seat:nth-child(2) { --seat-tint: #a58bd3; }
+.lobby-seat:nth-child(3) { --seat-tint: #c99869; }
+.lobby-seat:nth-child(4) { --seat-tint: #75a690; }
+.lobby-seat:nth-child(5) { --seat-tint: #c3869d; }
+.lobby-seat:nth-child(6) { --seat-tint: #6ea4b7; }
+.lobby-seat:nth-child(7) { --seat-tint: #b7a267; }
+.lobby-seat:nth-child(8) { --seat-tint: #8592cf; }
 .lobby-seat[data-occupied="false"]:not(.dimensional-identity) {
   border-style: dashed;
-  background: var(--play-soft);
+  background: color-mix(in srgb, var(--play-surface), var(--play-soft));
 }
 .lobby-seat[data-occupied="true"]:not(.dimensional-identity) {
-  background: var(--play-surface);
+  border-color: color-mix(in srgb, var(--seat-tint) 34%, var(--play-line));
+  background: linear-gradient(145deg, var(--play-surface), color-mix(in srgb, var(--seat-tint) 13%, var(--play-surface)));
 }
 .lobby-seat[data-own]:not(.dimensional-identity) {
-  border-color: var(--play-accent);
-  background: color-mix(in srgb, var(--play-accent) 5%, var(--play-surface));
+  --seat-tint: var(--gold);
+  border-color: color-mix(in srgb, var(--seat-tint) 60%, var(--play-line));
 }
 .lobby-seat[data-occupied="false"] .player-name {
   font-weight: 500;
@@ -54,7 +56,7 @@
 }
 .lobby-seat-top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: .35rem;
 }
@@ -62,27 +64,20 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: .14em;
+  letter-spacing: .09em;
+  font-variant-numeric: tabular-nums;
 }
-.lobby-seat .seat-label b {
-  margin-left: .22em;
-  font: 400 1.8rem/1 Georgia, serif;
-  color: var(--lobby-accent);
-  letter-spacing: -.06em;
-  font-variant-numeric: lining-nums tabular-nums;
-}
-.lobby-seat[data-occupied="true"] .seat-state:not(:empty)::before {
-  content: "";
-  display: inline-block;
-  width: .38rem;
-  height: .38rem;
-  margin: 0 .45rem .12rem 0;
-  border-radius: 50%;
-  background: currentColor;
+.lobby-seat-top .gold-tag {
+  padding: 1px 7px;
+  border: 1px solid var(--play-line);
+  border-radius: 99px;
+  background: var(--play-soft);
+  color: var(--play-accent);
+  font-size: 11px;
 }
 .lobby-seat-state {
   color: var(--muted, GrayText);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 1.6;
 }
 .lobby-seat .player-name-row {
@@ -102,7 +97,20 @@
 }
 .lobby-seat .seat-actions {
   min-width: 0;
-  padding-block-start: 4px;
+  align-self: end;
+}
+@media (hover: hover) and (pointer: fine) {
+  .lobby-seat .seat-actions[data-reveal-on-hover] {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .lobby-seat:is(:hover, :focus-within) .seat-actions[data-reveal-on-hover] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lobby-seat { transition: none; }
 }
 .lobby-seat .seat-actions > .button {
   width: 100%;
@@ -219,8 +227,9 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hov
   max-width: 100%;
 }
 .lobby-confirm {
-  border-inline-start: .2rem solid var(--lobby-accent);
-  padding-inline-start: .7rem;
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
+  padding: .65rem .7rem;
   margin-top: .4rem;
 }
 .lobby-confirm button {

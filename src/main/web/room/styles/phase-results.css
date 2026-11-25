@@ -96,8 +96,9 @@
 .phase-warning {
   margin-top: 1rem;
   padding: .85rem 1rem;
-  border-inline-start: .25rem solid var(--red, #ad303b);
-  background: var(--play-soft);
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--play-line));
+  border-radius: .55rem;
+  background: color-mix(in srgb, var(--red) 6%, var(--play-surface));
 }
 .phase-disclosure {
   padding-block: .5rem;

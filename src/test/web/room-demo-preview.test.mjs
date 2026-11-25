@@ -69,3 +69,55 @@ test('对战演示直接进入实况，切换阶段或视角只更换模拟房�
   assert.ok(reads.length > 0);
   assert.deepEqual([...new Set(reads)], ['/assets/animal-catalog.json']);
 });
+
+test('演示席位操作随当前选手或裁判刷新，跨视角查看同一张座位表', async t => {
+  const dom = roomDom(t, 'http://localhost/arena?demo=preview&scene=lobby&viewer=player');
+  const reads = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    reads.push(url);
+    return Response.json({ roles: [], photos: [] });
+  });
+  const { RoomPreview } = await loadRoomModule(t, 'demo/preview-app.tsx');
+  dom.mount(RoomPreview);
+  const root = dom.root;
+  const slot = seat => root.querySelector(`li[data-seat="${seat}"]`);
+  const own = () => root.querySelector('li[data-seat][data-own]')?.dataset.seat;
+  const seatButton = (seat, label) => [...slot(seat).querySelectorAll('.seat-actions button')]
+    .find(button => button.textContent.includes(label));
+  const click = async node => {
+    assert.ok(node, 'rendered button');
+    await dom.act(() => node.click());
+  };
+  const confirm = () => [...root.querySelectorAll('dialog[open] button')].find(button => /确认提交|确定/.test(button.textContent));
+  assert.equal(own(), '1');
+  await click(seatButton(7, '换'));
+  assert.equal(own(), '7');
+  await click(seatButton(2, '换'));
+  await click(confirm());
+  assert.equal(own(), '2');
+  assert.ok(slot(7).textContent.includes('青禾'));
+  await click(seatButton(2, '离席'));
+  await click(confirm());
+  assert.equal(own(), undefined);
+  await click(seatButton(8, '入座'));
+  assert.equal(own(), '8');
+  await click(root.querySelector('.preview-views button:first-child'));
+  assert.ok(slot(8).textContent.includes('山雀'));
+  await click(seatButton(7, '管理席位'));
+  const dialog = () => root.querySelector('dialog[open]');
+  await click([...dialog().querySelectorAll('button')].find(button => button.textContent.includes('移出')));
+  await click(confirm());
+  assert.equal(slot(7).dataset.occupied, 'false');
+  await click(seatButton(7, '管理席位'));
+  const form = dialog().querySelector('form');
+  await dom.act(() => {
+    const input = form.querySelector('[name="name"]');
+    input.value = '晚风';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await dom.act(() => form.requestSubmit());
+  assert.ok(slot(7).textContent.includes('晚风'));
+  await click(root.querySelector('.preview-views button:last-child'));
+  assert.equal(root.querySelector('li[data-seat] .seat-actions button'), null);
+  assert.deepEqual([...new Set(reads)], ['/assets/animal-catalog.json']);
+});

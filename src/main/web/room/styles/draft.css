@@ -1,9 +1,6 @@
 .draft-page {
   --draft-accent: var(--play-accent);
 }
-.draft-overview {
-  border-block-start: .25rem solid var(--draft-accent);
-}
 .draft-overview nav {
   display: flex;
   flex-wrap: wrap;
@@ -54,7 +51,7 @@
 }
 .draft-order li[aria-current="step"] {
   border-color: var(--draft-accent);
-  box-shadow: inset 0 .17rem var(--draft-accent);
+  background: var(--play-soft);
 }
 .draft-order li[data-status="locked"], .draft-order li[data-status="ready"] {
   background: var(--play-soft);
@@ -98,8 +95,10 @@
 }
 .draft-waiver {
   margin-block-start: .85rem;
-  padding-inline-start: .85rem;
-  border-inline-start: .2rem solid var(--draft-accent);
+  padding: .65rem .85rem;
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
+  background: var(--play-soft);
 }
 @media (max-width: 60rem) {
   .draft-grid {

@@ -4,7 +4,6 @@ import type { PhaseProps } from '../phase-props';
 import { IdentityEffects, IdentityName } from '../components/identity-effect';
 import { useBattleTagCopy } from '../components/battletag-copy';
 import type { PageDisplay, PageRegistration } from '../types';
-import { useCatalogAnimal } from '../components/animal-card';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
 import { StageProgress } from '../components/stage-progress';
@@ -48,19 +47,18 @@ function DrawSeat({ display, draw, person, index }: {
   const state = draw.seats.find(row => row.playerId === person.id);
   const own = display.viewingAs.playerId === person.id;
   const copy = useBattleTagCopy(person.name);
-  const animal = useCatalogAnimal(person.animalKey);
   // --i staggers the old number reveal seat by seat.
-  return <li class="animal-platform" data-animal={animal?.id} data-player-id={person.id} data-confirmed={state?.confirmed}
+  return <li data-player-id={person.id} data-confirmed={state?.confirmed}
     data-own={own || undefined} style={{ '--i': String(index) }}
     {...copy.card}>
     {copy.hint}
-    <div class="draw-seat-heading">
-      <div><small>{person.seat === null ? '参赛席位' : `${person.seat} 号位`}</small>
-        <h3><IdentityName id={person.id} name={person.name} />{own && <span>我</span>}</h3></div>
-      <small>{person.connected ? '在线' : '离线'}</small>
+    <DrawReveal display={display} participant={person} heading={<h3 title={person.name}>
+      <IdentityName id={person.id} name={person.name} />{own && <small>我</small>}
+    </h3>} />
+    <div class="draw-seat-meta">
+      <small>{person.seat !== null && `${person.seat} 号位 · `}{person.connected ? '在线' : '离线'}</small>
+      {draw.readinessRequired && state && <small class="draw-seat-status">{state.confirmed ? '已就绪' : '待就绪'}</small>}
     </div>
-    <DrawReveal display={display} participant={person} />
-    {draw.readinessRequired && state && <p class="draw-seat-status">{state.confirmed ? '已确认准备' : '尚无准备记录'}</p>}
     {copy.status}
   </li>;
 }
@@ -115,7 +113,6 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
   const progress = complete ? '等待裁判确认' : canRetain ? '等待选手准备就绪' : '身份揭晓进度';
   return <div class="phase-page draw-page">
     <section class="phase-panel draw-intro" aria-label="首局抽签">
-      <p class="room-phase-kicker">ROUND 01</p>
       <h2>首局抽签</h2>
       {draw && <StageProgress label={progress} count={canRetain ? confirmed : visible} total={draw.seats.length}
         state={complete ? 'ready' : 'waiting'}

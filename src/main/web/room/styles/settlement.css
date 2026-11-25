@@ -94,8 +94,10 @@
   font-size: .9rem;
 }
 .settle-alternatives {
-  border-inline-start: .2rem solid var(--settle-accent);
-  padding-inline-start: .85rem;
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
+  padding: .65rem .85rem;
+  background: var(--play-soft);
   margin-block-start: .75rem;
 }
 @media (max-width: 36rem) {

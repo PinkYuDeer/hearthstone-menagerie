@@ -1,3 +1,5 @@
+import { rosterLocked } from '#server/engine/room/commands/room-roster.mjs';
+
 export function createRoomPresence({ roomState, findSession, expirePlayer, expireAuxiliaryJudge, resumePlayer,
   transaction, queueMutation, NO_MUTATION, publish, isStopping, presenceGraceMs }) {
   const presenceConnections = new Map();
@@ -49,21 +51,27 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     presenceConnections.delete(roomId);
   }
 
-  function scheduleDeparture(roomId, player) {
+  function scheduleDeparture(roomId, player, immediate = false) {
     const playerId = player.id;
     if (isStopping() || !player.connected || connectionCount(roomId, playerId) || presenceTimers.get(roomId)?.has(playerId)) return;
     if (!presenceTimers.has(roomId)) presenceTimers.set(roomId, new Map());
-    const departure = { playerId, sessionToken: player.sessionToken, timer: null };
+    const departure = { playerId, sessionToken: player.sessionToken, immediate, timer: null };
     presenceTimers.get(roomId).set(playerId, departure);
-    departure.timer = setTimeout(() => {
+    const expire = () => {
       void transaction(roomId, () => {
         if (isStopping() || presenceTimers.get(roomId)?.get(playerId) !== departure
-            || connectionCount(roomId, playerId)) return NO_MUTATION;
+            || !immediate && connectionCount(roomId, playerId)) return NO_MUTATION;
         const current = roomState(roomId);
         const owned = current?.roster.players.find(item => item.id === playerId && activeClaimed(item)
           && item.connected && item.sessionToken === departure.sessionToken);
         if (!owned) {
           cancelDeparture(roomId, playerId);
+          return NO_MUTATION;
+        }
+        // A draw queued before the disconnect can lock the roster. Use normal reconnect grace then.
+        if (immediate && rosterLocked(current)) {
+          cancelDeparture(roomId, playerId);
+          synchronizePresence(roomId);
           return NO_MUTATION;
         }
         return expirePlayer(roomId, playerId, departure.sessionToken) ?? NO_MUTATION;
@@ -75,8 +83,12 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
         if (!isStopping()) synchronizePresence(roomId);
         console.error('自动离席保存失败：', error);
       });
-    }, presenceGraceMs);
-    departure.timer.unref();
+    };
+    if (immediate) expire();
+    else {
+      departure.timer = setTimeout(expire, presenceGraceMs);
+      departure.timer.unref();
+    }
   }
 
   function scheduleJudgeDeparture(roomId, judge) {
@@ -109,7 +121,7 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     departure.timer.unref();
   }
 
-  function synchronizePresence(roomId) {
+  function synchronizePresence(roomId, joinedToken) {
     if (isStopping()) return;
     const current = roomState(roomId);
     if (!current) {
@@ -122,14 +134,15 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     const judges = new Map((current.roster?.judges ?? []).map(judge => [judge.id, judge]));
     const namedJudges = new Map((current.roster?.judges ?? []).map(judge => [judge.name, judge]));
     for (const connection of presenceConnections.get(roomId)?.values() ?? []) {
-      if (connection.playerId && !claimed.has(connection.playerId)) {
+      if (connection.playerId && claimed.get(connection.playerId)?.sessionToken !== connection.token) {
         // A departed/kicked seat cannot be kept alive by an old observing tab.
         connection.playerId = null;
         connection.revoked = true;
       }
+      if (joinedToken && connection.token === joinedToken) connection.revoked = false;
       if (!connection.playerId && !connection.revoked) {
         const owner = tokenOwners.get(connection.token);
-        if (owner) connection.playerId = owner.id;
+        if (owner && !presenceTimers.get(roomId)?.get(owner.id)?.immediate) connection.playerId = owner.id;
       }
       if (connection.judgeId && !judges.has(connection.judgeId)) {
         // Only a new connection can keep a fresh same-name registration alive.
@@ -143,13 +156,12 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
     }
     for (const [playerId, departure] of presenceTimers.get(roomId) ?? []) {
       if (!claimed.has(playerId) || !claimed.get(playerId).connected
-          || claimed.get(playerId).sessionToken !== departure.sessionToken || connectionCount(roomId, playerId)) {
+          || claimed.get(playerId).sessionToken !== departure.sessionToken || !departure.immediate && connectionCount(roomId, playerId)) {
         cancelDeparture(roomId, playerId);
       }
     }
     for (const [playerId, player] of claimed) {
-      if (connectionCount(roomId, playerId)) cancelDeparture(roomId, playerId);
-      else scheduleDeparture(roomId, player);
+      if (!connectionCount(roomId, playerId)) scheduleDeparture(roomId, player);
     }
     for (const [judgeId] of judgePresenceTimers.get(roomId) ?? []) {
       if (!judges.has(judgeId) || judges.get(judgeId).name === current.roster?.god?.name || judgeConnectionCount(roomId, judgeId)) {
@@ -164,12 +176,15 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
 
   function connected(roomId, actor, response) {
     if (!['player', 'judge'].includes(actor.role)) return;
+    const current = roomState(roomId);
+    const owner = actor.role === 'player' && current?.roster.players.find(player => player.sessionToken === actor.token
+      && !player.testBot && activeClaimed(player));
+    const tracksOwner = owner && !presenceTimers.get(roomId)?.get(owner.id)?.immediate;
     if (!presenceConnections.has(roomId)) presenceConnections.set(roomId, new Map());
-    presenceConnections.get(roomId).set(response, { token: actor.token, playerId: null, judgeId: null,
+    presenceConnections.get(roomId).set(response, { token: actor.token, playerId: tracksOwner ? owner.id : null, judgeId: null,
       judgeName: actor.role === 'judge' ? actor.name : null, revoked: false });
-    const owner = roomState(roomId)?.roster.players.find(player => player.sessionToken === actor.token && activeClaimed(player));
-    if (owner) cancelDeparture(roomId, owner.id);
-    const judge = actor.role === 'judge' && roomState(roomId)?.roster?.judges?.find(member => member.name === actor.name);
+    if (tracksOwner) cancelDeparture(roomId, owner.id);
+    const judge = actor.role === 'judge' && current?.roster?.judges?.find(member => member.name === actor.name);
     if (judge) cancelJudgeDeparture(roomId, judge.id);
     // Same owned stream restores online state, never claims an observing seat.
     void transaction(roomId, () => {
@@ -189,9 +204,17 @@ export function createRoomPresence({ roomState, findSession, expirePlayer, expir
   function disconnected(roomId, actor, response) {
     if (!['player', 'judge'].includes(actor.role)) return;
     const roomConnections = presenceConnections.get(roomId);
+    const playerId = roomConnections?.get(response)?.playerId;
     roomConnections?.delete(response);
     if (!roomConnections?.size) presenceConnections.delete(roomId);
-    if (!isStopping()) void queueMutation(() => synchronizePresence(roomId));
+    if (isStopping()) return;
+    if (playerId && !connectionCount(roomId, playerId)) {
+      const room = roomState(roomId);
+      const player = room && !rosterLocked(room) && room.roster.players.find(item => item.id === playerId
+        && item.sessionToken === actor.token && activeClaimed(item));
+      if (player) scheduleDeparture(roomId, player, true);
+    }
+    void queueMutation(() => synchronizePresence(roomId));
   }
 
   function renameJudgeConnections(roomId, previousName, nextName) {

@@ -3,6 +3,7 @@ import { hallPath } from '../hall/routes';
 import { RoomApp } from '../room-app';
 import { createPageState } from '../state/page';
 import type { PageCommand } from '../types';
+import { previewLobby } from './preview-lobby';
 import { evidenceUse } from './preview-work';
 import { previewPage, scenes, viewers, type Scene, type Viewer } from './preview-data';
 import '../styles/demo-preview.css';
@@ -12,9 +13,9 @@ function initial<T extends string>(options: Record<T, string>, field: string, fa
   return value && Object.hasOwn(options, value) ? value as T : fallback;
 }
 
-function previewClient(scene: Scene, viewer: Viewer) {
+function previewClient(scene: Scene, viewer: Viewer, lobby: ReturnType<typeof previewLobby>) {
   const state = createPageState();
-  const page = previewPage(scene, viewer);
+  const page = scene === 'lobby' ? lobby.read(viewer) : previewPage(scene, viewer);
   state.show(page);
   state.connection.value = 'live';
   let serial = 0;
@@ -32,6 +33,10 @@ function previewClient(scene: Scene, viewer: Viewer) {
     }
   }
   async function submit(command: PageCommand) {
+    if (scene === 'lobby') {
+      state.show(lobby.apply(viewer, command));
+      return;
+    }
     const row = state.registrations.peek().find(item => item.command?.type === command.type);
     if (!row) throw new Error('当前场景没有此操作');
     const current = state.display.peek()!;
@@ -56,7 +61,8 @@ function previewClient(scene: Scene, viewer: Viewer) {
 export function RoomPreview() {
   const [scene, chooseScene] = useState(() => initial<Scene>(scenes, 'scene', 'playing'));
   const [viewer, chooseViewer] = useState(() => initial<Viewer>(viewers, 'viewer', 'judge'));
-  const client = useMemo(() => previewClient(scene, viewer), [scene, viewer]);
+  const [lobby] = useState(() => previewLobby(previewPage('lobby', 'player')));
+  const client = useMemo(() => previewClient(scene, viewer, lobby), [scene, viewer, lobby]);
   function select(next: Scene, role: Viewer) {
     chooseScene(next);
     chooseViewer(role);

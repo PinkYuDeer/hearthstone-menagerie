@@ -40,7 +40,7 @@ test('an old snapshot, live reconnection and reduced motion never replay a finis
   const own = { ...owner, number: 2 };
   mount(d, own);
   assert.ok(dom.root.querySelector('[aria-label="抽签进行中"]'));
-  assert.equal(dom.root.querySelector('[aria-label="抽签进行中"] [aria-hidden=true]')?.textContent.includes('正在翻牌'), true);
+  assert.equal(dom.root.querySelector('[aria-label="抽签进行中"] .draw-reveal-frame[aria-hidden=true]')?.textContent.includes('正在翻牌'), true);
   assert.doesNotMatch(dom.root.innerHTML, /序号 2|本局身份/);
   dom.unmount();
   await tick(7100);
@@ -59,7 +59,7 @@ test('an old snapshot, live reconnection and reduced motion never replay a finis
   await tick(2799);
   assert.ok(dom.root.querySelector('[aria-label="刷新进行中"]'));
   await tick(1);
-  assert.match(dom.root.textContent, /本局身份/);
+  assert.ok(dom.root.querySelector('.draw-reveal-final .draft-choice-card'), 'the refreshed identity can be inspected');
   const second = { ...d, draw: { ...draw, startedAt: iso(10000), serverNow: iso(10000), revealAt: iso(17200) } };
   mount(second, own);
   assert.ok(dom.root.querySelector('[aria-label="抽签进行中"]'));

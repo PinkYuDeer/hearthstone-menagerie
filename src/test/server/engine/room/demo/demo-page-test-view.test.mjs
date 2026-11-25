@@ -33,3 +33,13 @@ test('test page selects the real viewer, changes a drawn animal, and restores th
   s.poll();
   assert.ok(s.page.room.registrations.some(r => r.command?.type === 'refresh_animal'));
 });
+
+test('测试视角的模拟裁判可以用正式席位动作调整座次', () => {
+  const s = pageSession('test');
+  s.submit(s.menu('demo_observer_step', 1).command);
+  const first = s.page.room.display.participants.find(person => person.seat === 1);
+  const move = s.page.room.registrations.find(row => row.command?.type === 'move_seat' && row.subject.playerId === first.id);
+  assert.ok(move);
+  s.submit(move.command, { seat: 2 });
+  assert.equal(s.page.room.display.participants.find(person => person.id === first.id).seat, 2);
+});

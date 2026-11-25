@@ -1,6 +1,6 @@
 import { isBattleTag } from '#server/accounts/battletag.mjs';
 import { RoomError } from '#server/engine/room/authority.mjs';
-import { activePlayer, joinSeatPlan, rejoinSeatPlan, requireTestBotStart, rosterLocked } from '#server/engine/room/commands/room-roster.mjs';
+import { activePlayer, joinSeatPlan, requireTestBotStart, rosterLocked } from '#server/engine/room/commands/room-roster.mjs';
 
 /** @import {PageRegistration, PageForm, PageViewer, PageCommand, PageDisplay} from './public-page.js' */
 const seats = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -51,10 +51,7 @@ export function rosterRegistrations(room, viewer, offer, options = {}) {
   }
   if (sessionRole === 'judge' && !judge) add('join_judge', '以辅助裁判身份加入房间');
   if (sessionRole === 'player') {
-    const recovery = permitted(() => rejoinSeatPlan(room, identity));
-    if (recovery) add('rejoin', '恢复本人的参赛座位', {}, { subject: { seat: recovery.seat },
-      confirmation: `确认在当前页面恢复 ${recovery.seat} 号位的操作权？` });
-    if (!own && !recovery) for (const seat of seats) {
+    if (!own) for (const seat of seats) {
       const plan = permitted(() => joinSeatPlan(room, identity, seat));
       if (!plan) continue;
       const inherit = plan.isInheritance;

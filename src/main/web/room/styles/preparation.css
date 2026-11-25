@@ -20,7 +20,7 @@
 .preparation-counts > div {
   padding: .55rem;
   border-radius: .35rem;
-  border-top: 2px solid var(--play-line);
+  border: 1px solid var(--play-line);
   background: var(--play-soft);
 }
 .preparation-counts > [data-status="required"] {
@@ -74,8 +74,10 @@
   color: var(--play-surface);
 }
 .preparation-waiver {
-  border-inline-start: .2rem solid var(--review-accent);
-  padding-inline-start: .8rem;
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
+  padding: .65rem .8rem;
+  background: var(--play-soft);
   margin-top: .9rem;
 }
 .preparation-waiver button {

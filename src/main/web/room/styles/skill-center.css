@@ -17,7 +17,8 @@
   display: grid;
   gap: .3rem;
   padding: 1rem;
-  border-inline-start: 3px solid var(--play-accent);
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
   background: var(--play-soft);
 }
 .playing-skills .playing-shortcuts {

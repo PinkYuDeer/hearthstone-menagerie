@@ -55,8 +55,11 @@ test('未入座选手和房外裁判各获其入口；匿名无操作，座位�
   f.send(visitor, f.find(visitor, 'leave'));
   const originalId = f.page(owner).display.viewingAs.playerId;
   f.engine.expirePlayer(f.roomId, originalId, owner.token);
-  f.send(owner, f.find(owner, 'rejoin'));
+  assert.equal(f.page(owner).display.viewingAs.role, 'observer');
+  assert.equal(f.find(owner, 'rejoin'), undefined);
+  f.send(owner, join(owner, 3));
   assert.equal(f.page(owner).display.viewingAs.playerId, originalId);
+  assert.equal(f.page(owner).display.lobby.seats[2].playerId, originalId);
   f.send(judge, f.find(judge, 'start_beta_test'));
   assert.equal(f.page(judge).display.lobby.seats.filter(s => s.testBot).length, 7);
   assert.ok(!f.find(judge, 'start_beta_test'));

@@ -1,0 +1,69 @@
+import type { PageCommand, PageDisplay, PageForm, PageRegistration, PublicRoomPage } from '../types';
+import type { Viewer } from './preview-data';
+
+type Person = PageDisplay['participants'][number];
+const seatNumbers = Array.from({ length: 8 }, (_, i) => i + 1);
+const nameForm: PageForm = { type: 'object', required: ['name'], properties: {
+  name: { type: 'string', title: '选手名称', minLength: 1, maxLength: 24 } } };
+
+function action(type: string, title: string, subject: PageRegistration['subject'], payload: PageCommand['payload'],
+  form: PageForm = { type: 'object' }, confirmation?: string): PageRegistration {
+  return { id: `roster:${type}:${subject.playerId ?? subject.seat}`, kind: 'declaration', status: 'available', title, blocking: null,
+    subject, form, confirmation, command: { type, payload } };
+}
+
+function availableSeats(people: Person[], visitor: Person, viewer: Viewer) {
+  const rows: PageRegistration[] = [];
+  const seated = people.some(p => p.id === visitor.id);
+  for (const p of people) {
+    if (viewer !== 'judge' && (viewer !== 'player' || p.id !== visitor.id)) continue;
+    const player = { playerId: p.id };
+    const choices = seatNumbers.filter(seat => seat !== p.seat);
+    const form: PageForm = { type: 'object', required: ['seat'], properties: { seat: { type: 'integer', title: '目标座位',
+      enum: choices, optionLabels: Object.fromEntries(choices.map(seat => [seat, `${seat} 号位`])) } } };
+    rows.push(action('move_seat', `移动 ${p.name} 的座位`, player, player, form, `请核对 ${p.name} 的目标座位，如已有人将交换座位。`));
+    if (viewer === 'judge') rows.push(action('kick', `移出 ${p.name}`, player, player, undefined, `确定从本场赛事移出 ${p.name}？`));
+    else rows.push(action('leave', '本人离席', player, player, undefined, '确认让本人离开当前席位？'));
+  }
+  for (const seat of seatNumbers.filter(n => !people.some(p => p.seat === n))) {
+    if (viewer === 'judge') rows.push(action('set_seat', `代 ${seat} 号位登记选手`, { seat }, { seat, expectedPlayerId: null }, nameForm));
+    if (viewer === 'player' && !seated) rows.push(action('join', `加入 ${seat} 号位`, { seat }, { seat }));
+  }
+  return rows;
+}
+
+/** The preview owns only fictional lobby occupants. A change of perspective reads the same in-memory seating chart. */
+export function previewLobby(seed: PublicRoomPage) {
+  const visitor = seed.display.participants[0];
+  let people = seed.display.participants;
+  let serial = 0;
+  function read(viewer: Viewer): PublicRoomPage {
+    const playerId = viewer === 'player' && people.some(p => p.id === visitor.id) ? visitor.id : null;
+    return { ...seed, display: { ...seed.display, participants: people, viewingAs: {
+      role: viewer === 'player' && !playerId ? 'observer' : viewer, playerId }, lobby: { joinCode: null,
+      seats: seatNumbers.map(seat => ({ seat, playerId: people.find(p => p.seat === seat)?.id ?? null, testBot: false })) } },
+      registrations: availableSeats(people, visitor, viewer) };
+  }
+  function apply(viewer: Viewer, { type, payload }: PageCommand) {
+    const allowed = availableSeats(people, visitor, viewer).find(row => row.command?.type === type
+      && Object.entries(row.command.payload).every(([field, value]) => payload[field] === value));
+    if (!allowed) throw new Error('席位已变化，请重新选择操作');
+    const target = people.find(p => p.id === payload.playerId);
+    if (type === 'leave' || type === 'kick') people = people.filter(p => p !== target);
+    else {
+      const seat = payload.seat;
+      if (typeof seat !== 'number' || !seatNumbers.includes(seat)) throw new Error('请选择有效座位');
+      if (target && type === 'move_seat') {
+        people = people.map(p => p === target ? { ...p, seat } : p.seat === seat ? { ...p, seat: target.seat } : p);
+      } else if (type === 'join') people = [...people, { ...visitor, seat }];
+      else if (type === 'set_seat') {
+        const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+        if (!name || name.length > 24) throw new Error('请输入 1 至 24 字的选手名称');
+        if (people.some(p => p.name === name)) throw new Error('选手名字不能重复');
+        people = [...people, { ...visitor, id: `preview-entrant-${++serial}`, name, seat, connected: false }];
+      }
+    }
+    return read(viewer);
+  }
+  return { read, apply };
+}

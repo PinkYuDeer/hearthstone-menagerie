@@ -59,7 +59,7 @@ export class DemoRooms {
           return structuredClone(item.metadata);
         });
       } });
-    const session = engine.createSession({ name: '演示裁判', role: 'judge' });
+    const session = engine.createSession({ name: '演示裁判#1000', role: 'judge' });
     const room = engine.createRoom(session.token, { title: '动物园大乱斗 · 演示房间', plannedRounds: 3 });
     entry = { engine, session, controller: new DemoController(engine, { random: () => this.random(1_000_000) / 1_000_000 }), roomId: room.id, touchedAt: this.now(), nextAt: 0, filling: false, paused: false, waiting: false, lastAction: '', message: '', seatDelay: null, error: '' };
     entry.accountId = accountId;

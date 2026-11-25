@@ -26,9 +26,6 @@
   color: var(--muted, GrayText);
   font-size: .875rem;
 }
-.playing-overview {
-  border-top: 2px solid var(--play-accent);
-}
 .playing-progress-head {
   display: grid;
   grid-template-columns: minmax(7.5rem, auto) minmax(0, 1fr);
@@ -94,7 +91,8 @@
 .playing-live-notices {
   margin-top: 1rem;
   padding: .85rem 1rem;
-  border-inline-start: .25rem solid var(--play-accent);
+  border: 1px solid var(--play-line);
+  border-radius: .55rem;
   background: var(--play-soft);
 }
 #room-app .playing-transition {

@@ -32,7 +32,6 @@
 .room-shell .phase-panel.room-scoreboard {
   padding: 22px;
   border: 1px solid var(--room-line);
-  border-top: 3px solid var(--room-accent);
   background: var(--room-surface);
 }
 .room-scoreboard-title {

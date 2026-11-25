@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import type { PageDisplay } from '../types';
 import { useCatalogAnimal } from './animal-card';
@@ -108,7 +109,9 @@ function useDrawTime(draw: PageDisplay['draw']) {
   return time;
 }
 
-function Reveal({ display, participant }: { display: PageDisplay; participant: Participant }) {
+interface RevealProps { display: PageDisplay; participant: Participant; heading?: ComponentChildren }
+
+function Reveal({ display, participant, heading }: RevealProps) {
   const draw = display.draw;
   const start = draw?.startedAt ?? '';
   const ids = JSON.stringify(display.participants.map(person => person.id).sort());
@@ -136,27 +139,27 @@ function Reveal({ display, participant }: { display: PageDisplay; participant: P
   const candidate = rolling && rolling.step > 0 && pool.length ? pool[(rolling.step * 7 + rolling.salt) % pool.length] : null;
   const card = useCatalogAnimal(candidate);
   if (display.stage !== 'draw') return null;
-  if (rolling) {
-    const text = current ? '刷新进行中' : '抽签进行中';
-    const number = current ? participant.number : rolling.step ? (rolling.step * 3 + rolling.salt) % 8 + 1 : null;
-    return <div class="draw-reveal draw-reveal-rolling" aria-label={text}>
-      <span class="draw-reveal-caption">{text}</span>
+  const text = current ? '刷新进行中' : '抽签进行中';
+  const number = rolling && !current ? rolling.step ? (rolling.step * 3 + rolling.salt) % 8 + 1 : null : participant.number;
+  const numberLabel = number == null ? '序号未公开' : `序号 ${number}`;
+  return <div class={`draw-reveal ${rolling ? 'draw-reveal-rolling' : 'draw-reveal-final'}`} aria-label={rolling ? text : undefined}>
+    <div class="draw-seat-heading">
+      <span class="draw-reveal-number" title={rolling ? text : numberLabel} aria-hidden={rolling ? true : undefined}>
+        <span class="draw-sr-only">{number == null ? '序号未公开' : '序号 '}</span>{number ?? '—'}
+      </span>{heading}
+    </div>
+    {rolling ? <div class="draw-reveal-pending"><span>{text}</span>
       <div key={rolling.step} aria-hidden="true" class="draw-reveal-frame" style={{ animationDuration: `${rolling.fade}ms` }}>
-        <span class="draw-reveal-number">{number ?? '—'}</span>
         <strong>{card?.name ?? '正在翻牌'}</strong>
-        <small>{card?.skill || '牌面滚动中'}</small>
+        {card?.skill && <small>{card.skill}</small>}
       </div>
-    </div>;
-  }
-  return <div class="draw-reveal draw-reveal-final">
-    <span class="draw-reveal-number">{participant.number == null ? '序号未公开' : `序号 ${participant.number}`}</span>
-    {participant.animalKey ? <><small>本局身份</small><DraftAnimalCard animalKey={participant.animalKey} label="图鉴资料加载中" mode="pick" /></>
-      : <strong>身份未公开</strong>}
+    </div> : participant.animalKey ? <DraftAnimalCard animalKey={participant.animalKey} label="图鉴资料加载中" mode="pick" />
+      : <strong class="draw-unpublished">身份未公开</strong>}
   </div>;
 }
 
 /** No commands or callbacks: motion can only delay showing fields already released to this viewer. */
-export function DrawReveal(props: { display: PageDisplay; participant: Participant }) {
+export function DrawReveal(props: RevealProps) {
   const { display, participant } = props;
   const scope = [display.roomId, display.gameNumber, participant.id, display.viewingAs.role, display.viewingAs.playerId];
   return <Reveal {...props} key={JSON.stringify(scope)} />;

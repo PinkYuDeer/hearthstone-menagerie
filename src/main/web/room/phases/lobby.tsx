@@ -60,14 +60,17 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
   return <li class={classes.filter(Boolean).join(' ')} data-seat={seat.seat} data-occupied={!!seat.playerId} data-own={own || undefined}
     {...copy.card}>
     {starry.ornament}{copy.hint}
-    <div class="lobby-seat-top seat-top"><span class="seat-label">SEAT <b>{String(seat.seat).padStart(2, '0')}</b></span>
+    <div class="lobby-seat-top seat-top"><span class="seat-label">SEAT {String(seat.seat).padStart(2, '0')}</span>
       {own && <span class="tag gold-tag">我</span>}</div>
     <div class="player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
     <span class="lobby-seat-state seat-state">
       {seat.testBot ? '测试人机' : person && (person.connected ? '在线' : '离线')}
     </span>
     {copy.status}
-    <div class="seat-actions"><SeatControls key={seat.playerId ?? 'empty'} {...props} rows={rows} seat={seat} /></div>
+    {rows.length > 0 && <div class="seat-actions"
+      data-reveal-on-hover={(display.viewingAs.role === 'judge' || rows.some(row => row.command?.type !== 'join')) || undefined}>
+      <SeatControls key={seat.playerId ?? 'empty'} {...props} rows={rows} seat={seat} />
+    </div>}
   </li>;
 }
 

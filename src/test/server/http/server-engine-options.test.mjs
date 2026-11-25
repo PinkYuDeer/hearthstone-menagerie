@@ -25,6 +25,85 @@ async function serverFixture(t, options) {
   return { server, directory, origin: `http://127.0.0.1:${server.address().port}` };
 }
 
+test('真实房间事件流：候场关页后重新入座，锁定后断线保留席位和选手身份', { timeout: 7000 }, async t => {
+  const { origin } = await serverFixture(t, { authEnabled: false, testRooms: true, presenceGraceMs: 350 });
+  async function request(path, { token, body, status = 200 } = {}) {
+    const response = await fetch(origin + path, { method: body ? 'POST' : 'GET', headers: {
+      ...(token && { Authorization: `Bearer ${token}` }), ...(body && { 'Content-Type': 'application/json' }),
+    }, body: body && JSON.stringify(body) });
+    const data = await response.json();
+    assert.equal(response.status, status, JSON.stringify(data));
+    return data;
+  }
+  const { token: judge } = await request('/api/session', { body: { name: 'PresenceJudge#1', role: 'judge' }, status: 201 });
+  const { token: player } = await request('/api/session', { body: { name: 'PresencePlayer#2', role: 'player' }, status: 201 });
+  const { room } = await request('/api/rooms', { token: judge, body: { title: 'Presence', plannedRounds: 1 }, status: 201 });
+  const path = `/api/rooms/${room.display.roomId}`;
+  const act = async (token, type, payload = {}) => {
+    const { room: current } = await request(path, { token });
+    return (await request(`${path}/actions`, { token, body: { type, revision: current.display.revision, ...payload } })).room;
+  };
+  async function openStream(token) {
+    const controller = new AbortController();
+    const close = () => controller.abort();
+    const response = await fetch(`${origin}${path}/events`, { headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(6000)]) });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /^text\/event-stream\b/);
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    async function nextRoom() {
+      for (;;) {
+        const boundary = buffer.indexOf('\n\n');
+        if (boundary >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + 2);
+          const data = frame.split('\n').find(line => line.startsWith('data: '));
+          if (data) return JSON.parse(data.slice(6)).room;
+          continue;
+        }
+        const { value, done } = await reader.read();
+        assert.equal(done, false, '事件流在收到房间快照前关闭');
+        buffer += value;
+      }
+    }
+    return { close, nextRoom };
+  }
+
+  const judgeStream = await openStream(judge);
+  await judgeStream.nextRoom();
+  const firstVisit = await openStream(player);
+  assert.equal((await firstVisit.nextRoom()).display.viewingAs.role, 'observer');
+  const personId = (await act(player, 'join', { seat: 3 })).display.viewingAs.playerId;
+  assert.equal((await judgeStream.nextRoom()).display.lobby.seats[2].playerId, personId);
+  firstVisit.close();
+  assert.equal((await judgeStream.nextRoom()).display.lobby.seats[2].playerId, null);
+
+  const secondVisit = await openStream(player);
+  const unseated = await secondVisit.nextRoom();
+  assert.equal(unseated.display.viewingAs.role, 'observer');
+  assert.equal(unseated.registrations.some(row => row.command?.type === 'rejoin'), false);
+  assert.ok(unseated.registrations.some(row => row.command?.type === 'join' && row.command.payload.seat === 3));
+  assert.equal((await act(player, 'join', { seat: 3 })).display.viewingAs.playerId, personId);
+  assert.equal((await judgeStream.nextRoom()).display.lobby.seats[2].playerId, personId);
+
+  await act(judge, 'start_beta_test');
+  await judgeStream.nextRoom();
+  await act(judge, 'draw');
+  assert.equal((await judgeStream.nextRoom()).display.stage, 'draw');
+  secondVisit.close();
+  const offline = (await judgeStream.nextRoom()).display.participants.find(person => person.id === personId);
+  assert.equal(offline.connected, false);
+  assert.equal(offline.seat, 3);
+  const thirdVisit = await openStream(player);
+  assert.equal((await thirdVisit.nextRoom()).display.viewingAs.playerId, personId);
+  const online = (await judgeStream.nextRoom()).display.participants.find(person => person.id === personId);
+  assert.equal(online.connected, true);
+  assert.equal(online.seat, 3);
+  thirdVisit.close();
+  judgeStream.close();
+});
+
 test('刷新币开启时，余额为 0 的选手自动准备且不能取消准备，余额充足的选手照常确认和取消', async t => {
   let clock = Date.parse('2026-11-09T12:00:00.000Z');
   const { server, directory } = await serverFixture(t, { refreshCoinsEnabled: true,

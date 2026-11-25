@@ -115,7 +115,8 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       return true;
     }
     if (subroute === 'actions' && request.method === 'POST') {
-      requireBattleTag(engine.session(bearer(request)));
+      const token = bearer(request);
+      requireBattleTag(engine.session(token));
       const payload = await bodyJson(request);
       if (payload.type === 'start_beta_test') return fillTestSeats(payload);
       const getVerifiedCardCatalog = await prepareCardCatalogs([loadRuleEvidence(id)].filter(Boolean));
@@ -149,7 +150,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       }
       const applyAction = async () => {
         const result = await transaction(id, () => {
-          const result = engine.action(id, bearer(request), payload);
+          const result = engine.action(id, token, payload);
           const ruleSnapshot = !result.deleted && loadRuleEvidence(id);
           const formal = !result.deleted && engine.getPrivateRoom(id).observationInputs?.formal;
           if (ruleSnapshot && formal?.version === 2 && formal.enabled && formal.roomRound === ruleSnapshot.roomRound
@@ -161,7 +162,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
         }, result => {
           if (result.deleted) publishDeletion(result.id);
           else {
-            synchronizePresence(result.id);
+            synchronizePresence(result.id, payload.type === 'join' ? token : undefined);
             publish(result);
           }
         }, { trackSessions: ['rename', 'set_seat'].includes(payload.type), persistExtra: result => {
@@ -181,7 +182,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
             archiveRoom(id, archive);
           }
         } });
-        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: engine.getRoomPage(id, bearer(request)),
+        json(response, 200, result.deleted ? { deleted: true, roomId: result.id } : { room: engine.getRoomPage(id, token),
           ...(payload.type === 'refresh_animal' ? { refreshCoinWallet: refreshCoins.wallet(request.account.id) } : {}) });
         return true;
       };

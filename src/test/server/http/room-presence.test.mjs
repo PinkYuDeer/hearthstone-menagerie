@@ -33,7 +33,9 @@ function fixture(t) {
     findSession: token => ({ token, role: 'player' }),
     expirePlayer: (id, playerId, token) => {
       calls.push(['expire-player', id, playerId, token]);
-      stored(room).players.find(person => person.id === playerId).connected = false;
+      const players = stored(room).players;
+      if (stored(room).phase === 'lobby') setStored(room, 'players', players.filter(person => person.id !== playerId));
+      else players.find(person => person.id === playerId).connected = false;
       return room;
     },
     expireAuxiliaryJudge: (id, judgeId) => {
@@ -86,13 +88,61 @@ test('construction is inert; multiple tabs share departure timers and disconnect
   f.presence.disconnected('room', f.judgeActor, judge);
   assert.deepEqual(f.calls.filter(call => call[0] === 'queue'), [['queue'], ['queue'], ['queue']]);
   await f.flush();
-  assert.equal(f.timers.size, 2);
-  for (const timer of [...f.timers]) f.fire(timer);
+  assert.equal(f.timers.size, 1, 'only the auxiliary judge uses the grace timer');
+  assert.deepEqual(stored(f.room).players, []);
+  f.fire([...f.timers][0]);
   await f.flush();
   assert.deepEqual(commands(f).filter(call => call[0] !== 'resume'), [
     ['expire-player', 'room', 'player', 'player-token'], ['publish', 'room'],
     ['expire-judge', 'room', 'helper'], ['publish', 'room'],
   ]);
+});
+
+test('a replacement tab connected before queued presence work counts toward the same lobby seat', async t => {
+  const f = fixture(t), first = f.response(), second = f.response();
+  f.presence.connected('room', f.actor, first);
+  await f.flush();
+  f.presence.connected('room', f.actor, second);
+  f.presence.disconnected('room', f.actor, first);
+  await f.flush();
+  assert.deepEqual(stored(f.room).players, [f.player]);
+  assert.equal(commands(f).some(call => call[0] === 'expire-player'), false);
+});
+
+test('a quick lobby re-entry stays unseated until joining and the open tab tracks the new seat', async t => {
+  const f = fixture(t), first = f.response(), returning = f.response();
+  setStored(f.room, 'judges', [f.god]);
+  f.presence.connected('room', f.actor, first);
+  await f.flush();
+  f.calls.length = 0;
+  f.presence.disconnected('room', f.actor, first);
+  f.presence.connected('room', f.actor, returning);
+  await f.flush();
+  assert.deepEqual(stored(f.room).players, []);
+  assert.deepEqual(commands(f), [['expire-player', 'room', 'player', 'player-token'], ['publish', 'room']]);
+  setStored(f.room, 'players', [{ ...f.player, seat: 4 }]);
+  f.presence.synchronizePresence('room', f.actor.token);
+  assert.equal(f.timers.size, 0);
+  f.presence.disconnected('room', f.actor, returning);
+  await f.flush();
+  assert.deepEqual(stored(f.room).players, []);
+});
+
+test('a roster that locks before a queued lobby departure still has reconnect grace', async t => {
+  const f = fixture(t), first = f.response(), returning = f.response();
+  setStored(f.room, 'judges', [f.god]);
+  f.presence.connected('room', f.actor, first);
+  await f.flush();
+  f.calls.length = 0;
+  f.presence.disconnected('room', f.actor, first);
+  setStored(f.room, 'phase', 'draw');
+  await f.flush();
+  assert.equal(f.timers.size, 1);
+  assert.deepEqual(stored(f.room).players, [f.player]);
+  f.presence.connected('room', f.actor, returning);
+  await f.flush();
+  assert.equal(f.timers.size, 0);
+  assert.deepEqual(commands(f), [['resume', 'room', 'player', 'player-token']]);
 });
 
 test('a queued departure rechecks current token and stopping using the shared no-mutation sentinel', async t => {

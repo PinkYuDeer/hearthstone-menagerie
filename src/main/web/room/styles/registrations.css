@@ -24,7 +24,7 @@
   scroll-margin-block: 1rem;
 }
 .reg-card[data-status="required"] {
-  border-inline-start: .2rem solid var(--room-accent, var(--green));
+  border-color: color-mix(in srgb, var(--room-accent, var(--green)) 28%, var(--reg-line));
 }
 .reg-card summary {
   cursor: pointer;
