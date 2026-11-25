@@ -325,7 +325,7 @@ html[data-theme="dark"] #arena-identity-dialog {
 #arena-identity-dialog .picker-primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 1px 0 #ffffff55 inset, 0 16px 28px -12px var(--picker-gold-b); }
 #arena-identity-dialog .picker-primary:hover:not(:disabled)::after { opacity: 1; animation: picker-sheen .9s ease; }
 #arena-identity-dialog .picker-primary:disabled { opacity: .65; cursor: wait; }
-/* Mirrors the header rule: it fades from the right, closing the role cards before the primary action. */
+/* Mirrors the header rule, which fades out to the right: this one fades out to the left, and the button closes the dialog. */
 #arena-identity-dialog .picker-divider {
   display: block;
   height: 1px;
@@ -333,15 +333,6 @@ html[data-theme="dark"] #arena-identity-dialog {
   background: linear-gradient(270deg, var(--picker-accent), color-mix(in srgb, var(--picker-accent) 35%, transparent) 60%, transparent);
 }
 #arena-identity-dialog .picker-form > .picker-primary { margin-block-start: 0; }
-#arena-identity-dialog .picker-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px 18px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--picker-line);
-}
-#arena-identity-dialog .picker-links a { color: var(--picker-muted); font-size: 12.5px; }
 #arena-identity-dialog [role="alert"] {
   padding: 8px 12px;
   border-radius: 10px;

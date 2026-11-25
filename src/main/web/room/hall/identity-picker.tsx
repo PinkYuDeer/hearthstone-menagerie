@@ -71,8 +71,6 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
         {error && <p role="alert">{error}</p>}
         <button class="picker-primary" type="submit" disabled={busy}>{busy ? '正在登记…' : repair ? '保存战网 ID' : '登记身份'}</button>
       </form>}
-    {(!access.enabled || account?.demo) && <nav class="picker-links" aria-label="演示入口">
-      <a class="picker-demo" href={`${hallPath}?demo`}>演示房间</a></nav>}
   </div>;
 }
 
