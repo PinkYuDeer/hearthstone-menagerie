@@ -319,7 +319,9 @@
     if (!publicProfile) for (const item of identityOpportunities.filter(allowed)) {
       if (!identities.some(earned => earned.id === item.id)) identities.push({ ...item, earned:null, locked:true });
     }
-    identities.sort((a, b) => identityRank(a.id) - identityRank(b.id));
+    // Shown unlocked identities first, then locked opportunities, then cards the owner hid.
+    const identityGroup = item => item.visibilityHidden === true ? 2 : item.earned ? 0 : 1;
+    identities.sort((a, b) => identityGroup(a) - identityGroup(b) || identityRank(a.id) - identityRank(b.id));
     return { tutorial:selectedTutorials, gameplay, identity:identities };
   }
   function renderTutorial(item, context) {
