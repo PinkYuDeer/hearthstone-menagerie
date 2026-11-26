@@ -64,7 +64,9 @@ test('用同一观看者清单读、订阅与写；同版本辅助推送只改�
   await saving;
   assert.equal(client.display.value.participants[0].connected, true);
   assert.equal(client.busy.value, false);
+  assert.equal(client.dissolved.value, false);
   stream.dispatchEvent(new Event('room_deleted'));
+  assert.equal(client.dissolved.value, true, 'a dissolved room sends the page back to the hall');
   assert.equal(client.display.value, null);
   assert.deepEqual(client.registrations.value, []);
   assert.equal(stream.closed, true);

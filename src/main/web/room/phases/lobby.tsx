@@ -124,27 +124,32 @@ function SeatGrid({ seats, bySeat, ...props }: ActionsProps & { seats: Slot[]; b
 }
 
 const seatNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
+/** The judge's 房间操作: renaming or dissolving the room, and filling the empty seats with test bots. */
+const roomOperations = new Set(['rename_room', 'dissolve_room', 'start_beta_test']);
+const roomOperation = (row: PageRegistration) => roomOperations.has(row.command?.type ?? '');
 
 /**
  * 房间席位 after the lobby: the lobby's seat cards and their actions (在此入座, 离席, 换到此处, 管理席位) for the rest of the
- * match. A player who closed the page keeps the seat, shown as 暂时离线, and reopening the room reconnects it.
+ * match. A player who closed the page keeps the seat, shown as 暂时离线, and reopening the room reconnects it. With every seat
+ * taken the panel starts folded; it opens by itself as soon as a seat frees up.
  */
 export function RoomSeats({ rows, isolated, ...props }: ActionsProps & { rows: PageRegistration[]; isolated?: boolean }) {
   const { display } = props;
   const seats = display.lobby?.seats ?? seatNumbers.map(seat => ({ seat, testBot: false,
     playerId: display.participants.find(person => person.seat === seat)?.id ?? null }));
   const { bySeat, actions } = seatRows(display, seats, rows);
-  const management = actions.filter(row => row.command?.type === 'rename_room' || row.command?.type === 'dissolve_room');
+  const management = actions.filter(roomOperation);
   const ordinary = actions.filter(row => !management.includes(row));
+  const full = seats.every(seat => seat.playerId !== null);
   return <IdentityEffects display={display} profiles={!isolated}>
-    <section class="phase-panel room-seats seat-phase" aria-label="房间席位">
-      <h2>房间席位</h2>
+    <details class="phase-panel room-seats seat-phase" aria-label="房间席位" open={!full}>
+      <summary><h2>房间席位</h2>{full && <span class="room-seats-note">八席已到齐</span>}</summary>
       <SeatGrid {...props} seats={seats} bySeat={bySeat} />
       {ordinary.length > 0 && <RosterActions {...props} rows={ordinary} />}
       {management.length > 0 && <details class="room-management">
-        <summary>房间设置</summary><RosterActions {...props} rows={management} />
+        <summary>房间操作</summary><RosterActions {...props} rows={management} />
       </details>}
-    </section>
+    </details>
   </IdentityEffects>;
 }
 
@@ -157,7 +162,7 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
   const seated = seats.filter(seat => seat.playerId !== null).length;
   const actionProps = { display, busy, submit, upload };
-  const management = actions.filter(row => row.command?.type === 'rename_room' || row.command?.type === 'dissolve_room');
+  const management = actions.filter(roomOperation);
   const ordinary = actions.filter(row => !management.includes(row));
   const ready = seats.length > 0 && seated === seats.length;
   const judge = display.viewingAs.role === 'judge';
@@ -174,7 +179,7 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
       <h2>参赛操作</h2><RosterActions {...actionProps} rows={ordinary} />
     </section>}
     {judge && !!management.length && <details class="room-management">
-      <summary>房间设置</summary><RosterActions {...actionProps} rows={management} />
+      <summary>房间操作</summary><RosterActions {...actionProps} rows={management} />
     </details>}
     {!!others.length && <RegistrationList registrations={others} display={display} submit={submit} upload={upload} />}
     <Officials display={display} name={name} />

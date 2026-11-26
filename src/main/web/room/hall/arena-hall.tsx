@@ -70,7 +70,7 @@ export function ArenaHall(_props: { reference?: string }) {
         {access && <Tutorials access={access} showHistory={!historical} />}</RoomDirectory>
       {!historical && (judge ? create : <div><aside class="hall-guide">
         <p class="eyebrow">YOUR NEXT MOVE</p><h2>找到房间，<br />选择一个座位。</h2>
-        <p>八人到齐先开席，动物身份凭手气；选禁技能轮番上，最后积分见高低。</p>
+        <p class="hall-motto"><span>八人到齐先开席，动物身份凭手气；</span><span>选禁技能轮番上，最后积分见高低。</span></p>
         <a class="button outline" href="/manual.html">翻看规则图鉴</a></aside>
         {create && access?.creation === 'automatic' && <details class="automatic-create">
           <summary>创建自动裁判赛事</summary>{create}</details>}</div>)}

@@ -46,12 +46,21 @@
 .collectible-face[aria-hidden="true"] {
   pointer-events: none;
 }
+/* The back scrolls as one area: the padding lives inside the scroller, so its scrollbar runs along the card's right edge. */
 .collectible-back {
+  padding: 0;
   transform: rotateY(180deg);
 }
 .collectible-front > :not(.collectible-photo) {
   position: relative;
   z-index: 1;
+}
+/* A corner action (the draw's refresh coin) rides the face's top-right corner, above the photo watermark. */
+.collectible-front > .collectible-corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
 }
 .collectible-photo {
   position: absolute;
@@ -135,8 +144,10 @@
 }
 .collectible-scroll {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
+  padding: 12px 6px 12px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -224,4 +235,12 @@ html[data-theme="dark"] #room-app .collectible-flip:hover {
   .collectible-turn {
     transition: none;
   }
+}
+.collectible-card-pending {
+  position: relative;
+}
+.collectible-card-pending > .collectible-corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }

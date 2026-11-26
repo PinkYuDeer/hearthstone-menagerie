@@ -18,25 +18,13 @@
 .draw-seats {
   margin-top: .85rem;
 }
-.draw-corner {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
-}
-.lineup-card-heading:has(> .draw-corner) .lineup-presence {
-  display: none;
-}
-.lineup-card-heading:has(> .draw-corner) .lineup-player {
-  padding-inline-end: 66px;
-}
 .collectible-footer:has(> .collectible-action) > .collectible-flip {
   margin-inline-start: auto;
 }
 .collectible-footer > .collectible-action:only-child, .collectible-footer > .lineup-skill-status + .collectible-action {
   margin-inline-start: auto;
 }
-#room-app .draw-seats :is(.draw-corner, .collectible-action) .button {
+#room-app .draw-seats :is(.collectible-corner, .collectible-action) .button {
   min-height: 26px;
   padding: 2px 9px;
   border: 1px solid color-mix(in srgb, var(--animal-accent) 45%, transparent);
@@ -47,7 +35,7 @@
   font-weight: 600;
   line-height: 1.6;
 }
-#room-app .draw-seats :is(.draw-corner, .collectible-action) .button:hover:not(:disabled) {
+#room-app .draw-seats :is(.collectible-corner, .collectible-action) .button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--animal-accent) 22%, transparent);
 }
 #room-app .draw-seats .collectible-action > .button:not([aria-label^="取消"]) {

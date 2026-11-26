@@ -19,7 +19,10 @@ export interface Account {
   demo: boolean;
   played: number;
   required: number;
+  /** The current tutorial versions. */
   versions: { player?: number; judge?: number };
+  /** The versions this account passed, by tutorial. */
+  passed: { player?: number; judge?: number };
 }
 export interface HallAccess {
   enabled: boolean;
@@ -44,11 +47,17 @@ function readAccount(value: unknown): Account | null {
   const played = typeof progress.completedPlayerRounds === 'number' ? progress.completedPlayerRounds : 0;
   const required = typeof progress.requiredPlayerRounds === 'number' ? Math.max(3, progress.requiredPlayerRounds) : 3;
   const versions = object(value.tutorialVersions) ? value.tutorialVersions : {};
+  const completions = object(value.tutorialCompletions) ? value.tutorialCompletions : {};
+  const passed = (mode: 'player' | 'judge') => {
+    const entry = completions[mode];
+    return object(entry) && typeof entry.version === 'number' ? entry.version : undefined;
+  };
   return { name: value.name, judge: value.canJudge === true, demo: value.canUseDemoRooms === true, played, required,
     expired: object(value.judgeCertificate) && value.judgeCertificate.expired === true,
     tutorial: value.canJudge === true || value.hasJudgeCertification === true || played >= required,
     versions: { player: typeof versions.player === 'number' ? versions.player : undefined,
-      judge: typeof versions.judge === 'number' ? versions.judge : undefined } };
+      judge: typeof versions.judge === 'number' ? versions.judge : undefined },
+    passed: { player: passed('player'), judge: passed('judge') } };
 }
 
 function identity(value: unknown, bearer?: string): ArenaIdentity {

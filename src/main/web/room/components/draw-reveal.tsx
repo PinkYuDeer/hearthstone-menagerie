@@ -113,7 +113,7 @@ interface RevealProps {
   display: PageDisplay; participant: Participant;
   /** The player line beside the number chip. */
   heading?: ComponentChildren;
-  /** The card's top-right corner (the refresh-coin button) and its footer status and bottom-right action (准备). */
+  /** The role card's top-right corner (the refresh coin) and its footer status and bottom-right action (准备). */
   corner?: ComponentChildren; status?: ComponentChildren; action?: ComponentChildren;
   /** Attributes for the seat element itself (data, battletag copy, stagger). */
   seat?: JSX.HTMLAttributes<HTMLLIElement>;
@@ -163,7 +163,6 @@ function Reveal({ display, participant, heading, corner, status, action, seat = 
         <span class="draw-sr-only">{number == null ? '序号未公开' : '序号 '}</span>{number ?? '—'}
       </span>
       <div class="lineup-player">{heading}</div>
-      {corner && !rolling && <span class="draw-corner">{corner}</span>}
     </header>
     {rolling ? <div class="draw-reveal-pending" aria-label={text}>
       <span class="animal-face-label">你的新身份即将落位</span>
@@ -172,7 +171,8 @@ function Reveal({ display, participant, heading, corner, status, action, seat = 
         <small>{card?.skill ?? '随机抽取剩余动物'}</small>
       </div>
       <p class="draw-roulette-note">每一次停下，都是新的可能。</p>
-    </div> : participant.animalKey ? <CollectibleCard embedded animalKey={participant.animalKey} status={status} action={action} />
+    </div> : participant.animalKey ? <CollectibleCard embedded animalKey={participant.animalKey} status={status} action={action}
+      corner={corner} />
       : <div class="draw-unpublished"><strong>身份未公开</strong></div>}
     {(rolling || !participant.animalKey) && footer}
   </li>;

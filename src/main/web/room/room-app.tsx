@@ -17,13 +17,14 @@ import { Playing } from './phases/playing';
 import { useWorkReminder, WorkReminder } from './components/work-reminder';
 import { IdentityEffects, StarryTooltip } from './components/identity-effect';
 import { RoomToasts, useRoomToasts } from './components/room-toasts';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { ProgressSlot, type OrbitRing, type ProgressHost } from './components/stage-progress';
 import type { PhaseProps } from './phase-props';
 import type { createRoomClient } from './state/room';
 import './styles/reveal.css';
 
-type Client = Omit<ReturnType<typeof createRoomClient>, 'open' | 'close'>;
+type Client = Omit<ReturnType<typeof createRoomClient>, 'open' | 'close' | 'dissolved'>
+  & Partial<Pick<ReturnType<typeof createRoomClient>, 'dissolved'>>;
 const phases: Record<PageDisplay['stage'], ComponentType<PhaseProps>> = {
   lobby: Lobby, draw: Draw, ban: Draft, pick: Draft, pregame: Pregame,
   playing: Playing, postgame: Postgame, settlement: Settlement, finished: Finished,
@@ -38,6 +39,11 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
   const display = client.display.value;
   const control = client.control.value;
   const error = client.error.value;
+  const dissolved = client.dissolved?.value === true;
+  // A dissolved room has nothing left to show: the judge and every player go back to the hall.
+  useEffect(() => {
+    if (dissolved) location.replace(hallUrl());
+  }, [dissolved]);
   const reminder = useWorkReminder(display, client.registrations.value);
   const toasts = useRoomToasts(display, client.registrations.value);
   const shell = useRef<HTMLDivElement>(null);

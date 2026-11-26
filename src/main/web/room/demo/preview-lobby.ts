@@ -12,6 +12,20 @@ function action(type: string, title: string, subject: PageRegistration['subject'
     subject, form, confirmation, command: { type, payload } };
 }
 
+const titleForm: PageForm = { type: 'object', required: ['title'], properties: {
+  title: { type: 'string', title: '房间名称', minLength: 1, maxLength: 40 } } };
+const voidForm: PageForm = { type: 'object', required: ['voidMatchConfirmed'], properties: {
+  voidMatchConfirmed: { type: 'boolean', enum: [true], title: '我确认作废此次对局' } } };
+
+/** The judge's 房间操作, as the room offers them: rename, fill the empty seats with test bots, dissolve. */
+function roomOperations(people: Person[], title: string): PageRegistration[] {
+  const free = seatNumbers.length - people.length;
+  const rows: PageRegistration[] = [{ ...action('rename_room', '更改房间名称', {}, {}, titleForm), values: { title } }];
+  if (free) rows.push(action('start_beta_test', '用测试人机补齐空位', {}, {}, undefined, `将由测试人机补齐剩余 ${free} 席，确认开始？`));
+  rows.push(action('dissolve_room', '解散房间', {}, {}, voidForm, `确定解散「${title}」？不能继续当前赛事。`));
+  return rows.map(row => ({ ...row, id: `roster:${row.command?.type}` }));
+}
+
 function availableSeats(people: Person[], visitor: Person, viewer: Viewer) {
   const rows: PageRegistration[] = [];
   const seated = people.some(p => p.id === visitor.id);
@@ -36,15 +50,29 @@ function availableSeats(people: Person[], visitor: Person, viewer: Viewer) {
 export function previewLobby(seed: PublicRoomPage) {
   const visitor = seed.display.participants[0];
   let people = seed.display.participants;
+  let title = seed.display.title;
   let serial = 0;
   function read(viewer: Viewer): PublicRoomPage {
     const playerId = viewer === 'player' && people.some(p => p.id === visitor.id) ? visitor.id : null;
-    return { ...seed, display: { ...seed.display, participants: people, viewingAs: {
+    return { ...seed, display: { ...seed.display, title, participants: people, viewingAs: {
       role: viewer === 'player' && !playerId ? 'observer' : viewer, playerId }, lobby: { joinCode: null,
       seats: seatNumbers.map(seat => ({ seat, playerId: people.find(p => p.seat === seat)?.id ?? null, testBot: false })) } },
-      registrations: availableSeats(people, visitor, viewer) };
+      registrations: [...availableSeats(people, visitor, viewer), ...viewer === 'judge' ? roomOperations(people, title) : []] };
   }
   function apply(viewer: Viewer, { type, payload }: PageCommand) {
+    if (viewer === 'judge' && type === 'rename_room') {
+      const next = typeof payload.title === 'string' ? payload.title.trim() : '';
+      if (!next) throw new Error('请输入房间名称');
+      title = next;
+      return read(viewer);
+    }
+    if (viewer === 'judge' && type === 'start_beta_test') {
+      for (const seat of seatNumbers.filter(n => !people.some(p => p.seat === n))) {
+        people = [...people, { ...visitor, id: `preview-bot-${++serial}`, name: `人机${serial}`, seat }];
+      }
+      return read(viewer);
+    }
+    if (viewer === 'judge' && type === 'dissolve_room') throw new Error('演示房间不能解散');
     const allowed = availableSeats(people, visitor, viewer).find(row => row.command?.type === type
       && Object.entries(row.command.payload).every(([field, value]) => payload[field] === value));
     if (!allowed) throw new Error('席位已变化，请重新选择操作');

@@ -4,12 +4,19 @@ import { hallPath, hallUrl, loginUrl } from './routes';
 import type { HallAccess, HallApi } from './api';
 
 /** The participation certificates' marks (achievement-renderer tutorialIcons): a person for players, scales for judges. */
-const playerMark = <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></svg>;
-const judgeMark = <svg viewBox="0 0 24 24"><path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z" /></svg>;
+export const playerMark = <svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="3" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></svg>;
+export const judgeMark = <svg viewBox="0 0 24 24"><path d="M12 3v17M7 21h10M4 7h16M4 7l-3 7h6L4 7Zm16 0-3 7h6l-3-7Z" /></svg>;
 
-function tutorialLabel(role: ArenaIdentity['role'], account: HallAccess['account']) {
+export function tutorialLabel(role: ArenaIdentity['role'], account: HallAccess['account']) {
   const version = account?.versions[role];
   return `${role === 'judge' ? '裁判' : '选手'}教程${version ? ` V${version}` : ''}`;
+}
+
+/** A note when the tutorial version this account passed is not the current one, or null when they agree. */
+export function versionChange(role: ArenaIdentity['role'], account: HallAccess['account']) {
+  const passed = account?.passed[role], current = account?.versions[role];
+  if (passed == null || current == null || passed === current) return null;
+  return `已通过 V${passed}，当前为 V${current}`;
 }
 
 export function IdentityPicker({ access, api, reference, onSaved }: {
@@ -74,21 +81,17 @@ export function IdentityPicker({ access, api, reference, onSaved }: {
   </div>;
 }
 
+/** The hall's one way into the tutorials: the chooser page, with any version change noted under it. */
 export function Tutorials({ access, showHistory = false }: {
   access: HallAccess; showHistory?: boolean;
 }) {
-  const account = access.account;
-  const demo = !access.enabled || account?.demo;
-  const judge = !access.enabled || account?.tutorial;
-  const playerLabel = tutorialLabel('player', account);
-  const judgeLabel = tutorialLabel('judge', account);
+  const changes = (['player', 'judge'] as const).flatMap(role => {
+    const change = versionChange(role, access.account);
+    return change ? [`${role === 'judge' ? '裁判' : '选手'}教程${change}`] : [];
+  });
   return <div class="demo-entry" aria-label="教程与演示">
-    <a class="button outline" href={`${hallPath}?demo=preview`}>查看对战演示页</a>
+    <a class="button outline" href={`${hallPath}?demo=choose`}>进入教程</a>
     {showHistory && <a class="hall-history-link" href={hallUrl('', false, true)}>历史对局</a>}
-    {demo && <a class="button outline" href={`${hallPath}?demo`}>体验演示房间</a>}
-    {demo ? <p><a href={`${hallPath}?demo=player`}>{playerLabel}</a>
-      {judge && <> · <a href={`${hallPath}?demo=judge`}>{judgeLabel}</a></>}<br />带模拟选手走一遍完整赛事。</p>
-      : <><a class="button outline" href={`${hallPath}?demo=player`}>进入{playerLabel}</a>
-        {judge && <a class="button outline" href={`${hallPath}?demo=judge`}>进入{judgeLabel}</a>}</>}
+    {changes.length > 0 && <p class="demo-entry-version">{changes.join('；')}。</p>}
   </div>;
 }

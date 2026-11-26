@@ -140,11 +140,158 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   border-radius: var(--radius);
   background: var(--white);
 }
-.room-management summary {
+/* 房间操作 (and the folded 房间席位): a quiet disclosure with a turning chevron. Inside, each operation is one row in the
+   room's material; a row with a form opens in place, and dissolving the room is tinted as the destructive one. */
+.room-management > summary, .room-seats > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   cursor: pointer;
-  font-weight: 600;
+  list-style: none;
+  color: var(--room-ink);
+  font-weight: 650;
+  letter-spacing: .04em;
+}
+:is(.room-management, .room-seats, .room-management .lobby-edit) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.room-management, .room-seats, .room-management .lobby-edit) > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-inline-start: auto;
+  border-right: 1.5px solid var(--room-muted);
+  border-bottom: 1.5px solid var(--room-muted);
+  transform: rotate(-45deg);
+  transition: transform .18s ease;
+}
+:is(.room-management, .room-seats, .room-management .lobby-edit)[open] > summary::after {
+  transform: rotate(45deg);
 }
 .room-management[open] > summary { margin-bottom: 12px; }
+.room-seats > summary h2 {
+  margin: 0;
+}
+.room-seats-note {
+  color: var(--room-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .06em;
+}
+.room-seats[open] > summary { margin-bottom: 14px; }
+.room-management .lobby-operations {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+}
+#room-app .room-management .lobby-operations > :is(.lobby-edit, button, .lobby-confirm) {
+  width: 100%;
+  margin: 0;
+  border: 1px solid var(--room-line);
+  border-radius: 10px;
+  background: var(--room-wash);
+  color: var(--room-ink);
+}
+#room-app .room-management .lobby-operations > button {
+  min-height: 42px;
+  padding: 9px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+#room-app .room-management .lobby-operations > button:hover:not(:disabled),
+.room-management .lobby-edit > summary:hover {
+  border-color: color-mix(in srgb, var(--room-accent) 55%, var(--room-line));
+}
+#room-app .room-management .lobby-edit > summary {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  list-style: none;
+}
+.room-management .lobby-edit[open] > summary {
+  border-bottom: 1px dashed var(--room-line);
+  border-radius: 10px 10px 0 0;
+}
+.room-management .lobby-edit > fieldset {
+  margin: 0;
+  padding: 12px 14px 14px;
+}
+.room-management .lobby-edit form > fieldset {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.room-management .lobby-edit label {
+  display: grid;
+  gap: 6px;
+  color: var(--room-muted);
+  font-size: 12.5px;
+}
+.room-management .lobby-edit label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--room-ink);
+  font-size: 13.5px;
+}
+.room-management .lobby-edit input:is([type="text"], :not([type])) {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid var(--room-line);
+  border-radius: 8px;
+  background: var(--room-surface);
+  color: var(--room-ink);
+  font: inherit;
+  font-size: 14px;
+}
+.room-management .lobby-edit input:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--room-accent) 55%, transparent);
+  outline-offset: 1px;
+  border-color: var(--room-accent);
+}
+.room-management .lobby-edit input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--room-accent);
+}
+#room-app .room-management .lobby-edit button[type="submit"] {
+  justify-self: start;
+  min-height: 34px;
+  padding: 5px 16px;
+  border: 1px solid var(--room-accent);
+  border-radius: 8px;
+  background: var(--room-accent);
+  color: var(--room-surface);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.room-management .lobby-edit:has(input[name="voidMatchConfirmed"]) {
+  --room-accent: #b4475a;
+  border-color: color-mix(in srgb, #b4475a 35%, var(--room-line));
+}
+html[data-theme="dark"] .room-management .lobby-edit:has(input[name="voidMatchConfirmed"]) {
+  --room-accent: #e48a9a;
+}
+.room-management .lobby-confirm {
+  padding: 12px 14px;
+}
+.room-management .lobby-confirm button {
+  margin: 8px 8px 0 0;
+}
 body.arena-body .room-shell h2 { letter-spacing: .01em; }
 @media (max-width: 680px) {
   body.arena-body:has(.room-shell) .arena-header {

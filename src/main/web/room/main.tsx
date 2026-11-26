@@ -10,6 +10,7 @@ import { isMode, isRoomId } from './demo/api';
 import { createDemoClient } from './demo/client';
 import { DemoApp } from './demo/demo-app';
 import { RoomPreview } from './demo/preview-app';
+import { TutorialChooser } from './hall/tutorial-chooser';
 import './styles/room.css';
 import './styles/arena-world.css';
 import './styles/arena-entry.css';
@@ -42,6 +43,11 @@ function openPage() {
   if (search.get('demo') === 'preview') {
     closeVisit = undefined;
     render(<RoomPreview key={location.search} />, mount!);
+    return;
+  }
+  if (search.get('demo') === 'choose') {
+    closeVisit = undefined;
+    render(<TutorialChooser key={location.search} />, mount!);
     return;
   }
   if (search.has('demo')) {

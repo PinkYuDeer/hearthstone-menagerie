@@ -1,4 +1,4 @@
-import { batch } from '@preact/signals';
+import { batch, signal } from '@preact/signals';
 import { commandKey, createAction, createPageState } from './page';
 import type { PageCommand, PublicRoomPage } from '../types.ts';
 import { ApiError, createRoomApi, type Action, type Session } from './api.ts';
@@ -23,6 +23,8 @@ function message(value: unknown) {
 
 export function createRoomClient(api: Transport = createRoomApi()) {
   const { display, registrations, control, connection, error, busy, show } = createPageState();
+  /** Set when the room this page follows was dissolved; the room page then returns everyone to the hall. */
+  const dissolved = signal(false);
   let active: Visit | null = null;
 
   function close() {
@@ -40,6 +42,13 @@ export function createRoomClient(api: Transport = createRoomApi()) {
       close();
       connection.value = 'offline';
       error.value = reason;
+    });
+  }
+
+  function gone() {
+    batch(() => {
+      unavailable('房间已解散');
+      dissolved.value = true;
     });
   }
 
@@ -106,7 +115,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
         },
         disconnected: () => reconnect(visit),
         deleted() {
-          if (active === visit) unavailable('房间已解散');
+          if (active === visit) gone();
         },
       });
       error.value = '';
@@ -152,7 +161,7 @@ export function createRoomClient(api: Transport = createRoomApi()) {
       if (active !== visit) throw new Error('已离开此房间');
       visit.uncertain.delete(key);
       if (page) accept(visit, page, start);
-      else unavailable('房间已解散');
+      else gone();
     } catch (cause) {
       if (active !== visit) throw cause;
       if (cause instanceof ApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408) {
@@ -198,5 +207,5 @@ export function createRoomClient(api: Transport = createRoomApi()) {
     }
   }
 
-  return { display, registrations, control, connection, error, busy, open, submit, upload, close };
+  return { display, registrations, control, connection, error, busy, dissolved, open, submit, upload, close };
 }

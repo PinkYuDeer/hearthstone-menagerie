@@ -4,7 +4,7 @@ export type Layer = 'hall' | 'room';
 
 function layerOf(app: HTMLElement): Layer | null {
   if (app.querySelector('.room-shell')) return 'room';
-  if (app.querySelector('.arena-hall, .demo-panel')) return 'hall';
+  if (app.querySelector('.arena-hall, .demo-panel, .tutorial-chooser')) return 'hall';
   return null;
 }
 

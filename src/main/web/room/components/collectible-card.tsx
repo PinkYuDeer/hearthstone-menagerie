@@ -6,12 +6,12 @@ import '../styles/collectible-card.css';
 /**
  * The master lineup card face: the front shows the public animal (or the registered placement), the back its full skill
  * text. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable by assistive
- * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform. An action (the
- * draw's 准备 button) sits in the footer's bottom-right corner, after 详情.
+ * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform. The draw puts
+ * its refresh coin in the front face's top-right corner and 准备 in the footer's bottom-right corner, after 详情.
  */
-export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status, action }: {
+export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status, action, corner }: {
   animalKey: string | null; label?: string; placement?: number | null; effectiveKey?: string | null;
-  embedded?: boolean; status?: ComponentChildren; action?: ComponentChildren;
+  embedded?: boolean; status?: ComponentChildren; action?: ComponentChildren; corner?: ComponentChildren;
 }) {
   const card = useCatalogAnimal(animalKey);
   const copied = useCatalogAnimal(effectiveKey && effectiveKey !== animalKey ? effectiveKey : null);
@@ -20,9 +20,10 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
   const [hovered, hover] = useState(false);
   if (!animalKey || !card) {
     const missing = <span class="collectible-missing">{animalKey ? '图鉴资料加载中' : '身份未公开'}</span>;
-    // A status or action (准备) must stay reachable while the catalog loads.
-    if (!status && !action) return missing;
-    return <div class="collectible-card collectible-card-pending">{missing}
+    // A status, action (准备) or corner (刷新) must stay reachable while the catalog loads.
+    if (!status && !action && !corner) return missing;
+    return <div class="collectible-card collectible-card-pending">
+      {corner && <span class="collectible-corner">{corner}</span>}{missing}
       <div class="collectible-footer">{status}{action && <span class="collectible-action">{action}</span>}</div></div>;
   }
   const flipped = pinned || hovered;
@@ -34,6 +35,7 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
     <div class="collectible-stage">
       <div class="collectible-turn">
         <div class="collectible-face collectible-front" aria-hidden={flipped} inert={flipped}>
+          {corner && <span class="collectible-corner">{corner}</span>}
           {card.photo && !placed && <img class="collectible-photo" src={'/' + card.photo.src}
             style={{ objectPosition: card.photo.position }} loading="lazy" decoding="async" alt="" />}
           {placed ? <div class="collectible-placement-face">

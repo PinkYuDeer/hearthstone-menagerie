@@ -230,8 +230,11 @@ html[data-theme="dark"] #arena-identity-dialog {
   pointer-events: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #arena-identity-dialog .picker-role:hover:not(:has(input:disabled))::after { animation: picker-sheen-hover .9s ease; }
+  /* The sheen plays on selecting a role and on entering one, never on leaving: a hovered selected role keeps the
+     selection sheen in its list, so dropping the hover sheen restarts nothing. */
   #arena-identity-dialog .picker-role:has(input:checked)::after { animation: picker-sheen .9s ease; }
+  #arena-identity-dialog .picker-role:hover:not(:has(input:disabled))::after { animation: picker-sheen-hover .9s ease; }
+  #arena-identity-dialog .picker-role:hover:has(input:checked)::after { animation: picker-sheen .9s ease, picker-sheen-hover .9s ease; }
 }
 #arena-identity-dialog .picker-role:has(input:focus-visible) { outline: 2px solid var(--picker-accent); outline-offset: 3px; }
 #arena-identity-dialog .picker-role > label {

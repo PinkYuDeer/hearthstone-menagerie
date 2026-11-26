@@ -40,7 +40,7 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   if (control.next) for (const why of control.blockers) assert.ok(gate.textContent.includes(why));
   else assert.equal(gate, null);
   if (role === 'judge') {
-    const settings = [...dom.root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent === '房间设置');
+    const settings = [...dom.root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent === '房间操作');
     assert.ok(settings && !settings.open);
     assert.ok(settings.textContent.includes('更改房间名称') && settings.textContent.includes('解散房间'));
     assert.equal(settings.querySelector('[aria-label="确认操作"]'), null);

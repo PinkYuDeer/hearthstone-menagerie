@@ -39,7 +39,7 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
   if (refresh) {
     // The refresh coin is the top-right button of the player's own card, and spending it still asks first.
     const card = seats.find(item => item.dataset.playerId === refresh.subject.playerId);
-    await dom.act(() => card.querySelector('.draw-corner button').click());
+    await dom.act(() => card.querySelector('.collectible-corner button').click());
     const dialog = dom.root.querySelector('dialog[open]');
     assert.ok(dialog?.textContent.includes(refresh.confirmation));
     await dom.act(() => [...dialog.querySelectorAll('button')].find(b => b.textContent === '取消').click());

@@ -1,0 +1,278 @@
+/* The tutorial chooser, as on the main site's demo start: two glass tutorial cards, the automatic demo strip and the extras. */
+.tutorial-chooser {
+  max-width: 920px;
+  margin: 5vh auto 7vh;
+  text-align: center;
+}
+#room-app .tutorial-chooser h1 {
+  margin: 12px 0;
+  color: #fff9ff;
+  font-size: clamp(28px, 4vw, 42px);
+  text-shadow: 0 2px 8px #2b305e78;
+}
+.tutorial-chooser > .eyebrow {
+  color: #ede7fa;
+}
+.tutorial-chooser .demo-start-description {
+  margin: 0 0 32px;
+  color: #ede7fa;
+}
+.tutorial-chooser .demo-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  text-align: left;
+}
+.tutorial-chooser .demo-mode-card {
+  --demo-accent: #657b98;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 300px;
+  padding: 32px 34px 24px;
+  border: 1px solid #ffffffa3;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #f9fbffed, #f4f5f9db);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 32px #15243e0c;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  transition: transform .25s, box-shadow .25s, border-color .25s;
+}
+.tutorial-chooser .demo-mode-card[data-mode="judge"] {
+  --demo-accent: #8d7956;
+}
+.tutorial-chooser .demo-mode-card::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 34px;
+  right: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--demo-accent) 55%, transparent), transparent);
+}
+.tutorial-chooser a.demo-mode-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, #ffffff);
+  box-shadow: 0 16px 40px #15243e18;
+}
+.tutorial-chooser .demo-mode-card[aria-disabled] {
+  opacity: .72;
+}
+.tutorial-chooser .demo-mode-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 30px;
+  color: var(--demo-accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 2.5px;
+}
+.tutorial-chooser .demo-mode-icon svg {
+  display: block;
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tutorial-chooser .demo-mode-card strong {
+  font-size: 29px;
+  font-weight: 650;
+  letter-spacing: .5px;
+  line-height: 1.4;
+}
+.tutorial-chooser .demo-mode-card p {
+  max-width: 29em;
+  margin: 14px 0 28px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.9;
+}
+/* The passed version differs from the current tutorial: a small note under the description. */
+.tutorial-chooser .demo-mode-version {
+  margin: -20px 0 24px;
+  color: color-mix(in srgb, var(--demo-accent) 80%, var(--ink));
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.tutorial-chooser .demo-mode-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #9a752c;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tutorial-chooser .demo-mode-card .demo-mode-enter {
+  justify-content: space-between;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 18px;
+  border-top: 1px solid #65718820;
+  color: var(--demo-accent);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: .3px;
+  white-space: normal;
+}
+.tutorial-chooser .demo-mode-enter svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .25s;
+}
+.tutorial-chooser a.demo-mode-card:hover .demo-mode-enter svg {
+  transform: translateX(3px);
+}
+.tutorial-chooser .demo-mode-auto {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-top: 20px;
+  padding: 22px 26px;
+  border: 1px solid #ffffffa3;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--white, #fff) 93%, transparent);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  transition: border-color .25s, background .25s;
+}
+.tutorial-chooser .demo-mode-auto:hover {
+  border-color: #b79b62;
+  background: var(--gold-light, #f6ecd2);
+}
+.tutorial-chooser .demo-mode-symbol {
+  display: grid;
+  flex: 0 0 46px;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--gold-light, #f6ecd2);
+  color: #9a752c;
+  font-size: 25px;
+}
+.tutorial-chooser .demo-auto-copy {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+.tutorial-chooser .demo-auto-copy strong {
+  font-size: 18px;
+}
+.tutorial-chooser .demo-auto-copy > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.8;
+}
+.tutorial-chooser .demo-mode-extra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-top: 24px;
+  color: #ede7fa;
+  font-size: 12px;
+}
+.tutorial-chooser .demo-mode-extra > span:first-child {
+  padding-right: 12px;
+  border-right: 1px solid #ede7fa66;
+}
+#room-app .tutorial-chooser .demo-mode-extra a {
+  color: #fff9ff;
+  font-size: 13px;
+  text-decoration: none;
+}
+#room-app .tutorial-chooser .demo-mode-extra a:hover {
+  text-decoration: underline;
+}
+.tutorial-chooser .demo-start-login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #fff9ff;
+}
+html[data-theme="dark"] .tutorial-chooser :is(.demo-mode-symbol, .demo-mode-enter) {
+  color: #f0d88f;
+}
+html[data-theme="dark"] .tutorial-chooser .demo-mode-card {
+  --demo-accent: #a4b5ce;
+  border-color: #d2d6ef26;
+  background: linear-gradient(145deg, #202330ec, #191b29df);
+  box-shadow: 0 12px 36px #04061030;
+}
+html[data-theme="dark"] .tutorial-chooser .demo-mode-card[data-mode="judge"] {
+  --demo-accent: #cbbb9a;
+}
+html[data-theme="dark"] .tutorial-chooser a.demo-mode-card:hover {
+  border-color: color-mix(in srgb, var(--demo-accent) 45%, transparent);
+  box-shadow: 0 18px 44px #04061050;
+}
+html[data-theme="dark"] .tutorial-chooser .demo-mode-card .demo-mode-enter {
+  border-top-color: #d2d6ef18;
+}
+html[data-theme="dark"] .tutorial-chooser .demo-mode-auto {
+  border-color: #c7b8ee24;
+  background: #221f34ed;
+}
+html[data-theme="dark"] .tutorial-chooser .demo-mode-auto:hover {
+  border-color: #c8ab6555;
+  background: #2b2739;
+}
+@media (max-width: 680px) {
+  .tutorial-chooser {
+    margin-block: 3vh;
+  }
+  .tutorial-chooser .demo-start-description {
+    margin-bottom: 24px;
+    font-size: 14px;
+  }
+  .tutorial-chooser .demo-mode-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .tutorial-chooser .demo-mode-card {
+    min-height: 0;
+    padding: 24px;
+  }
+  .tutorial-chooser .demo-mode-topline {
+    margin-bottom: 22px;
+  }
+  .tutorial-chooser .demo-mode-card strong {
+    font-size: 26px;
+  }
+  .tutorial-chooser .demo-mode-auto {
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 14px;
+    padding: 20px;
+  }
+  .tutorial-chooser .demo-mode-auto .demo-mode-enter {
+    width: 100%;
+    padding-left: 60px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-chooser .demo-mode-card, .tutorial-chooser .demo-mode-enter svg {
+    transition: none;
+  }
+  .tutorial-chooser a.demo-mode-card:hover, .tutorial-chooser a.demo-mode-card:hover .demo-mode-enter svg {
+    transform: none;
+  }
+}

@@ -702,3 +702,12 @@ html[data-theme="dark"] .arena-hall .entry-screen {
   border-radius: .85rem;
   background: var(--white);
 }
+/* The hall motto keeps its two halves on two lines. */
+.hall-motto > span {
+  display: block;
+}
+.demo-entry .demo-entry-version {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}

@@ -182,3 +182,32 @@ test('identity dialog preserves the account name and referee eligibility and ret
   assert.deepEqual(saved, [identity]);
   assert.equal(tabRoomToken(), identity.token);
 });
+
+test('the tutorial chooser opens the player tutorial, holds the locked referee one and notes a changed tutorial version', async t => {
+  const dom = roomDom(t);
+  const { TutorialChooser } = await loadRoomModule(t, 'hall/tutorial-chooser.tsx');
+  const { Tutorials } = await loadRoomModule(t, 'hall/identity-picker.tsx');
+  const me = { ...account, canUseDemoRooms: false, tutorialVersions: { player: 2, judge: 1 },
+    tutorialCompletions: { player: { version: 1, completedAt: '2026-11-01T00:00:00Z' } } };
+  dom.window.ZooAccountResponse = Promise.resolve({ enabled: true, account: me });
+  t.mock.method(globalThis, 'fetch', async path => assert.fail(`unexpected chooser request: ${path}`));
+  dom.mount(TutorialChooser, {});
+  await dom.act(() => new Promise(resolve => setImmediate(resolve)));
+  const cards = [...dom.root.querySelectorAll('.demo-mode-card')];
+  assert.deepEqual(cards.map(card => card.dataset.mode), ['player', 'judge']);
+  assert.equal(cards[0].getAttribute('href'), '/arena?demo=player');
+  assert.match(cards[0].textContent, /选手教程 V2/);
+  assert.match(cards[0].querySelector('.demo-mode-version').textContent, /已通过 V1，当前为 V2/);
+  assert.equal(cards[1].tagName, 'DIV', 'the referee tutorial waits for the required player rounds');
+  assert.match(cards[1].textContent, /2 \/ 3/);
+  assert.ok(!dom.root.querySelector('a[href="/arena?demo=auto"]'), 'demo rooms stay closed without permission');
+  assert.ok(dom.root.querySelector('a[href="/arena?demo=preview"]'));
+  dom.unmount();
+  const { hallApi } = await loadRoomModule(t, 'hall/api.ts');
+  const access = await hallApi(new AbortController().signal).access('identity');
+  dom.mount(Tutorials, { access, showHistory: true });
+  const entry = dom.root.querySelector('[aria-label="教程与演示"]');
+  assert.deepEqual([...entry.querySelectorAll('.button')].map(link => link.textContent), ['进入教程']);
+  assert.equal(entry.querySelector('.button').getAttribute('href'), '/arena?demo=choose');
+  assert.match(entry.querySelector('.demo-entry-version').textContent, /选手教程已通过 V1，当前为 V2/);
+});
