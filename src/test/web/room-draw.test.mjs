@@ -27,11 +27,11 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
       assert.equal(slot.querySelector('img'), null, 'hidden faces never leak an image reference');
     } else assert.ok(!slot.textContent.includes('身份未公开'), 'a disclosed identity is not shown as hidden');
   }
-  // Readiness sits on each player's own card (bottom-right); players get no separate draw panel.
+  // The viewer's own 准备就绪 sits at the top of 首局抽签; the judge's stand-in confirmation sits on each card.
   for (const row of registrations.filter(item => item.command?.type === 'confirm_draw_animal')) {
-    const card = seats.find(item => item.dataset.playerId === row.subject.playerId);
-    assert.ok([...card.querySelectorAll('.collectible-action button')].some(item => item.getAttribute('aria-label')?.includes(row.title)),
-      row.title);
+    const own = row.subject.playerId === display.viewingAs.playerId;
+    const place = own ? region('我的刷新币') : seats.find(item => item.dataset.playerId === row.subject.playerId);
+    assert.ok([...place.querySelectorAll('button')].some(item => item.getAttribute('aria-label')?.includes(row.title)), row.title);
   }
   // The judge's desk sits above the draw: redrawing and the God's 共生动物 on the left, the stage advance on the right.
   const desk = region('裁判台');
@@ -40,12 +40,12 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
     assert.ok(desk.querySelector('[aria-label="阶段推进"] button'));
     if (registrations.some(row => row.id === 'setup:god-role')) assert.match(desk.textContent, /共生动物/);
   } else assert.ok(!desk, 'only the judge has a desk');
-  assert.equal(Boolean(region('我的刷新币')), Boolean(display.draw.refresh), 'private balance and refresh history are not global status');
+  const seated = display.viewingAs.role === 'player' && display.draw.seats.some(row => row.playerId === display.viewingAs.playerId);
+  assert.equal(Boolean(region('我的刷新币')), seated, 'private balance and refresh history are not global status');
   const refresh = registrations.find(row => row.command?.type === 'refresh_animal');
   if (refresh) {
-    // The refresh coin is the top-right button of the player's own card, and spending it still asks first.
-    const card = seats.find(item => item.dataset.playerId === refresh.subject.playerId);
-    await dom.act(() => card.querySelector('.collectible-corner button').click());
+    // 刷新动物 sits at the top of 首局抽签, as on the main site, and spending a coin still asks first.
+    await dom.act(() => region('我的刷新币').querySelector('[data-command="refresh_animal"]').click());
     const dialog = dom.root.querySelector('dialog[open]');
     assert.ok(dialog?.textContent.includes(refresh.confirmation));
     await dom.act(() => [...dialog.querySelectorAll('button')].find(b => b.textContent === '取消').click());
@@ -56,7 +56,7 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
 
 const drawModel = display => ({ standings: [], scores: [], history: [], resultConflicts: [], referees: [], symbiosis: null, ...display });
 
-test('draw seats: the light shows presence and readiness, the lock is raised until ready, and the own 刷新 always shows', async t => {
+test('draw seats: lights show presence and readiness, locks are raised until ready; 刷新动物 and 准备就绪 always show on top', async t => {
   const sample = roomSample('draw-phase-player');
   const { display } = sample;
   t.mock.method(Date, 'now', () => Date.parse(display.draw.serverNow));
@@ -72,22 +72,27 @@ test('draw seats: the light shows presence and readiness, the lock is raised unt
     assert.equal(seat(person.id).querySelector('.lineup-presence').dataset.light, light, person.name);
     const lock = seat(person.id).querySelector('.draw-lock');
     assert.equal(lock.hasAttribute('data-locked'), state.confirmed, 'pressed in once ready, raised until then');
-    if (person.id !== own) assert.ok(lock.querySelector('button').disabled, 'another seat\'s lock only shows its state');
+    assert.ok(lock.querySelector('button').disabled, 'a player\'s card lock only shows the state');
   }
-  assert.equal(seat(own).querySelector('.draw-lock button').textContent, '准备');
-  assert.ok(!seat(own).querySelector('.collectible-corner button').disabled);
-  // Readied (here automatically, with no coins left), the lock stays pressed in and 刷新 still shows, greyed out with why.
+  const top = () => dom.root.querySelector('[aria-label="首局抽签"] .draw-heading [aria-label="我的刷新币"]');
+  assert.equal(top().querySelector('.draw-ready-button').textContent, '准备就绪 ✓');
+  assert.ok(!top().querySelector('.draw-refresh-button').disabled);
+  assert.match(top().querySelector('.draw-refresh-meta').textContent, /^拥有 \d+ (模拟)?币本局 \d\/5 次$/);
+  assert.equal(seat(own).querySelector('.collectible-corner'), null, 'the card keeps no refresh button of its own');
+  // Readied (here automatically, with no coins left), 准备就绪 reads as done and 刷新动物 still shows, greyed out with why.
   const readied = { ...display.draw, seats: display.draw.seats.map(row => row.playerId === own ? { ...row, confirmed: true } : row) };
   mount(readied, []);
   const lock = seat(own).querySelector('.draw-lock');
   assert.ok(lock.hasAttribute('data-locked') && lock.querySelector('button').disabled);
   assert.equal(lock.querySelector('button').textContent, '已就绪');
-  const refresh = seat(own).querySelector('.collectible-corner button');
+  assert.equal(top().querySelector('.draw-ready-state').textContent, '准备就绪 ✓');
+  const refresh = top().querySelector('.draw-refresh-button');
   assert.ok(refresh.disabled);
   assert.match(refresh.getAttribute('aria-label'), /已准备就绪，不能再刷新/);
   // A room without refresh (a test room) says so.
   mount({ ...display.draw, refresh: null }, sample.registrations.filter(row => row.command?.type !== 'refresh_animal'));
-  assert.match(seat(own).querySelector('.collectible-corner button').getAttribute('aria-label'), /本房间不提供刷新/);
+  assert.match(top().querySelector('.draw-refresh-button').getAttribute('aria-label'), /本房间不提供刷新/);
+  assert.equal(top().querySelector('.draw-refresh-meta').textContent, '本房间不提供刷新');
   assert.equal(dom.root.querySelector('[aria-label="赛事积分"]'), null, 'the draw shows no match scores');
 });
 

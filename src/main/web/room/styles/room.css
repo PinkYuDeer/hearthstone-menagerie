@@ -235,7 +235,8 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   margin: 0;
   padding: 12px 16px 14px;
 }
-.room-management .lobby-edit form > fieldset {
+/* The room's forms, unfolded in place or in a dialog (更改房间名称): one row of fields and a 确认 pill. */
+:is(.room-management .lobby-edit, .lobby-seat-dialog) form > fieldset {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -244,14 +245,14 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   padding: 0;
   border: 0;
 }
-.room-management .lobby-edit label {
+:is(.room-management .lobby-edit, .lobby-seat-dialog) label {
   display: grid;
   flex: 1 1 16rem;
   gap: 6px;
   color: var(--room-muted);
   font-size: 12.5px;
 }
-.room-management .lobby-edit input:is([type="text"], :not([type])) {
+:is(.room-management .lobby-edit, .lobby-seat-dialog) input:is([type="text"], :not([type])) {
   width: 100%;
   min-height: 36px;
   padding: 6px 11px;
@@ -262,12 +263,12 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   font: inherit;
   font-size: 14px;
 }
-.room-management .lobby-edit input:focus-visible {
+:is(.room-management .lobby-edit, .lobby-seat-dialog) input:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--room-accent) 55%, transparent);
   outline-offset: 1px;
   border-color: var(--room-accent);
 }
-#room-app .room-management .lobby-edit button[type="submit"] {
+#room-app :is(.room-management .lobby-edit, .lobby-seat-dialog) button[type="submit"] {
   min-height: 36px;
   padding: 5px 20px;
   border: 1px solid var(--room-accent);
@@ -277,6 +278,41 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
+}
+/* A dialog's confirmation: the go-ahead is the accent pill, 取消 and 关闭 are quiet pills. */
+.lobby-seat-dialog .lobby-confirm {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lobby-seat-dialog .lobby-confirm strong {
+  font-size: 16px;
+}
+.lobby-seat-dialog .lobby-confirm p {
+  margin: .6rem 0 1rem;
+  color: var(--room-muted);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+#room-app .lobby-seat-dialog :is(.lobby-confirm, .lobby-dialog-heading) button:not([type="submit"]) {
+  min-height: 34px;
+  margin: 0 8px 0 0;
+  padding: 5px 18px;
+  border: 1px solid var(--room-line);
+  border-radius: 999px;
+  background: var(--room-wash);
+  color: var(--room-ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#room-app .lobby-seat-dialog .lobby-dialog-heading button {
+  margin: 0;
+}
+#room-app .lobby-seat-dialog .lobby-confirm button:first-of-type {
+  border-color: var(--room-accent);
+  background: var(--room-accent);
+  color: var(--room-surface);
 }
 /* Dissolving the room is the destructive one: tinted red, and it asks in a dialog first. */
 #room-app .room-management .lobby-operations > button[data-command="dissolve_room"] {

@@ -130,13 +130,13 @@ function acknowledged(row: PageRegistration): PageRegistration {
   return { ...row, command: { ...command, payload: { ...command.payload, ...Object.fromEntries(open.map(([field]) => [field, true])) } } };
 }
 
-/** 房间操作: one row of compact buttons. Every confirmation asks in a dialog, and its go-ahead reads 确认. It stays outside
+/** 房间操作: one row of compact buttons. Every confirmation and form (更改房间名称) opens in a dialog, whose go-ahead reads 确认. It stays outside
  * the folding 房间席位, so the judge always finds it. */
 function RoomOperations({ rows, ...props }: ActionsProps & { rows: PageRegistration[] }) {
   return <details class="room-management">
     <summary>房间操作</summary>
     <div class="lobby-operations room-operations">{rows.map(row => <SeatAction key={row.id} {...props} row={acknowledged(row)}
-      confirmInDialog confirmLabel="确认" submitLabel="确认" />)}</div>
+      confirmInDialog formInDialog confirmLabel="确认" submitLabel="确认" />)}</div>
   </details>;
 }
 

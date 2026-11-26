@@ -224,20 +224,35 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hov
   background: var(--play-surface);
   text-align: center;
 }
+/* A room dialog is opaque wherever it opens: outside a phase page (房间操作, 房间席位) the play colours fall back to the
+   room's own surface. */
 .lobby-seat-dialog {
   box-sizing: border-box;
   width: min(28rem, calc(100% - 2rem));
   max-height: 85dvh;
   margin: auto;
-  padding: 1.15rem;
-  background: var(--play-surface);
-  color: var(--play-ink);
-  border: 1px solid var(--play-line);
-  border-radius: 9px;
+  padding: 1.15rem 1.25rem 1.25rem;
+  background: var(--play-surface, var(--room-surface, Canvas));
+  color: var(--play-ink, var(--room-ink, CanvasText));
+  border: 1px solid var(--play-line, var(--room-line, GrayText));
+  border-radius: 12px;
+  box-shadow: 0 18px 48px #0b0f1c40;
   text-align: start;
 }
 .lobby-seat-dialog::backdrop {
   background: #10152380;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.lobby-seat-dialog h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.lobby-dialog-form {
+  min-width: 0;
+  margin: .85rem 0 0;
+  padding: 0;
+  border: 0;
 }
 .lobby-dialog-heading {
   display: flex;

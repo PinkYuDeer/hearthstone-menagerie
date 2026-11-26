@@ -19,8 +19,8 @@ const zones = ['required', 'available', 'waiting', 'completed'] as const;
 
 /**
  * The judge's desk at the top of a phase. The left holds everything the judge has to handle, in zones: 必须做 (what still
- * blocks the advance and the required registrations), 可以做, 等待处理 and 已完成. The stage advance sits on the right, and
- * once nothing blocks it the button blinks, so the next step is never missed.
+ * blocks the advance and the required registrations), 可以做, 等待处理 and 已完成. The stage advance is the last box on the
+ * right, built like the zones, and once nothing blocks it the button blinks, so the next step is never missed.
  */
 export function JudgeDesk({ display, control, busy, submit, upload, advanceLabel, registrations = [], focusRow, children }: DeskProps) {
   const { command } = control;
@@ -35,9 +35,11 @@ export function JudgeDesk({ display, control, busy, submit, upload, advanceLabel
     return { zone, rows, items };
   }).filter(({ items }) => items > 0);
   if (!filled.length && !command && !control.next) return null;
+  const pending = control.blockers.length;
+  const state = ready ? '无阻塞，可以推进' : pending ? `还有 ${pending} 项待处理` : '暂时不能推进';
   return <section class="phase-panel judge-desk" id="judge-desk" aria-label="裁判台" data-ready={ready || undefined}>
-    <div class="judge-desk-work">
-      <h2>裁判台</h2>
+    <h2>裁判台</h2>
+    <div class="judge-desk-body">
       {filled.length > 0 ? <div class="judge-desk-zones">{filled.map(({ zone, rows }) =>
         <section key={zone} class="judge-desk-zone" data-zone={zone} aria-label={statuses[zone]}>
           <h3>{statuses[zone]}</h3>
@@ -48,10 +50,12 @@ export function JudgeDesk({ display, control, busy, submit, upload, advanceLabel
             upload={upload} focusRow={focusRow} />)}
         </section>)}
       </div> : <p class="judge-desk-note">{ready ? '一切就绪，可以推进到下一阶段。' : '暂时没有需要处理的事项。'}</p>}
-    </div>
-    <div class="judge-desk-advance" role="group" aria-label="阶段推进">
-      <button type="button" class="judge-desk-next" disabled={busy || !command} data-ready={ready || undefined}
-        onClick={() => { if (command) void submit(command).catch(() => undefined); }}>{advanceLabel}</button>
+      <div class="judge-desk-advance" role="group" aria-label="阶段推进" data-ready={ready || undefined}>
+        <h3>阶段推进</h3>
+        <p>{state}</p>
+        <button type="button" class="judge-desk-next" disabled={busy || !command} data-ready={ready || undefined}
+          onClick={() => { if (command) void submit(command).catch(() => undefined); }}>{advanceLabel}</button>
+      </div>
     </div>
   </section>;
 }

@@ -35,10 +35,12 @@ test('first draw: revelation enables a personal receipt and an offline proxy rec
     const page = mount(actor);
     const row = page.registrations.find(item => receipt(item) && item.subject.playerId === who);
     assert.ok(row, `no public ready command for ${who}`);
-    // 准备 is the bottom-right button of that player's own card; a stand-in confirmation still asks in a dialog.
-    const card = dom.root.querySelector(`li[data-player-id="${who}"]`), previous = writes.length;
-    await click([...card.querySelectorAll('.collectible-action button')]
-      .find(el => el.getAttribute('aria-label')?.includes(row.title)));
+    // A player's own 准备就绪 sits at the top of 首局抽签; the judge's stand-in confirmation is on that player's card and
+    // still asks in a dialog.
+    const own = actor !== s.judge, previous = writes.length;
+    const place = own ? dom.root.querySelector('[aria-label="我的刷新币"]')
+      : dom.root.querySelector(`li[data-player-id="${who}"] .collectible-action`);
+    await click([...place.querySelectorAll('button')].find(el => el.getAttribute('aria-label')?.includes(row.title)));
     if (row.confirmation) {
       assert.equal(writes.length, previous);
       const dialog = dom.root.querySelector('dialog[open]');

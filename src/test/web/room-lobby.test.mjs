@@ -92,6 +92,20 @@ test('房间操作 sits in one row; dissolving asks in a dialog whose 确认 alo
   await dom.act(() => dissolve.click());
   await choose('确认');
   assert.deepEqual(sent, [{ type: 'dissolve_room', payload: { voidMatchConfirmed: true } }]);
+  // Renaming is a dialog too: its form opens from the button and closes once sent.
+  const rename = row.querySelector(':scope > button[data-command="rename_room"]');
+  assert.equal(rename.getAttribute('aria-haspopup'), 'dialog');
+  assert.ok(!row.querySelector('.lobby-edit'), 'no form unfolds in the row');
+  await dom.act(() => rename.click());
+  const field = dialog().querySelector('input');
+  assert.equal(field.value, '八席练习');
+  await dom.act(() => {
+    field.value = '夜场练习';
+    field.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  await dom.act(() => dialog().querySelector('button[type="submit"]').click());
+  assert.deepEqual(sent.at(-1), { type: 'rename_room', payload: { title: '夜场练习' } });
+  assert.ok(!dialog(), 'the dialog closes once the name is sent');
 });
 
 test('a seated player leaves, moves to an empty seat or swaps from the seat cards in one click each', async t => {

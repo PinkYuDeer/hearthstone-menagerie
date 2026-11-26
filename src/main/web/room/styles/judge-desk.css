@@ -1,20 +1,14 @@
 /* The judge's desk: the zones of work (必须做, 可以做, 等待处理, 已完成) on the left, the stage advance on the right. The
    advance blinks when ready. */
-#room-app .judge-desk {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
-}
-.judge-desk-work {
-  display: grid;
-  flex: 1 1 auto;
-  gap: 10px;
-  min-width: 0;
-}
 #room-app .judge-desk h2 {
-  margin: 0;
+  margin: 0 0 12px;
   font-size: 18px;
+}
+.judge-desk-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 250px);
+  align-items: stretch;
+  gap: 10px;
 }
 .judge-desk-actions {
   display: flex;
@@ -39,6 +33,7 @@
   color: var(--room-accent);
 }
 .judge-desk-note {
+  align-self: center;
   margin: 0;
   color: var(--room-muted);
   font-size: 13px;
@@ -48,7 +43,7 @@
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;
 }
-.judge-desk-zone {
+.judge-desk-zone, .judge-desk-advance {
   --reg-line: var(--line, GrayText);
   --reg-muted: var(--muted, GrayText);
   --reg-tint: var(--room-wash, var(--paper));
@@ -68,7 +63,7 @@
 .judge-desk-zone[data-zone="completed"] {
   opacity: .78;
 }
-#room-app .judge-desk-zone h3 {
+#room-app :is(.judge-desk-zone, .judge-desk-advance) h3 {
   margin: 0;
   color: var(--room-muted);
   font-size: 12px;
@@ -92,12 +87,27 @@
 .judge-desk-zone .reg-card .reg-status {
   display: none;
 }
+/* The advance box: its state over a full-width button; ready, the box takes the accent. */
 .judge-desk-advance {
-  flex: 0 0 auto;
+  grid-template-rows: auto auto 1fr;
+}
+.judge-desk-advance > p {
+  margin: 0;
+  color: var(--room-muted);
+  font-size: 13px;
+}
+.judge-desk-advance[data-ready] {
+  border-color: color-mix(in srgb, var(--room-accent) 50%, var(--room-line));
+  background: color-mix(in srgb, var(--room-accent) 9%, transparent);
+}
+.judge-desk-advance[data-ready] > :is(h3, p) {
+  color: var(--room-accent);
 }
 #room-app .judge-desk-next {
-  min-height: 44px;
-  padding: 9px 22px;
+  align-self: end;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 18px;
   border: 1px solid var(--room-accent);
   border-radius: 999px;
   background: var(--room-accent);
@@ -127,12 +137,8 @@
     filter: brightness(1.12);
   }
 }
-@media (max-width: 640px) {
-  #room-app .judge-desk {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #room-app .judge-desk-next {
-    width: 100%;
+@media (max-width: 760px) {
+  .judge-desk-body {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

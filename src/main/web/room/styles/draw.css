@@ -120,26 +120,118 @@ html[data-theme="dark"] #room-app .draw-seats .draw-lock[data-locked] .button {
   top: 2.4rem;
   inset-inline: 0;
 }
-.draw-wallet dl {
+/* The viewer's own controls at the top right of 首局抽签, as on the main site: 刷新动物 over its wallet line, then the gold
+   准备就绪 that glows until pressed. */
+.draw-heading {
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: .5rem 1.5rem;
-  margin: .7rem 0;
+  gap: 12px 20px;
 }
-.draw-wallet dt {
+.draw-own {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-inline-start: auto;
+}
+.draw-refresh {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+#room-app .draw-refresh-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid color-mix(in srgb, #c8a24f 48%, var(--room-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, #f6ecd2 50%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.draw-refresh-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--muted);
-  font-size: .85rem;
-}
-.draw-wallet dd {
-  margin: 0;
-  font-weight: 650;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.draw-page .draw-wallet-reason {
-  margin-block-start: .65rem;
-  padding: .55rem .7rem;
-  border: 1px solid var(--play-line);
-  border-radius: .55rem;
+.draw-refresh-meta > * + span {
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+#room-app .draw-refresh-meta a {
+  color: inherit;
+  text-decoration: none;
+}
+#room-app .draw-refresh-meta a:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#room-app :is(.draw-ready-button, .draw-ready-cancel) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 144px;
+  min-height: 38px;
+  padding: 6px 18px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 650;
+}
+#room-app .draw-ready-button {
+  border: 1px solid #d9b452;
+  background: linear-gradient(#fbe7a4, #f1cd6c);
+  color: #3d2f10;
+}
+#room-app .draw-ready-cancel {
+  border: 1px solid var(--room-line);
+  background: var(--room-wash);
+  color: var(--room-ink);
+}
+.draw-ready-state {
+  align-self: center;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #room-app .draw-ready-button:not(:disabled) {
+    animation: draw-ready-glow 1.6s ease-in-out infinite;
+  }
+}
+@keyframes draw-ready-glow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 #e5bb4860, 0 0 13px #e6bc4933;
+  }
+  50% {
+    box-shadow: 0 0 0 5px #e5bb4826, 0 0 26px #e6bc4970;
+    filter: brightness(1.08);
+  }
+}
+html[data-theme="dark"] #room-app .draw-refresh-button {
+  border-color: #b69a5555;
+  background: #ac884a18;
+  color: #e8d8af;
+}
+@media (max-width: 640px) {
+  .draw-own {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .draw-refresh {
+    justify-items: start;
+  }
 }
 .draw-page button:disabled {
   opacity: .65;
