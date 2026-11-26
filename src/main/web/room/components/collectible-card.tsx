@@ -5,9 +5,11 @@ import '../styles/collectible-card.css';
 
 /**
  * The master lineup card face: the front shows the public animal (or the registered placement), the back its full skill
- * text. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable by assistive
- * technology. Embedded in a lineup seat it borrows the seat's animal platform; alone it is its own platform. The draw puts
- * its refresh coin in the front face's top-right corner and 准备 in the footer's bottom-right corner, after 详情.
+ * text. The back turns in over the whole card, its seat number and header included, as one scroll area, with the footer
+ * buttons kept on top. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable
+ * by assistive technology. The photo watermark sits flush with the card's right edge. Embedded in a lineup seat it borrows
+ * the seat's animal platform and edges; alone it is its own platform. The draw puts its refresh coin in the front face's
+ * top-right corner and 准备 in the footer's bottom-right corner, after 详情.
  */
 export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status, action, corner }: {
   animalKey: string | null; label?: string; placement?: number | null; effectiveKey?: string | null;
@@ -32,12 +34,12 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
   return <div class={`collectible-card${embedded ? '' : ' animal-platform'}`} data-animal={embedded ? undefined : String(card.id)}
     data-placed={placed || undefined} data-winner={placement === 1 || undefined} data-flipped={flipped || undefined}
     onPointerEnter={event => { if (event.pointerType === 'mouse') hover(true); }} onPointerLeave={() => hover(false)}>
+    {card.photo && !placed && <img class="collectible-photo" src={'/' + card.photo.src}
+      style={{ objectPosition: card.photo.position }} loading="lazy" decoding="async" alt="" />}
     <div class="collectible-stage">
       <div class="collectible-turn">
         <div class="collectible-face collectible-front" aria-hidden={flipped} inert={flipped}>
           {corner && <span class="collectible-corner">{corner}</span>}
-          {card.photo && !placed && <img class="collectible-photo" src={'/' + card.photo.src}
-            style={{ objectPosition: card.photo.position }} loading="lazy" decoding="async" alt="" />}
           {placed ? <div class="collectible-placement-face">
             <span class="collectible-label animal-face-label">{placement === 1 ? '本局名次' : '出局名次'}</span>
             <strong class="collectible-placement" aria-label={`第 ${placement} 名`}>{String(placement).padStart(2, '0')}</strong>
@@ -50,13 +52,13 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
             <p class="collectible-brief">{shown.effect || shown.brief}</p>
           </>}
         </div>
-        <div id={id} class="collectible-face collectible-back" aria-hidden={!flipped} inert={!flipped}>
-          <div class="collectible-scroll" tabIndex={flipped ? 0 : -1}>
-            <strong>{shown.name} · {shown.skill}</strong>
-            <p>{shown.rules || shown.brief}</p>
-            {shown.note && <small>{shown.note}</small>}
-          </div>
-        </div>
+      </div>
+    </div>
+    <div id={id} class="collectible-back" aria-hidden={!flipped} inert={!flipped}>
+      <div class="collectible-scroll" tabIndex={flipped ? 0 : -1}>
+        <strong>{shown.name} · {shown.skill}</strong>
+        <p>{shown.rules || shown.brief}</p>
+        {shown.note && <small>{shown.note}</small>}
       </div>
     </div>
     <div class="collectible-footer">

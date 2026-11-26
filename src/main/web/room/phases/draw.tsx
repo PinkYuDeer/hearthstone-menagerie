@@ -11,6 +11,7 @@ import { Officials } from '../components/officials';
 import { StageProgress } from '../components/stage-progress';
 import { RoomScores } from '../components/results';
 import { SeatAction } from '../components/seat-action';
+import { JudgeDesk } from '../components/judge-desk';
 import { RegistrationList } from '../registrations/list';
 import '../styles/lineup-card.css';
 import '../styles/draw.css';
@@ -32,13 +33,6 @@ function Wallet({ refresh }: { refresh: Refresh }) {
     {refresh.reason && <p class="draw-wallet-reason">{refresh.reason}</p>}
     {refresh.opensAt && <p class="phase-help">本次操作开放时间：<BeijingTime at={refresh.opensAt} />（北京时间）</p>}
   </section>;
-}
-
-function ActionGroup({ rows, title, ...props }: ActionProps & { rows: PageRegistration[]; title: string }) {
-  if (!rows.length) return null;
-  return <div class="draw-action-group"><h3>{title}</h3>
-    <div class="draw-buttons">{rows.map(row => <SeatAction key={row.id} row={row} {...props} />)}</div>
-  </div>;
 }
 
 /** The seat's own draw actions, on its card: 准备 (or the judge's stand-in confirmation) and the refresh coin. */
@@ -79,16 +73,11 @@ function Results({ draw, rows, ...actions }: ActionProps & { draw: DrawState; ro
   </div>;
 }
 
-function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submit' | 'busy'>) {
-  const command = control.command;
-  if (!command && !control.next && !control.blockers.length) return null;
-  return <section class="phase-panel draw-gate" aria-label="阶段推进">
-    <h2>阶段推进</h2>
-    {!!control.blockers.length && <><p>进入赛前准备前，还需处理：</p>
-      <ul>{control.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul></>}
-    {command && <button type="button" class="draw-advance" disabled={busy}
-      onClick={() => { void submit(command).catch(() => undefined); }}>确认身份，进入赛前准备</button>}
-  </section>;
+/** The God's borrowed animal (共生动物): its button reads the chosen animal once one is set. */
+function symbiosisLabel(row: PageRegistration) {
+  const key = row.values && typeof row.values === 'object' && !Array.isArray(row.values) ? row.values.animalKey : undefined;
+  const name = typeof key === 'string' ? row.form.properties?.animalKey?.optionLabels?.[key] ?? key : null;
+  return name ? `共生动物 · ${name}` : '选择共生动物';
 }
 
 function DrawPage({ display, registrations, control, busy, submit, upload, inRoomLayout }: PhaseProps) {
@@ -124,7 +113,16 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
   const visible = revealed ? display.participants.filter(person => person.animalKey !== null).length : 0;
   const complete = !!draw?.seats.length && (canRetain ? confirmed : visible) === draw.seats.length;
   const progress = complete ? '等待裁判确认' : canRetain ? '等待选手准备就绪' : '身份揭晓进度';
+  const judge = display.viewingAs.role === 'judge';
+  // The judge's desk: redrawing, and the God's 共生动物 as soon as the draw has placed everyone; the advance on the right.
+  const desk = (redraw.length > 0 || god) && <>
+    {redraw.map(row => <SeatAction key={row.id} row={row} confirmInDialog {...actions} />)}
+    {god && <button type="button" title={god.title} aria-label={`${symbiosisLabel(god)}（${god.title}）`}
+      onClick={() => setFocus({ id: god.id })}>{symbiosisLabel(god)}</button>}
+  </>;
   return <div class="phase-page draw-page">
+    {judge && <JudgeDesk control={control} busy={busy} submit={submit} advanceLabel="确认身份，进入赛前准备"
+      blockersLead="进入赛前准备前，还需处理：">{desk}</JudgeDesk>}
     <section class="phase-panel draw-intro" aria-label="首局抽签">
       <h2>首局抽签</h2>
       {draw && <StageProgress label={progress} count={canRetain ? confirmed : visible} total={draw.seats.length}
@@ -133,18 +131,9 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
           ? '确认准备后公开你的动物身份。' : undefined} />}
       {draw?.nextChangeAt && <p class="phase-help" role="status">操作时机会在 <BeijingTime at={draw.nextChangeAt} /> 后更新，不会自动提交。</p>}
       {draw && <Results {...actions} draw={draw} rows={seatRows} />}
-      {(redraw.length > 0 || extras.length > 0) && <nav aria-label="抽签导航">
-        {(redraw.length > 0 || god) && <a href="#draw-actions">裁判操作</a>}
-        {extras.length > 0 && <a href="#draw-work">其他登记</a>}</nav>}
+      {extras.length > 0 && <nav aria-label="抽签导航"><a href="#draw-work">其他登记</a></nav>}
     </section>
     {draw?.refresh && <Wallet refresh={draw.refresh} />}
-    {(redraw.length > 0 || god) && <section class="phase-panel draw-action-panel" id="draw-actions" aria-label="裁判操作">
-      <h2>裁判操作</h2>
-      <ActionGroup {...actions} rows={redraw} title="重新抽签" />
-      {god && <div class="draw-action-group"><h3>上帝能力选择</h3>
-        <button type="button" aria-label="查看上帝能力选择" onClick={() => setFocus({ id: god.id })}>{god.title}</button></div>}
-    </section>}
-    <DrawGate control={control} submit={submit} busy={busy} />
     {extras.length > 0 && <div id="draw-work">
       <RegistrationList registrations={extras} display={display} submit={submit} upload={upload} focusRow={focus} />
     </div>}

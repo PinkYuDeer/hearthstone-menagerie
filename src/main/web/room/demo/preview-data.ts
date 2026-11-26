@@ -48,7 +48,17 @@ function drawWork(viewer: Viewer): PageRegistration[] {
   if (viewer !== 'judge') return [];
   return [{ id: 'draw:redraw', kind: 'declaration', title: '重新抽签', status: 'available', blocking: null, form: empty, subject: {},
     confirmation: '确认重新抽签？本次分配的动物、序号和上帝选角都会被重置。', command: { type: 'draw', payload: {} } },
-  ...[5, 6, 7, 8].map(seat => ready(seat, false))];
+  ...[5, 6, 7, 8].map(seat => ready(seat, false)),
+  // The God's 共生动物 opens as soon as the draw has placed everyone; the judge's desk offers it.
+  { id: 'setup:god-role', kind: 'declaration', title: '选择本局上帝能力', status: 'available', blocking: null, subject: {},
+    command: { type: 'choose_god_role', payload: {} }, form: { type: 'object', additionalProperties: false, required: ['animalKey'],
+      properties: { animalKey: { type: 'string', title: '借用能力', enum: cast.reserve.slice(0, 3) } } } }];
+}
+
+/** The judge's stage advance: the draw waits for the four players who have not confirmed yet. */
+function control(scene: Scene, viewer: Viewer): PublicRoomPage['control'] {
+  if (viewer !== 'judge' || scene !== 'draw') return { next: null, command: null, blockers: [] };
+  return { next: 'pregame', command: null, blockers: ['还有 4 位选手尚未准备就绪'] };
 }
 
 function work(scene: Scene, viewer: Viewer): PageRegistration[] {
@@ -127,5 +137,5 @@ export function previewPage(scene: Scene, viewer: Viewer): PublicRoomPage {
   }
   if (final) display.finished = { winnerIds: standings.filter(p => p.rank === 1).map(p => p.id),
     highestById: Object.fromEntries(participants.map((p, i) => [p.id, Math.max(before[i].total ?? 0, after[i].total ?? 0)])) };
-  return { display, registrations: work(scene, viewer), control: { next: null, command: null, blockers: [] } };
+  return { display, registrations: work(scene, viewer), control: control(scene, viewer) };
 }

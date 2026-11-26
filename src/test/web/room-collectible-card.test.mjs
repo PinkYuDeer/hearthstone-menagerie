@@ -34,8 +34,13 @@ test('pregame: seat cards are two-sided collectible cards; 详情 turns to the s
     assert.ok(card, 'the lineup uses the collectible card');
     const front = card.querySelector('.collectible-front'), back = card.querySelector('.collectible-back');
     assert.equal(card.querySelector('.collectible-name').textContent, role.name);
-    assert.equal(front.querySelector('img').getAttribute('src'), '/assets/deer-portrait.webp');
-    assert.equal(front.querySelector('img').style.objectPosition, '50% 30%');
+    // The photo watermark belongs to the whole card (flush with its edges), not to the turning front face.
+    const photo = card.querySelector(':scope > img.collectible-photo');
+    assert.equal(photo.getAttribute('src'), '/assets/deer-portrait.webp');
+    assert.equal(photo.style.objectPosition, '50% 30%');
+    assert.ok(!front.querySelector('img'));
+    // The back is the card's own layer, covering the whole card rather than sitting inside the turning stage.
+    assert.equal(back.parentElement, card);
     assert.equal(dom.root.querySelectorAll('.collectible-photo').length, 1);
     assert.equal(back.getAttribute('aria-hidden'), 'true');
     assert.ok(back.hasAttribute('inert'));

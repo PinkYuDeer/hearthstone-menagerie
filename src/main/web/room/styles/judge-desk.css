@@ -1,0 +1,95 @@
+/* The judge's desk: current operations on the left, the stage advance on the right. The advance blinks when ready. */
+#room-app .judge-desk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.judge-desk-work {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 10px;
+  min-width: 0;
+}
+#room-app .judge-desk h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.judge-desk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#room-app .judge-desk-actions button {
+  min-height: 36px;
+  padding: 6px 16px;
+  border: 1px solid var(--room-line);
+  border-radius: 999px;
+  background: var(--room-wash);
+  color: var(--room-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .16s ease, color .16s ease;
+}
+#room-app .judge-desk-actions button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--room-accent) 55%, var(--room-line));
+  color: var(--room-accent);
+}
+.judge-desk-blockers p, .judge-desk-note {
+  margin: 0;
+  color: var(--room-muted);
+  font-size: 13px;
+}
+.judge-desk-blockers ul {
+  margin: 4px 0 0;
+  padding-inline-start: 1.2em;
+  color: var(--room-ink);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.judge-desk-advance {
+  flex: 0 0 auto;
+}
+#room-app .judge-desk-next {
+  min-height: 44px;
+  padding: 9px 22px;
+  border: 1px solid var(--room-accent);
+  border-radius: 999px;
+  background: var(--room-accent);
+  color: var(--room-surface);
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+#room-app .judge-desk-next:disabled {
+  border-color: var(--room-line);
+  background: var(--room-wash);
+  color: var(--room-muted);
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #room-app .judge-desk-next[data-ready] {
+    animation: judge-desk-blink 1.6s ease-in-out infinite;
+  }
+}
+@keyframes judge-desk-blink {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--room-accent) 55%, transparent);
+    filter: none;
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--room-accent) 0%, transparent);
+    filter: brightness(1.12);
+  }
+}
+@media (max-width: 640px) {
+  #room-app .judge-desk {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #room-app .judge-desk-next {
+    width: 100%;
+  }
+}

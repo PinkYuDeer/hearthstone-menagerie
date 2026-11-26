@@ -33,7 +33,13 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
     assert.ok([...card.querySelectorAll('.collectible-action button')].some(item => item.getAttribute('aria-label')?.includes(row.title)),
       row.title);
   }
-  if (role !== 'judge') assert.equal(region('裁判操作'), null);
+  // The judge's desk sits above the draw: redrawing and the God's 共生动物 on the left, the stage advance on the right.
+  const desk = region('裁判台');
+  if (role === 'judge') {
+    assert.ok(desk.compareDocumentPosition(region('首局抽签')) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'the desk comes first');
+    assert.ok(desk.querySelector('[aria-label="阶段推进"] button'));
+    if (registrations.some(row => row.id === 'setup:god-role')) assert.match(desk.textContent, /共生动物/);
+  } else assert.ok(!desk, 'only the judge has a desk');
   assert.equal(Boolean(region('我的刷新币')), Boolean(display.draw.refresh), 'private balance and refresh history are not global status');
   const refresh = registrations.find(row => row.command?.type === 'refresh_animal');
   if (refresh) {

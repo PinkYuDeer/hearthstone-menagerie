@@ -7,9 +7,17 @@
   min-width: 0;
 }
 .collectible-card.animal-platform {
+  isolation: isolate;
   padding: 15px;
   border: 0;
   border-radius: 11px;
+}
+/* Embedded, the card's watermark and back anchor to the seat card around it, so they reach that card's edges. */
+.collectible-card:not(.animal-platform) {
+  position: static;
+}
+.lineup-card:has(> .collectible-card) {
+  isolation: isolate;
 }
 .collectible-card[data-winner].animal-platform {
   outline: 1px solid color-mix(in srgb, var(--animal-accent) 55%, transparent);
@@ -46,10 +54,37 @@
 .collectible-face[aria-hidden="true"] {
   pointer-events: none;
 }
-/* The back scrolls as one area: the padding lives inside the scroller, so its scrollbar runs along the card's right edge. */
+/* The back covers the whole card, its seat number and header included, and scrolls as one area with its scrollbar on the
+   card's right edge. It turns in as the front turns away; the footer buttons stay on top of it, and the text fades out
+   before reaching them. --collectible-foot is the height kept clear for those buttons. */
 .collectible-back {
-  padding: 0;
-  transform: rotateY(180deg);
+  --collectible-foot: 52px;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: 11px;
+  background: var(--platform-surface, var(--white));
+  box-shadow: var(--platform-face-lighting, none);
+  /* Hidden outright rather than by its backface (a composited scroller inside would show through): it waits edge-on
+     while the front turns its first half, then turns in over the second; turning back it goes edge-on, then hides. */
+  visibility: hidden;
+  transform: perspective(1200px) rotateY(-90deg);
+  transition: transform 290ms cubic-bezier(.55, 0, 1, .45), visibility 0s linear 290ms;
+}
+.collectible-card[data-flipped] > .collectible-back {
+  visibility: visible;
+  transform: perspective(1200px) rotateY(0);
+  transition: transform 290ms cubic-bezier(0, .55, .45, 1) 290ms, visibility 0s linear 290ms;
+}
+.collectible-back[aria-hidden="true"] {
+  pointer-events: none;
+}
+.lineup-card:has(> .lineup-elimination) .collectible-back {
+  --collectible-foot: 92px;
+}
+.collectible-footer, .lineup-card > .lineup-elimination {
+  position: relative;
+  z-index: 3;
 }
 .collectible-front > :not(.collectible-photo) {
   position: relative;
@@ -62,18 +97,21 @@
   right: 8px;
   z-index: 2;
 }
+/* The watermark fills the card's right side flush to its top, right and bottom edges, fading out only towards the text. */
 .collectible-photo {
   position: absolute;
-  z-index: 0;
-  inset: 0 0 0 36%;
-  width: 64%;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: 72%;
   height: 100%;
+  border-radius: 0 11px 11px 0;
   object-fit: cover;
-  opacity: .34;
+  opacity: .32;
   filter: saturate(.7);
   mix-blend-mode: luminosity;
-  -webkit-mask-image: radial-gradient(ellipse 70% 62% at 68% 50%, #000 35%, transparent 100%);
-  mask-image: radial-gradient(ellipse 70% 62% at 68% 50%, #000 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 48%);
+  mask-image: linear-gradient(90deg, transparent, #000 48%);
   pointer-events: none;
 }
 .collectible-label {
@@ -147,8 +185,10 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 12px 6px 12px 10px;
+  padding: 16px 8px var(--collectible-foot) 16px;
   overflow-y: auto;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--collectible-foot)), transparent calc(100% - var(--collectible-foot) + 16px));
+  mask-image: linear-gradient(#000 calc(100% - var(--collectible-foot)), transparent calc(100% - var(--collectible-foot) + 16px));
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--animal-accent) 35%, transparent) transparent;
@@ -232,7 +272,7 @@ html[data-theme="dark"] #room-app .collectible-flip:hover {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .collectible-turn {
+  .collectible-turn, .collectible-back {
     transition: none;
   }
 }

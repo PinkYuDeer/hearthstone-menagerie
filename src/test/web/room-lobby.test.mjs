@@ -36,9 +36,12 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   assert.equal(url.pathname, '/arena');
   assert.equal(url.hash, '', 'a shareable invite never copies the current session fragment');
   assert.deepEqual([...url.searchParams], [['room', display.lobby.joinCode ?? display.roomId]], 'an invite shares only the room reference');
-  const gate = section('阶段推进');
-  if (control.next) for (const why of control.blockers) assert.ok(gate.textContent.includes(why));
-  else assert.equal(gate, null);
+  // The judge's desk (裁判台) lists what still blocks the draw, with the advance on its right; others have no desk.
+  const desk = section('裁判台');
+  if (role === 'judge' && control.next) {
+    for (const why of control.blockers) assert.ok(desk.textContent.includes(why));
+    assert.equal(desk.querySelector('[aria-label="阶段推进"] button').textContent, '确认入座，开始抽签');
+  } else assert.ok(!desk, 'only the judge has a desk');
   if (role === 'judge') {
     const settings = [...dom.root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent === '房间操作');
     assert.ok(settings && !settings.open);
@@ -65,28 +68,29 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
   assert.deepEqual(sent, []);
 });
 
-test('judge can inspect room settings and cancel dissolution; only final confirmation voids the match', async t => {
+test('房间操作 sits in one row; dissolving asks in a dialog whose 确认 alone voids the match', async t => {
   const { display, registrations, control } = roomSample('lobby-display-judge');
   const sent = [];
   const dom = roomDom(t), { Lobby } = await loadRoomModule(t, 'phases/lobby.tsx');
   dom.mount(Lobby, { display: { referees: [], ...display }, control, registrations, isolated: true,
     submit: async command => { sent.push(command); } });
-  const form = dom.root.querySelector('form[aria-label="解散房间"]');
-  const settings = form.closest('.room-management');
+  const settings = dom.root.querySelector('.room-management');
   await dom.act(() => settings.querySelector('summary').click());
-  await dom.act(() => form.closest('details').querySelector('summary').click());
+  const row = settings.querySelector('.room-operations');
+  const dissolve = row.querySelector(':scope > button[data-command="dissolve_room"]');
+  assert.equal(dissolve.textContent, '解散房间');
+  assert.equal(dissolve.getAttribute('aria-haspopup'), 'dialog');
+  assert.ok(!settings.querySelector('[name="voidMatchConfirmed"]'), 'the dialog replaces the tick box');
+  const dialog = () => settings.querySelector('dialog[open]');
+  const choose = label => dom.act(() => [...dialog().querySelectorAll('button')].find(button => button.textContent === label).click());
+  await dom.act(() => dissolve.click());
+  const wanted = registrations.find(item => item.command?.type === 'dissolve_room').confirmation;
+  assert.ok(dialog().textContent.includes(wanted));
+  await choose('取消');
+  assert.ok(!dialog());
   assert.deepEqual(sent, []);
-  await dom.act(() => form.requestSubmit());
-  assert.deepEqual(sent, []);
-  assert.equal(form.querySelector('[aria-label="确认操作"]'), null);
-  await dom.act(() => form.querySelector('[name="voidMatchConfirmed"]').click());
-  await dom.act(() => form.requestSubmit());
-  const buttons = () => [...form.querySelectorAll('[aria-label="确认操作"] button')];
-  assert.ok(buttons().length);
-  await dom.act(() => buttons().find(button => button.textContent === '取消').click());
-  assert.deepEqual(sent, []);
-  await dom.act(() => form.requestSubmit());
-  await dom.act(() => buttons().find(button => button.textContent === '确认提交').click());
+  await dom.act(() => dissolve.click());
+  await choose('确认');
   assert.deepEqual(sent, [{ type: 'dissolve_room', payload: { voidMatchConfirmed: true } }]);
 });
 
@@ -136,8 +140,9 @@ test('after the lobby, 房间席位 keeps the seat cards: one-click moves, a clo
   assert.equal(panel.querySelectorAll('li[data-seat]').length, 8, 'all eight seats, built from the participants');
   const seat = number => panel.querySelector(`li[data-seat="${number}"]`);
   assert.ok(seat(3).textContent.includes('暂时离线'), 'a closed page keeps the seat after the lobby');
-  // The name and its status line share the centred block: presence first, then a reported companion link.
-  assert.deepEqual([...seat(3).querySelectorAll('.lobby-seat-center .lobby-seat-state > span')].map(item => item.textContent),
+  // Only the name sits in the centre; the bottom line reads presence first, then a reported companion link.
+  assert.equal(seat(3).querySelector('.lobby-seat-center').textContent, '暂离选手#3');
+  assert.deepEqual([...seat(3).querySelectorAll(':scope > .lobby-seat-state > span')].map(item => item.textContent),
     ['暂时离线', '伴侣已接入']);
   assert.ok(!seat(1).textContent.includes('伴侣'), 'no companion report, no companion line');
   assert.equal(seat(2).querySelector('.seat-actions > button').textContent, '换到此处');

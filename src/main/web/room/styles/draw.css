@@ -7,7 +7,7 @@
   gap: .4rem .75rem;
   align-items: baseline;
 }
-.draw-page .draw-intro h2, .draw-intro nav, .draw-gate ul {
+.draw-page .draw-intro h2, .draw-intro nav {
   margin-block: .55rem;
 }
 .draw-intro .room-stage-progress {
@@ -63,29 +63,11 @@
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.draw-page .draw-wallet-reason, .draw-action-group {
+.draw-page .draw-wallet-reason {
   margin-block-start: .65rem;
   padding: .55rem .7rem;
   border: 1px solid var(--play-line);
   border-radius: .55rem;
-}
-.draw-action-group h3 {
-  font-size: 1rem;
-  margin-bottom: .35rem;
-}
-.draw-action-group button, .draw-advance {
-  border: 1px solid var(--play-line);
-  border-radius: .4rem;
-  background: var(--play-soft);
-  color: var(--play-ink);
-  text-align: start;
-}
-.draw-gate .draw-advance {
-  background: var(--draw-accent);
-  border-color: var(--draw-accent);
-  color: var(--play-surface);
-  font-weight: 650;
-  margin-top: .4rem;
 }
 .draw-page button:disabled {
   opacity: .65;

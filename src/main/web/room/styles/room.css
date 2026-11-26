@@ -179,54 +179,66 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   letter-spacing: .06em;
 }
 .room-seats[open] > summary { margin-bottom: 14px; }
+/* The operations sit side by side as compact buttons; an open form (renaming) takes the whole row under them. */
 .room-management .lobby-operations {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   padding: 0;
 }
-#room-app .room-management .lobby-operations > :is(.lobby-edit, button, .lobby-confirm) {
-  width: 100%;
+#room-app .room-management .lobby-operations > :is(.lobby-edit, button) {
+  flex: 0 0 auto;
+  width: auto;
   margin: 0;
   border: 1px solid var(--room-line);
-  border-radius: 10px;
+  border-radius: 999px;
   background: var(--room-wash);
   color: var(--room-ink);
 }
 #room-app .room-management .lobby-operations > button {
-  min-height: 42px;
-  padding: 9px 14px;
-  font-size: 14px;
+  min-height: 36px;
+  padding: 6px 16px;
+  font-size: 13.5px;
   font-weight: 600;
-  text-align: start;
   cursor: pointer;
-  transition: border-color .16s ease, background-color .16s ease;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease;
 }
 #room-app .room-management .lobby-operations > button:hover:not(:disabled),
 .room-management .lobby-edit > summary:hover {
   border-color: color-mix(in srgb, var(--room-accent) 55%, var(--room-line));
+  color: var(--room-accent);
 }
 #room-app .room-management .lobby-edit > summary {
   display: flex;
   align-items: center;
-  min-height: 42px;
-  padding: 9px 14px;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 16px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 999px;
   background: none;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   list-style: none;
 }
+#room-app .room-management .lobby-operations > .lobby-edit[open] {
+  order: 1;
+  flex-basis: 100%;
+  border-radius: 12px;
+}
 .room-management .lobby-edit[open] > summary {
   border-bottom: 1px dashed var(--room-line);
-  border-radius: 10px 10px 0 0;
+  border-radius: 12px 12px 0 0;
 }
 .room-management .lobby-edit > fieldset {
   margin: 0;
-  padding: 12px 14px 14px;
+  padding: 12px 16px 14px;
 }
 .room-management .lobby-edit form > fieldset {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px;
   margin: 0;
   padding: 0;
@@ -234,21 +246,15 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
 }
 .room-management .lobby-edit label {
   display: grid;
+  flex: 1 1 16rem;
   gap: 6px;
   color: var(--room-muted);
   font-size: 12.5px;
 }
-.room-management .lobby-edit label:has(> input[type="checkbox"]) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--room-ink);
-  font-size: 13.5px;
-}
 .room-management .lobby-edit input:is([type="text"], :not([type])) {
   width: 100%;
-  min-height: 38px;
-  padding: 7px 11px;
+  min-height: 36px;
+  padding: 6px 11px;
   border: 1px solid var(--room-line);
   border-radius: 8px;
   background: var(--room-surface);
@@ -261,36 +267,27 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   outline-offset: 1px;
   border-color: var(--room-accent);
 }
-.room-management .lobby-edit input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--room-accent);
-}
 #room-app .room-management .lobby-edit button[type="submit"] {
-  justify-self: start;
-  min-height: 34px;
-  padding: 5px 16px;
+  min-height: 36px;
+  padding: 5px 20px;
   border: 1px solid var(--room-accent);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--room-accent);
   color: var(--room-surface);
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
 }
-.room-management .lobby-edit:has(input[name="voidMatchConfirmed"]) {
+/* Dissolving the room is the destructive one: tinted red, and it asks in a dialog first. */
+#room-app .room-management .lobby-operations > button[data-command="dissolve_room"] {
   --room-accent: #b4475a;
-  border-color: color-mix(in srgb, #b4475a 35%, var(--room-line));
+  border-color: color-mix(in srgb, #b4475a 40%, var(--room-line));
+  color: #9c3549;
 }
-html[data-theme="dark"] .room-management .lobby-edit:has(input[name="voidMatchConfirmed"]) {
+html[data-theme="dark"] #room-app .room-management .lobby-operations > button[data-command="dissolve_room"] {
   --room-accent: #e48a9a;
-}
-.room-management .lobby-confirm {
-  padding: 12px 14px;
-}
-.room-management .lobby-confirm button {
-  margin: 8px 8px 0 0;
+  border-color: color-mix(in srgb, #e48a9a 40%, var(--room-line));
+  color: #f0a9b6;
 }
 body.arena-body .room-shell h2 { letter-spacing: .01em; }
 @media (max-width: 680px) {

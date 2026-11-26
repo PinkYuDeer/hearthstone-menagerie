@@ -4,6 +4,7 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { SeatAction } from '../components/seat-action';
 import { SeatInvitation } from '../components/seat-invitation';
 import { StageProgress } from '../components/stage-progress';
+import { JudgeDesk } from '../components/judge-desk';
 import { Officials } from '../components/officials';
 import { RegistrationList } from '../registrations/list';
 import { IdentityEffects, IdentityName, useStarrySurface } from '../components/identity-effect';
@@ -57,7 +58,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
   const name = person?.name ?? (seat.playerId ? '已入座选手' : '等待入座');
   const starry = useStarrySurface([person?.id], 'seat');
   const copy = useBattleTagCopy(person && !seat.testBot ? person.name : null);
-  // Under the name: the seat's presence, then its companion link once the companion has reported.
+  // Along the bottom: the seat's presence, then its companion link once the companion has reported.
   const companion = person?.companionConnected == null ? null : person.companionConnected ? '伴侣已接入' : '伴侣未接入';
   const states = seat.testBot ? ['测试人机'] : person ? [presenceLabel(display.stage, person.connected), companion] : [];
   const classes = ['lobby-seat', 'seat-card', seat.playerId ? 'occupied' : 'vacant-seat', own && 'is-me', starry.className];
@@ -66,29 +67,16 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
     {starry.ornament}{copy.hint}
     <div class="lobby-seat-top seat-top"><span class="seat-label">SEAT {String(seat.seat).padStart(2, '0')}</span>
       {own && <span class="tag gold-tag">我</span>}</div>
-    <div class="lobby-seat-center player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3>
-      {states.length > 0 && <span class="lobby-seat-state seat-state">
-        {states.filter(Boolean).map(state => <span key={state} data-companion={state === companion || undefined}>{state}</span>)}
-      </span>}</div>
+    <div class="lobby-seat-center player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
+    {states.length > 0 && <span class="lobby-seat-state seat-state">
+      {states.filter(Boolean).map(state => <span key={state} data-companion={state === companion || undefined}>{state}</span>)}
+    </span>}
     {copy.status}
     {rows.length > 0 && <div class="seat-actions"
       data-reveal-on-hover={(display.viewingAs.role === 'judge' || rows.some(row => row.command?.type !== 'join')) || undefined}>
       <SeatControls key={seat.playerId ?? 'empty'} {...props} rows={rows} seat={seat} />
     </div>}
   </li>;
-}
-
-function DrawGate({ control, submit, busy }: Pick<PhaseProps, 'control' | 'submit' | 'busy'>) {
-  const command = control.command;
-  if (!command && !control.next && !control.blockers.length) return null;
-  return <div class="lobby-gate" aria-label="阶段推进">
-    {control.blockers.length > 0 && <>
-      <p>抽签前，还需处理：</p>
-      <ul>{control.blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>
-    </>}
-    {command && <button type="button" class="lobby-draw" disabled={busy}
-      onClick={() => { void submit(command).catch(() => undefined); }}>确认入座，开始抽签</button>}
-  </div>;
 }
 
 /**
@@ -131,6 +119,26 @@ const seatNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
 const roomOperations = new Set(['rename_room', 'dissolve_room', 'start_beta_test']);
 const roomOperation = (row: PageRegistration) => roomOperations.has(row.command?.type ?? '');
 
+/** A form whose only open fields are acknowledgements (a box that must be ticked) becomes one button: its dialog's 确认 is
+ * the acknowledgement. */
+function acknowledged(row: PageRegistration): PageRegistration {
+  const command = row.command;
+  if (!command) return row;
+  const open = Object.entries(row.form.properties ?? {}).filter(([field]) => !Object.hasOwn(command.payload, field));
+  const ticks = open.every(([, field]) => field.type === 'boolean' && field.enum?.length === 1 && field.enum[0] === true);
+  if (!open.length || !ticks) return row;
+  return { ...row, command: { ...command, payload: { ...command.payload, ...Object.fromEntries(open.map(([field]) => [field, true])) } } };
+}
+
+/** 房间操作: one row of compact buttons. Every confirmation asks in a dialog, and its go-ahead reads 确认. */
+function RoomOperations({ rows, ...props }: ActionsProps & { rows: PageRegistration[] }) {
+  return <details class="room-management">
+    <summary>房间操作</summary>
+    <div class="lobby-operations room-operations">{rows.map(row => <SeatAction key={row.id} {...props} row={acknowledged(row)}
+      confirmInDialog confirmLabel="确认" submitLabel="确认" />)}</div>
+  </details>;
+}
+
 /**
  * 房间席位 after the lobby: the lobby's seat cards and their actions (在此入座, 离席, 换到此处, 管理席位) for the rest of the
  * match. A player who closed the page keeps the seat, shown as 暂时离线, and reopening the room reconnects it. With every seat
@@ -149,9 +157,7 @@ export function RoomSeats({ rows, isolated, ...props }: ActionsProps & { rows: P
       <summary><h2>房间席位</h2>{full && <span class="room-seats-note">八席已到齐</span>}</summary>
       <SeatGrid {...props} seats={seats} bySeat={bySeat} />
       {ordinary.length > 0 && <RosterActions {...props} rows={ordinary} />}
-      {management.length > 0 && <details class="room-management">
-        <summary>房间操作</summary><RosterActions {...props} rows={management} />
-      </details>}
+      {management.length > 0 && <RoomOperations {...props} rows={management} />}
     </details>
   </IdentityEffects>;
 }
@@ -170,20 +176,19 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   const ready = seats.length > 0 && seated === seats.length;
   const judge = display.viewingAs.role === 'judge';
   return <div class="phase-page lobby-page">
+    {judge && <JudgeDesk control={control} busy={busy} submit={submit} advanceLabel="确认入座，开始抽签"
+      blockersLead="抽签前，还需处理：" />}
     <section id="lobby-seats" class={`phase-panel lobby-intro seat-phase${ready ? ' is-roster-ready' : ''}`}
       aria-label="房间座位" data-ready={ready || undefined}>
       <h2>房间座位</h2>
       <StageProgress label={ready ? '等待裁判开始游戏' : '等待选手入座'} count={seated} total={seats.length}
         state={ready ? 'ready' : 'waiting'} />
       <SeatGrid {...actionProps} seats={seats} bySeat={bySeat} />
-      {judge && <DrawGate control={control} busy={busy} submit={submit} />}
     </section>
     {ordinary.length > 0 && <section class="phase-panel" aria-label="参赛操作">
       <h2>参赛操作</h2><RosterActions {...actionProps} rows={ordinary} />
     </section>}
-    {judge && !!management.length && <details class="room-management">
-      <summary>房间操作</summary><RosterActions {...actionProps} rows={management} />
-    </details>}
+    {judge && !!management.length && <RoomOperations {...actionProps} rows={management} />}
     {!!others.length && <RegistrationList registrations={others} display={display} submit={submit} upload={upload} />}
     <Officials display={display} name={name} />
     {!isolated && !inRoomLayout && <SeatInvitation roomId={display.roomId} joinCode={lobby?.joinCode ?? null} />}

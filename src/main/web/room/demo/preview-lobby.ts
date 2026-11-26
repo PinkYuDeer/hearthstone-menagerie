@@ -46,6 +46,13 @@ function availableSeats(people: Person[], visitor: Person, viewer: Viewer) {
   return rows;
 }
 
+/** The judge's desk in the demo lobby: the draw opens once every seat is taken, and its button then blinks. */
+function deskControl(seated: number): PublicRoomPage['control'] {
+  const open = seatNumbers.length - seated;
+  return open > 0 ? { next: 'draw', command: null, blockers: [`还有 ${open} 个空位待入座`] }
+    : { next: 'draw', command: { type: 'draw', payload: {} }, blockers: [] };
+}
+
 /** The preview owns only fictional lobby occupants. A change of perspective reads the same in-memory seating chart. */
 export function previewLobby(seed: PublicRoomPage) {
   const visitor = seed.display.participants[0];
@@ -57,7 +64,8 @@ export function previewLobby(seed: PublicRoomPage) {
     return { ...seed, display: { ...seed.display, title, participants: people, viewingAs: {
       role: viewer === 'player' && !playerId ? 'observer' : viewer, playerId }, lobby: { joinCode: null,
       seats: seatNumbers.map(seat => ({ seat, playerId: people.find(p => p.seat === seat)?.id ?? null, testBot: false })) } },
-      registrations: [...availableSeats(people, visitor, viewer), ...viewer === 'judge' ? roomOperations(people, title) : []] };
+      registrations: [...availableSeats(people, visitor, viewer), ...viewer === 'judge' ? roomOperations(people, title) : []],
+      control: viewer === 'judge' ? deskControl(people.length) : seed.control };
   }
   function apply(viewer: Viewer, { type, payload }: PageCommand) {
     if (viewer === 'judge' && type === 'rename_room') {
@@ -73,6 +81,7 @@ export function previewLobby(seed: PublicRoomPage) {
       return read(viewer);
     }
     if (viewer === 'judge' && type === 'dissolve_room') throw new Error('演示房间不能解散');
+    if (viewer === 'judge' && type === 'draw') throw new Error('演示页不推进阶段，请在上方切换到“抽签揭晓”查看');
     const allowed = availableSeats(people, visitor, viewer).find(row => row.command?.type === type
       && Object.entries(row.command.payload).every(([field, value]) => payload[field] === value));
     if (!allowed) throw new Error('席位已变化，请重新选择操作');

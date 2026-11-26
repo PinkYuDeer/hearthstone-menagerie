@@ -22,8 +22,9 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 180px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 22px 1fr auto auto;
+  row-gap: 7px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -84,9 +85,9 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
   color: var(--play-accent);
   font-size: 11px;
 }
-/* The player's name sits in the very centre of the card, both ways, with its presence and companion link under it. The
-   seat number stays in the top row and the seat's controls along the bottom, both above the centred block. */
-.lobby-seat-top, .lobby-seat .seat-actions {
+/* Only the player's BattleTag sits in the very centre of the card, both ways. The seat number keeps the top row; the
+   seat's presence and companion link run along the bottom row. */
+.lobby-seat-top {
   position: relative;
   z-index: 1;
 }
@@ -94,10 +95,8 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
   min-width: 0;
   padding: 0 16px;
   pointer-events: none;
@@ -105,7 +104,20 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
 .lobby-seat-center > * {
   pointer-events: auto;
 }
+.lobby-seat .player-name {
+  min-width: 0;
+  margin: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 650;
+}
 .lobby-seat-state {
+  position: relative;
+  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -121,25 +133,28 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
 .lobby-seat-state > [data-companion] {
   color: color-mix(in srgb, var(--seat-tint) 70%, var(--ink));
 }
-.lobby-seat .player-name {
-  min-width: 0;
-  margin: 0;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
-  font-size: 16px;
-  font-weight: 650;
-}
 .lobby-seat .seat-actions {
+  position: relative;
+  z-index: 1;
+  grid-row: 4;
   min-width: 0;
-  margin-top: auto;
+  align-self: end;
 }
-/* Desktop: a seat's controls ease in along the bottom on hover or focus and ease back out on leaving. */
+/* Desktop: the seat state and its hidden controls share the bottom row, so a hidden button leaves no empty band.
+   Hovering or focusing the seat cross-fades the state out and eases the button in; leaving eases it back out. */
 @media (hover: hover) and (pointer: fine) {
   .lobby-seat {
-    min-height: 176px;
+    min-height: 140px;
+    grid-template-rows: 22px 1fr minmax(36px, auto);
+  }
+  .lobby-seat > .lobby-seat-state, .lobby-seat > .seat-actions {
+    grid-row: 3;
+    grid-column: 1;
+    align-self: end;
+  }
+  .lobby-seat > .lobby-seat-state {
+    padding-bottom: 7px;
+    transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, .7, .2, 1);
   }
   .lobby-seat .seat-actions[data-reveal-on-hover] {
     opacity: 0;
@@ -155,9 +170,14 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
     pointer-events: auto;
     transition: opacity 220ms ease 40ms, transform 260ms cubic-bezier(.2, .7, .2, 1) 40ms, visibility 0s;
   }
+  .lobby-seat:has(> .seat-actions[data-reveal-on-hover]):is(:hover, :focus-within) > .lobby-seat-state {
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-seat, .lobby-seat .seat-actions[data-reveal-on-hover] { transition: none; }
+  .lobby-seat, .lobby-seat > .lobby-seat-state, .lobby-seat .seat-actions[data-reveal-on-hover] { transition: none; }
 }
 .lobby-seat .seat-actions > .button {
   width: 100%;
@@ -228,15 +248,6 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hov
   display: grid;
   margin-top: .65rem;
 }
-.lobby-gate {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: 16px;
-  display: grid;
-  justify-items: end;
-}
-.lobby-gate > :is(p, ul) {
-  justify-self: start;
-}
 .lobby-operations {
   display: flex;
   flex-wrap: wrap;
@@ -244,7 +255,7 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hov
   gap: .5rem;
   padding-block-start: .4rem;
 }
-.lobby-operations button, .lobby-invite-line button, .lobby-draw, .lobby-edit > summary {
+.lobby-operations button, .lobby-invite-line button, .lobby-edit > summary {
   border: 1px solid var(--play-line);
   border-radius: .4rem;
   background: var(--play-surface);
@@ -281,15 +292,6 @@ html[data-theme="dark"] .lobby-seat .seat-actions > .button[data-seat-leave]:hov
 }
 .lobby-confirm button {
   margin: .4rem .35rem 0 0;
-}
-.lobby-page .lobby-draw {
-  margin-block-start: .5rem;
-  min-height: 44px;
-  padding-inline: 17px;
-  background: var(--play-accent);
-  color: var(--play-surface);
-  border-color: var(--play-accent);
-  font-weight: 650;
 }
 .lobby-page button:disabled {
   opacity: .65;
