@@ -57,16 +57,19 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
   const name = person?.name ?? (seat.playerId ? '已入座选手' : '等待入座');
   const starry = useStarrySurface([person?.id], 'seat');
   const copy = useBattleTagCopy(person && !seat.testBot ? person.name : null);
+  // Under the name: the seat's presence, then its companion link once the companion has reported.
+  const companion = person?.companionConnected == null ? null : person.companionConnected ? '伴侣已接入' : '伴侣未接入';
+  const states = seat.testBot ? ['测试人机'] : person ? [presenceLabel(display.stage, person.connected), companion] : [];
   const classes = ['lobby-seat', 'seat-card', seat.playerId ? 'occupied' : 'vacant-seat', own && 'is-me', starry.className];
   return <li class={classes.filter(Boolean).join(' ')} data-seat={seat.seat} data-occupied={!!seat.playerId} data-own={own || undefined}
     {...copy.card}>
     {starry.ornament}{copy.hint}
     <div class="lobby-seat-top seat-top"><span class="seat-label">SEAT {String(seat.seat).padStart(2, '0')}</span>
       {own && <span class="tag gold-tag">我</span>}</div>
-    <div class="player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3></div>
-    <span class="lobby-seat-state seat-state">
-      {seat.testBot ? '测试人机' : person && presenceLabel(display.stage, person.connected)}
-    </span>
+    <div class="lobby-seat-center player-name-row"><h3 class="player-name"><IdentityName id={person?.id} name={name} /></h3>
+      {states.length > 0 && <span class="lobby-seat-state seat-state">
+        {states.filter(Boolean).map(state => <span key={state} data-companion={state === companion || undefined}>{state}</span>)}
+      </span>}</div>
     {copy.status}
     {rows.length > 0 && <div class="seat-actions"
       data-reveal-on-hover={(display.viewingAs.role === 'judge' || rows.some(row => row.command?.type !== 'join')) || undefined}>

@@ -121,6 +121,7 @@ export async function createServer(options = {}) {
   } : {};
   const engine = new RoomEngine(savedState, { ...options.engineOptions, ...refreshCoinOptions, attachmentResolver, observationRepository,
     pagePresence: (room, viewer) => pagePresence(room, viewer),
+    pageCompanionConnections: room => ingestCompanionPresence.connections(room.id),
     pageAccountNameProtected: name => authEnabled && Boolean(accounts.findByName(name)),
     pageIdentityEffect: name => authEnabled ? identityEffect(name) : null,
     pageJudgeLevel: name => authEnabled ? judgeLevel(name) : null,

@@ -83,6 +83,8 @@ export function previewPage(scene: Scene, viewer: Viewer): PublicRoomPage {
     const hidden = stage === 'lobby' || (stage === 'draw' && i >= 4 && viewer !== 'judge')
       || ((stage === 'ban' || stage === 'pick') && !locked && (stage === 'ban' || i > 1));
     return { id: id(i + 1), name, seat: i + 1, number: stage === 'lobby' ? null : i + 1, connected: i !== 7,
+      // The companion link under each seat name: six linked, one never reported, the offline seat's link lost.
+      companionConnected: i === 6 ? null : i !== 7,
       animalKey: hidden ? null : animals[i], bans: (stage === 'ban' || stage === 'pick') && locked ? [pool[i + 2]] : [],
       placement: results ? after[i].placement : stage === 'playing' && scene !== 'heroes' && i >= 6 ? i + 1 : null,
       identityEffect: cast.seats[i].identityEffect === 'starry' ? 'starry' as const : undefined,

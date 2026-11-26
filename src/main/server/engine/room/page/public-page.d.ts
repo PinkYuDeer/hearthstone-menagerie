@@ -58,7 +58,7 @@ export interface PageDisplay {
   viewingAs: { role: PageViewer['role']; playerId: string | null };
   roomId: string; title: string; stage: DecisionPhase; gameNumber: number | null; plannedGames: number | null; revision: number;
   participants: { id: string; name: string; seat: number | null; number: number | null; connected: boolean; animalKey: string | null;
-    bans: string[]; placement: number | null; total: number; identityEffect?: 'starry' }[];
+    companionConnected?: boolean | null; bans: string[]; placement: number | null; total: number; identityEffect?: 'starry' }[];
   referees: { id: string; name: string; judgeLevel?: JudgeLevel }[];
   symbiosis: { id: string; name: string; animalKey: string | null; boundPlayerId: string | null; total: number;
     identityEffect?: 'starry'; judgeLevel?: JudgeLevel } | null;

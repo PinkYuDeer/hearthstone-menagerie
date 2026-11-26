@@ -22,9 +22,8 @@
   box-sizing: border-box;
   min-width: 0;
   min-height: 180px;
-  display: grid;
-  grid-template-rows: 22px 26px 20px 1fr;
-  row-gap: 7px;
+  display: flex;
+  flex-direction: column;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 9px;
@@ -85,17 +84,42 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
   color: var(--play-accent);
   font-size: 11px;
 }
-.lobby-seat-state {
-  color: var(--muted, GrayText);
-  font-size: 13px;
-  line-height: 1.6;
+/* The player's name sits in the very centre of the card, both ways, with its presence and companion link under it. The
+   seat number stays in the top row and the seat's controls along the bottom, both above the centred block. */
+.lobby-seat-top, .lobby-seat .seat-actions {
+  position: relative;
+  z-index: 1;
 }
-/* Master seat card: the player name sits centred on the card. */
-.lobby-seat .player-name-row {
+.lobby-seat .lobby-seat-center {
+  position: absolute;
+  inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   min-width: 0;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.lobby-seat-center > * {
+  pointer-events: auto;
+}
+.lobby-seat-state {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 6px;
+  color: var(--muted, GrayText);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.lobby-seat-state > span + span::before {
+  content: "·";
+  margin-right: 6px;
+}
+.lobby-seat-state > [data-companion] {
+  color: color-mix(in srgb, var(--seat-tint) 70%, var(--ink));
 }
 .lobby-seat .player-name {
   min-width: 0;
@@ -110,29 +134,12 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
 }
 .lobby-seat .seat-actions {
   min-width: 0;
-  align-self: end;
+  margin-top: auto;
 }
-/* Desktop: the seat state and its hidden controls share the last row, so a hidden button leaves no empty band.
-   Hovering or focusing the seat cross-fades the state out and eases the button in; leaving eases it back out. */
+/* Desktop: a seat's controls ease in along the bottom on hover or focus and ease back out on leaving. */
 @media (hover: hover) and (pointer: fine) {
   .lobby-seat {
-    min-height: 140px;
-    grid-template-rows: 22px 26px minmax(36px, 1fr);
-  }
-  .lobby-seat > .lobby-seat-state, .lobby-seat > .seat-actions {
-    grid-row: 3;
-    grid-column: 1;
-    align-self: end;
-  }
-  .lobby-seat > .lobby-seat-state {
-    padding-bottom: 7px;
-    transition: opacity 220ms ease, transform 260ms cubic-bezier(.2, .7, .2, 1);
-  }
-  /* The revealed controls stay above the faded state that shares their cell; otherwise, once the ease-in ends and the
-     controls drop their transform, the invisible state text sits on top and the card's copy cursor and click take over. */
-  .lobby-seat > .seat-actions {
-    position: relative;
-    z-index: 1;
+    min-height: 176px;
   }
   .lobby-seat .seat-actions[data-reveal-on-hover] {
     opacity: 0;
@@ -148,14 +155,9 @@ html[data-theme="dark"] .lobby-seat[data-occupied="false"] .player-name {
     pointer-events: auto;
     transition: opacity 220ms ease 40ms, transform 260ms cubic-bezier(.2, .7, .2, 1) 40ms, visibility 0s;
   }
-  .lobby-seat:has(> .seat-actions[data-reveal-on-hover]):is(:hover, :focus-within) > .lobby-seat-state {
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(-4px);
-  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .lobby-seat, .lobby-seat > .lobby-seat-state, .lobby-seat .seat-actions[data-reveal-on-hover] { transition: none; }
+  .lobby-seat, .lobby-seat .seat-actions[data-reveal-on-hover] { transition: none; }
 }
 .lobby-seat .seat-actions > .button {
   width: 100%;

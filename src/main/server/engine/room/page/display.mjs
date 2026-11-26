@@ -96,7 +96,8 @@ function resultConflicts(rows = []) {
 /** @param {DisplayRoom} room
  * @param {import('./public-page.js').PageViewer} viewer Already authenticated by the room boundary.
  * @param {{ruleSet?:{animals?: readonly import('../../rules/declaration-types.js').AnimalDefinition[]},
- *   pageIdentityEffect?: (name: string) => string | null, pageJudgeLevel?: (name: string) => string | null}} [options]
+ *   pageIdentityEffect?: (name: string) => string | null, pageJudgeLevel?: (name: string) => string | null,
+ *   pageCompanionConnections?: (room: DisplayRoom) => readonly { playerId: string; connected: boolean }[]}} [options]
  * @returns {PageDisplay} */
 export function pageDisplay(room, viewer, options = {}) {
   const { meta, roster, current } = room;
@@ -117,6 +118,8 @@ export function pageDisplay(room, viewer, options = {}) {
     : stage === 'settlement' ? scoreRows(current.skillResults, current.godResult, true, row => settlementScoreFields(room, viewer, row, options.ruleSet))
     : judge ? scoreRows(current.skillResults, current.godResult) : [];
   const rankings = finished ? archive?.rankings : judge || publicPlacements.has(stage) ? current.rankings : null;
+  // Companion links live outside the room record; a seat with no report yet is unknown (null), not disconnected.
+  const companions = options.pageCompanionConnections?.(room) ?? [];
   const participants = roster.players.map(player => {
     const owner = viewingAs.playerId !== null && viewingAs.playerId === player.id;
     const choice = visibleDraft(draft, stage, meta.gameNumber, player.id, judge || owner, Boolean(archive));
@@ -127,6 +130,7 @@ export function pageDisplay(room, viewer, options = {}) {
       seat: number(player.seat),
       number: stage === 'draw' && choice.animalKey === null ? null : number(player.number),
       connected: player.connected !== false,
+      companionConnected: companions.find(link => link.playerId === player.id)?.connected ?? null,
       ...choice,
       placement: index >= 0 ? index + 1 : null,
       total: number(room.totals?.[player.id]) ?? 0,
