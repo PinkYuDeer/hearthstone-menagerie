@@ -145,7 +145,7 @@ export function createRoomHttp({ engine, authEnabled, json, bodyJson, bearer, uu
       }
       // A disbanded room keeps only its saved record; the in-memory projection is never archived.
       const archive = payload.type === 'dissolve_room' ? persistentRoom(storedRoom(id)) : null;
-      if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account || storedRoom(id).meta?.testRoom?.enabled)) {
+      if (payload.type === 'refresh_animal' && (!refreshCoins || !request.account)) {
         throw new RoomError('当前房间不使用账户刷新币', 403);
       }
       const applyAction = async () => {

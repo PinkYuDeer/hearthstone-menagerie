@@ -98,14 +98,10 @@ test('draw seats: lights show presence and readiness, locks are raised until rea
   const refresh = top().querySelector('.draw-refresh-button');
   assert.ok(refresh.disabled);
   assert.match(refresh.getAttribute('aria-label'), /已准备就绪，不能再刷新/);
-  // A room without refresh says so; a 缺人测试房 gives its own reason.
-  const unpaid = sample.registrations.filter(row => row.command?.type !== 'refresh_animal');
-  mount({ ...display.draw, refresh: null }, unpaid);
+  // A room without refresh coins says so.
+  mount({ ...display.draw, refresh: null }, sample.registrations.filter(row => row.command?.type !== 'refresh_animal'));
   assert.match(top().querySelector('.draw-refresh-button').getAttribute('aria-label'), /本房间不提供刷新/);
   assert.equal(top().querySelector('.draw-refresh-meta').textContent, '本房间不提供刷新');
-  mount({ ...display.draw, refresh: null, refreshNote: '缺人测试房不使用账户刷新币' }, unpaid);
-  assert.match(top().querySelector('.draw-refresh-button').getAttribute('aria-label'), /缺人测试房不使用账户刷新币/);
-  assert.equal(top().querySelector('.draw-refresh-meta').textContent, '缺人测试房不使用账户刷新币');
   assert.equal(dom.root.querySelector('[aria-label="赛事积分"]'), null, 'the draw shows no match scores');
 });
 

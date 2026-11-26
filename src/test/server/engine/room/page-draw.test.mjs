@@ -61,21 +61,20 @@ test('抽签与刷新有真实服务端时间窗：定时只读重取，与准�
   assert.notEqual(row(me, 'refresh', a).command.payload.expectedAnimalKey, refresh.command.payload.expectedAnimalKey);
 });
 
-test('测试房不显示付费钱包；余额为零或未取得余额时不发消费指令', () => {
-  for (const [balance, testRoom] of [[0, false], [undefined, false], [9, true]]) {
+test('余额为零或未取得余额时不发消费指令；有测试人机的房间与普通房间一样使用账户刷新币', () => {
+  for (const [balance, testRoom] of [[0, false], [undefined, false], [0, true], [9, true]]) {
     const { s, page, row, clock } = fixture(balance === undefined ? null : balance, testRoom);
     const owner = s.players[0];
     clock(page(owner).display.draw.revealAt);
-    assert.ok(!row(owner, 'refresh', s.id(0)));
     const { refresh } = page(owner).display.draw;
-    if (testRoom) {
-      assert.equal(refresh, null);
-      assert.equal(page(owner).display.draw.refreshNote, '缺人测试房不使用账户刷新币', 'the player learns why there is no refresh');
-      assert.equal(page(s.judge).display.draw.refreshNote, undefined);
-    }
-    else {
-      assert.equal(refresh.balance, balance ?? null);
+    assert.equal(refresh.balance, balance ?? null, 'the wallet shows whatever the line-up');
+    if (balance) {
+      assert.equal(refresh.reason, null);
+      const offer = row(owner, 'refresh', s.id(0));
+      assert.equal(offer?.command.type, 'refresh_animal', 'a room with test bots offers the paid refresh too');
+    } else {
       assert.ok(refresh.reason);
+      assert.ok(!row(owner, 'refresh', s.id(0)));
     }
     assert.equal(page(s.judge).display.draw.refresh, null);
   }

@@ -16,7 +16,8 @@ const balanceOf = (room, player, options) => {
   return Number.isSafeInteger(balance) && balance >= 0 ? balance : null;
 };
 function ownRefresh(room, player, options, at) {
-  if (!player || !options.refreshAnimalEnabled || room.meta.testRoom?.enabled || room.meta.testMode?.demo && !options.demoAnimalRefreshEnabled) {
+  // Test bots are only a different line-up: a room with them refreshes with account coins like any other.
+  if (!player || !options.refreshAnimalEnabled || room.meta.testMode?.demo && !options.demoAnimalRefreshEnabled) {
     return null;
   }
   const { remaining, opensAt } = animalRefreshAvailability(room, player.id, { allowDemo: options.demoAnimalRefreshEnabled });
@@ -43,12 +44,9 @@ export function drawDisplay(room, viewer, options = {}) {
     const refreshedAt = visible ? draft.refreshes.findLast(row => row.playerId === playerId && row.toAnimalKey === draft.picks[playerId])?.createdAt : null;
     return { playerId, confirmed, refreshedAt: refreshedAt ?? null };
   });
-  const refresh = ownRefresh(room, own, options, at);
-  // A test room shows no paid wallet, but its player still learns why there is no 刷新动物.
-  const refreshNote = own && !refresh && options.refreshAnimalEnabled && room.meta.testRoom?.enabled ? refreshRefusal(room, own, options, at)?.reason : null;
   return { startedAt: draft.drawStartedAt ?? null, revealAt: room.current.animalRefreshOpensAt ?? null, serverNow: new Date(now).toISOString(),
     nextChangeAt: future.length ? new Date(Math.min(...future)).toISOString() : null,
-    pool: allowedAnimals(room, true), readinessRequired, seats, refresh, ...(refreshNote && { refreshNote }) };
+    pool: allowedAnimals(room, true), readinessRequired, seats, refresh: ownRefresh(room, own, options, at) };
 }
 
 /** Read-only validation only: no RNG, wallet debit, automatic confirmation or modification during a poll. */

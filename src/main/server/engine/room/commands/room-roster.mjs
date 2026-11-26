@@ -369,7 +369,6 @@ export function drawClock(options, at) {
 /** A pure eligibility check. Wallet debit, RNG and the new animal occur only during command execution. */
 export function refreshRefusal(room, player, options, at) {
   if (!options.refreshAnimalEnabled) return { reason: '刷新币暂未开放', status: 404 };
-  if (room.meta?.testRoom?.enabled) return { reason: '缺人测试房不使用账户刷新币', status: 403 };
   const state = animalRefreshAvailability(room, player.id, { allowDemo: options.demoAnimalRefreshEnabled });
   if (!state.available) return { reason: state.reason, status: 409 };
   if (Date.parse(state.opensAt ?? '') > drawClock(options, at)) return { reason: '请等待动物揭晓动画结束再刷新动物', status: 409 };

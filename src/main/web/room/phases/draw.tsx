@@ -25,7 +25,7 @@ type Seat = DrawState['seats'][number];
 
 /** Why the viewer's own refresh button is greyed out, when the room offers no refresh right now. */
 function refreshRefusal(draw: DrawState, confirmed: boolean) {
-  if (!draw.refresh) return draw.refreshNote ?? '本房间不提供刷新';
+  if (!draw.refresh) return '本房间不提供刷新';
   if (confirmed) return '已准备就绪，不能再刷新';
   return draw.refresh.reason ?? (draw.refresh.remaining ? '暂时不能刷新' : '本局刷新机会已用完');
 }
@@ -51,7 +51,7 @@ function OwnControls({ draw, seat, rows, ...actions }: ActionProps & { draw: Dra
         <a href="/refresh-coins#coin-ledger-title" title={wallet.simulated ? '本房间仅模拟刷新，不扣除账户刷新币' : '查看刷新币明细与获取方式'}>
           拥有 {wallet.balance ?? '—'} {wallet.simulated ? '模拟币' : '币'}</a>
         <span>本局 {wallet.remaining}/5 次</span>
-      </> : <span>{draw.refreshNote ?? '本房间不提供刷新'}</span>}</span>
+      </> : <span>本房间不提供刷新</span>}</span>
     </div>
     <span class="draw-ready" title={ready ? cancel ? '再次点击取消准备' : undefined
       : seat.confirmed ? '本局已准备就绪，不能取消' : '请等待动物揭晓后再准备'}>

@@ -45,9 +45,7 @@ export interface PageDisplay {
   finished?: { winnerIds: string[]; highestById: Record<string, number | null> };
   draw?: { startedAt: string | null; revealAt: string | null; serverNow: string; nextChangeAt: string | null;
     pool: string[]; readinessRequired: boolean; seats: { playerId: string; confirmed: boolean; refreshedAt: string | null }[];
-    refresh: { balance: number | null; remaining: number; opensAt: string | null; reason: string | null; simulated: boolean } | null;
-    /** Why a seated player has no wallet at all (a 缺人测试房 uses no account coins); only on that player's own page. */
-    refreshNote?: string };
+    refresh: { balance: number | null; remaining: number; opensAt: string | null; reason: string | null; simulated: boolean } | null };
   lobby?: { joinCode: string | null; seats: { seat: number; playerId: string | null; testBot: boolean }[] };
   draft?: { turnId: string | null; pool: string[]; order: { playerId: string; priority: number;
     banCount: number; status: 'waiting' | 'choosing' | 'locked' | 'ready' }[] };
