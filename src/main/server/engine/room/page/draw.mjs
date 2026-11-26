@@ -43,9 +43,12 @@ export function drawDisplay(room, viewer, options = {}) {
     const refreshedAt = visible ? draft.refreshes.findLast(row => row.playerId === playerId && row.toAnimalKey === draft.picks[playerId])?.createdAt : null;
     return { playerId, confirmed, refreshedAt: refreshedAt ?? null };
   });
+  const refresh = ownRefresh(room, own, options, at);
+  // A test room shows no paid wallet, but its player still learns why there is no 刷新动物.
+  const refreshNote = own && !refresh && options.refreshAnimalEnabled && room.meta.testRoom?.enabled ? refreshRefusal(room, own, options, at)?.reason : null;
   return { startedAt: draft.drawStartedAt ?? null, revealAt: room.current.animalRefreshOpensAt ?? null, serverNow: new Date(now).toISOString(),
     nextChangeAt: future.length ? new Date(Math.min(...future)).toISOString() : null,
-    pool: allowedAnimals(room, true), readinessRequired, seats, refresh: ownRefresh(room, own, options, at) };
+    pool: allowedAnimals(room, true), readinessRequired, seats, refresh, ...(refreshNote && { refreshNote }) };
 }
 
 /** Read-only validation only: no RNG, wallet debit, automatic confirmation or modification during a poll. */

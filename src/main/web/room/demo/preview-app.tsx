@@ -42,14 +42,21 @@ function previewClient(scene: Scene, viewer: Viewer, lobby: ReturnType<typeof pr
       && item.command.payload.playerId === command.payload.playerId);
     if (!row) throw new Error('当前场景没有此操作');
     const current = state.display.peek()!;
+    // The player's own 准备就绪 toggles, as the room offers 取消准备 while refreshes remain; a stand-in confirmation stays.
+    const ready = command.payload.ready !== false;
+    const toggles = command.type === 'confirm_draw_animal' && viewer === 'player';
     const readied = command.type === 'confirm_draw_animal' && current.draw ? { ...current, draw: { ...current.draw,
-      seats: current.draw.seats.map(seat => seat.playerId === command.payload.playerId ? { ...seat, confirmed: true } : seat) } } : current;
+      seats: current.draw.seats.map(seat => seat.playerId === command.payload.playerId ? { ...seat, confirmed: ready } : seat) } }
+      : current;
     const display = command.type === 'preview_review' ? { ...current, resultConflicts: [] } : readied;
     const returned = command.type === 'preview_verdict' && command.payload.verdict === 'returned';
-    // Once ready, the room stops offering that player a refresh, as the server does.
-    const offered = state.registrations.peek().filter(item => readied === current
-      || item.id !== `draw:refresh:${String(command.payload.playerId)}`);
+    // Once ready, the room stops offering that player a refresh, as the server does; cancelling offers it again.
+    const refreshId = `draw:refresh:${String(command.payload.playerId)}`;
+    const kept = state.registrations.peek().filter(item => readied === current || item.id !== refreshId);
+    const offered = toggles && !ready ? [...kept, ...page.registrations.filter(item => item.id === refreshId)] : kept;
     state.show({ ...page, display, registrations: offered.map(item => {
+      if (item === row && toggles && row.command) return { ...item, title: ready ? '取消本人准备' : '确认本人准备就绪',
+        status: ready ? 'completed' : 'available', command: { ...row.command, payload: { ...row.command.payload, ready: !ready } } };
       if (item === row) return { ...item, status: 'completed', values: command.payload, command: null };
       if (returned && item.id === 'preview:execution:proof') return { ...item, status: 'waiting' };
       return item;

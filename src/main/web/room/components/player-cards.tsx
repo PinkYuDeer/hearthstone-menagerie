@@ -108,6 +108,9 @@ function describe(renderer: Renderer, item: Earned): Medal {
     description: definition?.caption ?? definition?.descriptionLines?.join('') ?? title };
 }
 
+/** Every card turns once per period; its own random phase keeps the column from turning over in step. */
+const period = 5000;
+
 /** The next medal: any other one, at random. */
 const another = (current: number, total: number) => (current + 1 + Math.floor(Math.random() * (total - 1))) % total;
 
@@ -115,16 +118,24 @@ function PlayerCard({ person, renderer, sample }: { person: Person; renderer: Re
   const earned = useAchievements(person.name, sample, !!renderer);
   const medals = useMemo(() => renderer && earned ? earned.map(item => describe(renderer, item)) : [], [renderer, earned]);
   const [index, setIndex] = useState(() => Math.floor(Math.random() * 64));
-  const [held, hold] = useState(false);
-  // Every card keeps its own random rhythm, so the column never turns over in step; hovering or focusing holds it.
+  const [phase] = useState(() => Math.random() * period);
+  // A fixed period from this card's own phase. Nothing but the list itself restarts it: no hover, focus or scroll.
+  const total = medals.length;
   useEffect(() => {
-    if (medals.length < 2 || held) return;
-    const timer = setTimeout(() => setIndex(current => another(current % medals.length, medals.length)), 3200 + Math.random() * 4300);
-    return () => clearTimeout(timer);
-  }, [index, medals.length, held]);
+    if (total < 2) return;
+    const turn = () => setIndex(current => another(current % total, total));
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const start = setTimeout(() => {
+      turn();
+      interval = setInterval(turn, period);
+    }, phase);
+    return () => {
+      clearTimeout(start);
+      clearInterval(interval);
+    };
+  }, [total, phase]);
   const at = medals.length ? index % medals.length : 0, medal = medals[at];
-  return <li class="room-player-card" onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)}
-    onFocusIn={() => hold(true)} onFocusOut={() => hold(false)}>
+  return <li class="room-player-card">
     <div class="room-player-card-head">
       <span class="room-player-card-seat">{person.seat ?? '—'}</span>
       <strong><IdentityName id={person.id} name={person.name} /></strong>
@@ -139,8 +150,9 @@ function PlayerCard({ person, renderer, sample }: { person: Person; renderer: Re
 }
 
 /**
- * 选手名片: before the first game is scored, the right column introduces the players instead of the 积分榜. Each card shows one
- * of the player's public achievements at a time, turning to another at random on its own timer.
+ * 选手名片: while seating and drawing, before any game is scored, the right column introduces the players instead of the 积分榜.
+ * Each card shows one of the player's public achievements at a time and turns to another at random every five seconds, each
+ * card on its own phase.
  */
 export function PlayerCards({ display, isolated = false }: { display: PageDisplay; isolated?: boolean }) {
   const renderer = useRenderer();

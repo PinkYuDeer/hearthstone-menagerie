@@ -72,8 +72,8 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
   const finished = display.stage === 'finished';
-  // The draw comes before any game is scored: its right column introduces the players (选手名片) instead of the 积分榜.
-  const drawing = display.stage === 'draw';
+  // Seating and the draw come before any game is scored: their right column introduces the players (选手名片), not the 积分榜.
+  const drawing = display.stage === 'lobby' || display.stage === 'draw';
   const starry = [...display.participants, display.symbiosis].some(person => person?.identityEffect === 'starry');
   // The starry identity uses the old room's violet palette and eight-second Kepler period.
   return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"

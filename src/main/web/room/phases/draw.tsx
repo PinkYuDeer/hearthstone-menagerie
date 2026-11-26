@@ -25,14 +25,15 @@ type Seat = DrawState['seats'][number];
 
 /** Why the viewer's own refresh button is greyed out, when the room offers no refresh right now. */
 function refreshRefusal(draw: DrawState, confirmed: boolean) {
+  if (!draw.refresh) return draw.refreshNote ?? '本房间不提供刷新';
   if (confirmed) return '已准备就绪，不能再刷新';
-  if (!draw.refresh) return '本房间不提供刷新';
   return draw.refresh.reason ?? (draw.refresh.remaining ? '暂时不能刷新' : '本局刷新机会已用完');
 }
 
 /**
  * The viewer's own draw controls at the top of 首局抽签, as on the main site: 刷新动物 with the wallet beneath it (拥有 N 币 ·
- * 本局 x/5 次), then 准备就绪 (取消准备 once ready). Both always show; greyed out, they say why.
+ * 本局 x/5 次), then 准备就绪. Before it is pressed it blinks with a dashed dark-yellow edge; pressed, it turns green, and
+ * pressing it again cancels. Both always show; greyed out, they say why.
  */
 function OwnControls({ draw, seat, rows, ...actions }: ActionProps & { draw: DrawState; seat: Seat; rows: SeatRows }) {
   const wallet = draw.refresh;
@@ -50,12 +51,15 @@ function OwnControls({ draw, seat, rows, ...actions }: ActionProps & { draw: Dra
         <a href="/refresh-coins#coin-ledger-title" title={wallet.simulated ? '本房间仅模拟刷新，不扣除账户刷新币' : '查看刷新币明细与获取方式'}>
           拥有 {wallet.balance ?? '—'} {wallet.simulated ? '模拟币' : '币'}</a>
         <span>本局 {wallet.remaining}/5 次</span>
-      </> : <span>本房间不提供刷新</span>}</span>
+      </> : <span>{draw.refreshNote ?? '本房间不提供刷新'}</span>}</span>
     </div>
-    {ready ? <SeatAction row={ready} buttonLabel={cancel ? '取消准备' : '准备就绪 ✓'} confirmInDialog {...actions}
-      buttonClass={`button ${cancel ? 'outline draw-ready-cancel' : 'draw-ready-button'}`} />
-      : seat.confirmed ? <span class="draw-ready-state skill-state approved">准备就绪 ✓</span>
-        : <span title="请等待动物揭晓后再准备"><button type="button" class="button draw-ready-button" disabled>准备就绪 ✓</button></span>}
+    <span class="draw-ready" title={ready ? cancel ? '再次点击取消准备' : undefined
+      : seat.confirmed ? '本局已准备就绪，不能取消' : '请等待动物揭晓后再准备'}>
+      {ready ? <SeatAction row={ready} buttonLabel={cancel ? '已准备就绪 ✓' : '准备就绪 ✓'} confirmInDialog {...actions}
+        buttonClass={`button draw-ready-button${cancel ? ' is-ready' : ''}`} />
+        : <button type="button" class={`button draw-ready-button${seat.confirmed ? ' is-ready' : ''}`} disabled>
+          {seat.confirmed ? '已准备就绪 ✓' : '准备就绪 ✓'}</button>}
+    </span>
   </div>;
 }
 
@@ -151,11 +155,13 @@ function DrawPage({ display, registrations, control, busy, submit, upload }: Pha
   // The judge's desk: 重新抽签 under 可以做, every other registration in its zone (the God's 共生动物 as soon as the draw
   // has placed everyone), and the advance on the right. Players keep their registrations below the draw.
   const desk = redraw.length > 0 && <>{redraw.map(row => <SeatAction key={row.id} row={row} confirmInDialog {...actions} />)}</>;
-  // On the desk the God's ability reads as its 共生动物.
-  const deskRows = extras.map(row => row === god ? { ...row, title: symbiosisLabel(row) } : row);
+  // On the desk the God's ability is one pill that reads as its 共生动物 and opens its choice in a dialog.
+  const deskRows = extras.filter(row => row !== god);
+  const pills = god ? [{ row: { ...god, title: '选择共生动物' }, label: symbiosisLabel(god) }] : [];
   const below = judge ? [] : extras;
   return <div class="phase-page draw-page">
-    {judge && <JudgeDesk {...actions} control={control} advanceLabel="确认身份，进入赛前准备" registrations={deskRows}>
+    {judge && <JudgeDesk {...actions} control={control} advanceLabel="确认身份，进入赛前准备" registrations={deskRows}
+      pills={pills}>
       {desk}</JudgeDesk>}
     <section class="phase-panel draw-intro" aria-label="首局抽签">
       <div class="draw-heading"><h2>首局抽签</h2>

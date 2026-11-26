@@ -75,24 +75,37 @@ test('draw seats: lights show presence and readiness, locks are raised until rea
     assert.ok(lock.querySelector('button').disabled, 'a player\'s card lock only shows the state');
   }
   const top = () => dom.root.querySelector('[aria-label="首局抽签"] .draw-heading [aria-label="我的刷新币"]');
-  assert.equal(top().querySelector('.draw-ready-button').textContent, '准备就绪 ✓');
+  // Before it is pressed, 准备就绪 is the dashed, blinking one; pressed, it turns green and pressing again cancels.
+  const readyButton = () => top().querySelector('.draw-ready-button');
+  assert.equal(readyButton().textContent, '准备就绪 ✓');
+  assert.ok(!readyButton().classList.contains('is-ready'));
   assert.ok(!top().querySelector('.draw-refresh-button').disabled);
   assert.match(top().querySelector('.draw-refresh-meta').textContent, /^拥有 \d+ (模拟)?币本局 \d\/5 次$/);
   assert.equal(seat(own).querySelector('.collectible-corner'), null, 'the card keeps no refresh button of its own');
   // Readied (here automatically, with no coins left), 准备就绪 reads as done and 刷新动物 still shows, greyed out with why.
   const readied = { ...display.draw, seats: display.draw.seats.map(row => row.playerId === own ? { ...row, confirmed: true } : row) };
+  const ownReady = sample.registrations.find(row => row.id === `draw:ready:${own}`);
+  const cancel = { ...ownReady, title: '取消本人准备', command: { ...ownReady.command, payload: { ...ownReady.command.payload, ready: false } } };
+  mount(readied, [cancel]);
+  assert.ok(readyButton().classList.contains('is-ready') && !readyButton().disabled);
+  assert.equal(readyButton().textContent, '已准备就绪 ✓');
+  assert.equal(readyButton().getAttribute('aria-label'), '已准备就绪 ✓（取消本人准备）');
   mount(readied, []);
   const lock = seat(own).querySelector('.draw-lock');
   assert.ok(lock.hasAttribute('data-locked') && lock.querySelector('button').disabled);
   assert.equal(lock.querySelector('button').textContent, '已就绪');
-  assert.equal(top().querySelector('.draw-ready-state').textContent, '准备就绪 ✓');
+  assert.ok(readyButton().classList.contains('is-ready') && readyButton().disabled, 'an automatic readiness cannot be cancelled');
   const refresh = top().querySelector('.draw-refresh-button');
   assert.ok(refresh.disabled);
   assert.match(refresh.getAttribute('aria-label'), /已准备就绪，不能再刷新/);
-  // A room without refresh (a test room) says so.
-  mount({ ...display.draw, refresh: null }, sample.registrations.filter(row => row.command?.type !== 'refresh_animal'));
+  // A room without refresh says so; a 缺人测试房 gives its own reason.
+  const unpaid = sample.registrations.filter(row => row.command?.type !== 'refresh_animal');
+  mount({ ...display.draw, refresh: null }, unpaid);
   assert.match(top().querySelector('.draw-refresh-button').getAttribute('aria-label'), /本房间不提供刷新/);
   assert.equal(top().querySelector('.draw-refresh-meta').textContent, '本房间不提供刷新');
+  mount({ ...display.draw, refresh: null, refreshNote: '缺人测试房不使用账户刷新币' }, unpaid);
+  assert.match(top().querySelector('.draw-refresh-button').getAttribute('aria-label'), /缺人测试房不使用账户刷新币/);
+  assert.equal(top().querySelector('.draw-refresh-meta').textContent, '缺人测试房不使用账户刷新币');
   assert.equal(dom.root.querySelector('[aria-label="赛事积分"]'), null, 'the draw shows no match scores');
 });
 
@@ -109,7 +122,19 @@ test('draw judge: the desk sorts its work into 必须做 and 可以做, with 重
   assert.deepEqual([...desk.querySelectorAll('.judge-desk-zone')].map(item => item.getAttribute('aria-label')), ['必须做', '可以做']);
   for (const why of sample.control.blockers) assert.ok(zone('必须做').textContent.includes(why));
   assert.ok(zone('可以做').querySelector('[data-command="draw"]'), '重新抽签 is a quick action');
-  assert.match(zone('可以做').textContent, /选择共生动物/);
+  // 选择共生动物 is a pill beside 重新抽签, and its choice opens in a dialog rather than unfolding a panel.
+  const god = zone('可以做').querySelector(':scope .judge-desk-actions > button[data-command="choose_god_role"]');
+  assert.equal(god.textContent, '选择共生动物');
+  assert.equal(god.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(desk.querySelector('.reg-card'), null, 'no registration panel unfolds on the desk');
+  await dom.act(() => god.click());
+  assert.equal(desk.querySelector('dialog[open]')?.querySelector('h3').textContent, '选择共生动物');
+  // The advance shows no status line; what still blocks it lives in its hover tooltip.
+  const advance = desk.querySelector('[aria-label="阶段推进"]');
+  assert.equal(advance.querySelector('p'), null);
+  const tip = advance.querySelector('[role="tooltip"]');
+  assert.equal(advance.querySelector('button').getAttribute('aria-describedby'), tip.id);
+  for (const why of sample.control.blockers) assert.ok(tip.textContent.includes(why));
   assert.equal(dom.root.querySelector('[aria-label="当前登记"]'), null, 'the judge\'s registrations live on the desk');
   assert.equal(dom.root.querySelector('[aria-label="阶段推进"] button').textContent, '确认身份，进入赛前准备');
 });

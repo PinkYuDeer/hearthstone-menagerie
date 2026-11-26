@@ -68,7 +68,11 @@ test('测试房不显示付费钱包；余额为零或未取得余额时不发�
     clock(page(owner).display.draw.revealAt);
     assert.ok(!row(owner, 'refresh', s.id(0)));
     const { refresh } = page(owner).display.draw;
-    if (testRoom) assert.equal(refresh, null);
+    if (testRoom) {
+      assert.equal(refresh, null);
+      assert.equal(page(owner).display.draw.refreshNote, '缺人测试房不使用账户刷新币', 'the player learns why there is no refresh');
+      assert.equal(page(s.judge).display.draw.refreshNote, undefined);
+    }
     else {
       assert.equal(refresh.balance, balance ?? null);
       assert.ok(refresh.reason);

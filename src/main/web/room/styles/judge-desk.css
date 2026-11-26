@@ -16,7 +16,7 @@
   align-items: center;
   gap: 8px;
 }
-#room-app .judge-desk-actions button {
+#room-app .judge-desk-actions > button {
   min-height: 36px;
   padding: 6px 16px;
   border: 1px solid var(--room-line);
@@ -28,7 +28,7 @@
   cursor: pointer;
   transition: border-color .16s ease, color .16s ease;
 }
-#room-app .judge-desk-actions button:hover:not(:disabled) {
+#room-app .judge-desk-actions > button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--room-accent) 55%, var(--room-line));
   color: var(--room-accent);
 }
@@ -87,20 +87,47 @@
 .judge-desk-zone .reg-card .reg-status {
   display: none;
 }
-/* The advance box: its state over a full-width button; ready, the box takes the accent. */
+/* The advance box: its title over a full-width button; ready, the box takes the accent. Hovering or focusing it shows what
+   still blocks the advance. */
 .judge-desk-advance {
-  grid-template-rows: auto auto 1fr;
+  position: relative;
+  grid-template-rows: auto 1fr;
 }
-.judge-desk-advance > p {
-  margin: 0;
-  color: var(--room-muted);
-  font-size: 13px;
+.judge-desk-tip {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 48px));
+  padding: 10px 13px;
+  border: 1px solid var(--room-line);
+  border-radius: 9px;
+  background: var(--room-surface);
+  box-shadow: 0 10px 28px #17132428;
+  color: var(--room-ink);
+  font-size: 12.5px;
+  line-height: 1.7;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity .16s, transform .16s, visibility .16s;
+  pointer-events: none;
+}
+.judge-desk-tip ul {
+  margin: 2px 0 0;
+  padding-inline-start: 1.2em;
+}
+.judge-desk-advance:is(:hover, :focus-within) > .judge-desk-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
 }
 .judge-desk-advance[data-ready] {
   border-color: color-mix(in srgb, var(--room-accent) 50%, var(--room-line));
   background: color-mix(in srgb, var(--room-accent) 9%, transparent);
 }
-.judge-desk-advance[data-ready] > :is(h3, p) {
+.judge-desk-advance[data-ready] > h3 {
   color: var(--room-accent);
 }
 #room-app .judge-desk-next {

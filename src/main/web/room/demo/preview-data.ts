@@ -52,7 +52,8 @@ function drawWork(viewer: Viewer): PageRegistration[] {
   // The God's 共生动物 opens as soon as the draw has placed everyone; the judge's desk offers it.
   { id: 'setup:god-role', kind: 'declaration', title: '选择本局上帝能力', status: 'available', blocking: null, subject: {},
     command: { type: 'choose_god_role', payload: {} }, form: { type: 'object', additionalProperties: false, required: ['animalKey'],
-      properties: { animalKey: { type: 'string', title: '借用能力', enum: cast.reserve.slice(0, 3) } } } }];
+      properties: { animalKey: { type: 'string', title: '借用能力', enum: cast.reserve.slice(0, 3),
+        optionLabels: { deer: '小鹿', turtle: '乌龟', rabbit: '兔子' } } } } }];
 }
 
 /** The judge's stage advance: the draw waits for the four players who have not confirmed yet. */

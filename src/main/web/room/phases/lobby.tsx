@@ -133,8 +133,8 @@ function acknowledged(row: PageRegistration): PageRegistration {
 /** 房间操作: one row of compact buttons. Every confirmation and form (更改房间名称) opens in a dialog, whose go-ahead reads 确认. It stays outside
  * the folding 房间席位, so the judge always finds it. */
 function RoomOperations({ rows, ...props }: ActionsProps & { rows: PageRegistration[] }) {
-  return <details class="room-management">
-    <summary>房间操作</summary>
+  return <details class="phase-panel room-management">
+    <summary><h2>房间操作</h2></summary>
     <div class="lobby-operations room-operations">{rows.map(row => <SeatAction key={row.id} {...props} row={acknowledged(row)}
       confirmInDialog formInDialog confirmLabel="确认" submitLabel="确认" />)}</div>
   </details>;

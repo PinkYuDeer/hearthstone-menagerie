@@ -134,13 +134,7 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   color: var(--ink);
   text-shadow: none;
 }
-.room-shell .room-management {
-  padding: 14px 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--white);
-}
-/* 房间操作 (and the folded 房间席位): a quiet disclosure with a turning chevron. Inside, each operation is one row in the
+/* 房间操作 and 房间席位 are the same panel: a disclosure titled by its h2, with a turning chevron. Inside, each operation is one row in the
    room's material; a row with a form opens in place, and dissolving the room is tinted as the destructive one. */
 .room-management > summary, .room-seats > summary {
   display: flex;
@@ -168,8 +162,7 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
 :is(.room-management, .room-seats, .room-management .lobby-edit)[open] > summary::after {
   transform: rotate(45deg);
 }
-.room-management[open] > summary { margin-bottom: 12px; }
-.room-seats > summary h2 {
+:is(.room-seats, .room-management) > summary h2 {
   margin: 0;
 }
 .room-seats-note {
@@ -178,7 +171,7 @@ body.arena-body .room-shell :is(.reg-list > h2, .reg-group > h3) {
   font-weight: 500;
   letter-spacing: .06em;
 }
-.room-seats[open] > summary { margin-bottom: 14px; }
+:is(.room-seats, .room-management)[open] > summary { margin-bottom: 14px; }
 /* The operations sit side by side as compact buttons; an open form (renaming) takes the whole row under them. */
 .room-management .lobby-operations {
   display: flex;
