@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useId } from 'preact/hooks';
 import { hallUrl } from '../hall/routes';
 import type { PageDisplay } from '../types';
 import { SeatInvitation } from './seat-invitation';
@@ -47,6 +47,23 @@ const ellipsePoint = (rx: number, ry: number, theta: number) => [fixed(rx * Math
 /** One lap of the satellites, in seconds. */
 const satelliteLap = 9;
 const stillMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * A passed stage's closed ring, shrunk round its star, with one star still circling it. Each stage starts at its own point of
+ * the lap, so a finished row of systems never turns in step; with reduced motion the star rests on the ring.
+ */
+function DoneOrbit({ index }: { index: number }) {
+  const id = useId();
+  return <svg class="room-done-orbit" viewBox="-15 -6 30 12" aria-hidden="true">
+    <g transform="rotate(-16)">
+      <path id={id} d="M -13 0 A 13 4 0 1 1 13 0 A 13 4 0 1 1 -13 0" />
+      {stillMotion() ? <circle cx="0" cy="4" r="1.5" /> : <circle r="1.5">
+        <animateMotion dur={`${satelliteLap}s`} begin={`-${fixed(index * 2.3)}s`} repeatCount="indefinite">
+          <mpath href={`#${id}`} /></animateMotion>
+      </circle>}
+    </g>
+  </svg>;
+}
 
 /**
  * The current stage's sub-progresses as satellite rings around its star, one colour per ring. Each satellite keeps circling
@@ -133,7 +150,8 @@ export function RoomHeader({ display, reference, connectionLabel, isolated, prog
       <ol class="room-header-steps" style={{ '--room-step-count': steps.length }} aria-label="赛事阶段">
         {steps.map((stage, index) => <li key={stage} aria-current={index === active ? 'step' : undefined}
           class={index < active ? 'done' : undefined} style={{ '--orbit-lift': `${orbitLiftAt(index, steps.length)}px` }}>
-          {index === active && rings.length > 0 && <SatelliteRings rings={rings} />}{roomStageLabels[stage]}</li>)}
+          {index === active && rings.length > 0 && <SatelliteRings rings={rings} />}
+          {index < active && <DoneOrbit index={index} />}{roomStageLabels[stage]}</li>)}
       </ol>
     </div>
     <div class="room-header-progress" ref={progressSlot} aria-label={`${roomStageLabels[display.stage]}进度`} role="group" />

@@ -11,6 +11,7 @@ import { Officials } from '../components/officials';
 import { StageProgress } from '../components/stage-progress';
 import { SeatAction } from '../components/seat-action';
 import { JudgeDesk } from '../components/judge-desk';
+import { SymbiosisPicker } from '../components/symbiosis-picker';
 import { RefreshCoin } from '../components/refresh-coin';
 import { RegistrationList } from '../registrations/list';
 import '../styles/lineup-card.css';
@@ -44,7 +45,8 @@ function OwnControls({ draw, seat, rows, ...actions }: ActionProps & { draw: Dra
   const coin = <RefreshCoin size="xs" />;
   return <div class="draw-own" role="group" aria-label="我的刷新币">
     <div class="draw-refresh">
-      {refresh ? <SeatAction row={refresh} buttonLabel="刷新动物" icon={coin} buttonClass="button outline small draw-refresh-button"
+      {refresh ? <SeatAction row={refresh} buttonLabel="刷新动物" icon={coin}
+        buttonClass="button outline small draw-refresh-button refresh-coin-trigger"
         confirmInDialog {...actions} /> : <span title={refusal ?? undefined}><button type="button" disabled
           class="button outline small draw-refresh-button" aria-label={`刷新动物（${refusal}）`}>{coin}刷新动物</button></span>}
       <span class="draw-refresh-meta">{wallet ? <>
@@ -157,7 +159,8 @@ function DrawPage({ display, registrations, control, busy, submit, upload }: Pha
   const desk = redraw.length > 0 && <>{redraw.map(row => <SeatAction key={row.id} row={row} confirmInDialog {...actions} />)}</>;
   // On the desk the God's ability is one pill that reads as its 共生动物 and opens its choice in a dialog.
   const deskRows = extras.filter(row => row !== god);
-  const pills = god ? [{ row: { ...god, title: '选择共生动物' }, label: symbiosisLabel(god) }] : [];
+  const pills = god ? [{ key: god.id, status: god.status,
+    node: <SymbiosisPicker row={god} label={symbiosisLabel(god)} busy={busy} submit={submit} /> }] : [];
   const below = judge ? [] : extras;
   return <div class="phase-page draw-page">
     {judge && <JudgeDesk {...actions} control={control} advanceLabel="确认身份，进入赛前准备" registrations={deskRows}

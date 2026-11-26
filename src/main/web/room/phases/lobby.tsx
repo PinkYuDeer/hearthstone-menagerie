@@ -60,7 +60,7 @@ export function Seat({ seat, rows, ...props }: ActionsProps & { seat: Slot; rows
   const copy = useBattleTagCopy(person && !seat.testBot ? person.name : null);
   // Along the bottom: the seat's presence, then its companion link once the companion has reported.
   const companion = person?.companionConnected == null ? null : person.companionConnected ? '伴侣已接入' : '伴侣未接入';
-  const states = seat.testBot ? ['测试人机'] : person ? [presenceLabel(display.stage, person.connected), companion] : [];
+  const states = seat.testBot ? ['测试人机', companion] : person ? [presenceLabel(display.stage, person.connected), companion] : [];
   const classes = ['lobby-seat', 'seat-card', seat.playerId ? 'occupied' : 'vacant-seat', own && 'is-me', starry.className];
   return <li class={classes.filter(Boolean).join(' ')} data-seat={seat.seat} data-occupied={!!seat.playerId} data-own={own || undefined}
     {...copy.card}>

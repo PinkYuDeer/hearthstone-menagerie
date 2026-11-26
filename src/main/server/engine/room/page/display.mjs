@@ -36,6 +36,16 @@ function identityEffect(options, person) {
   return effect === 'starry' ? { identityEffect: effect } : {};
 }
 
+/** A room of one person and test bots shows the seat displays off: 人机5 and 人机7 have their companions linked, and 人机4
+ * wears the 星空之神 skin. Real players are never touched.
+ * @returns {{ companionConnected?: true, identityEffect?: 'starry' }} */
+function botShowcase(room, player) {
+  const people = room.roster.players.filter(person => !person.testBot && (person.membership ?? 'active') === 'active');
+  if (!player.testBot || people.length !== 1) return {};
+  const bot = /^人机(\d+)$/.exec(player.name ?? '')?.[1];
+  return bot === '5' || bot === '7' ? { companionConnected: true } : bot === '4' ? { identityEffect: 'starry' } : {};
+}
+
 const judgeLevels = new Set(['apprentice', 'junior', 'senior', 'master']);
 /** A referee's earned 上帝 service tier, public on the referee seat; unknown names and levels get none.
  * @returns {{ judgeLevel?: 'apprentice' | 'junior' | 'senior' | 'master' }} */
@@ -135,6 +145,7 @@ export function pageDisplay(room, viewer, options = {}) {
       placement: index >= 0 ? index + 1 : null,
       total: number(room.totals?.[player.id]) ?? 0,
       ...identityEffect(options, player),
+      ...botShowcase(room, player),
     };
   });
   const god = roster.god;

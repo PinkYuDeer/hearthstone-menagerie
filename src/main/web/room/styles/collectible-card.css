@@ -88,10 +88,10 @@
   pointer-events: none;
 }
 /* The back covers the whole card, its seat number and header included, and scrolls as one area from top to bottom with
-   its scrollbar on the card's right edge; the footer buttons float above it. --collectible-foot lets the last line
-   scroll clear of those buttons. */
+   its scrollbar on the card's right edge; the footer buttons (收起 and the seat's action) join the end of that scroll.
+   Only the seat's light stays above it, on both faces. --collectible-foot keeps the playing row's buttons clear. */
 .collectible-back {
-  --collectible-foot: 52px;
+  --collectible-foot: 16px;
   position: absolute;
   z-index: 2;
   inset: 0;
@@ -115,6 +115,15 @@
 .collectible-footer, .lineup-card > .lineup-elimination {
   position: relative;
   z-index: 3;
+}
+.lineup-card .lineup-presence {
+  z-index: 4;
+}
+.collectible-scroll > .collectible-footer {
+  z-index: auto;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--animal-accent) 28%, transparent);
 }
 .collectible-front > :not(.collectible-photo) {
   position: relative;
@@ -300,13 +309,6 @@ html[data-theme="dark"] #room-app .collectible-flip:hover {
   .collectible-name {
     font-size: 25px;
   }
-}
-/* Turned over, the footer buttons sit on small plates so the text scrolling beneath them stays out of their way. */
-.collectible-card[data-flipped] > .collectible-footer > :is(.collectible-flip, .collectible-action) {
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--platform-surface, var(--white)) 82%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
 }
 @media (prefers-reduced-motion: reduce) {
   .collectible-back {

@@ -105,7 +105,8 @@ test('draw seats: lights show presence and readiness, locks are raised until rea
   assert.equal(dom.root.querySelector('[aria-label="赛事积分"]'), null, 'the draw shows no match scores');
 });
 
-test('draw judge: the desk sorts its work into 必须做 and 可以做, with 重新抽签 and 共生动物, and nothing is listed below', async t => {
+test('draw judge: the desk holds only the judge\'s own work (重新抽签, a 共生动物 picker); waiting on players sits in the advance tip',
+  async t => {
   const sample = roomSample('draw-phase-judge');
   t.mock.method(Date, 'now', () => Date.parse(sample.display.draw.serverNow));
   const dom = roomDom(t), { Draw } = await loadRoomModule(t, 'phases/draw.tsx');
@@ -115,22 +116,33 @@ test('draw judge: the desk sorts its work into 必须做 and 可以做, with 重
     busy: false, submit: async () => undefined });
   const desk = dom.root.querySelector('[aria-label="裁判台"]');
   const zone = name => desk.querySelector(`.judge-desk-zone[aria-label="${name}"]`);
-  assert.deepEqual([...desk.querySelectorAll('.judge-desk-zone')].map(item => item.getAttribute('aria-label')), ['必须做', '可以做']);
-  for (const why of sample.control.blockers) assert.ok(zone('必须做').textContent.includes(why));
+  // Waiting for the players to ready up is not the judge's work: no 必须做 zone for it.
+  assert.deepEqual([...desk.querySelectorAll('.judge-desk-zone')].map(item => item.getAttribute('aria-label')), ['可以做']);
+  for (const why of sample.control.blockers) assert.ok(!zone('可以做').textContent.includes(why));
   assert.ok(zone('可以做').querySelector('[data-command="draw"]'), '重新抽签 is a quick action');
-  // 选择共生动物 is a pill beside 重新抽签, and its choice opens in a dialog rather than unfolding a panel.
+  // 选择共生动物 is a pill beside 重新抽签; it opens a dialog of animal tiles, and 确认 sends the marked one.
   const god = zone('可以做').querySelector(':scope .judge-desk-actions > button[data-command="choose_god_role"]');
   assert.equal(god.textContent, '选择共生动物');
   assert.equal(god.getAttribute('aria-haspopup'), 'dialog');
   assert.equal(desk.querySelector('.reg-card'), null, 'no registration panel unfolds on the desk');
   await dom.act(() => god.click());
-  assert.equal(desk.querySelector('dialog[open]')?.querySelector('h3').textContent, '选择共生动物');
-  // The advance shows no status line; what still blocks it lives in its hover tooltip.
+  const dialog = desk.querySelector('dialog[open]');
+  assert.equal(dialog.querySelector('h3').textContent, '选择共生动物');
+  assert.equal(dialog.querySelector('select'), null, 'no drop-down');
+  const tiles = [...dialog.querySelectorAll('[role="radio"]')];
+  const godRow = sample.registrations.find(row => row.id === 'setup:god-role');
+  assert.equal(tiles.length, godRow.form.properties.animalKey.enum.length);
+  assert.ok(dialog.querySelector('button[type="submit"]').disabled, 'nothing marked yet');
+  await dom.act(() => tiles[1].click());
+  assert.equal(tiles[1].getAttribute('aria-checked'), 'true');
+  assert.ok(!dialog.querySelector('button[type="submit"]').disabled);
+  // The advance is grey while the players are still due; what blocks it lives in its hover tooltip.
   const advance = desk.querySelector('[aria-label="阶段推进"]');
   assert.equal(advance.querySelector('p'), null);
+  assert.ok(advance.querySelector('button').disabled);
   const tip = advance.querySelector('[role="tooltip"]');
   assert.equal(advance.querySelector('button').getAttribute('aria-describedby'), tip.id);
   for (const why of sample.control.blockers) assert.ok(tip.textContent.includes(why));
   assert.equal(dom.root.querySelector('[aria-label="当前登记"]'), null, 'the judge\'s registrations live on the desk');
   assert.equal(dom.root.querySelector('[aria-label="阶段推进"] button').textContent, '确认身份，进入赛前准备');
-});
+  });

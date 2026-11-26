@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { PageDisplay } from '../types';
 import { IdentityName } from './identity-effect';
 import '../styles/room-layout.css';
@@ -108,58 +108,94 @@ function describe(renderer: Renderer, item: Earned): Medal {
     description: definition?.caption ?? definition?.descriptionLines?.join('') ?? title };
 }
 
-/** Every card turns once per period; its own random phase keeps the column from turning over in step. */
-const period = 5000;
+/** Every card turns every two seconds, from its own random phase, so the column never turns over in step. */
+const period = 2000;
 
-/** The next medal: any other one, at random. */
-const another = (current: number, total: number) => (current + 1 + Math.floor(Math.random() * (total - 1))) % total;
+/** A shuffled order of every medal but the one on show: each appears once before any repeats. */
+function shuffled(total: number, current: number) {
+  const order = Array.from({ length: total }, (_, i) => i).filter(i => i !== current);
+  for (let i = order.length - 1; i > 0; i--) {
+    const swap = Math.floor(Math.random() * (i + 1));
+    [order[i], order[swap]] = [order[swap], order[i]];
+  }
+  return order;
+}
+
+/** A player with no public achievement yet: the default card, with a nudge to keep playing. */
+function DefaultMedal() {
+  return <div class="room-player-card-medal is-default">
+    <span class="room-player-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+      <ellipse cx="7.2" cy="9.6" rx="1.8" ry="2.4" /><ellipse cx="10.6" cy="6.6" rx="1.7" ry="2.4" />
+      <ellipse cx="14.4" cy="6.6" rx="1.7" ry="2.4" /><ellipse cx="17.8" cy="9.6" rx="1.8" ry="2.4" />
+      <path d="M8.2 15.6c1.5-1.2 2-3.4 4.3-3.4s2.8 2.2 4.3 3.4c2 1.6 1 4-1 4-1.3 0-2-.7-3.3-.7s-2 .7-3.3.7c-2 0-3-2.4-1-4Z" />
+    </svg></span>
+    <span class="room-player-card-copy"><strong>动物园新面孔</strong><small>继续参与动物园，点亮第一枚成就</small></span>
+    <span class="room-player-card-tip" role="tooltip">参与对局、议事与活动，点亮第一枚成就</span>
+  </div>;
+}
 
 function PlayerCard({ person, renderer, sample }: { person: Person; renderer: Renderer | null; sample: boolean }) {
   const earned = useAchievements(person.name, sample, !!renderer);
   const medals = useMemo(() => renderer && earned ? earned.map(item => describe(renderer, item)) : [], [renderer, earned]);
-  const [index, setIndex] = useState(() => Math.floor(Math.random() * 64));
-  const [phase] = useState(() => Math.random() * period);
-  // A fixed period from this card's own phase. Nothing but the list itself restarts it: no hover, focus or scroll.
   const total = medals.length;
+  const [index, setIndex] = useState(() => Math.floor(Math.random() * 64));
+  const [held, hold] = useState(false);
+  const bag = useRef<number[]>([]);
+  // Time left on the current medal: a random phase at first, then a full period; hovering keeps what is left.
+  const left = useRef(Math.random() * period);
+  const at = total ? index % total : 0;
   useEffect(() => {
-    if (total < 2) return;
-    const turn = () => setIndex(current => another(current % total, total));
-    let interval: ReturnType<typeof setInterval> | undefined;
-    const start = setTimeout(() => {
-      turn();
-      interval = setInterval(turn, period);
-    }, phase);
+    if (total < 2 || held) return;
+    const started = Date.now();
+    let fired = false;
+    const timer = setTimeout(() => {
+      fired = true;
+      left.current = period;
+      if (!bag.current.length) bag.current = shuffled(total, at);
+      setIndex(bag.current.pop() ?? 0);
+    }, left.current);
     return () => {
-      clearTimeout(start);
-      clearInterval(interval);
+      clearTimeout(timer);
+      if (!fired) left.current = Math.max(0, left.current - (Date.now() - started));
     };
-  }, [total, phase]);
-  const at = medals.length ? index % medals.length : 0, medal = medals[at];
-  return <li class="room-player-card">
+  }, [total, held, at]);
+  useEffect(() => {
+    bag.current = [];
+  }, [total]);
+  const medal = medals[at];
+  const loading = earned === undefined || (!renderer && earned.length > 0);
+  // A faint line under the medal runs down until the next turn; hovering pauses it with the turn itself.
+  const timer = total > 1 && <span class="room-player-card-timer" key={`${at}:${index}`} aria-hidden="true"
+    style={{ animationDuration: `${period}ms`, animationDelay: `${left.current - period}ms` }} />;
+  return <li class="room-player-card" data-held={held || undefined} onMouseEnter={() => hold(true)} onMouseLeave={() => hold(false)}>
     <div class="room-player-card-head">
       <span class="room-player-card-seat">{person.seat ?? '—'}</span>
       <strong><IdentityName id={person.id} name={person.name} /></strong>
-      {medals.length > 0 && <small>{medals.length > 1 ? `${at + 1}/${medals.length}` : '1 项'}</small>}
+      {total > 0 && <small>{total > 1 ? `${at + 1}/${total}` : '1 项'}</small>}
     </div>
-    {medal ? <div key={medal.id} class="room-player-card-medal" data-rarity={medal.rarity?.id} title={medal.description}>
+    {medal ? <div key={medal.id} class="room-player-card-medal" data-rarity={medal.rarity?.id}>
       {/* The shared renderer's own static icon markup. */}
       <span class="room-player-card-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: medal.icon }} />
       <span class="room-player-card-copy"><strong>{medal.title}</strong><small>{medal.rarity?.label ?? '成就'}</small></span>
-    </div> : <p class="room-player-card-empty">{earned === undefined || (!renderer && earned.length) ? '正在读取成就…' : '暂无公开成就'}</p>}
+      {timer}
+      {/* The tooltip belongs to the medal, so it always tells the one in view. */}
+      <span class="room-player-card-tip" role="tooltip">{medal.description}</span>
+    </div> : loading ? <p class="room-player-card-empty">正在读取成就…</p> : <DefaultMedal />}
   </li>;
 }
 
 /**
- * 选手名片: while seating and drawing, before any game is scored, the right column introduces the players instead of the 积分榜.
- * Each card shows one of the player's public achievements at a time and turns to another at random every five seconds, each
- * card on its own phase.
+ * The right column while seating and drawing, before any game is scored: still titled 积分榜, it introduces the players. Each
+ * card shows one public achievement at a time and turns to the next every two seconds, in a shuffled order that shows each
+ * once before repeating; a faint line counts down to the turn, and hovering the card holds it. A player with none shows the
+ * default card.
  */
 export function PlayerCards({ display, isolated = false }: { display: PageDisplay; isolated?: boolean }) {
   const renderer = useRenderer();
   const people = display.participants.filter(person => person.name)
     .sort((a, b) => (a.seat ?? Infinity) - (b.seat ?? Infinity));
-  return <aside id="room-player-cards" class="phase-panel room-scoreboard room-player-cards" aria-label="选手名片">
-    <div class="room-scoreboard-title"><h2>选手名片</h2><span>首局结束后显示积分</span></div>
+  return <aside id="room-player-cards" class="phase-panel room-scoreboard room-player-cards" aria-label="积分榜">
+    <div class="room-scoreboard-title"><h2>积分榜</h2><span>首局结束后显示积分</span></div>
     <ol class="room-player-card-list">{people.map(person =>
       <PlayerCard key={person.id} person={person} renderer={renderer} sample={isolated} />)}</ol>
   </aside>;

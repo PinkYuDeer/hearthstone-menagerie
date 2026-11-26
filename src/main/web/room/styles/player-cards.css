@@ -126,3 +126,86 @@ html[data-theme="dark"] .room-player-card-medal[data-rarity=mythic] { --rarity-i
     transform: translateY(6px);
   }
 }
+/* The countdown to the next medal: a faint line along the medal's foot that runs down; hovering the card pauses it. */
+.room-player-card-medal {
+  position: relative;
+  overflow: hidden;
+}
+.room-player-card-timer {
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  left: 8px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--medal-ink) 38%, transparent);
+  transform-origin: left center;
+  animation-name: room-player-card-countdown;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+.room-player-card[data-held] .room-player-card-timer {
+  animation-play-state: paused;
+}
+@keyframes room-player-card-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+/* The default card: no public achievement yet, a quiet nudge in the room's own accent. */
+.room-player-card-medal.is-default {
+  --medal-ink: color-mix(in srgb, var(--room-accent) 70%, var(--room-muted));
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--medal-ink) 6%, transparent) 0 6px, transparent 6px 12px);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--medal-ink) 40%, transparent);
+}
+.room-player-card-medal.is-default .room-player-card-icon svg {
+  fill: currentColor;
+  stroke: none;
+}
+.room-player-card-medal.is-default small {
+  color: var(--room-muted);
+  letter-spacing: .02em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-player-card-timer {
+    display: none;
+  }
+}
+/* The medal's own tooltip, shown while the card is hovered (which also holds the turn), so it always matches the medal. */
+.room-player-card {
+  position: relative;
+}
+.room-player-card-medal {
+  overflow: visible;
+}
+.room-player-card-timer {
+  overflow: hidden;
+}
+.room-player-card-tip {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--room-line);
+  border-radius: 8px;
+  background: var(--room-surface);
+  box-shadow: 0 10px 24px #1713242a;
+  color: var(--room-ink);
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: opacity .14s, transform .14s, visibility .14s;
+  pointer-events: none;
+}
+.room-player-card[data-held] .room-player-card-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}

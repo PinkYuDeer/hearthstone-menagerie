@@ -73,13 +73,6 @@
 .judge-desk-zone[data-zone="required"] h3 {
   color: color-mix(in srgb, #d9822b 80%, var(--room-ink));
 }
-.judge-desk-blockers {
-  margin: 0;
-  padding-inline-start: 1.2em;
-  color: var(--room-ink);
-  font-size: 13px;
-  line-height: 1.7;
-}
 /* A registration on the desk is a compact card in its zone; its status is the zone's own heading. */
 .judge-desk-zone .reg-card {
   margin: 0;
@@ -123,45 +116,47 @@
   visibility: visible;
   transform: translateY(0);
 }
-.judge-desk-advance[data-ready] {
-  border-color: color-mix(in srgb, var(--room-accent) 50%, var(--room-line));
-  background: color-mix(in srgb, var(--room-accent) 9%, transparent);
-}
 .judge-desk-advance[data-ready] > h3 {
-  color: var(--room-accent);
+  color: #a98320;
 }
+/* The advance: grey while others are still due; once it can be pressed, the same blinking dashed yellow as 准备就绪. */
 #room-app .judge-desk-next {
   align-self: end;
   width: 100%;
   min-height: 42px;
   padding: 8px 18px;
-  border: 1px solid var(--room-accent);
+  border: 1.5px dashed #a98320;
   border-radius: 999px;
-  background: var(--room-accent);
-  color: var(--room-surface);
+  background: color-mix(in srgb, #d9ac35 14%, transparent);
+  color: #7d5d0c;
   font-size: 14px;
   font-weight: 650;
   cursor: pointer;
 }
+html[data-theme="dark"] #room-app .judge-desk-next:not(:disabled) {
+  border-color: #d2a945;
+  background: #d2a9451a;
+  color: #e8c867;
+}
 #room-app .judge-desk-next:disabled {
-  border-color: var(--room-line);
+  border: 1px solid var(--room-line);
   background: var(--room-wash);
   color: var(--room-muted);
   cursor: not-allowed;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #room-app .judge-desk-next[data-ready] {
-    animation: judge-desk-blink 1.6s ease-in-out infinite;
+  #room-app .judge-desk-next:not(:disabled) {
+    animation: judge-desk-blink 1.4s ease-in-out infinite;
   }
 }
 @keyframes judge-desk-blink {
   0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--room-accent) 55%, transparent);
-    filter: none;
+    border-color: #a98320;
+    box-shadow: 0 0 0 0 #d9ac3500;
   }
   50% {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--room-accent) 0%, transparent);
-    filter: brightness(1.12);
+    border-color: #e2b84a;
+    box-shadow: 0 0 0 4px #d9ac3533, 0 0 18px #d9ac3540;
   }
 }
 @media (max-width: 760px) {

@@ -241,14 +241,25 @@ html[data-theme="dark"] .room-header {
   border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, var(--room-accent) 30%, transparent), transparent 68%);
 }
-/* A passed stage is a finished system: its star inside one closed ring. */
-.room-header-steps li.done::before {
-  top: 14px;
-  width: 26px;
-  height: 8px;
-  border: 1px solid color-mix(in srgb, var(--room-accent) 50%, transparent);
-  border-radius: 50%;
-  rotate: -16deg;
+/* A passed stage is a finished system: its star inside one closed ring, a small star still circling it. */
+.room-done-orbit {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 30px;
+  height: 12px;
+  overflow: visible;
+  translate: -50% 0;
+  pointer-events: none;
+}
+.room-done-orbit path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--room-accent) 50%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.room-done-orbit circle {
+  fill: var(--room-accent);
 }
 .room-satellites {
   position: absolute;
@@ -391,6 +402,6 @@ html[data-theme="dark"] .room-header {
   }
   .room-header-orbit { margin: 11px 5px 10px; }
   .room-satellites { scale: .72; }
-  .room-header-steps li.done::before { width: 20px; }
+  .room-done-orbit { width: 22px; }
   #room-app .room-header-steps > li { font-size: 11px; }
 }

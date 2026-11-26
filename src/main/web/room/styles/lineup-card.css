@@ -36,6 +36,19 @@ html[data-theme="dark"] .playing-lineup-help {
 .arena-body .playing-lineup-grid > .lineup-card.animal-platform:is(:hover, :focus-within) {
   z-index: 1;
 }
+/* In the match room a card's height is its state, never the pointer: raised while its part is still open, pressed in once
+   done (ready in the draw, out of the game in play). The shared cards' hover lift does not apply here. */
+#room-app :is(.lineup-card, .collectible-card).animal-platform,
+#room-app :is(.lineup-card, .collectible-card).animal-platform:is(:hover, :focus-within, .is-flipped) {
+  --platform-shadow: var(--platform-shadow-raised);
+  --platform-face-lighting: var(--platform-face-raised);
+}
+#room-app :is(.lineup-card, .collectible-card).animal-platform:is([data-confirmed="true"], .is-lineup-eliminated),
+#room-app :is(.lineup-card, .collectible-card).animal-platform:is([data-confirmed="true"], .is-lineup-eliminated):hover,
+#room-app :is(.lineup-card, .collectible-card).animal-platform:is([data-confirmed="true"], .is-lineup-eliminated):focus-within {
+  --platform-shadow: var(--platform-shadow-rest);
+  --platform-face-lighting: var(--platform-face-rest);
+}
 .arena-body .lineup-card.animal-platform.is-live-lineup.is-lineup-alive {
   --platform-shadow: var(--platform-shadow-raised);
   --platform-face-lighting: var(--platform-face-raised);

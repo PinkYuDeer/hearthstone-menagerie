@@ -62,6 +62,12 @@ test('未入座选手和房外裁判各获其入口；匿名无操作，座位�
   assert.equal(f.page(owner).display.lobby.seats[2].playerId, originalId);
   f.send(judge, f.find(judge, 'start_beta_test'));
   assert.equal(f.page(judge).display.lobby.seats.filter(s => s.testBot).length, 7);
+  // With one person among the bots, 人机5 and 人机7 show a companion and 人机4 the starry skin, to preview those looks.
+  const shown = f.page(visitor).display.participants.filter(person => person.name.startsWith('人机'));
+  const look = name => shown.find(person => person.name === name);
+  assert.deepEqual(shown.filter(person => person.companionConnected).map(person => person.name).sort(), ['人机5', '人机7']);
+  assert.deepEqual(shown.filter(person => person.identityEffect).map(person => [person.name, person.identityEffect]), [['人机4', 'starry']]);
+  assert.equal(look('人机1')?.companionConnected, null);
   assert.ok(!f.find(judge, 'start_beta_test'));
   assert.ok(f.page(judge).control.command?.type === 'draw');
 });
