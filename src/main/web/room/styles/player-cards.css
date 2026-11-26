@@ -1,0 +1,128 @@
+/* 选手名片: one compact card per player in the right column, each turning through the player's public achievements. Rarity
+   colours follow the profile's (account.css). */
+.room-player-card-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.room-player-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--room-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--room-wash) 55%, transparent);
+}
+.room-player-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.room-player-card-seat {
+  display: grid;
+  flex: 0 0 22px;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--room-accent) 14%, transparent);
+  color: var(--room-accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.room-player-card-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--room-ink);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-player-card-head small {
+  color: var(--room-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.room-player-card-medal[data-rarity=common] { --rarity-ink: #586979; }
+.room-player-card-medal[data-rarity=uncommon] { --rarity-ink: #166a48; }
+.room-player-card-medal[data-rarity=rare] { --rarity-ink: #2354a0; }
+.room-player-card-medal[data-rarity=epic] { --rarity-ink: #7542ab; }
+.room-player-card-medal[data-rarity=legendary] { --rarity-ink: #935008; }
+.room-player-card-medal[data-rarity=mythic] { --rarity-ink: #ad2b50; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=common] { --rarity-ink: #a4aebd; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=uncommon] { --rarity-ink: #71d8a4; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=rare] { --rarity-ink: #7db5fa; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=epic] { --rarity-ink: #c594f4; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=legendary] { --rarity-ink: #efb65a; }
+html[data-theme="dark"] .room-player-card-medal[data-rarity=mythic] { --rarity-ink: #ff91a7; }
+.room-player-card-medal {
+  --medal-ink: var(--rarity-ink, var(--room-accent));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--medal-ink) 9%, transparent);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--medal-ink) 70%, transparent);
+}
+.room-player-card-icon {
+  display: grid;
+  flex: 0 0 30px;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--medal-ink) 16%, var(--room-surface));
+  color: var(--medal-ink);
+}
+.room-player-card-icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.room-player-card-copy {
+  display: grid;
+  min-width: 0;
+}
+.room-player-card-copy strong {
+  overflow: hidden;
+  color: var(--room-ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-player-card-copy small {
+  color: var(--medal-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+}
+.room-player-card-empty {
+  margin: 0;
+  color: var(--room-muted);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room-player-card-medal {
+    animation: room-player-card-turn .5s cubic-bezier(.2, .7, .3, 1);
+  }
+}
+@keyframes room-player-card-turn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
