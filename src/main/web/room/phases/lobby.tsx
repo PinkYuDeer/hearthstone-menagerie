@@ -130,7 +130,8 @@ function acknowledged(row: PageRegistration): PageRegistration {
   return { ...row, command: { ...command, payload: { ...command.payload, ...Object.fromEntries(open.map(([field]) => [field, true])) } } };
 }
 
-/** 房间操作: one row of compact buttons. Every confirmation asks in a dialog, and its go-ahead reads 确认. */
+/** 房间操作: one row of compact buttons. Every confirmation asks in a dialog, and its go-ahead reads 确认. It stays outside
+ * the folding 房间席位, so the judge always finds it. */
 function RoomOperations({ rows, ...props }: ActionsProps & { rows: PageRegistration[] }) {
   return <details class="room-management">
     <summary>房间操作</summary>
@@ -142,7 +143,7 @@ function RoomOperations({ rows, ...props }: ActionsProps & { rows: PageRegistrat
 /**
  * 房间席位 after the lobby: the lobby's seat cards and their actions (在此入座, 离席, 换到此处, 管理席位) for the rest of the
  * match. A player who closed the page keeps the seat, shown as 暂时离线, and reopening the room reconnects it. With every seat
- * taken the panel starts folded; it opens by itself as soon as a seat frees up.
+ * taken the panel starts folded; it opens by itself as soon as a seat frees up. The judge's 房间操作 follows it, unfolded.
  */
 export function RoomSeats({ rows, isolated, ...props }: ActionsProps & { rows: PageRegistration[]; isolated?: boolean }) {
   const { display } = props;
@@ -157,8 +158,8 @@ export function RoomSeats({ rows, isolated, ...props }: ActionsProps & { rows: P
       <summary><h2>房间席位</h2>{full && <span class="room-seats-note">八席已到齐</span>}</summary>
       <SeatGrid {...props} seats={seats} bySeat={bySeat} />
       {ordinary.length > 0 && <RosterActions {...props} rows={ordinary} />}
-      {management.length > 0 && <RoomOperations {...props} rows={management} />}
     </details>
+    {management.length > 0 && <RoomOperations {...props} rows={management} />}
   </IdentityEffects>;
 }
 
@@ -176,8 +177,7 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   const ready = seats.length > 0 && seated === seats.length;
   const judge = display.viewingAs.role === 'judge';
   return <div class="phase-page lobby-page">
-    {judge && <JudgeDesk control={control} busy={busy} submit={submit} advanceLabel="确认入座，开始抽签"
-      blockersLead="抽签前，还需处理：" />}
+    {judge && <JudgeDesk {...actionProps} control={control} advanceLabel="确认入座，开始抽签" registrations={others} />}
     <section id="lobby-seats" class={`phase-panel lobby-intro seat-phase${ready ? ' is-roster-ready' : ''}`}
       aria-label="房间座位" data-ready={ready || undefined}>
       <h2>房间座位</h2>
@@ -189,7 +189,7 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
       <h2>参赛操作</h2><RosterActions {...actionProps} rows={ordinary} />
     </section>}
     {judge && !!management.length && <RoomOperations {...actionProps} rows={management} />}
-    {!!others.length && <RegistrationList registrations={others} display={display} submit={submit} upload={upload} />}
+    {!judge && !!others.length && <RegistrationList registrations={others} display={display} submit={submit} upload={upload} />}
     <Officials display={display} name={name} />
     {!isolated && !inRoomLayout && <SeatInvitation roomId={display.roomId} joinCode={lobby?.joinCode ?? null} />}
   </div>;

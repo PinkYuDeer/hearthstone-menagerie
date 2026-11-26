@@ -71,6 +71,8 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
     submit: client.submit, upload: client.upload };
   const Phase = phases[display.stage];
   const finished = display.stage === 'finished';
+  // The draw comes before any game is scored, so it shows no 积分榜.
+  const board = !finished && display.stage !== 'draw';
   const starry = [...display.participants, display.symbiosis].some(person => person?.identityEffect === 'starry');
   // The starry identity uses the old room's violet palette and eight-second Kepler period.
   return <div ref={shell} class="room-shell" data-attention={reminder.attention ?? undefined} data-dimension-palette="violet"
@@ -81,13 +83,13 @@ export function RoomApp({ client, reference, isolated = false }: RoomProps) {
     {error && <p role="alert">{error}</p>}
     <WorkReminder display={display} reminder={reminder} />
     <RoomCatalog>
-      <div class="room-layout" data-finished={finished || undefined}>
+      <div class="room-layout" data-finished={finished || undefined} data-solo={!board || undefined}>
         <div class="room-main">
           <Phase key={scope} {...props} inRoomLayout />
           {seatWork.length > 0 && <RoomSeats key={'seats:' + scope} rows={seatWork} {...props} />}
           <RoomActions key={scope} control={control} busy={props.busy} submit={props.submit} />
         </div>
-        {!finished && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}
+        {board && <IdentityEffects display={display} profiles={!isolated}><Leaderboard display={display} /></IdentityEffects>}
       </div>
     </RoomCatalog>
     </ProgressSlot.Provider>

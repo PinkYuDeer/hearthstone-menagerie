@@ -67,6 +67,24 @@ test('pregame: a mouse hover turns the card; leaving turns it back', async t => 
   assert.ok(!card.hasAttribute('data-flipped'));
 });
 
+test('turning edge-on under a still pointer keeps the turn; leaving the resting box turns it back', async t => {
+  const { dom } = await pregame(t);
+  const card = dom.root.querySelector('[aria-label="本局身份"] .collectible-card');
+  // Mid-turn the card is a thin edge around its centre (100, 150), while its resting box is 200 × 300.
+  Object.defineProperties(card, { offsetWidth: { value: 200 }, offsetHeight: { value: 300 } });
+  card.getBoundingClientRect = () => ({ left: 95, top: 0, width: 10, height: 300, right: 105, bottom: 300 });
+  const at = (target, type, clientX) => dom.act(() => target.dispatchEvent(Object.assign(new dom.window.Event(type),
+    { pointerType: 'mouse', clientX, clientY: 150 })));
+  await at(card, 'pointerenter', 150);
+  assert.ok(card.hasAttribute('data-flipped'));
+  assert.equal(card.dataset.turn, 'in');
+  await at(card, 'pointerleave', 150);
+  assert.ok(card.hasAttribute('data-flipped'), 'the pointer is still over the resting card');
+  await at(dom.window, 'pointermove', 250);
+  assert.ok(!card.hasAttribute('data-flipped'));
+  assert.equal(card.dataset.turn, 'out');
+});
+
 test('pick: cards the viewer can still take glow; a taken card shows the check and stops glowing', async t => {
   const dom = roomDom(t), { DraftAnimalCard } = await loadRoomModule(t, 'components/animal-choice.tsx');
   dom.mount(DraftAnimalCard, { animalKey: 'cat', label: '猫', mode: 'pick', onSelect: () => undefined });

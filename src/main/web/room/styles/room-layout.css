@@ -4,7 +4,7 @@
   align-items: start;
   gap: 22px;
 }
-.room-layout[data-finished] {
+.room-layout:is([data-finished], [data-solo]) {
   grid-template-columns: minmax(0, 1fr);
 }
 .room-main {

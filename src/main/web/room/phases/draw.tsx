@@ -9,7 +9,6 @@ import type { PageDisplay, PageRegistration } from '../types';
 import { DrawReveal } from '../components/draw-reveal';
 import { Officials } from '../components/officials';
 import { StageProgress } from '../components/stage-progress';
-import { RoomScores } from '../components/results';
 import { SeatAction } from '../components/seat-action';
 import { JudgeDesk } from '../components/judge-desk';
 import { RegistrationList } from '../registrations/list';
@@ -38,6 +37,26 @@ function Wallet({ refresh }: { refresh: Refresh }) {
 /** The seat's own draw actions, on its card: 准备 (or the judge's stand-in confirmation) and the refresh coin. */
 interface SeatRows { ready?: PageRegistration; refresh?: PageRegistration }
 
+/** Why the viewer's own refresh button is greyed out, when the room offers no refresh right now. */
+function refreshRefusal(draw: DrawState, confirmed: boolean) {
+  if (confirmed) return '已准备就绪，不能再刷新';
+  if (!draw.refresh) return '本房间不提供刷新';
+  return draw.refresh.reason ?? (draw.refresh.remaining ? '暂时不能刷新' : '本局刷新机会已用完');
+}
+
+/** The readiness lock: raised while the seat is not ready, pressed in once it is. It acts only where the room offers the
+ * action (本人准备 or 取消, the judge's stand-in confirmation); otherwise it only shows the state. */
+function ReadyLock({ row, confirmed, own, ...actions }: ActionProps & { row?: PageRegistration; confirmed: boolean; own: boolean }) {
+  const cancel = row?.command?.payload.ready === false;
+  const label = row && (cancel ? '已就绪' : own ? '准备' : '代确认');
+  const hint = row ? cancel ? '已就绪，点击可取消准备' : undefined
+    : confirmed ? '已准备就绪' : own ? '暂时不能准备' : '等待选手准备';
+  return <span class="draw-lock" data-locked={confirmed || undefined} title={hint}>
+    {row && label ? <SeatAction row={row} buttonLabel={label} confirmInDialog {...actions} />
+      : <button type="button" class="button outline small" disabled aria-label={hint}>{confirmed ? '已就绪' : '待就绪'}</button>}
+  </span>;
+}
+
 function DrawSeat({ display, draw, person, index, rows, ...actions }: ActionProps & {
   draw: DrawState;
   person: PageDisplay['participants'][number];
@@ -47,22 +66,28 @@ function DrawSeat({ display, draw, person, index, rows, ...actions }: ActionProp
   const state = draw.seats.find(row => row.playerId === person.id);
   const own = display.viewingAs.playerId === person.id;
   const copy = useBattleTagCopy(person.name);
-  const where = `${person.seat !== null ? `${person.seat} 号位 · ` : ''}${presenceLabel(display.stage, person.connected)}`;
-  const readiness = draw.readinessRequired && state ? state.confirmed ? '已就绪' : '待就绪' : '身份已揭晓';
-  // A row whose command is gone (already done) leaves its corner empty.
+  const confirmed = !!state?.confirmed;
+  const readiness = draw.readinessRequired && state ? confirmed ? '已就绪' : '待就绪' : '身份已揭晓';
+  // The top-right light: red while offline, then yellow until ready and green once ready; blue when no readiness is asked.
+  const light = person.connected === false ? 'red' : !draw.readinessRequired || !state ? 'blue' : confirmed ? 'green' : 'yellow';
+  const where = [person.seat !== null && `${person.seat} 号位`, presenceLabel(display.stage, person.connected), readiness]
+    .filter(Boolean).join(' · ');
   const ready = rows.ready?.command ? rows.ready : undefined, refresh = rows.refresh?.command ? rows.refresh : undefined;
-  const readyLabel = ready && (ready.command?.payload.ready === false ? '取消准备' : own ? '准备' : '代确认');
+  // The viewer's own 刷新 always shows; greyed out, it says why.
+  const refusal = own && draw.readinessRequired && !refresh ? refreshRefusal(draw, confirmed) : null;
   // --i staggers the old number reveal seat by seat.
   return <DrawReveal display={display} participant={person}
     seat={{ class: own ? 'is-me' : undefined, style: { '--i': String(index) }, ...copy.card, 'data-player-id': person.id,
       'data-confirmed': state?.confirmed, 'data-own': own || undefined } as JSX.HTMLAttributes<HTMLLIElement>}
     heading={<>{copy.hint}<strong title={person.name}><IdentityName id={person.id} name={person.name} /></strong>
       {own && <small class="lineup-own">我</small>}
-      <i class="lineup-presence" data-online={person.connected || undefined} title={where} aria-label={where} />{copy.status}</>}
-    corner={refresh && <span title={draw.refresh?.balance == null ? undefined : `刷新币余额 ${draw.refresh.balance} 枚`}>
-      <SeatAction row={refresh} buttonLabel="↻ 刷新" confirmInDialog display={display} {...actions} /></span>}
-    status={<span class={`lineup-skill-status skill-state ${state?.confirmed ? 'approved' : 'idle'}`}>{readiness}</span>}
-    action={ready && readyLabel && <SeatAction row={ready} buttonLabel={readyLabel} confirmInDialog display={display} {...actions} />} />;
+      <i class="lineup-presence" data-online={person.connected || undefined} data-light={light} title={where} aria-label={where} />
+      {copy.status}</>}
+    corner={refresh ? <span title={draw.refresh?.balance == null ? undefined : `刷新币余额 ${draw.refresh.balance} 枚`}>
+      <SeatAction row={refresh} buttonLabel="↻ 刷新" confirmInDialog display={display} {...actions} /></span>
+      : refusal && <span title={refusal}><button type="button" class="button outline small" disabled
+        aria-label={`↻ 刷新（${refusal}）`}>↻ 刷新</button></span>}
+    action={draw.readinessRequired && state && <ReadyLock row={ready} confirmed={confirmed} own={own} display={display} {...actions} />} />;
 }
 
 function Results({ draw, rows, ...actions }: ActionProps & { draw: DrawState; rows: Map<string, SeatRows> }) {
@@ -80,13 +105,13 @@ function symbiosisLabel(row: PageRegistration) {
   return name ? `共生动物 · ${name}` : '选择共生动物';
 }
 
-function DrawPage({ display, registrations, control, busy, submit, upload, inRoomLayout }: PhaseProps) {
-  const [focus, setFocus] = useState<{ id: string }>();
+/** The draw shows no match scores: nothing has been scored before the first game. */
+function DrawPage({ display, registrations, control, busy, submit, upload }: PhaseProps) {
   const draw = display.draw;
   const mine = display.viewingAs.playerId;
   const work = registrations.filter(row => row.id.startsWith('draw:'));
   const ready = work.filter(row => row.id.startsWith('draw:ready:'));
-  // Readiness and the refresh coin live on each player's card; only the judge's redraw stays in a panel.
+  // Readiness and the refresh coin live on each player's card; the judge's redraw sits on the desk.
   const seatRows = new Map<string, SeatRows>();
   for (const row of work) {
     const kind = row.id.startsWith('draw:ready:') ? 'ready' : row.id.startsWith('draw:refresh:') ? 'refresh' : null;
@@ -114,15 +139,15 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
   const complete = !!draw?.seats.length && (canRetain ? confirmed : visible) === draw.seats.length;
   const progress = complete ? '等待裁判确认' : canRetain ? '等待选手准备就绪' : '身份揭晓进度';
   const judge = display.viewingAs.role === 'judge';
-  // The judge's desk: redrawing, and the God's 共生动物 as soon as the draw has placed everyone; the advance on the right.
-  const desk = (redraw.length > 0 || god) && <>
-    {redraw.map(row => <SeatAction key={row.id} row={row} confirmInDialog {...actions} />)}
-    {god && <button type="button" title={god.title} aria-label={`${symbiosisLabel(god)}（${god.title}）`}
-      onClick={() => setFocus({ id: god.id })}>{symbiosisLabel(god)}</button>}
-  </>;
+  // The judge's desk: 重新抽签 under 可以做, every other registration in its zone (the God's 共生动物 as soon as the draw
+  // has placed everyone), and the advance on the right. Players keep their registrations below the draw.
+  const desk = redraw.length > 0 && <>{redraw.map(row => <SeatAction key={row.id} row={row} confirmInDialog {...actions} />)}</>;
+  // On the desk the God's ability reads as its 共生动物.
+  const deskRows = extras.map(row => row === god ? { ...row, title: symbiosisLabel(row) } : row);
+  const below = judge ? [] : extras;
   return <div class="phase-page draw-page">
-    {judge && <JudgeDesk control={control} busy={busy} submit={submit} advanceLabel="确认身份，进入赛前准备"
-      blockersLead="进入赛前准备前，还需处理：">{desk}</JudgeDesk>}
+    {judge && <JudgeDesk {...actions} control={control} advanceLabel="确认身份，进入赛前准备" registrations={deskRows}>
+      {desk}</JudgeDesk>}
     <section class="phase-panel draw-intro" aria-label="首局抽签">
       <h2>首局抽签</h2>
       {draw && <StageProgress label={progress} count={canRetain ? confirmed : visible} total={draw.seats.length}
@@ -131,14 +156,13 @@ function DrawPage({ display, registrations, control, busy, submit, upload, inRoo
           ? '确认准备后公开你的动物身份。' : undefined} />}
       {draw?.nextChangeAt && <p class="phase-help" role="status">操作时机会在 <BeijingTime at={draw.nextChangeAt} /> 后更新，不会自动提交。</p>}
       {draw && <Results {...actions} draw={draw} rows={seatRows} />}
-      {extras.length > 0 && <nav aria-label="抽签导航"><a href="#draw-work">其他登记</a></nav>}
+      {below.length > 0 && <nav aria-label="抽签导航"><a href="#draw-work">其他登记</a></nav>}
     </section>
     {draw?.refresh && <Wallet refresh={draw.refresh} />}
-    {extras.length > 0 && <div id="draw-work">
-      <RegistrationList registrations={extras} display={display} submit={submit} upload={upload} focusRow={focus} />
+    {below.length > 0 && <div id="draw-work">
+      <RegistrationList registrations={below} display={display} submit={submit} upload={upload} />
     </div>}
     <Officials display={display} name={name} />
-    <RoomScores display={display} name={name} id="draw-scores" showStandings={!inRoomLayout} />
   </div>;
 }
 

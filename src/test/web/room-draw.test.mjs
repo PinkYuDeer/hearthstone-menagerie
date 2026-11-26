@@ -53,3 +53,58 @@ for (const role of ['judge', 'player', 'observer']) test(`draw ${role}: visible 
   if (role === 'observer') assert.equal(region('阶段推进'), null);
   assert.deepEqual(sent, [], 'reading the results does not confirm for anyone');
 });
+
+const drawModel = display => ({ standings: [], scores: [], history: [], resultConflicts: [], referees: [], symbiosis: null, ...display });
+
+test('draw seats: the light shows presence and readiness, the lock is raised until ready, and the own 刷新 always shows', async t => {
+  const sample = roomSample('draw-phase-player');
+  const { display } = sample;
+  t.mock.method(Date, 'now', () => Date.parse(display.draw.serverNow));
+  const dom = roomDom(t), { Draw } = await loadRoomModule(t, 'phases/draw.tsx');
+  const own = display.viewingAs.playerId;
+  const mount = (draw, registrations) => dom.mount(Draw, { display: drawModel({ ...display, draw }), control: sample.control,
+    registrations, busy: false, submit: async () => undefined });
+  const seat = id => dom.root.querySelector(`li[data-player-id="${id}"]`);
+  mount(display.draw, sample.registrations);
+  for (const person of display.participants) {
+    const state = display.draw.seats.find(row => row.playerId === person.id);
+    const light = person.connected === false ? 'red' : state.confirmed ? 'green' : 'yellow';
+    assert.equal(seat(person.id).querySelector('.lineup-presence').dataset.light, light, person.name);
+    const lock = seat(person.id).querySelector('.draw-lock');
+    assert.equal(lock.hasAttribute('data-locked'), state.confirmed, 'pressed in once ready, raised until then');
+    if (person.id !== own) assert.ok(lock.querySelector('button').disabled, 'another seat\'s lock only shows its state');
+  }
+  assert.equal(seat(own).querySelector('.draw-lock button').textContent, '准备');
+  assert.ok(!seat(own).querySelector('.collectible-corner button').disabled);
+  // Readied (here automatically, with no coins left), the lock stays pressed in and 刷新 still shows, greyed out with why.
+  const readied = { ...display.draw, seats: display.draw.seats.map(row => row.playerId === own ? { ...row, confirmed: true } : row) };
+  mount(readied, []);
+  const lock = seat(own).querySelector('.draw-lock');
+  assert.ok(lock.hasAttribute('data-locked') && lock.querySelector('button').disabled);
+  assert.equal(lock.querySelector('button').textContent, '已就绪');
+  const refresh = seat(own).querySelector('.collectible-corner button');
+  assert.ok(refresh.disabled);
+  assert.match(refresh.getAttribute('aria-label'), /已准备就绪，不能再刷新/);
+  // A room without refresh (a test room) says so.
+  mount({ ...display.draw, refresh: null }, sample.registrations.filter(row => row.command?.type !== 'refresh_animal'));
+  assert.match(seat(own).querySelector('.collectible-corner button').getAttribute('aria-label'), /本房间不提供刷新/);
+  assert.equal(dom.root.querySelector('[aria-label="赛事积分"]'), null, 'the draw shows no match scores');
+});
+
+test('draw judge: the desk sorts its work into 必须做 and 可以做, with 重新抽签 and 共生动物, and nothing is listed below', async t => {
+  const sample = roomSample('draw-phase-judge');
+  t.mock.method(Date, 'now', () => Date.parse(sample.display.draw.serverNow));
+  const dom = roomDom(t), { Draw } = await loadRoomModule(t, 'phases/draw.tsx');
+  const redraw = { id: 'draw:redraw', kind: 'declaration', title: '重新抽签', status: 'available', blocking: null, subject: {},
+    form: { type: 'object' }, confirmation: '确认重新抽签？', command: { type: 'draw', payload: {} } };
+  dom.mount(Draw, { display: drawModel(sample.display), control: sample.control, registrations: [redraw, ...sample.registrations],
+    busy: false, submit: async () => undefined });
+  const desk = dom.root.querySelector('[aria-label="裁判台"]');
+  const zone = name => desk.querySelector(`.judge-desk-zone[aria-label="${name}"]`);
+  assert.deepEqual([...desk.querySelectorAll('.judge-desk-zone')].map(item => item.getAttribute('aria-label')), ['必须做', '可以做']);
+  for (const why of sample.control.blockers) assert.ok(zone('必须做').textContent.includes(why));
+  assert.ok(zone('可以做').querySelector('[data-command="draw"]'), '重新抽签 is a quick action');
+  assert.match(zone('可以做').textContent, /选择共生动物/);
+  assert.equal(dom.root.querySelector('[aria-label="当前登记"]'), null, 'the judge\'s registrations live on the desk');
+  assert.equal(dom.root.querySelector('[aria-label="阶段推进"] button').textContent, '确认身份，进入赛前准备');
+});

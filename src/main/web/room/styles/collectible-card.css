@@ -32,11 +32,46 @@
 }
 .collectible-turn {
   display: grid;
-  transform-style: preserve-3d;
-  transition: transform 580ms cubic-bezier(.22, .65, .3, 1);
 }
-.collectible-card[data-flipped] .collectible-turn {
-  transform: rotateY(180deg);
+/* The turn: the whole card (embedded, its whole seat) turns edge-on, the back takes over, and it turns face-on again,
+   in .45s. data-turn is only set once the card has turned, so nothing plays on the first render. */
+.collectible-card.animal-platform[data-turn="in"], .lineup-card:has(> .collectible-card[data-turn="in"]) {
+  animation: collectible-turn-in 450ms;
+}
+.collectible-card.animal-platform[data-turn="out"], .lineup-card:has(> .collectible-card[data-turn="out"]) {
+  animation: collectible-turn-out 450ms;
+}
+@keyframes collectible-turn-in {
+  0% {
+    transform: perspective(1400px) rotateY(0);
+    animation-timing-function: cubic-bezier(.55, 0, 1, .45);
+  }
+  50% {
+    transform: perspective(1400px) rotateY(90deg);
+  }
+  50.01% {
+    transform: perspective(1400px) rotateY(-90deg);
+    animation-timing-function: cubic-bezier(0, .55, .45, 1);
+  }
+  100% {
+    transform: perspective(1400px) rotateY(0);
+  }
+}
+@keyframes collectible-turn-out {
+  0% {
+    transform: perspective(1400px) rotateY(0);
+    animation-timing-function: cubic-bezier(.55, 0, 1, .45);
+  }
+  50% {
+    transform: perspective(1400px) rotateY(-90deg);
+  }
+  50.01% {
+    transform: perspective(1400px) rotateY(90deg);
+    animation-timing-function: cubic-bezier(0, .55, .45, 1);
+  }
+  100% {
+    transform: perspective(1400px) rotateY(0);
+  }
 }
 .collectible-face {
   position: relative;
@@ -48,15 +83,13 @@
   padding: 12px 10px;
   border-radius: 7px;
   overflow: hidden;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
 .collectible-face[aria-hidden="true"] {
   pointer-events: none;
 }
-/* The back covers the whole card, its seat number and header included, and scrolls as one area with its scrollbar on the
-   card's right edge. It turns in as the front turns away; the footer buttons stay on top of it, and the text fades out
-   before reaching them. --collectible-foot is the height kept clear for those buttons. */
+/* The back covers the whole card, its seat number and header included, and scrolls as one area from top to bottom with
+   its scrollbar on the card's right edge; the footer buttons float above it. --collectible-foot lets the last line
+   scroll clear of those buttons. */
 .collectible-back {
   --collectible-foot: 52px;
   position: absolute;
@@ -65,16 +98,13 @@
   border-radius: 11px;
   background: var(--platform-surface, var(--white));
   box-shadow: var(--platform-face-lighting, none);
-  /* Hidden outright rather than by its backface (a composited scroller inside would show through): it waits edge-on
-     while the front turns its first half, then turns in over the second; turning back it goes edge-on, then hides. */
+  /* Hidden outright rather than by its backface (a composited scroller inside would show through), and swapped in or out
+     at the turn's midpoint, while the card is edge-on. */
   visibility: hidden;
-  transform: perspective(1200px) rotateY(-90deg);
-  transition: transform 290ms cubic-bezier(.55, 0, 1, .45), visibility 0s linear 290ms;
+  transition: visibility 0s linear 225ms;
 }
 .collectible-card[data-flipped] > .collectible-back {
   visibility: visible;
-  transform: perspective(1200px) rotateY(0);
-  transition: transform 290ms cubic-bezier(0, .55, .45, 1) 290ms, visibility 0s linear 290ms;
 }
 .collectible-back[aria-hidden="true"] {
   pointer-events: none;
@@ -187,8 +217,8 @@
   height: 100%;
   padding: 16px 8px var(--collectible-foot) 16px;
   overflow-y: auto;
-  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--collectible-foot)), transparent calc(100% - var(--collectible-foot) + 16px));
-  mask-image: linear-gradient(#000 calc(100% - var(--collectible-foot)), transparent calc(100% - var(--collectible-foot) + 16px));
+  -webkit-mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 8px), transparent);
+  mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 8px), transparent);
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--animal-accent) 35%, transparent) transparent;
@@ -271,9 +301,19 @@ html[data-theme="dark"] #room-app .collectible-flip:hover {
     font-size: 25px;
   }
 }
+/* Turned over, the footer buttons sit on small plates so the text scrolling beneath them stays out of their way. */
+.collectible-card[data-flipped] > .collectible-footer > :is(.collectible-flip, .collectible-action) {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--platform-surface, var(--white)) 82%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
 @media (prefers-reduced-motion: reduce) {
-  .collectible-turn, .collectible-back {
+  .collectible-back {
     transition: none;
+  }
+  .collectible-card.animal-platform[data-turn], .lineup-card:has(> .collectible-card[data-turn]) {
+    animation: none;
   }
 }
 .collectible-card-pending {

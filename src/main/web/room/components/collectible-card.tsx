@@ -1,15 +1,15 @@
 import type { ComponentChildren } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { useCatalogAnimal } from './animal-card';
 import '../styles/collectible-card.css';
 
 /**
  * The master lineup card face: the front shows the public animal (or the registered placement), the back its full skill
- * text. The back turns in over the whole card, its seat number and header included, as one scroll area, with the footer
- * buttons kept on top. A mouse hover turns it, 详情 pins it for touch and keyboard, and only the face in view is reachable
- * by assistive technology. The photo watermark sits flush with the card's right edge. Embedded in a lineup seat it borrows
- * the seat's animal platform and edges; alone it is its own platform. The draw puts its refresh coin in the front face's
- * top-right corner and 准备 in the footer's bottom-right corner, after 详情.
+ * text. Turning, the whole card turns over (embedded, the whole seat: its number, light and watermark too) and the back
+ * covers it as one scroll area, top to bottom, with the footer buttons kept on top. A mouse hover turns it, 详情 pins it
+ * for touch and keyboard, and only the face in view is reachable by assistive technology. The photo watermark sits flush
+ * with the card's right edge. Embedded in a lineup seat it borrows the seat's animal platform and edges; alone it is its
+ * own platform. The draw puts its refresh coin in the front face's top-right corner and 准备 in the footer, after 详情.
  */
 export function CollectibleCard({ animalKey, label = '本局身份', placement, effectiveKey, embedded, status, action, corner }: {
   animalKey: string | null; label?: string; placement?: number | null; effectiveKey?: string | null;
@@ -20,6 +20,29 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
   const id = useId();
   const [pinned, pin] = useState(false);
   const [hovered, hover] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const turned = useRef(false);
+  // The turning card narrows to an edge mid-turn, so the hover ends only once the pointer leaves the card's resting box.
+  const outside = (event: PointerEvent) => {
+    const self = root.current;
+    const box = self?.closest<HTMLElement>('.lineup-card') ?? self;
+    if (!box?.offsetWidth || !Number.isFinite(event.clientX) || !Number.isFinite(event.clientY)) return true;
+    const rect = box.getBoundingClientRect(), x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    return Math.abs(event.clientX - x) > box.offsetWidth / 2 || Math.abs(event.clientY - y) > box.offsetHeight / 2;
+  };
+  useEffect(() => {
+    if (!hovered) return;
+    const moved = (event: PointerEvent) => {
+      if (outside(event)) hover(false);
+    };
+    const left = () => hover(false);
+    window.addEventListener('pointermove', moved);
+    document.documentElement.addEventListener('pointerleave', left);
+    return () => {
+      window.removeEventListener('pointermove', moved);
+      document.documentElement.removeEventListener('pointerleave', left);
+    };
+  }, [hovered]);
   if (!animalKey || !card) {
     const missing = <span class="collectible-missing">{animalKey ? '图鉴资料加载中' : '身份未公开'}</span>;
     // A status, action (准备) or corner (刷新) must stay reachable while the catalog loads.
@@ -29,11 +52,15 @@ export function CollectibleCard({ animalKey, label = '本局身份', placement, 
       <div class="collectible-footer">{status}{action && <span class="collectible-action">{action}</span>}</div></div>;
   }
   const flipped = pinned || hovered;
+  turned.current ||= flipped;
   const shown = copied ?? card;
   const placed = placement != null;
-  return <div class={`collectible-card${embedded ? '' : ' animal-platform'}`} data-animal={embedded ? undefined : String(card.id)}
-    data-placed={placed || undefined} data-winner={placement === 1 || undefined} data-flipped={flipped || undefined}
-    onPointerEnter={event => { if (event.pointerType === 'mouse') hover(true); }} onPointerLeave={() => hover(false)}>
+  // data-turn plays the turn: in on flipping, out on turning back (never on the first render).
+  return <div ref={root} class={`collectible-card${embedded ? '' : ' animal-platform'}`}
+    data-animal={embedded ? undefined : String(card.id)} data-placed={placed || undefined} data-winner={placement === 1 || undefined}
+    data-flipped={flipped || undefined} data-turn={flipped ? 'in' : turned.current ? 'out' : undefined}
+    onPointerEnter={event => { if (event.pointerType === 'mouse') hover(true); }}
+    onPointerLeave={event => { if (event.pointerType !== 'mouse' || outside(event)) hover(false); }}>
     {card.photo && !placed && <img class="collectible-photo" src={'/' + card.photo.src}
       style={{ objectPosition: card.photo.position }} loading="lazy" decoding="async" alt="" />}
     <div class="collectible-stage">

@@ -150,3 +150,20 @@ test('after the lobby, 房间席位 keeps the seat cards: one-click moves, a clo
   assert.ok(!dom.root.querySelector('dialog[open]'), 'moving opens no dialog');
   assert.deepEqual(sent, [{ type: 'move_seat', payload: { playerId: own.id, seat: 2 } }]);
 });
+
+test('with every seat taken, 房间席位 folds but the judge’s 房间操作 stays in view', async t => {
+  const { display, registrations } = roomSample('lobby-display-judge');
+  const seats = [1, 2, 3, 4, 5, 6, 7, 8].map(seat => ({ seat, playerId: `p${seat}`, testBot: false }));
+  const participants = seats.map(({ seat, playerId }) => ({ ...display.participants[0], id: playerId, name: `选手${seat}#1`, seat }));
+  const model = { ...display, stage: 'draw', lobby: { joinCode: null, seats }, participants };
+  const operations = registrations.filter(row => ['rename_room', 'dissolve_room'].includes(row.command?.type));
+  assert.ok(operations.length);
+  const dom = roomDom(t), { RoomSeats } = await loadRoomModule(t, 'phases/lobby.tsx');
+  dom.mount(RoomSeats, { display: model, rows: operations, busy: false, isolated: true, upload: async () => [],
+    submit: async () => undefined });
+  const panel = dom.root.querySelector('[aria-label="房间席位"]');
+  assert.ok(!panel.open, 'a full room folds its seats');
+  const management = dom.root.querySelector('details.room-management');
+  assert.ok(management && !panel.contains(management), '房间操作 is not hidden inside the folded seats');
+  assert.ok(management.textContent.includes('解散房间'));
+});

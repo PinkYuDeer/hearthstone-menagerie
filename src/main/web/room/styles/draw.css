@@ -13,16 +13,32 @@
 .draw-intro .room-stage-progress {
   margin-block: 1rem;
 }
-/* The seats are the master lineup cards (lineup-card.css): number chip and player on top, then the roulette or the
-   landed identity. A player's own refresh coin sits in the top-right corner and 准备 in the bottom-right. */
+/* The seats are the master lineup cards (lineup-card.css): number chip, player and light on top, then the roulette or the
+   landed identity. A player's own refresh coin sits in the face's top-right corner; the footer holds 详情 on the left and
+   the readiness lock on the right. */
 .draw-seats {
   margin-top: .85rem;
 }
-.collectible-footer:has(> .collectible-action) > .collectible-flip {
+.draw-seats .collectible-footer > .collectible-action:only-child,
+.draw-seats .collectible-footer > .lineup-skill-status + .collectible-action {
   margin-inline-start: auto;
 }
-.collectible-footer > .collectible-action:only-child, .collectible-footer > .lineup-skill-status + .collectible-action {
-  margin-inline-start: auto;
+/* The light: red while offline, yellow until ready, green once ready, blue when the room asks for no readiness. */
+.draw-seats .lineup-presence[data-light] {
+  background: var(--draw-light);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--draw-light) 20%, transparent);
+}
+.draw-seats .lineup-presence[data-light="red"] {
+  --draw-light: #df5f5c;
+}
+.draw-seats .lineup-presence[data-light="yellow"] {
+  --draw-light: #e2b13d;
+}
+.draw-seats .lineup-presence[data-light="green"] {
+  --draw-light: #4fb27e;
+}
+.draw-seats .lineup-presence[data-light="blue"] {
+  --draw-light: #5a9be0;
 }
 #room-app .draw-seats :is(.collectible-corner, .collectible-action) .button {
   min-height: 26px;
@@ -35,13 +51,69 @@
   font-weight: 600;
   line-height: 1.6;
 }
-#room-app .draw-seats :is(.collectible-corner, .collectible-action) .button:hover:not(:disabled) {
+#room-app .draw-seats :is(.collectible-corner, .collectible-action) .button:not(.draw-lock *):hover:not(:disabled) {
   background: color-mix(in srgb, var(--animal-accent) 22%, transparent);
 }
-#room-app .draw-seats .collectible-action > .button:not([aria-label^="取消"]) {
-  border-color: var(--animal-accent);
+/* The readiness lock: raised (an open lock) while the seat is not ready, pressed in (a closed lock) once it is. */
+#room-app .draw-seats .draw-lock .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px 2px 8px;
+  border-color: color-mix(in srgb, var(--animal-accent) 70%, #000);
+  border-radius: 6px;
   color: #fff;
-  background: var(--animal-accent);
+  background: linear-gradient(color-mix(in srgb, var(--animal-accent) 82%, #fff), var(--animal-accent));
+  box-shadow: 0 2px 0 color-mix(in srgb, var(--animal-accent) 55%, #000), 0 4px 8px #0000002e, inset 0 1px 0 #ffffff4d;
+  transform: translateY(-1px);
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+#room-app .draw-seats .draw-lock .button::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: var(--draw-lock-icon) center / contain no-repeat;
+  mask: var(--draw-lock-icon) center / contain no-repeat;
+}
+.draw-lock {
+  --draw-lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E\
+%3Cpath d='M4.6 7V5a3.4 3.4 0 0 1 6.6-1.2' \
+fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round'/%3E\
+%3Crect x='3' y='7' width='10' height='7.6' rx='1.7'/%3E%3C/svg%3E");
+}
+.draw-lock[data-locked] {
+  --draw-lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E\
+%3Cpath d='M4.6 7V5a3.4 3.4 0 0 1 6.8 0v2' \
+fill='none' stroke='%23000' stroke-width='1.7'/%3E\
+%3Crect x='3' y='7' width='10' height='7.6' rx='1.7'/%3E%3C/svg%3E");
+}
+#room-app .draw-seats .draw-lock .button:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+#room-app .draw-seats .draw-lock .button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0 0 color-mix(in srgb, var(--animal-accent) 55%, #000), inset 0 2px 4px #00000038;
+}
+#room-app .draw-seats .draw-lock[data-locked] .button {
+  border-color: color-mix(in srgb, var(--animal-accent) 45%, #0000);
+  color: color-mix(in srgb, var(--animal-accent) 75%, var(--ink));
+  background: color-mix(in srgb, var(--animal-accent) 16%, #00000014);
+  box-shadow: inset 0 2px 5px #00000042, inset 0 0 0 1px #00000012;
+  transform: translateY(1px);
+}
+#room-app .draw-seats .draw-lock .button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#room-app .draw-seats .draw-lock:not([data-locked]) .button:disabled {
+  border-color: color-mix(in srgb, var(--animal-accent) 30%, #8a93a0);
+  background: linear-gradient(color-mix(in srgb, var(--animal-accent) 30%, #b9c0c9), color-mix(in srgb, var(--animal-accent) 30%, #9aa3ae));
+  box-shadow: 0 2px 0 #00000030, 0 3px 6px #00000020, inset 0 1px 0 #ffffff40;
+}
+html[data-theme="dark"] #room-app .draw-seats .draw-lock[data-locked] .button {
+  color: color-mix(in srgb, var(--animal-accent) 45%, #fff);
+  background: #0000003a;
 }
 .draw-seats .battletag-status {
   position: absolute;

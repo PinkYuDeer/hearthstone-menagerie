@@ -1,4 +1,5 @@
-/* The judge's desk: current operations on the left, the stage advance on the right. The advance blinks when ready. */
+/* The judge's desk: the zones of work (必须做, 可以做, 等待处理, 已完成) on the left, the stage advance on the right. The
+   advance blinks when ready. */
 #room-app .judge-desk {
   display: flex;
   align-items: center;
@@ -37,17 +38,59 @@
   border-color: color-mix(in srgb, var(--room-accent) 55%, var(--room-line));
   color: var(--room-accent);
 }
-.judge-desk-blockers p, .judge-desk-note {
+.judge-desk-note {
   margin: 0;
   color: var(--room-muted);
   font-size: 13px;
 }
-.judge-desk-blockers ul {
-  margin: 4px 0 0;
+.judge-desk-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.judge-desk-zone {
+  --reg-line: var(--line, GrayText);
+  --reg-muted: var(--muted, GrayText);
+  --reg-tint: var(--room-wash, var(--paper));
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--room-line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--room-wash) 60%, transparent);
+}
+.judge-desk-zone[data-zone="required"] {
+  border-color: color-mix(in srgb, #d9822b 45%, var(--room-line));
+  background: color-mix(in srgb, #d9822b 7%, transparent);
+}
+.judge-desk-zone[data-zone="completed"] {
+  opacity: .78;
+}
+#room-app .judge-desk-zone h3 {
+  margin: 0;
+  color: var(--room-muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .12em;
+}
+.judge-desk-zone[data-zone="required"] h3 {
+  color: color-mix(in srgb, #d9822b 80%, var(--room-ink));
+}
+.judge-desk-blockers {
+  margin: 0;
   padding-inline-start: 1.2em;
   color: var(--room-ink);
   font-size: 13px;
   line-height: 1.7;
+}
+/* A registration on the desk is a compact card in its zone; its status is the zone's own heading. */
+.judge-desk-zone .reg-card {
+  margin: 0;
+}
+.judge-desk-zone .reg-card .reg-status {
+  display: none;
 }
 .judge-desk-advance {
   flex: 0 0 auto;
