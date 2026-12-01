@@ -115,9 +115,11 @@ function SeatGrid({ seats, bySeat, ...props }: ActionsProps & { seats: Slot[]; b
 }
 
 const seatNumbers = [1, 2, 3, 4, 5, 6, 7, 8];
-/** The judge's 房间操作: renaming or dissolving the room, and filling the empty seats with test bots. */
+/** The judge's 房间操作: renaming or dissolving the room, and filling the empty seats with test bots. In the lobby the bot fill is
+ * the judge's own next step, so it sits on the desk under 可以做 instead. */
 const roomOperations = new Set(['rename_room', 'dissolve_room', 'start_beta_test']);
 const roomOperation = (row: PageRegistration) => roomOperations.has(row.command?.type ?? '');
+const botFill = (row: PageRegistration) => row.command?.type === 'start_beta_test';
 
 /** A form whose only open fields are acknowledgements (a box that must be ticked) becomes one button: its dialog's 确认 is
  * the acknowledgement. */
@@ -172,12 +174,15 @@ function LobbyPage({ display, registrations, control, busy, submit, upload, isol
   const name = (id: string) => display.participants.find(player => player.id === id)?.name ?? '未识别选手';
   const seated = seats.filter(seat => seat.playerId !== null).length;
   const actionProps = { display, busy, submit, upload };
-  const management = actions.filter(roomOperation);
-  const ordinary = actions.filter(row => !management.includes(row));
+  const fill = actions.filter(botFill);
+  const management = actions.filter(row => roomOperation(row) && !botFill(row));
+  const ordinary = actions.filter(row => !roomOperation(row));
   const ready = seats.length > 0 && seated === seats.length;
   const judge = display.viewingAs.role === 'judge';
   return <div class="phase-page lobby-page">
-    {judge && <JudgeDesk {...actionProps} control={control} advanceLabel="确认入座，开始抽签" registrations={others} />}
+    {judge && <JudgeDesk {...actionProps} control={control} advanceLabel="确认入座，开始抽签" registrations={others}>
+      {fill.length > 0 && <>{fill.map(row => <SeatAction key={row.id} {...actionProps} row={row} confirmInDialog
+        confirmLabel="确认" />)}</>}</JudgeDesk>}
     <section id="lobby-seats" class={`phase-panel lobby-intro seat-phase${ready ? ' is-roster-ready' : ''}`}
       aria-label="房间座位" data-ready={ready || undefined}>
       <h2>房间座位</h2>

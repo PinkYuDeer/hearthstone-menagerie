@@ -1,6 +1,7 @@
 /* "星空之神": the starry identity, ported from the old room page with the main site's mobile-scroll fixes. */
 /* A silver constellation is a visual identity, never a gameplay state. */
-.dimensional-identity {
+.dimensional-identity,
+.dimensional-name {
   --dimension-silver: #889aaf;
   --dimension-light: #fffdfa;
   --dimension-gold: #b1a68b;
@@ -14,10 +15,14 @@
   --dimension-nebula-gold: #f5e4bc;
   --dimension-sky: radial-gradient(ellipse at 5% 0%,#d9e7fa33,transparent 48%),
     linear-gradient(145deg,#fffefd,#ffffff 42%,#fffdfa 76%,#fcfdff);
+}
+/* A name carries the palette too, so it reads outside a starry card (积分榜); only the card is its own stacking box. */
+.dimensional-identity {
   position: relative;
   isolation: isolate;
 }
-html[data-theme="dark"] .dimensional-identity {
+html[data-theme="dark"] .dimensional-identity,
+html[data-theme="dark"] .dimensional-name {
   --dimension-silver: #c9def6;
   --dimension-light: #fcf8ee;
   --dimension-gold: #e7d3a7;
@@ -32,14 +37,16 @@ html[data-theme="dark"] .dimensional-identity {
   --dimension-sky: radial-gradient(ellipse at 0% 0%,#c6ddff4a,transparent 58%),
     linear-gradient(145deg,#657b9a,#455771 44%,#4b526e 72%,#68647b);
 }
-[data-dimension-palette="champagne"] .dimensional-identity {
+[data-dimension-palette="champagne"] .dimensional-identity,
+[data-dimension-palette="champagne"] .dimensional-name {
   --dimension-silver:#a58d65;
   --dimension-text:#755d3a;
   --dimension-gold:#ad9c79;
   --dimension-nebula-blue:#d5c6ad;
   --dimension-nebula-violet:#e8c7ba;
 }
-html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity {
+html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identity,
+html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-name {
   --dimension-silver:#e8d4ae;
   --dimension-text:#fff8e9;
   --dimension-gold:#efce8a;
@@ -48,14 +55,16 @@ html[data-theme="dark"] [data-dimension-palette="champagne"] .dimensional-identi
   --dimension-sky:radial-gradient(ellipse at 0% 0%,#eadcc44a,transparent 58%),
     linear-gradient(145deg,#817a72,#585767 44%,#62596c 72%,#756773);
 }
-[data-dimension-palette="violet"] .dimensional-identity {
+[data-dimension-palette="violet"] .dimensional-identity,
+[data-dimension-palette="violet"] .dimensional-name {
   --dimension-silver:#8b7eae;
   --dimension-text:#685688;
   --dimension-gold:#b9a9a2;
   --dimension-nebula-blue:#c5c4ed;
   --dimension-nebula-violet:#e2c8ee;
 }
-html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity {
+html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-identity,
+html[data-theme="dark"] [data-dimension-palette="violet"] .dimensional-name {
   --dimension-silver:#ded4fa;
   --dimension-text:#faf4ff;
   --dimension-gold:#e3c8db;

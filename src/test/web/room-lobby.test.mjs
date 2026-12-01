@@ -46,6 +46,13 @@ for (const role of ['judge', 'player', 'observer']) test(`room lobby ${role}: pu
     const settings = [...dom.root.querySelectorAll('details')].find(item => item.querySelector('summary')?.textContent === '房间操作');
     assert.ok(settings && !settings.open);
     assert.ok(settings.textContent.includes('更改房间名称') && settings.textContent.includes('解散房间'));
+    // Filling the empty seats with bots is the judge's own next step: it sits on the desk under 可以做, not in 房间操作.
+    const fill = registrations.find(row => row.command?.type === 'start_beta_test');
+    if (fill) {
+      const quick = desk.querySelector('.judge-desk-zone[aria-label="可以做"] [data-command="start_beta_test"]');
+      assert.equal(quick?.textContent, fill.title);
+      assert.equal(settings.querySelector('[data-command="start_beta_test"]'), null);
+    }
     assert.equal(settings.querySelector('[aria-label="确认操作"]'), null);
     const remove = registrations.find(row => row.command?.type === 'kick');
     const person = display.participants.find(row => row.id === remove.subject.playerId);

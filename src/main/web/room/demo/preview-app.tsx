@@ -57,7 +57,9 @@ function previewClient(scene: Scene, viewer: Viewer, lobby: ReturnType<typeof pr
     state.show({ ...page, display, registrations: offered.map(item => {
       if (item === row && toggles && row.command) return { ...item, title: ready ? '取消本人准备' : '确认本人准备就绪',
         status: ready ? 'completed' : 'available', command: { ...row.command, payload: { ...row.command.payload, ready: !ready } } };
-      if (item === row) return { ...item, status: 'completed', values: command.payload, command: null };
+      // The God's 共生动物 stays open to change once chosen, as on the server; other rows close.
+      if (item === row) return { ...item, status: 'completed', values: command.payload,
+        command: row.id === 'setup:god-role' ? row.command : null };
       if (returned && item.id === 'preview:execution:proof') return { ...item, status: 'waiting' };
       return item;
     }) });

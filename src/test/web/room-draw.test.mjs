@@ -136,6 +136,10 @@ test('draw judge: the desk holds only the judge\'s own work (重新抽签, a 共
   await dom.act(() => tiles[1].click());
   assert.equal(tiles[1].getAttribute('aria-checked'), 'true');
   assert.ok(!dialog.querySelector('button[type="submit"]').disabled);
+  // The brief line under the grid is what every tile points at; it waits with a hint until the catalog names the animal.
+  const brief = dialog.querySelector('.symbiosis-brief');
+  assert.ok(tiles.every(tile => tile.getAttribute('aria-describedby') === brief.id));
+  assert.ok(!tiles.some(tile => tile.title), 'no slow native title tooltip');
   // The advance is grey while the players are still due; what blocks it lives in its hover tooltip.
   const advance = desk.querySelector('[aria-label="阶段推进"]');
   assert.equal(advance.querySelector('p'), null);
