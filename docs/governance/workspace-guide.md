@@ -1,6 +1,6 @@
 # 目录与收尾规则
 
-- 根目录跟踪 `README.md`、`LICENSE`、`AGENTS.md`、`package.json`、`package-lock.json`、`.gitignore`、`.gitattributes`、`.github/`、`.claude/`、`.cursor/` 及目录白名单；白名单接入 `check:source`，越界即失败。
+- 根目录跟踪 `README.md`、`LICENSE`、`COPYING`、`AGENTS.md`、`package.json`、`package-lock.json`、`.gitignore`、`.gitattributes`、`.github/`、`.claude/`、`.cursor/` 及目录白名单；白名单接入 `check:source`，越界即失败。
 - `src/main/` 只含 `server/`、`companion/`、`web/`；规则引擎、采集服务和协议属于 server，采集器属于 companion。
 - 伴侣源码目录用 `Agent/Contracts/`、`Collector/`、`Desktop/`、`Launcher/`、`Update/`、`Shared/`、`Platform/` 等短名，解决方案为 `Companion.slnx`；C# 测试在 `src/test/companion/`。
 - `Desktop/` 按功能分类，XAML 与代码相邻；`Collector/Core/` 按职责分类；项目文件留组件根，资产与数据放 `Assets/`、`Data/`。

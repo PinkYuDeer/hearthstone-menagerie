@@ -102,3 +102,9 @@
 Node 26+；页面在 src/main/web/，服务端在 src/main/server/，伴侣与采集器在 src/main/companion/，脚本在 scripts/。编译产物放 build/，本机配置和真实数据保持忽略，公开参考数据见 data/reference/。
 
 正式内测文件夹使用 beta，线上数据在 data/live/，本机配置在 config/local/，伴侣在 run/companion/。旧测试和未完成实验保存在基点 3503ae84faa0d55e6f60ed98449b91fd8df312ef 的 Git 历史中，后续重写到 src/test/<组件>/。静态检查、服务探测与完整实局/伴侣验收分别记录，后续事项见[beta 可维护性计划](docs/records/plans/beta-maintainability-20261111/README.md)。
+
+## 许可证
+
+Copyright (c) PinkYuDeer.
+
+除第三方内容及另有独立授权声明的文件外，本项目采用 GNU Lesser General Public License v3.0（SPDX：`LGPL-3.0-only`）。完整条款见 [LICENSE](LICENSE)，其引用的 GNU GPL v3.0 条款见 [COPYING](COPYING)。第三方代码、商标和游戏素材仍遵循各自的许可证或权利声明。
