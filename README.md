@@ -96,3 +96,9 @@
 ## 文档维护入口
 
 已确认事实和约定见[project/docs](project/docs/README.md)，任务与历史见[project/records](project/records/README.md)。
+
+## 许可证
+
+Copyright (c) PinkYuDeer.
+
+除第三方内容及另有独立授权声明的文件外，本项目采用 GNU Lesser General Public License v3.0（SPDX：`LGPL-3.0-only`）。完整条款见 [LICENSE](LICENSE)，其引用的 GNU GPL v3.0 条款见 [COPYING](COPYING)。第三方代码、商标和游戏素材仍遵循各自的许可证或权利声明。
